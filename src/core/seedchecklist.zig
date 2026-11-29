@@ -44,6 +44,8 @@ pub const AreaGroup = struct {
     check_start: usize,
     check_count: usize,
     done_count: usize = 0,
+    /// its checks are hidden in the tab (only the heading shows)
+    collapsed: bool = false,
 };
 
 // ------------------------------------------------------------------------------------------------ the tracker
@@ -413,6 +415,16 @@ pub const SeedChecklist = struct {
         level.* = if (level.* >= self.tracker_max[entry_index]) 0 else level.* + 1;
     }
 
+    /// Hides area `area_index`'s checks in the tab, or shows them again.
+    pub fn toggleAreaCollapsed(self: *SeedChecklist, area_index: usize) void {
+        self.areas[area_index].collapsed = !self.areas[area_index].collapsed;
+    }
+
+    /// Collapse All (true) and Expand All (false).
+    pub fn setAllAreasCollapsed(self: *SeedChecklist, collapsed: bool) void {
+        for (self.areas) |*area| area.collapsed = collapsed;
+    }
+
     pub fn doneCount(self: *const SeedChecklist) usize {
         var count: usize = 0;
         for (self.areas) |area| count += area.done_count;
@@ -426,7 +438,8 @@ pub const SeedChecklist = struct {
 
     // -------------------------------------------------------------------------------------- checklist.toml
 
-    /// checklist.toml's text: the checks marked done and every tracker entry's level. In `allocator`.
+    /// checklist.toml's text: the checks marked done, the collapsed areas, the notes and every tracker entry's level.
+    /// In `allocator`.
     pub fn progressText(self: *const SeedChecklist, allocator: Allocator) error{OutOfMemory}!String {
         var text = String.init(allocator);
         errdefer text.deinit();
@@ -439,6 +452,13 @@ pub const SeedChecklist = struct {
             if (!check.done) continue;
             try text.append("    ");
             try appendQuoted(&text, check.location_name);
+            try text.append(",\n");
+        }
+        try text.append("]\n\n[areas]\n# the areas collapsed in the tab (double-click an area's heading)\ncollapsed = [\n");
+        for (self.areas) |area| {
+            if (!area.collapsed) continue;
+            try text.append("    ");
+            try appendQuoted(&text, area.display_name);
             try text.append(",\n");
         }
         try text.append("]\n\n[notes]\n# the Notes box, one string per line\nlines = [\n");
@@ -466,6 +486,16 @@ pub const SeedChecklist = struct {
                 for (done_value.array) |name_value| if (name_value == .string) try done_names.put(scratch, name_value.string, {});
                 for (self.checks, 0..) |check, check_index| {
                     if (!check.done and done_names.contains(check.location_name)) self.toggleCheck(check_index);
+                }
+            };
+        }
+        if (document.table("areas")) |areas_table| {
+            if (areas_table.get("collapsed")) |collapsed_value| if (collapsed_value == .array) {
+                for (self.areas) |*area| {
+                    area.collapsed = false;
+                    for (collapsed_value.array) |name_value| {
+                        if (name_value == .string and std.mem.eql(u8, name_value.string, area.display_name)) area.collapsed = true;
+                    }
                 }
             };
         }
@@ -657,6 +687,15 @@ test "checklist.toml keeps the checks and the tracker" {
     for (checklist.checks, reloaded.checks) |before, after| try std.testing.expectEqual(before.done, after.done);
     try std.testing.expectEqual(@as(u8, 2), reloaded.tracker_levels[bottles]);
     try std.testing.expectEqualStrings("", reloaded.notes.items);
+    try std.testing.expect(!reloaded.areas[0].collapsed);
+
+    // a collapsed area is kept too
+    checklist.toggleAreaCollapsed(1);
+    var collapsed_text = try checklist.progressText(std.testing.allocator);
+    defer collapsed_text.deinit();
+    try reloaded.applySavedProgress(scratch.allocator(), collapsed_text.slice());
+    try std.testing.expect(!reloaded.areas[0].collapsed);
+    try std.testing.expect(reloaded.areas[1].collapsed);
     try std.testing.expectEqual(@as(usize, 1), reloaded.areas[reloaded.checks[1].area_index].done_count);
 }
 

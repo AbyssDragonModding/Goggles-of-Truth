@@ -14,7 +14,8 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
 ### New
 - **Checklist tab**: a tracker for the seed you're playing. It lists every check of the seed by area, with a
   count of how many you've done in each, and a filter box: type part of an area's name (such as "Temple") to see
-  only those areas. Double-click a check when you've done it: it turns green, shows the
+  only those areas. Double-click an area's heading to fold its checks away or open them again (Collapse All and
+  Expand All do every area); a finished area's heading turns green. Double-click a check when you've done it: it turns green, shows the
   item it held and marks that item on the tracker beside it. The tracker covers your items, upgrades, all 5
   bottles, Gold Skulltula Tokens, songs, Spiritual Stones, Medallions, keys, maps and compasses: click to mark one
   found or to step it up.

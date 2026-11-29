@@ -49,6 +49,8 @@ pub const Message = union(enum) {
     location_areas_changed,
     /// the area filter's text changed (valid during the call)
     area_filter_changed: []const u8,
+    /// Collapse All (true) or Expand All (false)
+    all_areas_collapsed: bool,
 };
 
 gpa: Allocator,
@@ -118,6 +120,8 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.toggle_check", app, onToggleCheck);
     r.actionBind("cl.reload", app, onReload);
     r.actionBind("cl.area_filter", app, onAreaFilterChanged);
+    r.actionBind("cl.collapse_all", app, onCollapseAll);
+    r.actionBind("cl.expand_all", app, onExpandAll);
     inline for (tracker_entries) |entry| r.actionBind("cl.track." ++ entry.id, app, onTrackerClicked);
     const self = &app.checklist_tab;
     self.check_list.setItemColorCallback(app, rowColor);
@@ -130,15 +134,26 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
 
 // ----------------------------------------------------------------------------------------------------- update
 
+/// The loaded checklist, changed in place (null when no seed is loaded).
+fn activeChecklist(self: *ChecklistTab) ?*SeedChecklist {
+    if (self.checklist) |*checklist| return checklist;
+    return null;
+}
+
 /// Changes the model by `message`, saves what changed and shows it.
 pub fn update(app: *App, message: Message) void {
     const self = &app.checklist_tab;
     switch (message) {
         .check_row_activated => |row_index| {
-            const checklist = &(self.checklist orelse return);
+            const checklist = self.activeChecklist() orelse return;
             if (row_index < 0 or row_index >= self.rows.items.len) return;
             switch (self.rows.items[@intCast(row_index)]) {
-                .area_heading => return,
+                .area_heading => |area_index| {
+                    checklist.toggleAreaCollapsed(area_index);
+                    self.saveProgress(app);
+                    self.showCheckList(app);
+                    self.keepAreaHeadingInView(area_index);
+                },
                 .check => |check_index| {
                     const tracked_entry = checklist.toggleCheckAndTrackItem(check_index);
                     self.saveProgress(app);
@@ -149,13 +164,13 @@ pub fn update(app: *App, message: Message) void {
             }
         },
         .tracker_clicked => |entry_index| {
-            const checklist = &(self.checklist orelse return);
+            const checklist = self.activeChecklist() orelse return;
             checklist.stepTracker(entry_index);
             self.saveProgress(app);
             self.showTrackerButton(app, entry_index);
         },
         .notes_edited => |notes_text| {
-            const checklist = &(self.checklist orelse return);
+            const checklist = self.activeChecklist() orelse return;
             checklist.setNotes(notes_text) catch return;
             self.notes_unsaved = true;
             self.notes_quiet_ticks = 0;
@@ -181,6 +196,12 @@ pub fn update(app: *App, message: Message) void {
         .area_filter_changed => |filter_text| {
             self.area_filter.clearRetainingCapacity();
             self.area_filter.appendSlice(self.gpa, std.mem.trim(u8, filter_text, " \t")) catch return;
+            self.showCheckList(app);
+        },
+        .all_areas_collapsed => |collapsed| {
+            const checklist = self.activeChecklist() orelse return;
+            checklist.setAllAreasCollapsed(collapsed);
+            self.saveProgress(app);
             self.showCheckList(app);
         },
         .location_areas_changed => {
@@ -249,7 +270,7 @@ fn scanOnceForAreas(self: *ChecklistTab, app: *App) void {
 }
 
 fn saveProgress(self: *ChecklistTab, app: *App) void {
-    const checklist = &(self.checklist orelse return);
+    const checklist = self.activeChecklist() orelse return;
     checklist.saveProgress(app.env.fs) catch |err| {
         if (self.save_warned) return;
         self.save_warned = true;
@@ -300,7 +321,8 @@ fn showNotes(self: *ChecklistTab, app: *App) void {
     self.notes_editor.setText(app.z(checklist.notes.items));
 }
 
-/// The rows: a heading per area ("Kokiri Forest   3 / 12"), then its checks; only the areas the filter lets through.
+/// The rows: a heading per area ("▾ Kokiri Forest   3 / 12"), then its checks unless it's collapsed; only the
+/// areas the filter lets through.
 fn showCheckList(self: *ChecklistTab, app: *App) void {
     self.check_list.clearItems();
     self.rows.clearRetainingCapacity();
@@ -309,9 +331,21 @@ fn showCheckList(self: *ChecklistTab, app: *App) void {
         if (!areaMatchesFilter(area.display_name, self.area_filter.items)) continue;
         self.rows.append(self.gpa, .{ .area_heading = area_index }) catch return;
         _ = self.check_list.addItem(headingText(app, area));
+        if (area.collapsed) continue;
         for (area.check_start..area.check_start + area.check_count) |check_index| {
             self.rows.append(self.gpa, .{ .check = check_index }) catch return;
             _ = self.check_list.addItem(checkText(app, checklist.checks[check_index]));
+        }
+    }
+}
+
+/// After an area was collapsed or expanded (the list is made again): its heading stays in view. Why not selected
+/// too: selecting a row from code can count as activating it, which would collapse or expand the area again.
+fn keepAreaHeadingInView(self: *ChecklistTab, area_index: usize) void {
+    for (self.rows.items, 0..) |row, row_index| {
+        if (row == .area_heading and row.area_heading == area_index) {
+            self.check_list.scrollToItem(@intCast(row_index));
+            return;
         }
     }
 }
@@ -338,7 +372,8 @@ fn showCheckRow(self: *ChecklistTab, app: *App, row_index: usize, check_index: u
 
 fn headingText(app: *App, area: seedchecklist.AreaGroup) [:0]const u8 {
     const all_done = area.done_count == area.check_count;
-    return app.fmtZ("{s}{s}   {d} / {d}", .{ if (all_done) "\u{2713} " else "", area.display_name, area.done_count, area.check_count });
+    // ▸ a collapsed area (its checks hidden), ▾ an open one
+    return app.fmtZ("{s} {s}{s}   {d} / {d}", .{ if (area.collapsed) "\u{25b8}" else "\u{25be}", if (all_done) "\u{2713} " else "", area.display_name, area.done_count, area.check_count });
 }
 
 fn checkText(app: *App, check: seedchecklist.Check) [:0]const u8 {
@@ -361,13 +396,17 @@ fn showTrackerButton(self: *ChecklistTab, app: *App, entry_index: usize) void {
     button.setStyle(if (checklist.tracker_levels[entry_index] > 0) .primary else .flat);
 }
 
-/// Area headings in the titles' gold, done checks in the theme's success green.
+/// Area headings in the titles' gold (green once every check of the area is done), done checks in the theme's
+/// success green.
 fn rowColor(app: *App, _: r.ListView, row_index: i32) ?r.Color {
     const self = &app.checklist_tab;
     if (row_index < 0 or row_index >= self.rows.items.len) return null;
-    const checklist = self.checklist orelse return null;
+    const checklist = self.activeChecklist() orelse return null;
     return switch (self.rows.items[@intCast(row_index)]) {
-        .area_heading => themes.codeColors().heading,
+        .area_heading => |area_index| blk: {
+            const area = checklist.areas[area_index];
+            break :blk if (area.done_count == area.check_count) themes.codeColors().success else themes.codeColors().heading;
+        },
         .check => |check_index| if (checklist.checks[check_index].done) themes.codeColors().success else null,
     };
 }
@@ -386,6 +425,14 @@ fn onNotesEdited(app: *App, editor: r.TextEditor) void {
 fn onAreaFilterChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
     const filter_input = (sender orelse return).as(r.TextInput) orelse return;
     update(app, .{ .area_filter_changed = filter_input.getText() });
+}
+
+fn onCollapseAll(app: *App, _: ?r.Widget, _: [:0]const u8) void {
+    update(app, .{ .all_areas_collapsed = true });
+}
+
+fn onExpandAll(app: *App, _: ?r.Widget, _: [:0]const u8) void {
+    update(app, .{ .all_areas_collapsed = false });
 }
 
 fn onReload(app: *App, _: ?r.Widget, _: [:0]const u8) void {

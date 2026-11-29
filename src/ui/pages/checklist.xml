@@ -20,8 +20,12 @@
 				<Button Text="Scan Game" Style="Flat" OnClicked="rando.scan" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Read the game, so every check is listed under its own area (without a scan, only what a check's name says is used)."/>
 				<Button Text="Reload" Style="Flat" OnClicked="cl.reload" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Read the seed's spoiler log and checklist.toml again (for the seed switched on now)."/>
 			</HBox>
-			<TextInput Name="cl_area_filter" Placeholder="Filter areas (type part of a name, such as Kokiri or Temple)" OnChanged="cl.area_filter" Tooltip="Shows only the areas whose name holds what you type (capital letters don't matter). Empty shows every area."/>
-			<ListView Name="cl_check_list" OnActivated="cl.toggle_check" Slot.Fill="1" Tooltip="Double-click a check to mark it done (it turns green, shows its item and marks the item on the tracker); double-click it again to undo."/>
+			<HBox Spacing="10">
+				<TextInput Name="cl_area_filter" Placeholder="Filter areas (type part of a name, such as Kokiri or Temple)" OnChanged="cl.area_filter" Slot.Fill="1" Tooltip="Shows only the areas whose name holds what you type (capital letters don't matter). Empty shows every area."/>
+				<Button Text="Collapse All" Style="Flat" OnClicked="cl.collapse_all" Slot.Auto="true" Tooltip="Hide every area's checks, leaving only the headings. Double-click a heading to open that area."/>
+				<Button Text="Expand All" Style="Flat" OnClicked="cl.expand_all" Slot.Auto="true" Tooltip="Show every area's checks again."/>
+			</HBox>
+			<ListView Name="cl_check_list" OnActivated="cl.toggle_check" Slot.Fill="1" Tooltip="Double-click a check to mark it done (it turns green, shows its item and marks the item on the tracker); double-click it again to undo. Double-click an area's heading to collapse or expand it."/>
 		</VBox>
 	</Border>
 	<!-- The notes and the item tracker -->
