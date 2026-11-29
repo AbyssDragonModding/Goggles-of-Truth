@@ -7,6 +7,7 @@
 
 const std = @import("std");
 const world_mod = @import("../game/world.zig");
+const filecache = @import("filecache.zig");
 const Allocator = std.mem.Allocator;
 
 /// The failure modes of a patch. NotAsExpected: a game file isn't laid out as the patch expects (the Progress
@@ -25,10 +26,21 @@ pub const Latest = struct {
 };
 
 pub const Patched = struct {
+    /// the new bytes, unpacked (empty for a finished file: see `finished`)
     data: []const u8,
     dictionary: ?[]const u8,
     /// false for the few files the game reads uncompressed (AINB logic modules, some .bgyml)
     compressed: bool,
+    /// A file taken whole from the file cache (emitFinished): written as it is, never compressed again.
+    finished: ?filecache.FinishedFile = null,
+    /// Set by `storeWhenFinished`: once compressed, the file is also kept in the file cache under this key, so a
+    /// later seed can take it whole (emitFinished).
+    store_finished_as: ?[32]u8 = null,
+
+    /// The file's length unpacked (for the size table).
+    pub fn unpackedLen(self: Patched) u64 {
+        return if (self.finished) |f| f.unpacked_len else self.data.len;
+    }
 };
 
 /// Why two allocators: a patch step decompresses originals, parses them into trees and builds intermediate copies,
@@ -71,7 +83,17 @@ pub const PatchSet = struct {
 
     /// Like `read`, with an original's bytes allocated in `allocator` (a fileArena) instead of the step's scratch.
     pub fn readInto(self: *Self, allocator: Allocator, rel: []const u8) PatchError!Latest {
-        if (self.current.get(rel)) |p| return Latest{ .data = p.data, .dictionary = p.dictionary };
+        if (self.current.get(rel)) |p| {
+            // a finished file is only kept compressed: a later patch of it gets it unpacked
+            if (p.finished) |f| {
+                const d = self.world.zs.decompress(allocator, f.compressed) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => return error.InvalidData,
+                };
+                return Latest{ .data = d.data, .dictionary = d.dictionary };
+            }
+            return Latest{ .data = p.data, .dictionary = p.dictionary };
+        }
         if (std.mem.endsWith(u8, rel, ".zs")) {
             const d = try self.world.readZs(allocator, rel);
             return Latest{ .data = d.data, .dictionary = d.dictionary };
@@ -98,7 +120,7 @@ pub const PatchSet = struct {
     /// version the patch started from: the first time a file is emitted its length is kept for the size table.
     pub fn emit(self: *Self, rel: []const u8, original: []const u8, new: []const u8, dictionary: ?[]const u8, compressed: bool) PatchError!void {
         if (!self.original_len.contains(rel)) {
-            const before = if (self.current.get(rel)) |p| p.data.len else original.len;
+            const before = if (self.current.get(rel)) |p| p.unpackedLen() else original.len;
             const key = self.keep.dupe(u8, rel) catch return error.OutOfMemory;
             self.original_len.put(key, before) catch return error.OutOfMemory;
         }
@@ -113,6 +135,22 @@ pub const PatchSet = struct {
     /// Like emit, for a .zs file (compressed with its dictionary).
     pub fn emitZs(self: *Self, rel: []const u8, original: Latest, new: []const u8) PatchError!void {
         return self.emit(rel, original.data, new, original.dictionary, true);
+    }
+
+    /// Records `finished` (from the file cache, allocated in `keep`) as the new version of .zs file `rel`, written to
+    /// the mod as it is. `rel` must not have been emitted before (a finished file stands for the game's original
+    /// patched, not for an earlier step's output).
+    pub fn emitFinished(self: *Self, rel: []const u8, finished: filecache.FinishedFile) PatchError!void {
+        if (self.current.contains(rel)) return error.NotAsExpected;
+        const key = self.keep.dupe(u8, rel) catch return error.OutOfMemory;
+        self.original_len.put(key, std.math.cast(usize, finished.original_unpacked_len) orelse return error.InvalidData) catch return error.OutOfMemory;
+        self.current.put(key, Patched{ .data = "", .dictionary = null, .compressed = true, .finished = finished }) catch return error.OutOfMemory;
+    }
+
+    /// Asks for file `rel` (just emitted) to be kept in the file cache under `key` once it is compressed. A later
+    /// emit of `rel` drops the request, since the file is then something else.
+    pub fn storeWhenFinished(self: *Self, rel: []const u8, key: [32]u8) void {
+        if (self.current.getPtr(rel)) |p| p.store_finished_as = key;
     }
 
     /// The changed files' paths, sorted.

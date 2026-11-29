@@ -12,6 +12,7 @@ const std = @import("std");
 const host = @import("../platform/host.zig");
 const nup = @import("../formats/nup.zig");
 const fsmod = @import("../core/fs.zig");
+const hash = @import("../core/hash.zig");
 const Progress = @import("../core/Progress.zig");
 const Allocator = std.mem.Allocator;
 const Fs = fsmod.Fs;
@@ -156,6 +157,16 @@ pub fn findRomfs(fs: Fs, allocator: Allocator, chosen: []const u8) error{OutOfMe
     }
     return null;
 }
+
+/// A game file's size and a digest of its bytes (GameFiles.contentIdentity). The digest's kind is part of it, so a
+/// SHA-256 from a .nup and a BLAKE3 of a folder's file are never taken for one another.
+pub const ContentIdentity = struct {
+    digest_kind: DigestKind,
+    size: u64,
+    digest: [32]u8,
+
+    pub const DigestKind = enum(u8) { sha256 = 1, blake3 = 2 };
+};
 
 /// One entry of a .nup folder: its name and whether it is a folder.
 const NupEntry = struct {
@@ -310,6 +321,27 @@ pub const GameFiles = struct {
         defer allocator.free(clean);
         if (clean.len == 0) return allocator.dupe(u8, self.romfs);
         return fsmod.join(allocator, &.{ self.romfs, clean });
+    }
+
+    /// What romfs file `rel` holds, told cheaply: its size and a digest of its bytes. A .nup keeps every file's SHA-256
+    /// in its index, so nothing is read; a file of an extracted romfs is read and hashed with BLAKE3 (about 30 ms
+    /// for a 65 MB file on any x86_64, where SHA-256 can take 130 without SHA instructions). Used to
+    /// tell whether a file the cache made from this one before was made from the same bytes.
+    pub fn contentIdentity(self: *const Self, allocator: Allocator, rel: []const u8) GameFilesError!ContentIdentity {
+        switch (self.kind) {
+            .folder => {
+                const bytes = try self.read(allocator, rel);
+                defer allocator.free(bytes);
+                return ContentIdentity{ .digest_kind = .blake3, .size = bytes.len, .digest = hash.blake3(bytes) };
+            },
+            .nup => {
+                const clean = relPath(allocator, rel) catch return error.OutOfMemory;
+                defer allocator.free(clean);
+                const index = self.files.get(clean) orelse return error.FileNotFound;
+                const info = self.reader.?.files[index];
+                return ContentIdentity{ .digest_kind = .sha256, .size = info.size, .digest = info.sha256 };
+            },
+        }
     }
 
     /// The bytes of romfs file `rel` (checked against its SHA-256 in a .nup). Allocated with `allocator`.

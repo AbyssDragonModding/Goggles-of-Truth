@@ -61,6 +61,14 @@ pub fn sha256(data: []const u8) [32]u8 {
     return out;
 }
 
+/// BLAKE3 of `data`: for large files (the file cache's finished files). Several times faster than SHA-256 on a CPU
+/// without SHA instructions (about 2 GB/s on baseline x86_64, where SHA-256 and XxHash3 do about 0.5).
+pub fn blake3(data: []const u8) [32]u8 {
+    var out: [32]u8 = undefined;
+    std.crypto.hash.Blake3.hash(data, &out, .{});
+    return out;
+}
+
 /// Lower-case hexadecimal of a digest.
 pub fn hexLower(digest: [32]u8) [64]u8 {
     var out: [64]u8 = undefined;
