@@ -123,15 +123,11 @@ fn ocarinasInChests(allocator: Allocator, world: *World, plan: *fill.Plan, clone
     for (placed, 0..) |maybe, i| {
         const item = maybe orelse continue;
         if (locs[i].kind != .chest) continue;
-        // a progressive Ocarina's chest shows either tier (the conditional chest)
+        // a progressive Ocarina's chest holds the line's stand-in item, which the item get turns into the Ocarina
+        // (progressive_pickups.zig): no display actor to swap
+        if (fill.progressiveChainOf(plan, item) != null) continue;
         const single = [_][]const u8{world.items.name(item)};
-        var keys: []const []const u8 = &single;
-        if (fill.progressiveChainOf(plan, item)) |chain| {
-            const tier_keys = allocator.alloc([]const u8, chain.tiers.len) catch return error.OutOfMemory;
-            for (chain.tiers, 0..) |tier, t| tier_keys[t] = tier.key;
-            keys = tier_keys;
-        }
-        for (keys) |key| {
+        for (single) |key| {
             const base = World.wornEquipmentBase(key) orelse continue;
             const display_actor = (try cloner.chestDisplayActor(base)) orelse continue;
             const real_actor = (try world.actorFor(allocator, key, .event)) orelse continue;
@@ -282,7 +278,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     const stand_in_needs = try progressive_pickups.needsOf(a, world, placed);
     const stand_ins = try progressive_pickups.build(world, &patches, &cloner, stand_in_needs, progress);
     patches.endStep();
-    if (stand_ins > 0) progress.log("Progressive items: {d} stand-in items for copies on the ground and on shop shelves ({d} shelves)", .{ stand_ins, stand_in_needs.shelves.len });
+    if (stand_ins > 0) progress.log("Progressive items: {d} stand-in items for copies on the ground, in chests and on shop shelves ({d} shelves)", .{ stand_ins, stand_in_needs.shelves.len });
 
     // Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
     // area (matchKeepAwayAreasToChests)
@@ -763,7 +759,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     patches.endStep();
     // Title Screen Subtitle: the randomizer's name under the title screen's logo (titlelogo.zig)
     if (st.flag(.title_subtitle)) {
-        try titlelogo.patchTitleSubtitle(world, &patches, progress);
+        try titlelogo.patchTitleSubtitle(world, &patches, inputs.cache, progress);
         patches.endStep();
     }
     if (!st.is(.shuffle_songs, "vanilla")) try qol.patchSongTeaching(world, &patches, progress);
@@ -1105,24 +1101,27 @@ fn patchActor(
                     _ = dyn.remove("GetEventName");
                 }
             }
-            // the chest that checks what the player owns, of the wanted size, in this chest's place: the other chests
-            // ignore Drop__CheckActor (world.conditionalChestActor, pickups.bigTierChest)
-            const conditional_actor = try checkingChestOf(cloner, original_chest, wanted_size, size_matches, progress);
+            // A progressive item: its line's stand-in item, as on the ground, which the item get turns into the next
+            // tier (progressive_pickups.zig). Why not the game's conditional chest (owns Drop__CheckActor ->
+            // Drop__DropActor_Substitute) as before 0.8.5: with the Fairy Ocarina bought from a shelf, the Mido's
+            // House chest gave the Fairy Ocarina again (0.8.5 test report, seed XYYQ7WMQZV), and it could only
+            // choose between two tiers. The stand-in is exact for every tier.
             if (fill.progressiveChainOf(plan, item)) |chain| {
-                const chest_actor = conditional_actor orelse
-                    return progress.fail(error.NotAsExpected, "{s} can't choose a tier of {s} (no conditional version of its chest)", .{ loc.name, name });
-                try actor.put(a, "Gyaml", .{ .string = chest_actor });
-                // the game's conditional chest makes one check (logic/progressive.zig): own the tier below the top
-                // one -> the top one, else that tier below. Two tiers: exact. Three: the fill only puts a copy in a
-                // chest the logic can't reach without the first tier
-                const fallback = chain.chestFallbackTier();
-                const top = &chain.tiers[chain.tiers.len - 1];
-                try dyn.put(a, "Drop__DropActor", .{ .string = try chestShownActorOf(a, world, plan, cloner, fallback.key, progress) });
-                try dyn.put(a, "Drop__CheckActor", .{ .string = fallback.pouch_actor });
-                try dyn.put(a, "Drop__DropActor_Substitute", .{ .string = try chestShownActorOf(a, world, plan, cloner, top.key, progress) });
+                if (world_mod.chestOfSize(original_chest, wanted_size)) |sized| {
+                    if (!std.mem.eql(u8, sized, original_chest)) try actor.put(a, "Gyaml", .{ .string = sized });
+                }
+                try dyn.put(a, "Drop__DropActor", .{ .string = chain.ground_pickup_item });
+                _ = dyn.remove("Drop__CheckActor");
+                _ = dyn.remove("Drop__DropActor_Substitute");
                 return;
             }
-            const needs = if (refills and conditional_actor != null) fill.refillContainer(name) else null;
+            // the chest that checks what the player owns, of the wanted size, in this chest's place: the other chests
+            // ignore Drop__CheckActor (world.conditionalChestActor, pickups.bigTierChest)
+            const conditional_actor = if (refills and fill.refillContainer(name) != null)
+                try checkingChestOf(cloner, original_chest, wanted_size, size_matches, progress)
+            else
+                null;
+            const needs = if (conditional_actor != null) fill.refillContainer(name) else null;
             if (needs) |container| {
                 if (world.actorExists(container)) {
                     try actor.put(a, "Gyaml", .{ .string = conditional_actor.? });
@@ -1332,7 +1331,7 @@ fn restOnOriginalModelBottom(a: Allocator, cloner: *pickups.PickupCloner, actor:
 
 /// `data` compressed with `dictionary`: through the file cache when there is one (the bytes are the same).
 fn compressFile(allocator: Allocator, world: *World, cache: ?*filecache.FileCache, data: []const u8, dictionary: ?[]const u8) zstd.ZstdError![]u8 {
-    if (cache) |c| return c.compress(allocator, &world.zs, data, dictionary);
+    if (cache) |c| return c.compress(allocator, &world.zs, data, dictionary, null);
     return world.zs.compress(allocator, data, dictionary);
 }
 
@@ -1346,13 +1345,14 @@ fn writeFiles(gpa: Allocator, a: Allocator, world: *World, patches: *patchset.Pa
     const s = patches.allocator;
     const paths = try patches.sortedPaths(a);
 
-    // one job per compressed file, in path order (job_of[i]: the job of paths[i], or null for a file written as it is)
+    // one job per compressed file, in path order (job_of[i]: the job of paths[i], or null for a file written as it is:
+    // uncompressed, or finished from the file cache)
     var jobs: std.ArrayList(compressor.Job) = .empty;
     const job_of = a.alloc(?usize, paths.len) catch return error.OutOfMemory;
     for (paths, 0..) |rel, i| {
         const p = patches.current.get(rel).?;
         job_of[i] = null;
-        if (!p.compressed) continue;
+        if (!p.compressed or p.finished != null) continue;
         job_of[i] = jobs.items.len;
         jobs.append(a, compressor.Job{ .data = p.data, .dictionary = p.dictionary }) catch return error.OutOfMemory;
     }
@@ -1366,7 +1366,7 @@ fn writeFiles(gpa: Allocator, a: Allocator, world: *World, patches: *patchset.Pa
     for (paths, 0..) |rel, i| {
         defer patches.endStep();
         const p = patches.current.get(rel).?;
-        var bytes_out: []const u8 = p.data;
+        var bytes_out: []const u8 = if (p.finished) |f| f.compressed else p.data;
         if (job_of[i]) |k| {
             const job = &jobs.items[k];
             if (job.failure) |err| switch (err) {
@@ -1377,13 +1377,20 @@ fn writeFiles(gpa: Allocator, a: Allocator, world: *World, patches: *patchset.Pa
         }
         try writeOne(s, world, out_romfs, rel, bytes_out, progress);
         if (job_of[i]) |k| {
+            // a file a patch asked to keep whole (patchset.storeWhenFinished): stored before its bytes are freed
+            if (p.store_finished_as) |finished_key| if (cache) |c| c.storeFinished(gpa, finished_key, .{
+                .compressed = bytes_out,
+                .unpacked_len = p.data.len,
+                .original_unpacked_len = patches.original_len.get(rel).?,
+            });
             gpa.free(jobs.items[k].out.?);
             jobs.items[k].out = null;
         }
         const key = if (std.mem.endsWith(u8, rel, ".zs")) rel[0 .. rel.len - 3] else rel;
         if (restbl.get(key)) |old| {
             const before = patches.original_len.get(rel).?;
-            if (p.data.len > before) restbl.set(key, old + @as(u32, @intCast(p.data.len - before))) catch return error.OutOfMemory;
+            const unpacked_len = p.unpackedLen();
+            if (unpacked_len > before) restbl.set(key, old + @as(u32, @intCast(unpacked_len - before))) catch return error.OutOfMemory;
         }
         written.append(a, rel) catch return error.OutOfMemory;
     }

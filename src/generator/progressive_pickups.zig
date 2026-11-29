@@ -9,10 +9,12 @@
 //! add), the hook keyitems.zig already uses, and every purchase ActionGuide:ActionGuideForShop (DisplayShop, after the
 //! purchase's autosave). So the item is a stand-in that the hook turns into the next tier:
 //!
-//! - Ground: each upgrade line with a copy on the ground gets its own item, "Progressive <line>"
-//!   (progressive.Chain.ground_pickup_item, "Item_Prog_<line>"), shared by all its copies there. Its world pickup is
-//!   built like any other (pickups.worldActor: a rupee's body), with PlayGetEventManyTimes, so the second copy's item
-//!   get plays too. The hook clears its IsGet flag once applied, so the next copy sets it again.
+//! - Ground and chests: each upgrade line with a copy on the ground or in a chest gets its own item, "Progressive
+//!   <line>" (progressive.Chain.ground_pickup_item, "Item_Prog_<line>"), shared by all those copies. Its world pickup
+//!   is built like any other (pickups.worldActor: a rupee's body), with PlayGetEventManyTimes, so the second copy's
+//!   item get plays too; a chest drops the item itself (since 0.8.5: the game's conditional chest, which checked one
+//!   tier, gave the Fairy Ocarina again after one was bought). The hook clears its IsGet flag once applied, so the
+//!   next copy sets it again.
 //! - Shelves: each shelf selling a progressive item gets its own item, "Item_PS<n>_<line>" (Shelf). Why not the
 //!   line's: a bought shelf is hidden by its item's IsGet flag (patches.zig), so that flag must stay set and be the
 //!   shelf's alone. The hook marks it applied in a saved flag of its own instead, "RandoProgApplied.<item>", as the
@@ -99,7 +101,7 @@ pub const Shelf = struct {
 
 /// What this seed needs: the lines with a copy on the ground, and the shelves selling one.
 pub const Needs = struct {
-    /// in progressive.chains order
+    /// the lines with a copy on the ground or in a chest, in progressive.chains order
     ground_lines: []const *const progressive.Chain,
     /// in location order
     shelves: []const Shelf,
@@ -123,7 +125,8 @@ pub fn needsOf(allocator: Allocator, world: *const World, placed: []const ?ItemI
         const item = maybe orelse continue;
         const chain = progressive.chainOfProgressiveItem(world.items.name(item)) orelse continue;
         const loc = &world.locations.items[i];
-        if (fill.isGroundSpot(loc)) {
+        // a chest gives the same stand-in as the ground (patches.zig: the game's conditional chest gave the wrong tier)
+        if (fill.isGroundSpot(loc) or loc.kind == .chest) {
             for (&progressive.chains, 0..) |*line, k| {
                 if (line == chain) on_ground[k] = true;
             }

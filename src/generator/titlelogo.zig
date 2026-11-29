@@ -14,7 +14,10 @@
 //! with a warning. Other languages' logos (Japanese, Korean, Chinese) are left as they are.
 //!
 //! Cost: Common...bntx.zs is about 65 MB (244 MB unpacked), so every seed carries a copy of it. The line is the same
-//! in every seed, so the file cache (filecache.zig) compresses it once and reuses it after that.
+//! in every seed, so each finished archive is kept in the file cache (filecache.zig, "finished files") under a key
+//! of what decides it (finishedArchiveKey): later seeds copy it into the mod without unpacking, drawing or
+//! compressing anything (0.6 to 1.1 s a seed before 0.8.5). When it isn't there or doesn't check out, the archive is
+//! drawn and compressed as without the cache, and kept for the next seed.
 //!
 //! The letters: title_subtitle.pgm, the line set in Hylia Serif Beta (a fan-made font after the Zelda titles' lettering,
 //! by Omni Jacala, http://artsyomni.com/hyliaserif; THIRD_PARTY.md), already at the logo's block grid: 293 x 18
@@ -26,9 +29,13 @@ const std = @import("std");
 const bntx = @import("../formats/bntx.zig");
 const astc = @import("../formats/astc.zig");
 const patchset = @import("patchset.zig");
+const filecache = @import("filecache.zig");
+const zstd = @import("../formats/zstd.zig");
+const gamefiles = @import("../game/gamefiles.zig");
 const Progress = @import("../core/Progress.zig");
 const World = @import("../game/world.zig").World;
 const PatchError = patchset.PatchError;
+const Sha256 = std.crypto.hash.sha2.Sha256;
 
 pub const subtitle = "Goggles of Truth Randomizer";
 const texture_folder = "UI/Layout2Archive";
@@ -115,7 +122,8 @@ fn blockAt(data: []u8, texture: bntx.Texture, bx: u32, by: u32) *[astc.block_siz
 
 /// Every seed: the subtitle under the English title logo, in each archive holding it. An archive whose picture isn't as
 /// expected is left as it is, with a warning.
-pub fn patchTitleSubtitle(world: *World, patches: *patchset.PatchSet, progress: *Progress) PatchError!void {
+/// `cache`: where finished archives are reused from and kept (null: always drawn and compressed).
+pub fn patchTitleSubtitle(world: *World, patches: *patchset.PatchSet, cache: ?*filecache.FileCache, progress: *Progress) PatchError!void {
     const a = patches.allocator;
     const names = world.files.listDir(a, texture_folder) catch {
         progress.log("warning: title screen: {s} not found; no subtitle", .{texture_folder});
@@ -133,9 +141,100 @@ pub fn patchTitleSubtitle(world: *World, patches: *patchset.PatchSet, progress: 
             progress.log("warning: title screen: no {s}..{s} texture archive", .{ prefix, texture_archive_suffix });
             continue;
         };
-        if (try drawInArchive(patches, archive, progress)) drawn += 1;
+        if (try subtitleArchive(patches, cache, archive, progress)) drawn += 1;
     }
     if (drawn > 0) progress.log("Title screen: \"{s}\" under the logo ({d} texture archives)", .{ subtitle, drawn });
+}
+
+/// Raised whenever the drawing changes in a way the key's other parts don't show (how drawSubtitle or
+/// astc.solidBlock lay out the blocks, which texture is drawn into, the picture checks): old finished archives are
+/// then never reused.
+const finished_archive_version = "1";
+
+/// Everything that decides a finished archive's bytes (finishedArchiveKey).
+pub const FinishedArchiveInputs = struct {
+    /// the archive's romfs path
+    archive: []const u8,
+    /// the game's original compressed archive
+    original: gamefiles.ContentIdentity,
+    /// the game's zstd dictionaries (zstd.Context.dictionariesDigest)
+    dictionaries_digest: u64,
+    /// the line's picture (title_subtitle.pgm)
+    picture_file: []const u8,
+    placement: Placement,
+    color: astc.Rgba,
+    min_coverage: u8,
+    zstd_level: c_int,
+    zstd_library_version: u32,
+};
+
+/// The file cache key of a finished archive: a SHA-256 of what decides its bytes, each part written with its length
+/// or at a fixed size so no two sets of inputs read the same. (The large parts come in as digests, so this hashes
+/// a few KB.)
+pub fn finishedArchiveKey(inputs: FinishedArchiveInputs) [32]u8 {
+    var hasher = Sha256.init(.{});
+    hasher.update("goggles-title-subtitle ");
+    hasher.update(finished_archive_version);
+    hasher.update("|");
+    updateWithNumber(&hasher, inputs.archive.len);
+    hasher.update(inputs.archive);
+    hasher.update(&[_]u8{@intFromEnum(inputs.original.digest_kind)});
+    updateWithNumber(&hasher, inputs.original.size);
+    hasher.update(&inputs.original.digest);
+    updateWithNumber(&hasher, inputs.dictionaries_digest);
+    updateWithNumber(&hasher, inputs.picture_file.len);
+    hasher.update(inputs.picture_file);
+    updateWithNumber(&hasher, inputs.placement.top_block);
+    updateWithNumber(&hasher, inputs.placement.center_block);
+    hasher.update(&[_]u8{ inputs.color.r, inputs.color.g, inputs.color.b, inputs.color.a, inputs.min_coverage });
+    updateWithNumber(&hasher, @as(u64, @bitCast(@as(i64, inputs.zstd_level))));
+    updateWithNumber(&hasher, inputs.zstd_library_version);
+    var key: [32]u8 = undefined;
+    hasher.final(&key);
+    return key;
+}
+
+fn updateWithNumber(hasher: *Sha256, value: u64) void {
+    var number_bytes: [8]u8 = undefined;
+    std.mem.writeInt(u64, &number_bytes, value, .little);
+    hasher.update(&number_bytes);
+}
+
+/// The key of texture archive `archive` as this game and program would make it, or null when the original can't be
+/// told (then it is drawn as without the cache, and the drawing reports any problem).
+fn finishedArchiveKeyOf(world: *World, allocator: std.mem.Allocator, archive: []const u8) error{OutOfMemory}!?[32]u8 {
+    const original = world.files.contentIdentity(allocator, archive) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => return null,
+    };
+    return finishedArchiveKey(FinishedArchiveInputs{
+        .archive = archive,
+        .original = original,
+        .dictionaries_digest = world.zs.dictionariesDigest(),
+        .picture_file = subtitle_picture_file,
+        .placement = english_logo_placement,
+        .color = subtitle_color,
+        .min_coverage = min_coverage,
+        .zstd_level = zstd.level,
+        .zstd_library_version = zstd.libraryVersion(),
+    });
+}
+
+/// The subtitle in texture archive `archive`: the finished archive from the file cache when it has it, else drawn
+/// (and kept in the cache once compressed). False (with a warning) when it can't be drawn.
+fn subtitleArchive(patches: *patchset.PatchSet, cache: ?*filecache.FileCache, archive: []const u8, progress: *Progress) PatchError!bool {
+    const file_cache = cache orelse return drawInArchive(patches, archive, progress);
+    // a finished archive stands for the game's original with the line, not for an earlier step's version
+    if (patches.current.contains(archive)) return drawInArchive(patches, archive, progress);
+    const key = (try finishedArchiveKeyOf(patches.world, patches.allocator, archive)) orelse return drawInArchive(patches, archive, progress);
+    // why `keep`: the finished archive is written to the mod after every step, so it must outlive this one
+    if (try file_cache.loadFinished(patches.keep, key)) |finished| {
+        try patches.emitFinished(archive, finished);
+        return true;
+    }
+    if (!try drawInArchive(patches, archive, progress)) return false;
+    patches.storeWhenFinished(archive, key);
+    return true;
 }
 
 /// The subtitle drawn into the logo of texture archive `archive`; false (with a warning) when it can't be.
@@ -210,4 +309,40 @@ test "the subtitle is drawn at its placement, inked blocks only" {
 
     // a placement past the picture's edge: nothing is drawn
     try std.testing.expectError(error.NoRoom, drawSubtitle(data, texture, subtitlePicture(), .{ .top_block = 310, .center_block = 220 }));
+}
+
+test "the finished archive's key changes with each thing that decides the archive" {
+    const base = FinishedArchiveInputs{
+        .archive = "UI/Layout2Archive/Common.Product.bntx.zs",
+        .original = .{ .digest_kind = .blake3, .size = 67_000_000, .digest = @splat(7) },
+        .dictionaries_digest = 0x1234,
+        .picture_file = subtitle_picture_file,
+        .placement = english_logo_placement,
+        .color = subtitle_color,
+        .min_coverage = min_coverage,
+        .zstd_level = 16,
+        .zstd_library_version = 10507,
+    };
+    const base_key = finishedArchiveKey(base);
+    try std.testing.expectEqualSlices(u8, &base_key, &finishedArchiveKey(base));
+
+    var changed: [11]FinishedArchiveInputs = @splat(base);
+    changed[0].archive = "UI/Layout2Archive/Title.Product.bntx.zs";
+    changed[1].original.size += 1;
+    changed[2].original.digest[31] ^= 1;
+    changed[3].original.digest_kind = .sha256;
+    changed[4].dictionaries_digest += 1;
+    changed[5].picture_file = "P5\n1 1\n255\n\xff";
+    changed[6].placement.top_block += 1;
+    changed[7].color.g +%= 1;
+    changed[8].min_coverage += 1;
+    changed[9].zstd_level = 17;
+    changed[10].zstd_library_version = 10508;
+    for (changed, 0..) |inputs, i| {
+        const key = finishedArchiveKey(inputs);
+        if (std.mem.eql(u8, &key, &base_key)) {
+            std.debug.print("change {d} left the key the same\n", .{i});
+            return error.TestUnexpectedResult;
+        }
+    }
 }

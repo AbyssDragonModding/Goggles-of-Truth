@@ -62,10 +62,45 @@ pub fn decompressPlain(allocator: std.mem.Allocator, src: []const u8) ZstdError!
     return decompressWith(allocator, src, null);
 }
 
+/// One thread's zstd compression context, kept from one file to the next.
+///
+/// Why: a level-16 context holds tens of MB of tables. Made anew for every file, each compression asked the system
+/// for that much fresh memory, and on Windows threads that touch new memory at the same time wait on each other:
+/// a seed's 150 compressions on 24 threads overlapped only about 4.6 times (0.8.5 measurement: 6.0 s of work in
+/// 1.3 s). zstd resets a reused context's parameters for every call, so the output is the same either way.
+pub const ReusableCompression = struct {
+    cctx: ?*ZSTD_CCtx = null,
+
+    pub fn deinit(self: *ReusableCompression) void {
+        if (self.cctx) |c| _ = ZSTD_freeCCtx(c);
+        self.cctx = null;
+    }
+
+    fn context(self: *ReusableCompression) ZstdError!*ZSTD_CCtx {
+        if (self.cctx == null) self.cctx = ZSTD_createCCtx();
+        return self.cctx orelse error.OutOfMemory;
+    }
+};
+
+/// A compression context from `reusable`, or a new one freed by `releaseCompression` (null: none to reuse).
+fn takeCompression(reusable: ?*ReusableCompression) ZstdError!*ZSTD_CCtx {
+    if (reusable) |r| return r.context();
+    return ZSTD_createCCtx() orelse error.OutOfMemory;
+}
+
+fn releaseCompression(reusable: ?*ReusableCompression, cctx: *ZSTD_CCtx) void {
+    if (reusable == null) _ = ZSTD_freeCCtx(cctx);
+}
+
 /// Compresses without a dictionary.
 pub fn compressPlain(allocator: std.mem.Allocator, src: []const u8) ZstdError![]u8 {
-    const cctx = ZSTD_createCCtx() orelse return error.OutOfMemory;
-    defer _ = ZSTD_freeCCtx(cctx);
+    return compressPlainReusing(allocator, src, null);
+}
+
+/// Like compressPlain, in `reusable`'s context (null: a new one).
+pub fn compressPlainReusing(allocator: std.mem.Allocator, src: []const u8, reusable: ?*ReusableCompression) ZstdError![]u8 {
+    const cctx = try takeCompression(reusable);
+    defer releaseCompression(reusable, cctx);
     const out = allocator.alloc(u8, ZSTD_compressBound(src.len)) catch return error.OutOfMemory;
     errdefer allocator.free(out);
     const n = ZSTD_compressCCtx(cctx, out.ptr, out.len, src.ptr, src.len, level);
@@ -179,6 +214,23 @@ pub const Context = struct {
         return null;
     }
 
+    /// A digest of every dictionary (names and bytes), in their order. Files made with them are only the same when the
+    /// dictionaries are, so a cache of finished files keys on it. XxHash3: they are a few hundred KB in all.
+    pub fn dictionariesDigest(self: *const Self) u64 {
+        var hasher = std.hash.XxHash3.init(0);
+        var length_bytes: [8]u8 = undefined;
+        for (self.dictionaries.items) |d| {
+            // why the lengths: so one dictionary's name can never run into the next one's bytes and look the same
+            std.mem.writeInt(u64, &length_bytes, d.name.len, .little);
+            hasher.update(&length_bytes);
+            hasher.update(d.name);
+            std.mem.writeInt(u64, &length_bytes, d.data.len, .little);
+            hasher.update(&length_bytes);
+            hasher.update(d.data);
+        }
+        return hasher.final();
+    }
+
     pub const Decompressed = struct {
         data: []u8,
         /// The name of the dictionary the frame was made with (owned by the Context), or null for none.
@@ -207,7 +259,12 @@ pub const Context = struct {
 
     /// Compresses a patched file with the dictionary its original used (null: none).
     pub fn compress(self: *Self, allocator: std.mem.Allocator, data: []const u8, dictionary: ?[]const u8) ZstdError![]u8 {
-        const name = dictionary orelse return compressPlain(allocator, data);
+        return self.compressReusing(allocator, data, dictionary, null);
+    }
+
+    /// Like compress, in `reusable`'s context (null: a new one). The bytes are the same either way.
+    pub fn compressReusing(self: *Self, allocator: std.mem.Allocator, data: []const u8, dictionary: ?[]const u8, reusable: ?*ReusableCompression) ZstdError![]u8 {
+        const name = dictionary orelse return compressPlainReusing(allocator, data, reusable);
         const dict = self.byName(name) orelse return error.UnknownDictionary;
 
         // The compression dictionary is built once, on first use. Several threads compress at once only after
@@ -215,8 +272,8 @@ pub const Context = struct {
         if (dict.cdict == null) dict.cdict = ZSTD_createCDict(dict.data.ptr, dict.data.len, level);
         const cdict = dict.cdict orelse return error.OutOfMemory;
 
-        const cctx = ZSTD_createCCtx() orelse return error.OutOfMemory;
-        defer _ = ZSTD_freeCCtx(cctx);
+        const cctx = try takeCompression(reusable);
+        defer releaseCompression(reusable, cctx);
         const out = allocator.alloc(u8, ZSTD_compressBound(data.len)) catch return error.OutOfMemory;
         errdefer allocator.free(out);
         const n = ZSTD_compress_usingCDict(cctx, out.ptr, out.len, data.ptr, data.len, cdict);

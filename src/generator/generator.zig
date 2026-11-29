@@ -323,9 +323,12 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     }, progress) catch |err| return patchError(err, progress);
     if (cache) |c| {
         progress.log("File cache: {d} of {d} large files reused, {d} compressed and stored", .{ c.hits, c.hits + c.misses, c.misses });
+        if (c.finished_reused + c.finished_stored > 0) {
+            progress.log("File cache: {d} finished file(s) reused, {d} stored", .{ c.finished_reused, c.finished_stored });
+        }
         if (c.replaced > 0) progress.log("File cache: {d} damaged file(s) made again", .{c.replaced});
         if (c.warning) |w| progress.log("warning: the file cache is off for this seed: {s}", .{w});
-        if (c.misses > 0 and c.warning == null) c.trim(gpa);
+        if ((c.misses > 0 or c.finished_stored > 0) and c.warning == null) c.trim(gpa);
     }
 
     if (st.flag(.create_spoiler)) {

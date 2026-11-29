@@ -1,0 +1,51 @@
+# 0.8.5 fixes, one seed. Start: outside the Kokiri Shop as child, the forest and the Door of Time open, the Giant
+# Wallet and 500 rupees for the shelves. Chest Size Matches Contents on.
+#
+# 1. Progressive items in chests now say "You got a Progressive <item>!" like the shelves and the ground, then give
+#    the next tier you don't have. Every line has copies in different kinds of places; get them in any order:
+#      Progressive Ocarina:   Kokiri Forest Chest 4 (Mido's house), Kokiri Shop shelf 1
+#      Progressive Hookshot:  Kokiri Forest Chest 6, Kokiri Forest Freestanding Rupee 1
+#      Progressive Strength Upgrade (three): Kokiri Forest Chest 7, Kokiri Forest Freestanding Rupee 2,
+#                             Kokiri Shop shelf 2 (Goron Bracelet, Silver Gauntlets, Golden Gauntlets)
+#    Check each time: the "Progressive ..." window, then the right tier's window and the pause menu. And after
+#    each one: open other chests, cut grass, buy something else. No upgrade may come without its own copy.
+# 2. Kokiri Sword: it is far away (Zora's River, Freestanding Heart Piece 1), so don't get it. Walk to the Temple of
+#    Time, pull the Master Sword (the door is open), then put it back: child Link must come back with no sword.
+#    Do the trip twice. Then get the Kokiri Sword and go adult and back again: child Link has it.
+name = "FIX085A"
+seed = "FIX085A01"
+
+[settings]
+# your own window settings are the base: no random starting items, they could take the copies placed here
+random_start_items = "off"
+# No logic: the logic counts Kokiri Forest's rupee spots as needing bombs and the Song of Storms (an Ocarina). Only
+# these spots matter here.
+logic_rules = "none"
+shuffle_ocarinas = true
+shuffle_kokiri_sword = true
+shuffle_rupees = true
+shuffle_freestanding = true
+shopsanity = "4"
+shop_prices = "random"
+starting_age = "child"
+open_forest = "open"
+open_door = "open"
+chest_size_matches = true
+barren_dungeons = "off"
+
+[place]
+"Kokiri Forest Chest 4" = "Progressive Ocarina"
+"Kokiri Shop Item 1" = "Progressive Ocarina"
+"Kokiri Forest Chest 6" = "Progressive Hookshot"
+"Kokiri Forest Freestanding Rupee 1" = "Progressive Hookshot"
+"Kokiri Forest Chest 7" = "Progressive Strength Upgrade"
+"Kokiri Forest Freestanding Rupee 2" = "Progressive Strength Upgrade"
+"Kokiri Shop Item 2" = "Progressive Strength Upgrade"
+"Zora River Freestanding Heart Piece 1" = "Kokiri Sword"
+
+[start]
+# the Giant Wallet: a progressive item listed twice gives its second tier
+items = ["Progressive Wallet", "Progressive Wallet"]
+
+[flags]
+"PlayerStatus.CurrentRupee" = 500

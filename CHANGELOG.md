@@ -7,6 +7,22 @@ fix raises the last number (0.7.**5**).
 the same placement version put items in the same places, so you can rebuild an older seed with a newer version and
 keep your saves. When a version changes where items go, it gets a new placement version.
 
+## 0.8.5 - 2026-11-28
+
+Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this version.
+
+### Fixed
+- **Kokiri Sword Shuffle Fix**: with open Temple of time, after a trip to adult, child Link came back holding the Kokiri Sword even if you hadn't found it.
+  He now has no sword until you find it. Make a new seed (or rebuild yours).
+- **Progressive Chests Fix**: Progressive items from chests work properly. Tested with freestanding rupees upgrades, chests and shops all came out working as intended.
+
+### Changed
+- **Progressive items in chests**: now say "You got a Progressive ...!" before the upgrade, like the ones on shop
+  shelves and on the ground. Make a new seed.
+- **Added title screen subtext to cache**: Making a seed is slightly faster with the title screen subtitle on: after the first seed, the title screen's pictures are
+  reused instead of being made again.
+- **Slightly faster seed generation**: Making a new seed, or one with changed settings, is a little faster on computers with many cores.
+
 ## 0.8.4 - 2026-11-28
 
 Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this version.

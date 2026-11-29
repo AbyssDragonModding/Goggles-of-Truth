@@ -1,7 +1,9 @@
 //! Compressing the mod's files on several threads.
 //!
 //! Compressing the patched files again (zstd level 16) is most of a seed's time, and each file is compressed on its
-//! own, so the files are shared out over worker threads: each takes the next file not yet taken until none is left.
+//! own, so the files are shared out over worker threads: each takes the next file not yet taken until none is left,
+//! the largest first (so no thread starts a big file while the others have run out of work), in a zstd context of
+//! its own kept from one file to the next (zstd.ReusableCompression says why).
 //! Every file still comes out exactly as it would on one thread (zstd's output doesn't depend on which thread or in
 //! what order), and the caller writes them in its own fixed order afterwards, so a seed is byte for byte the same
 //! whatever the number of threads.
@@ -30,7 +32,9 @@ pub const Compressor = struct {
     zs: *zstd.Context,
     cache: ?*filecache.FileCache,
     jobs: []Job,
-    /// the index of the next job no thread has taken yet
+    /// the jobs' indices, largest file first: the order they are taken in
+    order: []const usize,
+    /// the place in `order` of the next job no thread has taken yet
     next: std.atomic.Value(usize) = .init(0),
 
     const Self = @This();
@@ -42,7 +46,11 @@ pub const Compressor = struct {
         // why: a compression dictionary is built on first use, which two threads must not do at the same time
         for (jobs) |j| try zs.prepare(j.dictionary);
 
-        var self = Self{ .gpa = gpa, .zs = zs, .cache = cache, .jobs = jobs };
+        const order = gpa.alloc(usize, jobs.len) catch return error.OutOfMemory;
+        defer gpa.free(order);
+        for (order, 0..) |*o, i| o.* = i;
+        std.mem.sort(usize, order, jobs, largerFirst);
+        var self = Self{ .gpa = gpa, .zs = zs, .cache = cache, .jobs = jobs, .order = order };
         const wanted_thread_count = @min(threads.targetThreadCount(), jobs.len);
 
         // this thread works too, so one fewer is started; without memory for the handles it all runs here
@@ -59,15 +67,23 @@ pub const Compressor = struct {
         for (worker_threads[0..started]) |worker_thread| worker_thread.join();
     }
 
+    /// Larger files first; equal sizes in job order, so the order never depends on the sort.
+    fn largerFirst(jobs: []Job, x: usize, y: usize) bool {
+        if (jobs[x].data.len != jobs[y].data.len) return jobs[x].data.len > jobs[y].data.len;
+        return x < y;
+    }
+
     fn work(self: *Self) void {
+        var reusable = zstd.ReusableCompression{};
+        defer reusable.deinit();
         while (true) {
-            const i = self.next.fetchAdd(1, .monotonic);
-            if (i >= self.jobs.len) return;
-            const j = &self.jobs[i];
+            const place = self.next.fetchAdd(1, .monotonic);
+            if (place >= self.order.len) return;
+            const j = &self.jobs[self.order[place]];
             const result = if (self.cache) |c|
-                c.compress(self.gpa, self.zs, j.data, j.dictionary)
+                c.compress(self.gpa, self.zs, j.data, j.dictionary, &reusable)
             else
-                self.zs.compress(self.gpa, j.data, j.dictionary);
+                self.zs.compressReusing(self.gpa, j.data, j.dictionary, &reusable);
             if (result) |bytes| {
                 j.out = bytes;
             } else |err| {
