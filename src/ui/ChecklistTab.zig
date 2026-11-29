@@ -47,6 +47,8 @@ pub const Message = union(enum) {
     active_seed_may_have_changed,
     /// a scan found the game's location areas (`location_areas` holds them now)
     location_areas_changed,
+    /// the area filter's text changed (valid during the call)
+    area_filter_changed: []const u8,
 };
 
 gpa: Allocator,
@@ -75,6 +77,8 @@ save_warned: bool = false,
 /// the notes were edited and not saved yet; `notes_quiet_ticks` counts the timer's ticks since the last edit
 notes_unsaved: bool = false,
 notes_quiet_ticks: u32 = 0,
+/// the check list shows only the areas whose name holds this text (any case); empty shows all. Owned.
+area_filter: std.ArrayList(u8) = .empty,
 
 /// Timer ticks (0.1 s each) of no typing before edited notes are saved.
 const notes_save_delay_ticks = 10;
@@ -105,6 +109,7 @@ pub fn saveBeforeClosing(app: *App) void {
 pub fn deinit(self: *ChecklistTab) void {
     if (self.checklist) |*checklist| checklist.deinit();
     self.rows.deinit(self.gpa);
+    self.area_filter.deinit(self.gpa);
     self.location_area_arena.deinit();
 }
 
@@ -112,6 +117,7 @@ pub fn deinit(self: *ChecklistTab) void {
 pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.toggle_check", app, onToggleCheck);
     r.actionBind("cl.reload", app, onReload);
+    r.actionBind("cl.area_filter", app, onAreaFilterChanged);
     inline for (tracker_entries) |entry| r.actionBind("cl.track." ++ entry.id, app, onTrackerClicked);
     const self = &app.checklist_tab;
     self.check_list.setItemColorCallback(app, rowColor);
@@ -171,6 +177,11 @@ pub fn update(app: *App, message: Message) void {
             if (same_seed) return;
             self.loadActiveSeed(app);
             self.showAll(app);
+        },
+        .area_filter_changed => |filter_text| {
+            self.area_filter.clearRetainingCapacity();
+            self.area_filter.appendSlice(self.gpa, std.mem.trim(u8, filter_text, " \t")) catch return;
+            self.showCheckList(app);
         },
         .location_areas_changed => {
             if (self.checklist == null) return;
@@ -289,12 +300,13 @@ fn showNotes(self: *ChecklistTab, app: *App) void {
     self.notes_editor.setText(app.z(checklist.notes.items));
 }
 
-/// The rows: a heading per area ("Kokiri Forest   3 / 12"), then its checks.
+/// The rows: a heading per area ("Kokiri Forest   3 / 12"), then its checks; only the areas the filter lets through.
 fn showCheckList(self: *ChecklistTab, app: *App) void {
     self.check_list.clearItems();
     self.rows.clearRetainingCapacity();
     const checklist = self.checklist orelse return;
     for (checklist.areas, 0..) |area, area_index| {
+        if (!areaMatchesFilter(area.display_name, self.area_filter.items)) continue;
         self.rows.append(self.gpa, .{ .area_heading = area_index }) catch return;
         _ = self.check_list.addItem(headingText(app, area));
         for (area.check_start..area.check_start + area.check_count) |check_index| {
@@ -302,6 +314,12 @@ fn showCheckList(self: *ChecklistTab, app: *App) void {
             _ = self.check_list.addItem(checkText(app, checklist.checks[check_index]));
         }
     }
+}
+
+/// True when the area filter lets area `area_name` through: the filter is empty, or the name holds it (any case).
+fn areaMatchesFilter(area_name: []const u8, filter_text: []const u8) bool {
+    if (filter_text.len == 0) return true;
+    return std.ascii.findIgnoreCase(area_name, filter_text) != null;
 }
 
 /// After a check was toggled: its row, and its area's heading row (the count).
@@ -363,6 +381,11 @@ fn onToggleCheck(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
 
 fn onNotesEdited(app: *App, editor: r.TextEditor) void {
     update(app, .{ .notes_edited = editor.getText() });
+}
+
+fn onAreaFilterChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const filter_input = (sender orelse return).as(r.TextInput) orelse return;
+    update(app, .{ .area_filter_changed = filter_input.getText() });
 }
 
 fn onReload(app: *App, _: ?r.Widget, _: [:0]const u8) void {
