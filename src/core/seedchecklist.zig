@@ -104,6 +104,8 @@ const equipment_entries = [_]TrackerEntry{
     one("zeldas_letter", "Zelda's Letter", .equipment),
     one("weird_egg", "Weird Egg", .equipment),
     one("gerudo_pass", "Gerudo Pass", .equipment),
+    // the game has 100 Gold Skulltulas; each check holding a token counts one up by itself
+    .{ .id = "skulltula_tokens", .label = "Skulltula Tokens", .group = .equipment, .kind = .{ .count = 100 } },
 };
 
 const song_entries = [_]TrackerEntry{
@@ -208,6 +210,7 @@ const item_tracker_names = [_]struct { item_name: []const u8, entry_id: []const 
     .{ .item_name = "Ruto's Letter", .entry_id = "bottles" },              .{ .item_name = "Zelda's Letter", .entry_id = "zeldas_letter" },
     .{ .item_name = "Weird Egg", .entry_id = "weird_egg" },                .{ .item_name = "Gerudo Pass", .entry_id = "gerudo_pass" },
     .{ .item_name = "Gerudo Membership Card", .entry_id = "gerudo_pass" }, .{ .item_name = "Zora's Sapphire", .entry_id = "zora_sapphire" },
+    .{ .item_name = "Token", .entry_id = "skulltula_tokens" },              .{ .item_name = "Gold Skulltula Token", .entry_id = "skulltula_tokens" },
 };
 
 /// The tracker entry an item of the spoiler log steps up, or null (rupees, hearts, ammo...): a song, stone or
@@ -704,6 +707,7 @@ test "spoiler item names find their tracker entries" {
         .{ .item_name = "Boss Key (Inside Ganondorf's Castle)", .entry_id = "boss_key_InsideGanonCastle" },
         .{ .item_name = "Map (Dodongo's Cavern)", .entry_id = "map_DodongoCavern" },
         .{ .item_name = "Compass (Ice Cavern)", .entry_id = "compass_IceCavern" },
+        .{ .item_name = "Token", .entry_id = "skulltula_tokens" },
     };
     for (expected) |pair| try std.testing.expectEqual(trackerEntryIndex(pair.entry_id), trackerEntryForItem(pair.item_name));
     try std.testing.expectEqual(@as(?usize, null), trackerEntryForItem("Blue Rupee"));

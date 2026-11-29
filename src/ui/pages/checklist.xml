@@ -64,6 +64,7 @@
 						<Button Name="cl_track_zeldas_letter" Text="Zelda&apos;s Letter" Style="Flat" OnClicked="cl.track.zeldas_letter" Tooltip="Zelda&apos;s Letter: click to step up; after the last it goes back to none."/>
 						<Button Name="cl_track_weird_egg" Text="Weird Egg" Style="Flat" OnClicked="cl.track.weird_egg" Tooltip="Weird Egg: click to step up; after the last it goes back to none."/>
 						<Button Name="cl_track_gerudo_pass" Text="Gerudo Pass" Style="Flat" OnClicked="cl.track.gerudo_pass" Tooltip="Gerudo Pass: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_skulltula_tokens" Text="Skulltula Tokens" Style="Flat" OnClicked="cl.track.skulltula_tokens" Tooltip="Gold Skulltula Tokens: each check you mark done that held a token counts one up. Click to add one; after 100 it goes back to 0."/>
 					</UniformGrid>
 				</VBox>
 			</Border>

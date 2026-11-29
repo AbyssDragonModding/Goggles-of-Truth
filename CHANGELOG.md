@@ -15,7 +15,8 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
 - **Checklist tab**: a tracker for the seed you're playing. It lists every check of the seed by area, with a
   count of how many you've done in each. Double-click a check when you've done it: it turns green, shows the
   item it held and marks that item on the tracker beside it. The tracker covers your items, upgrades, all 5
-  bottles, songs, Spiritual Stones, Medallions, keys, maps and compasses: click to mark one found or to step it up.
+  bottles, Gold Skulltula Tokens, songs, Spiritual Stones, Medallions, keys, maps and compasses: click to mark one
+  found or to step it up.
   A notes box holds anything else you want to remember, such as hints, barren areas or what the Rainbow Bridge
   needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
   The seed needs its spoiler log (Create Spoiler Log on).
