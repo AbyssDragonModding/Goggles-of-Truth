@@ -246,6 +246,8 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
     const areas: ?*const seedchecklist.LocationAreas = if (self.location_areas) |*known| known else null;
     var checklist = SeedChecklist.loadFromSeedFolder(self.gpa, app.env.fs, folder, areas) catch |err| {
         const seed_name = engine.fs.basename(folder);
+        // a seed made without a spoiler log is no error (the tab says what to do); the others are written down
+        if (err != error.SpoilerMissing) app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(folder));
         // the seed line keeps the text, so it goes in the tab's own buffer (a seed name too long for it is cut)
         self.problem = switch (err) {
             error.SpoilerMissing => std.fmt.bufPrint(&self.problem_buffer, "{s} has no spoiler log (spoiler.json): make a seed with Create Spoiler Log on to use the checklist.", .{seed_name}) catch "This seed has no spoiler log (spoiler.json).",
@@ -254,7 +256,10 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
         };
         return;
     };
-    const progress_read = checklist.loadProgress(app.env.fs) catch false;
+    const progress_read = checklist.loadProgress(app.env.fs) catch |err| blk: {
+        app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(checklist.seed_folder));
+        break :blk false;
+    };
     if (!progress_read) app.writeFmt("Checklist: {s} couldn't be read; starting this seed's checklist over (the file is replaced on the next change).", .{seedchecklist.progress_file_name});
     self.checklist = checklist;
     self.problem = "";
@@ -272,9 +277,12 @@ fn scanOnceForAreas(self: *ChecklistTab, app: *App) void {
 fn saveProgress(self: *ChecklistTab, app: *App) void {
     const checklist = self.activeChecklist() orelse return;
     checklist.saveProgress(app.env.fs) catch |err| {
-        if (self.save_warned) return;
+        const context = engine.ErrorContext.make(err, "Checklist", @src()).withDetail(app.fmtZ("{s} couldn't be saved in {s}: your checklist progress since the last save will be lost.", .{ seedchecklist.progress_file_name, checklist.seed_folder }));
+        // saved after every change: the box comes once per seed, the log gets every time
+        if (self.save_warned) return app.logError(context);
         self.save_warned = true;
         app.writeFmt("Checklist: couldn't save {s} in {s} ({s}).", .{ seedchecklist.progress_file_name, checklist.seed_folder, @errorName(err) });
+        app.reportError("Couldn't save the checklist", context);
     };
 }
 

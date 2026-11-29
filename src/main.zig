@@ -1,8 +1,9 @@
 //! Goggles of Truth Randomizer (an OoT remake randomizer mod): the window.
 //!
 //! Opens the generator window (src/ui/App.zig). If the window can't open (no Vulkan driver, a broken layout), the
-//! reason is shown in a message box and written to error_log.txt next to the program. A crash writes a report to
-//! crash_logs next to the program (core/crashlog.zig) and says so in a message box.
+//! reason is shown in a message box and added to the error log, logs/goggles_error_log.txt next to the program
+//! (core/error_log.zig), where the window writes every error it shows. A crash writes a report to crash_logs next to
+//! the program (core/crashlog.zig) and says so in a message box.
 
 const std = @import("std");
 const r = @import("raven");
@@ -25,13 +26,13 @@ pub fn main(init: std.process.Init) u8 {
 
     App.run(gpa, io, env) catch |err| {
         const reason = if (App.failureMessage().len > 0) App.failureMessage() else @errorName(err);
-        reportFailure(init.arena.allocator(), env, reason);
+        reportFailure(init.arena.allocator(), env, engine.ErrorContext.make(err, "Window start", @src()).withDetail(reason));
         return 1;
     };
     return 0;
 }
 
-/// The folder the program keeps its files in (user_settings.toml, save_backups, error_log.txt): the folder of the
+/// The folder the program keeps its files in (user_settings.toml, save_backups, logs): the folder of the
 /// program, except on macOS when it runs from "Goggles of Truth Randomizer.app/Contents/MacOS". Files written inside
 /// an .app would break its code signature and be lost when the .app is replaced by a new version, so they go next to
 /// the .app instead, the same place they have next to the program on Windows and Linux.
@@ -46,11 +47,14 @@ fn bundleFolder(exe_dir: []const u8) []const u8 {
     return std.fs.path.dirname(bundle) orelse exe_dir;
 }
 
-/// Writes the reason to error_log.txt and shows it (a message box when Raven is up, else stderr).
-fn reportFailure(allocator: std.mem.Allocator, env: engine.Env, reason: []const u8) void {
-    const log = std.fs.path.join(allocator, &.{ env.app_dir, "error_log.txt" }) catch "error_log.txt";
-    env.fs.writeAll(log, reason) catch {};
-    const text = std.fmt.allocPrintSentinel(allocator, "The randomizer couldn't open:\n{s}\n\nThe details were saved to:\n{s}", .{ reason, log }, 0) catch return;
+/// Adds the reason to the error log and shows it (a message box when Raven is up, else stderr). Raven may not have
+/// started, so this is the system's message box, not the window's error box.
+fn reportFailure(allocator: std.mem.Allocator, env: engine.Env, context: engine.ErrorContext) void {
+    const written = engine.error_log.appendEntry(allocator, env.fs.io, env.app_dir, context);
+    var log = engine.error_log.logFilePath(allocator, env.app_dir) catch return;
+    defer log.deinit();
+    const saved_note = if (written) "The details were saved to:" else "The details couldn't be saved to the error log:";
+    const text = std.fmt.allocPrintSentinel(allocator, "The randomizer couldn't open:\n{s}\n\n{s}\n{s}", .{ context.detail, saved_note, log.slice() }, 0) catch return;
     std.debug.print("{s}\n", .{text});
     // Raven may not have started (no Vulkan): its message box needs no window
     _ = r.messageBox(null, "Goggles of Truth Randomizer", text, .ok);

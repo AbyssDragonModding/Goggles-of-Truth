@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The error box: what the window shows when something fails (generating or rebuilding a seed, launching the game,
+  saving the settings or the checklist...). In Raven's XML layout like the window's pages (src/ui/main.xml).
+
+  src/ui/ErrorBox.zig makes it from this file each time an error is shown (Raven shows it as a dialog of the window and
+  deletes it when it closes), finds the widgets below by Name and fills them in:
+    error_box_title          what was being done ("Generation failed")
+    error_box_what_happened  the error in plain language (src/core/error_messages.zig)
+    error_box_what_to_try    what the player can do about it
+    error_box_detail_row     the message of the code that failed, collapsed when it said nothing:
+    error_box_detail           its text
+    error_box_error_name     the error's own name (for bug reports)
+    error_box_component      the part of the randomizer it happened in
+    error_box_location       the source file and line
+    error_box_log_path       where it was written down (src/core/error_log.zig), or that it couldn't be
+  The buttons' actions are bound by src/ui/App.zig: error_box.copy copies the details, error_box.ok closes the box.
+
+  The root is the dialog's content, not a <Window>.
+-->
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="560">
+	<VBox Spacing="10">
+		<Label Name="error_box_title" Text="Something went wrong" TextSize="20" Class="Heading" Slot.Auto="true"/>
+		<Label Name="error_box_what_happened" Text="" TextSize="15" Wrap="true" Slot.Auto="true"/>
+		<Label Text="What you can try" TextSize="14" Class="Heading" Slot.Auto="true" Slot.Padding="0,6,0,0"/>
+		<Label Name="error_box_what_to_try" Text="" TextSize="13" Wrap="true" Slot.Auto="true"/>
+		<VBox Name="error_box_detail_row" Spacing="4" Slot.Auto="true" Slot.Padding="0,6,0,0">
+			<Label Text="What the randomizer said" TextSize="14" Class="Heading" Slot.Auto="true"/>
+			<Label Name="error_box_detail" Text="" TextSize="13" Wrap="true" Slot.Auto="true"/>
+		</VBox>
+		<Label Text="Details for a bug report" TextSize="14" Class="Heading" Slot.Auto="true" Slot.Padding="0,6,0,0"/>
+		<HBox Spacing="10" Slot.Auto="true">
+			<Label Text="Error" TextSize="12" Class="Muted" Slot.Fill="0.3"/>
+			<Label Name="error_box_error_name" Text="" TextSize="12" Wrap="true" Slot.Fill="1"/>
+		</HBox>
+		<HBox Spacing="10" Slot.Auto="true">
+			<Label Text="Part of the randomizer" TextSize="12" Class="Muted" Slot.Fill="0.3"/>
+			<Label Name="error_box_component" Text="" TextSize="12" Wrap="true" Slot.Fill="1"/>
+		</HBox>
+		<HBox Spacing="10" Slot.Auto="true">
+			<Label Text="Where in the code" TextSize="12" Class="Muted" Slot.Fill="0.3"/>
+			<Label Name="error_box_location" Text="" TextSize="12" Wrap="true" Slot.Fill="1"/>
+		</HBox>
+		<HBox Spacing="10" Slot.Auto="true">
+			<Label Text="Error log" TextSize="12" Class="Muted" Slot.Fill="0.3"/>
+			<Label Name="error_box_log_path" Text="" TextSize="12" Wrap="true" Slot.Fill="1"/>
+		</HBox>
+		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Copy Details  " Style="Flat" OnClicked="error_box.copy" Slot.Auto="true" Tooltip="Copy the error and its details to the clipboard, to paste into a bug report (GitHub issue or Discord)."/>
+			<Button Text="  OK  " Style="Primary" OnClicked="error_box.ok" Slot.Auto="true"/>
+		</HBox>
+	</VBox>
+</Border>

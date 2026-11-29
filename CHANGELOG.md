@@ -23,6 +23,12 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
   needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
   The seed needs its spoiler log (Create Spoiler Log on).
 
+### Changed
+- **Clearer error messages**: when something goes wrong (making a seed, reading the game, saving your settings or
+  checklist, launching the game), the window now says in plain words what happened and what you can try, with the
+  details for a bug report below and a Copy Details button. Every error is also written down in
+  `logs/goggles_error_log.txt` next to the randomizer: attach that file when you report a problem.
+
 ### Removed
 - **checklist.xlsx**: seeds no longer come with the test checklist spreadsheet; the Checklist tab replaces it.
   Rebuilding an older seed removes its old spreadsheet.

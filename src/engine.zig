@@ -13,6 +13,10 @@ pub const version = @import("version.zig");
 pub const seedinfo = @import("core/seedinfo.zig");
 pub const testplan = @import("core/testplan.zig");
 pub const crashlog = @import("core/crashlog.zig");
+pub const error_context = @import("core/error_context.zig");
+pub const ErrorContext = error_context.ErrorContext;
+pub const error_messages = @import("core/error_messages.zig");
+pub const error_log = @import("core/error_log.zig");
 pub const seedchecklist = @import("core/seedchecklist.zig");
 
 // ---- file formats
@@ -65,6 +69,9 @@ test {
     _ = seedinfo;
     _ = testplan;
     _ = crashlog;
+    _ = error_context;
+    _ = error_messages;
+    _ = error_log;
     _ = seedchecklist;
     _ = testseed;
     _ = host;

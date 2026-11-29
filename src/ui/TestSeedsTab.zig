@@ -864,7 +864,10 @@ fn onSave(app: *App, _: ?r.Widget, _: [:0]const u8) void {
         .default_extension = "toml",
     });
     if (path.len == 0) return;
-    app.env.fs.writeAll(path, text) catch |err| return app.writeFmt("ERROR: the plan couldn't be saved to {s} ({s})", .{ path, @errorName(err) });
+    app.env.fs.writeAll(path, text) catch |err| {
+        app.logError(engine.ErrorContext.make(err, "Test Seeds", @src()).withDetail(path));
+        return app.writeFmt("ERROR: the plan couldn't be saved to {s} ({s})", .{ path, @errorName(err) });
+    };
     app.writeFmt("Test plan saved: {s}", .{path});
 }
 
@@ -873,7 +876,10 @@ fn onLoad(app: *App, _: ?r.Widget, _: [:0]const u8) void {
     const path = r.fileDialogOpen(.{ .parent = app.window, .title = "Load a test plan", .filters = &plan_filters }) orelse return;
     if (path.len == 0) return;
     const a = app.frameAllocator();
-    const text = app.env.fs.readAll(a, path) catch |err| return app.writeFmt("ERROR: {s} can't be read ({s})", .{ path, @errorName(err) });
+    const text = app.env.fs.readAll(a, path) catch |err| {
+        app.logError(engine.ErrorContext.make(err, "Test Seeds", @src()).withDetail(path));
+        return app.writeFmt("ERROR: {s} can't be read ({s})", .{ path, @errorName(err) });
+    };
     var problem = testplan.Problem{};
     const plan = testplan.parse(a, text, &problem) catch |err| switch (err) {
         error.OutOfMemory => return,

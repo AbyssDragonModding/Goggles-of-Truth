@@ -11,6 +11,8 @@ const layout = @import("layout.zig");
 const TestSeedsTab = @import("TestSeedsTab.zig");
 const ChecklistTab = @import("ChecklistTab.zig");
 const SearchPicker = @import("SearchPicker.zig");
+const ErrorBox = @import("ErrorBox.zig");
+const ErrorContext = engine.ErrorContext;
 const themes = @import("themes.zig");
 /// Debug builds (local builds) have the Test Seeds tab; release builds (the GitHub ones) don't (layout.zig).
 pub const debug_build = layout.debug_build;
@@ -66,6 +68,10 @@ const Message = struct {
     list: [][]u8 = &.{},
     /// "catalog" (debug builds): the Test Seeds tab's names from the scanned game
     catalog: ?*CatalogBox = null,
+    /// "failed": the error and where it happened (its detail is `text`, put in when the message is shown), and the
+    /// error box's title
+    error_context: ?ErrorContext = null,
+    failure_title: []const u8 = "",
 };
 
 /// The Test Seeds tab's catalog and the arena that holds it, on its way from the worker.
@@ -89,6 +95,13 @@ const Queue = struct {
     fn pushText(self: *Queue, kind: MessageKind, text: []const u8) void {
         const copy = self.allocator.dupe(u8, text) catch return;
         self.push(.{ .kind = kind, .text = copy });
+    }
+
+    /// A failure on the worker: shown in the error box and written to the error log on the UI thread. `detail` is
+    /// copied (the message's text).
+    fn pushFailure(self: *Queue, failure_title: []const u8, context: ErrorContext, detail: []const u8) void {
+        const copy: []u8 = self.allocator.dupe(u8, detail) catch &.{};
+        self.push(.{ .kind = .failed, .text = copy, .error_context = context, .failure_title = failure_title });
     }
 
     /// Takes every waiting message (the caller frees them with freeMessage).
@@ -275,6 +288,43 @@ pub fn writeFmt(self: *App, comptime format: []const u8, args: anytype) void {
 
 fn messageBox(self: *App, title: []const u8, text: []const u8) void {
     _ = r.messageBox(self.window, self.z(title), self.z(text), .ok);
+}
+
+/// An error the player should see: written to the error log (core/error_log.zig), then shown in the error box
+/// (ErrorBox.zig) under `title` (what was being done). Every error the window catches goes through here or
+/// `logError`.
+pub fn reportError(self: *App, title: []const u8, context: ErrorContext) void {
+    const log_outcome = self.writeErrorLog(context);
+    const a = self.frame.allocator();
+    const view = ErrorBox.ErrorBoxView.fromContext(a, title, context, log_outcome) catch {
+        // out of memory for the box's texts: the plain message box still says what failed
+        self.messageBox(title, @errorName(context.err));
+        return;
+    };
+    ErrorBox.show(a, self.window, view);
+}
+
+/// An error only written down (the error log; the window's log list or a tab says it too): one the player can go
+/// on without.
+pub fn logError(self: *App, context: ErrorContext) void {
+    _ = self.writeErrorLog(context);
+}
+
+/// Adds `context` to logs/goggles_error_log.txt next to the program. Best-effort: a log that can't be written is
+/// skipped (the box says so), the error is still shown.
+fn writeErrorLog(self: *App, context: ErrorContext) ErrorBox.LogOutcome {
+    const a = self.frame.allocator();
+    if (!engine.error_log.appendEntry(a, self.io, self.env.app_dir, context)) return .not_written;
+    var path = engine.error_log.logFilePath(a, self.env.app_dir) catch return .not_written;
+    return .{ .written = path.toOwnedSlice() catch return .not_written };
+}
+
+fn onErrorBoxOk(_: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    ErrorBox.onOk(sender);
+}
+
+fn onErrorBoxCopy(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    if (ErrorBox.onCopyDetails(self.frame.allocator(), sender)) self.write("Error details copied to clipboard.");
 }
 
 fn color(rgba: [4]f32) r.Color {
@@ -510,6 +560,8 @@ fn bind(self: *App) AppError!void {
         .{ .name = "rando.restrict_clear", .f = onRestrictClear },
         .{ .name = "rando.start_remove", .f = onStartRemove },
         .{ .name = "rando.start_clear", .f = onStartClear },
+        .{ .name = ErrorBox.ok_action, .f = onErrorBoxOk },
+        .{ .name = ErrorBox.copy_action, .f = onErrorBoxCopy },
     };
     inline for (actions) |action| r.actionBind(action.name, self, action.f);
     // the Randomize buttons: everything, each tab, each card (a setting group); bound from the setting table
@@ -771,8 +823,8 @@ fn onSavePreset(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const st = self.currentSettings(a) catch return;
     const settings_string = settings.toString(a, &st) catch return;
     const existed = self.custom_presets.indexOfName(name) != null;
-    _ = self.custom_presets.savePreset(name, settings_string) catch {
-        self.write("Couldn't save the preset (out of memory).");
+    _ = self.custom_presets.savePreset(name, settings_string) catch |err| {
+        self.reportError("Save preset", ErrorContext.make(err, "Custom presets", @src()).withDetail(name));
         return;
     };
     self.storeCustomPresets();
@@ -798,11 +850,15 @@ fn onDeletePreset(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 
 /// Writes custom_presets.toml (the log says when it can't).
 fn storeCustomPresets(self: *App) void {
-    const failure = engine.custompresets.save(self.frame.allocator(), &self.env, &self.custom_presets) catch {
-        self.write("Couldn't save custom_presets.toml (out of memory).");
+    const failure = engine.custompresets.save(self.frame.allocator(), &self.env, &self.custom_presets) catch |err| {
+        self.reportError("Couldn't save your presets", ErrorContext.make(err, "Custom presets", @src()).withDetail("custom_presets.toml"));
         return;
     };
-    if (failure) |reason| self.writeFmt("Couldn't save custom_presets.toml: {s}", .{reason});
+    if (failure) |reason| {
+        // why: custompresets.save gives the file error back as its name
+        const err = engine.error_messages.errorFromName(fsmod.FsError, reason) orelse error.SaveFailed;
+        self.reportError("Couldn't save your presets", ErrorContext.make(err, "Custom presets", @src()).withDetail("custom_presets.toml"));
+    }
 }
 
 const randomize_all_action = "rando.randomize.all";
@@ -1250,7 +1306,10 @@ fn onLaunchGame(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         .longshot = self.longshot_path,
         .emulator = self.emulator_path,
         .emulator_game = self.emulator_game_path,
-    }) catch return) {
+    }) catch |err| {
+        self.reportError("Launch Game", ErrorContext.make(err, "Launch Game", @src()).withDetail(out));
+        return;
+    }) {
         .ready => |ready| ready,
         .problem => |problem| {
             self.messageBox("Launch Game", problem);
@@ -1266,8 +1325,8 @@ fn onLaunchGame(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         }
     }
     if (plan.note.len > 0) self.write(plan.note);
-    engine.launcher.launch(&self.env, plan) catch {
-        self.messageBox("Launch Game", self.fmtZ("{s} couldn't be started.", .{plan.program}));
+    engine.launcher.launch(&self.env, plan) catch |err| {
+        self.reportError("Launch Game", ErrorContext.make(err, "Launch Game", @src()).withDetail(self.fmtZ("{s} couldn't be started.", .{plan.program})));
         return;
     };
     self.writeFmt("Launch Game: started {s} ({s}).", .{ plan.program, plan.kind.label() });
@@ -1288,6 +1347,9 @@ fn useLongshot(self: *App, quiet: bool) void {
     const mods = b.mods(a) catch return;
     self.env.fs.makePath(mods) catch |err| {
         self.writeFmt("Longshot: couldn't create {s}: {s}", .{ mods, @errorName(err) });
+        const context = ErrorContext.make(err, "Longshot", @src()).withDetail(self.fmtZ("Couldn't create {s}", .{mods}));
+        // the first start looks for Longshot by itself: no box then, only the log
+        if (quiet) self.logError(context) else self.reportError("Longshot", context);
         return;
     };
     self.out_in.setText(self.z(mods));
@@ -1352,7 +1414,11 @@ fn verifyGame(self: *App) engine.gamecheck.GameCheck {
 
 fn requireGame(self: *App) bool {
     const g = self.verifyGame();
-    if (!g.ok) self.messageBox(if (g.status != .missing) "Game version not supported" else "exefs not found", g.message);
+    if (!g.ok) {
+        // a game that isn't there, or isn't the version the randomizer supports
+        const err: anyerror = if (g.status == .missing) error.FileNotFound else error.UnsupportedVersion;
+        self.reportError(if (g.status != .missing) "Game version not supported" else "exefs not found", ErrorContext.make(err, "Game check", @src()).withDetail(g.message));
+    }
     return g.ok;
 }
 
@@ -1364,7 +1430,7 @@ fn onOpenFolder(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     }
     const opener: []const u8 = engine.host.folder_opener_command;
     _ = std.process.spawn(self.io, .{ .argv = &.{ opener, out }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore }) catch |err| {
-        self.messageBox("Output", self.fmtZ("Couldn't open the folder:\n{s}", .{@errorName(err)}));
+        self.reportError("Couldn't open the folder", ErrorContext.make(err, "Open Folder", @src()).withDetail(out));
     };
 }
 
@@ -1405,7 +1471,8 @@ fn checkPaths(self: *App, need_out: bool) ?CheckedPaths {
     const is_nup = engine.gamefiles.isNup(self.env.fs, romfs);
     const found = engine.gamefiles.findRomfs(self.env.fs, a, romfs) catch null;
     if (!is_nup and (romfs.len == 0 or !self.env.fs.isDir(romfs) or found == null)) {
-        self.messageBox("Game", "Choose your game's .nup file or its extracted romfs folder.\n(A romfs folder holds Pack/ZsDic.pack.zs and a Banc folder.)");
+        const why = if (romfs.len == 0) "No game is chosen yet." else if (!self.env.fs.exists(romfs)) self.fmtZ("{s} doesn't exist.", .{romfs}) else self.fmtZ("{s} is not the game's .nup file or romfs folder.", .{romfs});
+        self.reportError("Game", ErrorContext.make(error.FileNotFound, "Game files", @src()).withDetail(self.fmtZ("{s}\nChoose your game's .nup file or its extracted romfs folder (a romfs folder holds Pack/ZsDic.pack.zs and a Banc folder).", .{why})));
         return null;
     }
     if (need_out) {
@@ -1490,12 +1557,31 @@ fn startJobWithPlan(self: *App, kind: @FieldType(Job, "kind"), game: []const u8,
     self.busy = true;
     self.gen_btn.setEnabled(false);
     if (debug_build) self.test_tab.setBusy(true);
-    self.worker = std.Thread.spawn(.{}, workerMain, .{job}) catch {
+    self.worker = std.Thread.spawn(.{}, workerMain, .{job}) catch |err| {
         self.busy = false;
         self.gen_btn.setEnabled(true);
         if (debug_build) self.test_tab.setBusy(false);
         self.write("ERROR: the worker thread could not be started");
+        self.reportError(jobFailureTitle(job), ErrorContext.make(err, jobComponent(job), @src()).withDetail("The worker thread could not be started."));
         return self.jobFailed(job);
+    };
+}
+
+/// The part of the randomizer a job is (the error box and the error log).
+fn jobComponent(job: *const Job) []const u8 {
+    return switch (job.kind) {
+        .scan => "Game scan",
+        .generate => if (job.request.rebuild) "Seed rebuild" else "Seed generation",
+        .test_seed => "Test seed",
+    };
+}
+
+/// The error box's title when a job fails.
+fn jobFailureTitle(job: *const Job) []const u8 {
+    return switch (job.kind) {
+        .scan => "The game couldn't be read",
+        .generate => if (job.request.rebuild) "Rebuild failed" else "Generation failed",
+        .test_seed => "Test seed failed",
     };
 }
 
@@ -1505,7 +1591,8 @@ fn jobFailed(self: *App, job: *Job) void {
 }
 
 /// Opens (or re-uses) the scanned game. Runs on the worker.
-fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
+fn ensureWorld(self: *App, job: *const Job, progress: *engine.Progress) bool {
+    const game = job.game;
     if (self.world != null and std.mem.eql(u8, self.world_path, game)) return true;
     if (self.world) |w| {
         w.deinit(); // release the previous .nup
@@ -1513,7 +1600,8 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
     }
     if (engine.gamefiles.isNup(self.env.fs, game)) self.queue.pushText(.log, self.fmtWorker("Reading the game from {s}", .{game}));
     self.world = engine.world.World.init(self.gpa, self.env.fs, game, progress) catch |err| {
-        self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+        // every job scans the game first: a failure here is the game's, whatever the job was
+        self.queue.pushFailure("The game couldn't be read", ErrorContext.make(err, "Game scan", @src()), if (progress.failureMessage().len > 0) progress.failureMessage() else game);
         return false;
     };
     const path_copy = self.gpa.dupe(u8, game) catch return false;
@@ -1612,19 +1700,19 @@ fn workerMain(job: *Job) void {
         self.gpa.destroy(job);
     }
     var progress = engine.Progress{ .context = &self.queue, .write_fn = queueLine };
-    if (!self.ensureWorld(job.game, &progress)) return;
+    if (!self.ensureWorld(job, &progress)) return;
     switch (job.kind) {
         .scan => self.queue.pushText(.log, "Scan complete."),
         .test_seed => {
             const a = job.arena.allocator();
             var problem = engine.testseed.Problem{};
             const prepared = engine.testseed.prepare(a, self.env.fs, job.plan_text, job.request.settings, job.request.game_path, job.request.out_dir, &problem) catch |err| {
-                self.queue.pushText(.failed, if (err == error.InvalidPlan) self.fmtWorker("test plan: {s}", .{problem.message}) else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, "Test seed", @src()), if (err == error.InvalidPlan) self.fmtWorker("test plan: {s}", .{problem.message}) else "");
                 return;
             };
             for (prepared.notes) |note| self.queue.pushText(.log, note);
             const result = engine.generator.generate(self.gpa, a, &self.env, prepared.request, self.world, &progress) catch |err| {
-                self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, "Test seed", @src()), progress.failureMessage());
                 return;
             };
             self.queue.pushText(.log, self.fmtWorker("Test seed {s} written to {s}. Start a NEW game in it to get the test start.", .{ result.seed, result.mod_root }));
@@ -1636,7 +1724,7 @@ fn workerMain(job: *Job) void {
         },
         .generate => {
             const result = engine.generator.generate(self.gpa, job.arena.allocator(), &self.env, job.request, self.world, &progress) catch |err| {
-                self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, jobComponent(job), @src()), progress.failureMessage());
                 return;
             };
             const list = self.gpa.alloc([]u8, 3) catch return;
@@ -1750,10 +1838,11 @@ fn poll(self: *App, _: r.Timer) void {
                 self.fillSeeds();
             },
             .failed => {
+                const context = (m.error_context orelse ErrorContext.make(error.GenerationFailed, "Seed generation", @src())).withDetail(m.text);
                 const first_line = m.text[0 .. std.mem.indexOfScalar(u8, m.text, '\n') orelse m.text.len];
-                self.writeFmt("ERROR: {s}", .{first_line});
+                if (first_line.len > 0) self.writeFmt("ERROR: {s}", .{first_line}) else self.writeFmt("ERROR: {s} ({s})", .{ context.component, @errorName(context.err) });
                 self.progress_bar.setValue(0.0);
-                self.messageBox("Generation failed", m.text[0..@min(m.text.len, 2000)]);
+                self.reportError(if (m.failure_title.len > 0) m.failure_title else "Generation failed", context);
             },
             .idle => {
                 self.busy = false;
@@ -1828,7 +1917,10 @@ fn onRebuildSelected(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         self.messageBox("Rebuild Seed", "That seed's folder wasn't found; click Refresh.");
         return;
     };
-    const info = switch (engine.generator.checkRebuild(a, self.env.fs, folder) catch return) {
+    const info = switch (engine.generator.checkRebuild(a, self.env.fs, folder) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail(folder));
+        return;
+    }) {
         .ready => |ready| ready,
         .not_a_seed => {
             self.messageBox("Rebuild Seed", self.fmtZ("{s} has no readable settings.txt, so it can't be made again.", .{folder}));
@@ -1840,20 +1932,20 @@ fn onRebuildSelected(self: *App, _: ?r.Widget, _: [:0]const u8) void {
             return;
         },
     };
-    var st = engine.settings.fromString(a, info.settings_string) catch {
-        self.messageBox("Rebuild Seed", "That seed's settings string can't be read by this version.");
+    var st = engine.settings.fromString(a, info.settings_string) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail("That seed's settings string can't be read by this version."));
         return;
     };
     engine.settings.keepSettingsOutsideString(&st, &self.st);
-    const test_placements = engine.seedinfo.parseTestPlacements(a, info.test_placements) catch {
-        self.messageBox("Rebuild Seed", "That seed's test placements can't be read.");
+    const test_placements = engine.seedinfo.parseTestPlacements(a, info.test_placements) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail("That seed's test placements can't be read."));
         return;
     };
     // why: a switched-off seed is switched on first, so the rebuild goes into its own folder (with its stored
     // saves) and not into a new one next to it
     var msg = engine.saves.Messages{ .allocator = a };
-    const active_folder = engine.saves.switchOn(a, &self.env, target, seed_name, &msg) catch {
-        self.messageBox("Rebuild Seed", if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on.");
+    const active_folder = engine.saves.switchOn(a, &self.env, target, seed_name, &msg) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed saves", @src()).withDetail(if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on."));
         self.fillSeeds();
         return;
     };
@@ -1893,8 +1985,8 @@ fn playSeed(self: *App, index: i32) void {
         msg.add("Per-Seed Saves is off: saves not changed", .{}) catch {};
         break :blk {};
     };
-    result catch {
-        self.messageBox("Play This Seed", if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on.");
+    result catch |err| {
+        self.reportError("Play This Seed", ErrorContext.make(err, "Seed saves", @src()).withDetail(if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on."));
         self.fillSeeds();
         return;
     };
@@ -1938,15 +2030,26 @@ fn save(self: *App) bool {
         .longshot = self.longshot_path,
         .emulator = self.emulator_path,
         .emulator_game = self.emulator_game_path,
-    }, .{ .theme = themes.themes[self.theme_index].value }) catch return false;
+    }, .{ .theme = themes.themes[self.theme_index].value }) catch |save_err| {
+        self.warnSettingsNotSaved(ErrorContext.make(save_err, "Settings", @src()));
+        return false;
+    };
     if (err) |e| {
-        if (!self.save_warned) {
-            self.save_warned = true;
-            self.writeFmt("Couldn't save user_settings.toml: {s}", .{e});
-        }
+        // why: usersettings.save gives the file error back as its name
+        const file_err = engine.error_messages.errorFromName(fsmod.FsError, e) orelse error.SaveFailed;
+        self.warnSettingsNotSaved(ErrorContext.make(file_err, "Settings", @src()));
         return false;
     }
     return true;
+}
+
+/// The settings are saved on every change: a file that can't be written is shown once, then only logged.
+fn warnSettingsNotSaved(self: *App, context: ErrorContext) void {
+    const with_file = context.withDetail("user_settings.toml (next to the program) couldn't be saved: your settings will be lost when the window closes.");
+    if (self.save_warned) return self.logError(with_file);
+    self.save_warned = true;
+    self.writeFmt("Couldn't save user_settings.toml: {s}", .{@errorName(context.err)});
+    self.reportError("Couldn't save your settings", with_file);
 }
 
 /// The reason the window couldn't open (for the message box `main` shows).
