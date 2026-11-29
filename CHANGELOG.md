@@ -22,6 +22,11 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
   A notes box holds anything else you want to remember, such as hints, barren areas or what the Rainbow Bridge
   needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
   The seed needs its spoiler log (Create Spoiler Log on).
+- **Track save** (Checklist tab): turn it on and the checklist follows your game's save. Each time the game saves,
+  the items you picked up from the ground and the Gold Skulltulas you killed are marked done by themselves, and the
+  tracker shows the items, upgrades, songs, Spiritual Stones, Medallions, tokens, keys, maps and compasses you own.
+  Nothing you marked yourself is ever unmarked. Chests, NPCs, shops and songs given by characters still need a
+  double-click for now. Works with Longshot and emulator saves; the tab scans the game first. In testing.
 
 ### Changed
 - **Clearer error messages**: when something goes wrong (making a seed, reading the game, saving your settings or

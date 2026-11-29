@@ -13,6 +13,7 @@ const fsmod = @import("fs.zig");
 const toml = @import("../formats/toml.zig");
 const hints = @import("../generator/hints.zig");
 const logic = @import("../logic/logic.zig");
+const gamesave = @import("../platform/gamesave.zig");
 const Allocator = std.mem.Allocator;
 
 pub const spoiler_file_name = "spoiler.json";
@@ -68,71 +69,87 @@ pub const TrackerEntry = struct {
     kind: TrackerKind,
     /// small keys: the dungeon (logic.key_dungeons), whose key ring or key count in the spoiler log sets the number
     key_dungeon: ?usize = null,
+    /// Track save: per tier, the game's Bool flags that mean it is owned ("IsGet.Item_Hookshot"; alternatives
+    /// separated by "|"). The highest tier whose flag is set is the level. Small keys: the key ring's flag.
+    save_tier_flags: []const []const u8 = &.{},
+    /// Track save: the game's Int flag holding the count ("PouchData.Item_Token_Gold.StockNum"; a dungeon's
+    /// SmallKeyNum, the keys held now)
+    save_count_flag: ?[]const u8 = null,
 };
 
-fn one(comptime id: []const u8, comptime name: []const u8, comptime group: TrackerGroup) TrackerEntry {
-    return .{ .id = id, .label = name, .group = group, .kind = .{ .tiers = &.{name} } };
+fn one(comptime id: []const u8, comptime name: []const u8, comptime group: TrackerGroup, comptime save_flag: []const u8) TrackerEntry {
+    return .{ .id = id, .label = name, .group = group, .kind = .{ .tiers = &.{name} }, .save_tier_flags = &.{save_flag} };
 }
 
-fn tiered(comptime id: []const u8, comptime label: []const u8, comptime tier_names: []const []const u8) TrackerEntry {
-    return .{ .id = id, .label = label, .group = .equipment, .kind = .{ .tiers = tier_names } };
+fn tiered(comptime id: []const u8, comptime label: []const u8, comptime tier_names: []const []const u8, comptime tier_flags: []const []const u8) TrackerEntry {
+    return .{ .id = id, .label = label, .group = .equipment, .kind = .{ .tiers = tier_names }, .save_tier_flags = tier_flags };
 }
 
+// The flags are the game's own (IsGet.<the item's actor name>), as the generator's save-data edits use them
+// (generator/gamedata.zig); each was checked to exist in a Longshot save.
 const equipment_entries = [_]TrackerEntry{
-    tiered("ocarina", "Ocarina", &.{ "Fairy Ocarina", "Ocarina of Time" }),
-    one("kokiri_sword", "Kokiri Sword", .equipment),
-    one("biggoron_sword", "Biggoron Sword", .equipment),
-    tiered("slingshot", "Slingshot", &.{ "Fairy Slingshot", "Bigger Seed Bag", "Biggest Seed Bag" }),
-    tiered("bow", "Bow", &.{ "Fairy Bow", "Big Quiver", "Biggest Quiver" }),
-    tiered("bomb_bag", "Bomb Bag", &.{ "Bomb Bag", "Big Bomb Bag", "Biggest Bomb Bag" }),
-    one("boomerang", "Boomerang", .equipment),
-    tiered("hookshot", "Hookshot", &.{ "Hookshot", "Longshot" }),
-    one("megaton_hammer", "Megaton Hammer", .equipment),
-    one("lens_of_truth", "Lenses of Truth", .equipment),
-    tiered("strength", "Strength", &.{ "Goron's Bracelet", "Silver Gauntlets", "Golden Gauntlets" }),
-    tiered("scale", "Scale", &.{ "Silver Scale", "Golden Scale" }),
-    one("iron_boots", "Iron Boots", .equipment),
-    one("hover_boots", "Hover Boots", .equipment),
-    one("mirror_shield", "Mirror Shield", .equipment),
-    tiered("magic", "Magic", &.{ "Magic", "Double Magic" }),
-    tiered("wallet", "Wallet", &.{ "Adult's Wallet", "Giant's Wallet" }),
-    one("fire_arrow", "Fire Arrow", .equipment),
-    one("ice_arrow", "Ice Arrow", .equipment),
-    one("light_arrow", "Light Arrow", .equipment),
-    one("dins_fire", "Din's Fire", .equipment),
-    one("farores_wind", "Farore's Wind", .equipment),
-    one("nayrus_love", "Nayru's Love", .equipment),
+    tiered("ocarina", "Ocarina", &.{ "Fairy Ocarina", "Ocarina of Time" }, &.{ "IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time" }),
+    one("kokiri_sword", "Kokiri Sword", .equipment, "IsGet.Weapon_Sword_Kokiri"),
+    one("biggoron_sword", "Biggoron Sword", .equipment, "IsGet.Weapon_Sword_Biggoron|IsGet.Weapon_Sword_Giant"),
+    tiered("slingshot", "Slingshot", &.{ "Fairy Slingshot", "Bigger Seed Bag", "Biggest Seed Bag" }, &.{ "IsGet.Weapon_Range_SlingShot|IsGet.Item_BulletBag_Small", "IsGet.Item_BulletBag_Medium", "IsGet.Item_BulletBag_Large" }),
+    tiered("bow", "Bow", &.{ "Fairy Bow", "Big Quiver", "Biggest Quiver" }, &.{ "IsGet.Weapon_Range_Bow|IsGet.Item_Quiver_Small", "IsGet.Item_Quiver_Medium", "IsGet.Item_Quiver_Large" }),
+    tiered("bomb_bag", "Bomb Bag", &.{ "Bomb Bag", "Big Bomb Bag", "Biggest Bomb Bag" }, &.{ "IsGet.Item_BombBag_Small", "IsGet.Item_BombBag_Medium", "IsGet.Item_BombBag_Large" }),
+    one("boomerang", "Boomerang", .equipment, "IsGet.Item_Boomerang"),
+    tiered("hookshot", "Hookshot", &.{ "Hookshot", "Longshot" }, &.{ "IsGet.Item_Hookshot", "IsGet.Item_Longshot" }),
+    one("megaton_hammer", "Megaton Hammer", .equipment, "IsGet.Item_Hammer"),
+    one("lens_of_truth", "Lenses of Truth", .equipment, "IsGet.Armor_GlassTruth"),
+    tiered("strength", "Strength", &.{ "Goron's Bracelet", "Silver Gauntlets", "Golden Gauntlets" }, &.{ "IsGet.Armor_Child_Gauntlet_Goron", "IsGet.Armor_Adult_Gauntlet_Silver", "IsGet.Armor_Adult_Gauntlet_Gold" }),
+    tiered("scale", "Scale", &.{ "Silver Scale", "Golden Scale" }, &.{ "IsGet.Item_Scale_Silver", "IsGet.Item_Scale_Gold" }),
+    one("iron_boots", "Iron Boots", .equipment, "IsGet.Armor_Adult_HeavyBoot"),
+    one("hover_boots", "Hover Boots", .equipment, "IsGet.Armor_Adult_HoverBoot"),
+    one("mirror_shield", "Mirror Shield", .equipment, "IsGet.Weapon_Shield_Mirror"),
+    tiered("magic", "Magic", &.{ "Magic", "Double Magic" }, &.{ "IsGet.Item_FairyBless_MP", "IsGet.Item_FairyBless_MPDouble" }),
+    tiered("wallet", "Wallet", &.{ "Adult's Wallet", "Giant's Wallet" }, &.{ "IsGet.Item_Wallet_Medium", "IsGet.Item_Wallet_Large" }),
+    one("fire_arrow", "Fire Arrow", .equipment, "IsGet.Item_Arrow_Fire"),
+    one("ice_arrow", "Ice Arrow", .equipment, "IsGet.Item_Arrow_Ice"),
+    one("light_arrow", "Light Arrow", .equipment, "IsGet.Item_Arrow_Light"),
+    one("dins_fire", "Din's Fire", .equipment, "IsGet.Item_DinFire"),
+    one("farores_wind", "Farore's Wind", .equipment, "IsGet.Item_FaroreWind"),
+    one("nayrus_love", "Nayru's Love", .equipment, "IsGet.Item_NayruLove"),
+    // the save says which kinds of bottle were ever got, not how many: bottles stay counted by checks and clicks
     .{ .id = "bottles", .label = "Bottles", .group = .equipment, .kind = .{ .count = 5 } },
-    one("zeldas_letter", "Zelda's Letter", .equipment),
-    one("weird_egg", "Weird Egg", .equipment),
-    one("gerudo_pass", "Gerudo Pass", .equipment),
+    one("zeldas_letter", "Zelda's Letter", .equipment, "IsGet.Item_ZeldaLetter"),
+    one("weird_egg", "Weird Egg", .equipment, "IsGet.Item_WeirdEgg"),
+    one("gerudo_pass", "Gerudo Pass", .equipment, "IsGet.Item_Token_Gerudo"),
     // the game has 100 Gold Skulltulas; each check holding a token counts one up by itself
-    .{ .id = "skulltula_tokens", .label = "Skulltula Tokens", .group = .equipment, .kind = .{ .count = 100 } },
+    .{ .id = "skulltula_tokens", .label = "Skulltula Tokens", .group = .equipment, .kind = .{ .count = 100 }, .save_count_flag = "PouchData.Item_Token_Gold.StockNum" },
 };
 
 const song_entries = [_]TrackerEntry{
-    one("zeldas_lullaby", "Zelda's Lullaby", .songs),       one("eponas_song", "Epona's Song", .songs),
-    one("sarias_song", "Saria's Song", .songs),             one("suns_song", "Sun's Song", .songs),
-    one("song_of_time", "Song of Time", .songs),            one("song_of_storms", "Song of Storms", .songs),
-    one("minuet_of_forest", "Minuet of the Forest", .songs), one("bolero_of_fire", "Bolero of Fire", .songs),
-    one("serenade_of_water", "Serenade of Water", .songs),  one("requiem_of_spirit", "Requiem of Spirit", .songs),
-    one("nocturne_of_shadow", "Nocturne of Shadow", .songs), one("prelude_of_light", "Prelude of Light", .songs),
+    one("zeldas_lullaby", "Zelda's Lullaby", .songs, "IsGet.Item_Melody_ZeldaLullaby"),
+    one("eponas_song", "Epona's Song", .songs, "IsGet.Item_Melody_EponaSong"),
+    one("sarias_song", "Saria's Song", .songs, "IsGet.Item_Melody_SariaSong"),
+    one("suns_song", "Sun's Song", .songs, "IsGet.Item_Melody_SunSong"),
+    one("song_of_time", "Song of Time", .songs, "IsGet.Item_Melody_TimeSong"),
+    one("song_of_storms", "Song of Storms", .songs, "IsGet.Item_Melody_StormSong"),
+    one("minuet_of_forest", "Minuet of the Forest", .songs, "IsGet.Item_Melody_ForestMinuet"),
+    one("bolero_of_fire", "Bolero of Fire", .songs, "IsGet.Item_Melody_FireBolero"),
+    one("serenade_of_water", "Serenade of Water", .songs, "IsGet.Item_Melody_WaterSerenade"),
+    one("requiem_of_spirit", "Requiem of Spirit", .songs, "IsGet.Item_Melody_SpiritRequiem"),
+    one("nocturne_of_shadow", "Nocturne of Shadow", .songs, "IsGet.Item_Melody_ShadowNocturne"),
+    one("prelude_of_light", "Prelude of Light", .songs, "IsGet.Item_Melody_LightPrelude"),
 };
 
 const reward_entries = [_]TrackerEntry{
-    one("kokiri_emerald", "Kokiri Emerald", .spiritual_stones_and_medallions),
-    one("goron_ruby", "Goron Ruby", .spiritual_stones_and_medallions),
-    one("zora_sapphire", "Zora Sapphire", .spiritual_stones_and_medallions),
-    one("forest_medallion", "Forest Medallion", .spiritual_stones_and_medallions),
-    one("fire_medallion", "Fire Medallion", .spiritual_stones_and_medallions),
-    one("water_medallion", "Water Medallion", .spiritual_stones_and_medallions),
-    one("shadow_medallion", "Shadow Medallion", .spiritual_stones_and_medallions),
-    one("spirit_medallion", "Spirit Medallion", .spiritual_stones_and_medallions),
-    one("light_medallion", "Light Medallion", .spiritual_stones_and_medallions),
+    one("kokiri_emerald", "Kokiri Emerald", .spiritual_stones_and_medallions, "IsGet.Item_Stone_Forest"),
+    one("goron_ruby", "Goron Ruby", .spiritual_stones_and_medallions, "IsGet.Item_Stone_Fire"),
+    one("zora_sapphire", "Zora Sapphire", .spiritual_stones_and_medallions, "IsGet.Item_Stone_Water"),
+    one("forest_medallion", "Forest Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Forest"),
+    one("fire_medallion", "Fire Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Fire"),
+    one("water_medallion", "Water Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Water"),
+    one("shadow_medallion", "Shadow Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Shadow"),
+    one("spirit_medallion", "Spirit Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Spirit"),
+    one("light_medallion", "Light Medallion", .spiritual_stones_and_medallions, "IsGet.Item_Medal_Light"),
 };
 
 /// The dungeon buttons, from the logic's dungeon tables: small keys and a boss key per key dungeon (Ganon's Castle
-/// has a boss key too, though the logic doesn't count it), a map and a compass per map dungeon.
+/// has a boss key too, though the logic doesn't count it), a map and a compass per map dungeon. Their save flags are
+/// the dungeon's DungeonInfo.<folder> members and the key ring's IsGet flag.
 const dungeon_entries = blk: {
     var entries: []const TrackerEntry = &.{};
     for (logic.key_dungeons, 0..) |dungeon, dungeon_index| {
@@ -142,15 +159,23 @@ const dungeon_entries = blk: {
             .group = .dungeon_items,
             .kind = .{ .count = dungeon.keys },
             .key_dungeon = dungeon_index,
+            .save_tier_flags = &.{"IsGet.Item_" ++ @tagName(dungeon.ring)},
+            .save_count_flag = "DungeonInfo." ++ dungeon.folder ++ ".SmallKeyNum",
         }};
         if (dungeon.boss != null or std.mem.eql(u8, dungeon.folder, "InsideGanonCastle")) {
-            entries = entries ++ [_]TrackerEntry{.{ .id = "boss_key_" ++ dungeon.folder, .label = "Boss Key", .group = .dungeon_items, .kind = .{ .tiers = &.{"Boss Key"} } }};
+            entries = entries ++ [_]TrackerEntry{.{
+                .id = "boss_key_" ++ dungeon.folder,
+                .label = "Boss Key",
+                .group = .dungeon_items,
+                .kind = .{ .tiers = &.{"Boss Key"} },
+                .save_tier_flags = &.{"DungeonInfo." ++ dungeon.folder ++ ".IsGetBossKey"},
+            }};
         }
     }
     for (logic.map_dungeons) |dungeon| {
         entries = entries ++ [_]TrackerEntry{
-            .{ .id = "map_" ++ dungeon.folder, .label = "Map", .group = .dungeon_items, .kind = .{ .tiers = &.{"Map"} } },
-            .{ .id = "compass_" ++ dungeon.folder, .label = "Compass", .group = .dungeon_items, .kind = .{ .tiers = &.{"Compass"} } },
+            .{ .id = "map_" ++ dungeon.folder, .label = "Map", .group = .dungeon_items, .kind = .{ .tiers = &.{"Map"} }, .save_tier_flags = &.{"DungeonInfo." ++ dungeon.folder ++ ".IsGetMap"} },
+            .{ .id = "compass_" ++ dungeon.folder, .label = "Compass", .group = .dungeon_items, .kind = .{ .tiers = &.{"Compass"} }, .save_tier_flags = &.{"DungeonInfo." ++ dungeon.folder ++ ".IsGetCompass"} },
         };
     }
     const final = entries[0..entries.len].*;
@@ -260,6 +285,8 @@ pub const SeedChecklist = struct {
     tracker_is_key_ring: [tracker_entry_count]bool = @splat(false),
     /// the player's notes (hints, barren areas, what the Rainbow Bridge needs...), in the arena's child allocator
     notes: std.ArrayList(u8) = .empty,
+    /// Track save: the tab follows the game's save (kept in checklist.toml)
+    track_save: bool = false,
 
     pub fn deinit(self: *SeedChecklist) void {
         self.notes.deinit(self.arena.child_allocator);
@@ -415,6 +442,33 @@ pub const SeedChecklist = struct {
         level.* = if (level.* >= self.tracker_max[entry_index]) 0 else level.* + 1;
     }
 
+    /// Track save: marks what the game's save says the player has done and owns. Checks whose object the save lists
+    /// as gone (`check_object_keys`: check name -> the actor hashes of its placed object, from the scanned game) are
+    /// marked done; tracker entries go up to what the save's flags say. Nothing is ever unmarked or lowered: a check
+    /// or item the save doesn't know (an NPC's gift, a shop item, a bottle) keeps what the player marked by hand.
+    /// Returns how many checks were newly marked done.
+    pub fn applyGameSave(self: *SeedChecklist, save: *const gamesave.GameSave, check_object_keys: ?*const CheckObjectKeys) usize {
+        var newly_done: usize = 0;
+        if (check_object_keys) |object_keys| {
+            for (self.checks, 0..) |check, check_index| {
+                if (check.done) continue;
+                const keys = object_keys.get(check.location_name) orelse continue;
+                for (keys) |key| {
+                    if (!save.objectRemoved(key)) continue;
+                    self.toggleCheck(check_index);
+                    newly_done += 1;
+                    break;
+                }
+            }
+        }
+        for (tracker_entries, 0..) |entry, entry_index| {
+            const level = &self.tracker_levels[entry_index];
+            const save_level = saveLevelOf(entry, save, self.tracker_is_key_ring[entry_index]);
+            level.* = @max(level.*, @min(save_level, self.tracker_max[entry_index]));
+        }
+        return newly_done;
+    }
+
     /// Hides area `area_index`'s checks in the tab, or shows them again.
     pub fn toggleAreaCollapsed(self: *SeedChecklist, area_index: usize) void {
         self.areas[area_index].collapsed = !self.areas[area_index].collapsed;
@@ -461,7 +515,9 @@ pub const SeedChecklist = struct {
             try appendQuoted(&text, area.display_name);
             try text.append(",\n");
         }
-        try text.append("]\n\n[notes]\n# the Notes box, one string per line\nlines = [\n");
+        try text.append("]\n\n[save]\n# Track save: follow the game's save (the toggle on the tab)\ntrack = ");
+        try text.append(if (self.track_save) "true" else "false");
+        try text.append("\n\n[notes]\n# the Notes box, one string per line\nlines = [\n");
         var note_lines = std.mem.splitScalar(u8, self.notes.items, '\n');
         while (note_lines.next()) |line| {
             if (note_lines.peek() == null and line.len == 0) break;
@@ -497,6 +553,11 @@ pub const SeedChecklist = struct {
                         if (name_value == .string and std.mem.eql(u8, name_value.string, area.display_name)) area.collapsed = true;
                     }
                 }
+            };
+        }
+        if (document.table("save")) |save_table| {
+            if (save_table.get("track")) |track_value| if (track_value == .bool) {
+                self.track_save = track_value.bool;
             };
         }
         if (document.table("notes")) |notes_table| {
@@ -547,6 +608,26 @@ pub const SeedChecklist = struct {
         try fs.writeAtomic(s, path, text.slice());
     }
 };
+
+/// Check name -> the actor hashes of the check's placed object in the stages (from the scanned game).
+pub const CheckObjectKeys = std.StringHashMapUnmanaged([]const u64);
+
+/// The level the save's flags give tracker entry `entry`: its Int count, or the highest tier whose flag is set
+/// (small keys given as a key ring: the ring's flag).
+fn saveLevelOf(entry: TrackerEntry, save: *const gamesave.GameSave, is_key_ring: bool) u8 {
+    if (entry.save_count_flag) |count_flag| if (!is_key_ring) {
+        const count = save.number(count_flag) orelse 0;
+        return @intCast(@min(count, std.math.maxInt(u8)));
+    };
+    var level: u8 = 0;
+    for (entry.save_tier_flags, 1..) |alternatives, tier| {
+        var names = std.mem.splitScalar(u8, alternatives, '|');
+        while (names.next()) |flag_name| {
+            if (save.flag(flag_name)) level = @intCast(tier);
+        }
+    }
+    return level;
+}
 
 /// What a tracker button says at `level` of `max`.
 pub fn trackerTextFor(allocator: Allocator, entry_index: usize, level: u8, max: u8, is_key_ring: bool) error{OutOfMemory}![]u8 {
@@ -750,4 +831,47 @@ test "spoiler item names find their tracker entries" {
     };
     for (expected) |pair| try std.testing.expectEqual(trackerEntryIndex(pair.entry_id), trackerEntryForItem(pair.item_name));
     try std.testing.expectEqual(@as(?usize, null), trackerEntryForItem("Blue Rupee"));
+}
+
+test "Track save marks the checks and items the game's save holds" {
+    const allocator = std.testing.allocator;
+    const bytes = try gamesave.testSaveBytes(allocator);
+    defer allocator.free(bytes);
+    var save = try gamesave.GameSave.parse(allocator, bytes);
+    defer save.deinit(allocator);
+
+    var checklist = try SeedChecklist.fromSpoilerText(allocator, test_spoiler, "", null);
+    defer checklist.deinit();
+    // the rupee check's object is gone in the save; the chest's isn't
+    var object_keys = CheckObjectKeys.empty;
+    defer object_keys.deinit(allocator);
+    try object_keys.put(allocator, "KF Midos Top Left Chest", &.{4349272251343787229});
+    try object_keys.put(allocator, "Kokiri Forest Chest 6", &.{6618764049130440222});
+
+    try std.testing.expectEqual(@as(usize, 1), checklist.applyGameSave(&save, &object_keys));
+    for (checklist.checks) |check| {
+        try std.testing.expectEqual(std.mem.eql(u8, check.location_name, "Kokiri Forest Chest 6"), check.done);
+    }
+    try std.testing.expectEqual(@as(u8, 1), checklist.tracker_levels[trackerEntryIndex("hookshot").?]);
+    try std.testing.expectEqual(@as(u8, 7), checklist.tracker_levels[trackerEntryIndex("skulltula_tokens").?]);
+    // nothing is lowered: a tier marked by hand above the save's stays
+    checklist.tracker_levels[trackerEntryIndex("scale").?] = 2;
+    _ = checklist.applyGameSave(&save, &object_keys);
+    try std.testing.expectEqual(@as(u8, 2), checklist.tracker_levels[trackerEntryIndex("scale").?]);
+    // done once is enough: applying the same save again marks nothing new
+    try std.testing.expectEqual(@as(usize, 0), checklist.applyGameSave(&save, &object_keys));
+}
+
+test "Track save is kept in checklist.toml" {
+    var checklist = try SeedChecklist.fromSpoilerText(std.testing.allocator, test_spoiler, "", null);
+    defer checklist.deinit();
+    checklist.track_save = true;
+    var text = try checklist.progressText(std.testing.allocator);
+    defer text.deinit();
+    var reloaded = try SeedChecklist.fromSpoilerText(std.testing.allocator, test_spoiler, "", null);
+    defer reloaded.deinit();
+    var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer scratch.deinit();
+    try reloaded.applySavedProgress(scratch.allocator(), text.slice());
+    try std.testing.expect(reloaded.track_save);
 }

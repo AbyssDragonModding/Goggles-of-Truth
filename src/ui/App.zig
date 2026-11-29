@@ -62,8 +62,8 @@ const Message = struct {
     kind: MessageKind,
     /// owned by the queue's allocator
     text: []u8 = &.{},
-    /// "locations": the location names; "location_areas": name, hint area key, name, hint area key... ("" for none;
-    /// the Checklist tab's areas); "items": the item names (Item Restrictions); "done": seed, mod root, settings
+    /// "locations": the location names; "location_areas": name, hint area key, object hashes, name... (the
+    /// Checklist tab's areas and Track save; locationAreaList); "items": the item names (Item Restrictions); "done": seed, mod root, settings
     /// string
     list: [][]u8 = &.{},
     /// "catalog" (debug builds): the Test Seeds tab's names from the scanned game
@@ -1637,10 +1637,11 @@ fn ensureWorld(self: *App, job: *const Job, progress: *engine.Progress) bool {
     return true;
 }
 
-/// Every location's name and hint area key (generator/hints.zig; "" for none), one after the other, for the Checklist
-/// tab. Allocated with `allocator`.
+/// For the Checklist tab, three strings per location: its name, its hint area key (generator/hints.zig; "" for
+/// none) and the actor hashes of its placed object in the stages, in decimal, separated by "," ("" for an event,
+/// shop or NPC check): Track save looks for them among the save's removed objects. Allocated with `allocator`.
 fn locationAreaList(allocator: Allocator, w: *engine.world.World) error{OutOfMemory}![][]u8 {
-    const list = try allocator.alloc([]u8, w.locations.items.len * 2);
+    const list = try allocator.alloc([]u8, w.locations.items.len * 3);
     var filled: usize = 0;
     errdefer {
         for (list[0..filled]) |text| allocator.free(text);
@@ -1650,6 +1651,14 @@ fn locationAreaList(allocator: Allocator, w: *engine.world.World) error{OutOfMem
         list[filled] = try allocator.dupe(u8, location.name);
         filled += 1;
         list[filled] = try allocator.dupe(u8, engine.hints.areaOf(location) orelse "");
+        filled += 1;
+        var object_keys: std.ArrayList(u8) = .empty;
+        defer object_keys.deinit(allocator);
+        for (location.stage_refs) |stage_ref| {
+            if (object_keys.items.len > 0) try object_keys.append(allocator, ',');
+            try object_keys.print(allocator, "{d}", .{stage_ref.hash});
+        }
+        list[filled] = try allocator.dupe(u8, object_keys.items);
         filled += 1;
     }
     return list;

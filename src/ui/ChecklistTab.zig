@@ -6,7 +6,10 @@
 //!   the General Settings tab's seed list, the one Launch Game plays).
 //! - Update: `update` takes a `Message` (a check double-clicked, a tracker button clicked, the notes edited, a
 //!   reload, the tab opened, a new scan), changes the model and saves it to checklist.toml in the seed's folder.
-//!   The notes are saved once typing has paused for a second (`tick`), not on every key.
+//!   The notes are saved once typing has paused for a second (the timer), not on every key.
+//! - Track save: with the switch on, the timer looks at the game's newest save of the seed once a second; when the
+//!   game has written it again, it is read (platform/gamesave.zig) and what it holds is marked
+//!   (SeedChecklist.applyGameSave).
 //! - View: `showAll` writes the model into the page's widgets: one list row per area heading and per check (the
 //!   rows are the only part made at run time), the seed line, the notes and each tracker button's text and style.
 
@@ -51,6 +54,8 @@ pub const Message = union(enum) {
     area_filter_changed: []const u8,
     /// Collapse All (true) or Expand All (false)
     all_areas_collapsed: bool,
+    /// the Track save switch was turned on or off
+    track_save_switched: bool,
 };
 
 gpa: Allocator,
@@ -59,6 +64,7 @@ page: r.Widget,
 check_list: r.ListView,
 seed_label: r.Label,
 notes_editor: r.TextEditor,
+track_save_switch: r.Checkbox,
 tracker_buttons: [tracker_entry_count]r.Button,
 
 // the model
@@ -71,6 +77,8 @@ problem_buffer: [512]u8 = undefined,
 rows: std.ArrayList(ListRow) = .empty,
 /// each location's hint area from the last scan (null until a scan), in `location_area_arena`
 location_areas: ?seedchecklist.LocationAreas = null,
+/// each check's placed object (actor hashes) from the last scan, for Track save; in `location_area_arena`
+check_object_keys: ?seedchecklist.CheckObjectKeys = null,
 location_area_arena: std.heap.ArenaAllocator,
 /// the game is scanned once by itself, the first time the tab shows a seed and no scan was made yet
 asked_for_scan: bool = false,
@@ -81,6 +89,18 @@ notes_unsaved: bool = false,
 notes_quiet_ticks: u32 = 0,
 /// the check list shows only the areas whose name holds this text (any case); empty shows all. Owned.
 area_filter: std.ArrayList(u8) = .empty,
+/// Track save: the save last read (its path in `save_path_buffer`) and when the game wrote it; timer ticks since the
+/// last look
+save_path_buffer: [1024]u8 = undefined,
+save_path_len: usize = 0,
+save_mtime: ?i96 = null,
+save_ticks: u32 = 0,
+/// what the seed line says about Track save: a literal, or text in `save_status_buffer`
+save_status: []const u8 = "",
+save_status_buffer: [256]u8 = undefined,
+
+/// Timer ticks (0.1 s each) between two looks at the game's save.
+const save_check_interval_ticks = 10;
 
 /// Timer ticks (0.1 s each) of no typing before edited notes are saved.
 const notes_save_delay_ticks = 10;
@@ -96,6 +116,7 @@ pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
         .check_list = try App.find(root, r.ListView, "cl_check_list"),
         .seed_label = try App.find(root, r.Label, "cl_seed_lab"),
         .notes_editor = try App.find(root, r.TextEditor, "cl_notes"),
+        .track_save_switch = try App.find(root, r.Checkbox, "cl_track_save"),
         .tracker_buttons = buttons,
         .location_area_arena = std.heap.ArenaAllocator.init(gpa),
     };
@@ -122,6 +143,7 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.area_filter", app, onAreaFilterChanged);
     r.actionBind("cl.collapse_all", app, onCollapseAll);
     r.actionBind("cl.expand_all", app, onExpandAll);
+    r.actionBind("cl.track_save", app, onTrackSaveSwitched);
     inline for (tracker_entries) |entry| r.actionBind("cl.track." ++ entry.id, app, onTrackerClicked);
     const self = &app.checklist_tab;
     self.check_list.setItemColorCallback(app, rowColor);
@@ -176,6 +198,11 @@ pub fn update(app: *App, message: Message) void {
             self.notes_quiet_ticks = 0;
         },
         .timer_ticked => {
+            self.save_ticks += 1;
+            if (self.save_ticks >= save_check_interval_ticks) {
+                self.save_ticks = 0;
+                self.followGameSave(app, false);
+            }
             if (!self.notes_unsaved) return;
             self.notes_quiet_ticks += 1;
             if (self.notes_quiet_ticks < notes_save_delay_ticks) return;
@@ -198,6 +225,21 @@ pub fn update(app: *App, message: Message) void {
             self.area_filter.appendSlice(self.gpa, std.mem.trim(u8, filter_text, " \t")) catch return;
             self.showCheckList(app);
         },
+        .track_save_switched => |on| {
+            const checklist = self.activeChecklist() orelse {
+                self.track_save_switch.setChecked(false);
+                return;
+            };
+            checklist.track_save = on;
+            self.saveProgress(app);
+            self.save_mtime = null;
+            self.save_status = "";
+            if (on) {
+                self.scanOnceForAreas(app);
+                self.followGameSave(app, true);
+            }
+            self.showSeedLine(app);
+        },
         .all_areas_collapsed => |collapsed| {
             const checklist = self.activeChecklist() orelse return;
             checklist.setAllAreasCollapsed(collapsed);
@@ -212,23 +254,98 @@ pub fn update(app: *App, message: Message) void {
     }
 }
 
-/// The scanned game's location areas: `names_and_areas` is name, area key, name, area key... ("" for none). Copied.
-pub fn takeLocationAreas(app: *App, names_and_areas: []const []const u8) void {
+/// The scanned game's locations: `location_triples` is name, hint area key ("" for none), object hashes (decimal,
+/// "," between them; "" for none), name... (App.locationAreaList). Copied.
+pub fn takeLocationAreas(app: *App, location_triples: []const []const u8) void {
     const self = &app.checklist_tab;
     self.location_areas = null;
+    self.check_object_keys = null;
     _ = self.location_area_arena.reset(.retain_capacity);
     const a = self.location_area_arena.allocator();
     var areas = seedchecklist.LocationAreas.empty;
-    var pair_index: usize = 0;
-    while (pair_index + 1 < names_and_areas.len) : (pair_index += 2) {
-        const area = names_and_areas[pair_index + 1];
-        if (area.len == 0) continue;
-        const name_copy = a.dupe(u8, names_and_areas[pair_index]) catch return;
-        const area_copy = a.dupe(u8, area) catch return;
-        areas.put(a, name_copy, area_copy) catch return;
+    var object_keys = seedchecklist.CheckObjectKeys.empty;
+    var triple_index: usize = 0;
+    while (triple_index + 2 < location_triples.len) : (triple_index += 3) {
+        const name_copy = a.dupe(u8, location_triples[triple_index]) catch return;
+        const area = location_triples[triple_index + 1];
+        if (area.len > 0) areas.put(a, name_copy, a.dupe(u8, area) catch return) catch return;
+        const hash_list = location_triples[triple_index + 2];
+        if (hash_list.len == 0) continue;
+        var keys: std.ArrayList(u64) = .empty;
+        var hash_texts = std.mem.splitScalar(u8, hash_list, ',');
+        while (hash_texts.next()) |hash_text| {
+            // why skip instead of failing: a malformed hash only loses that object's tracking
+            const key = std.fmt.parseInt(u64, hash_text, 10) catch continue;
+            keys.append(a, key) catch return;
+        }
+        object_keys.put(a, name_copy, keys.items) catch return;
     }
     self.location_areas = areas;
+    self.check_object_keys = object_keys;
     update(app, .location_areas_changed);
+}
+
+/// Track save: when the switch is on and the game has written its newest save of the seed since the last look
+/// (or `force`), reads it and marks what it holds; saves and shows what changed. Says on the seed line what it
+/// follows.
+fn followGameSave(self: *ChecklistTab, app: *App, force: bool) void {
+    const checklist = self.activeChecklist() orelse return;
+    if (!checklist.track_save) return;
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const out = std.mem.trim(u8, app.out_path, " \t");
+    const target = (engine.saves.targetFor(s, &app.env, out) catch null) orelse {
+        self.setSaveStatus(app, "Track save: the output folder isn't a Longshot or emulator mods folder", .{});
+        return;
+    };
+    const save_file = (engine.gamesave.newestProgressFile(s, &app.env, target, engine.fs.basename(checklist.seed_folder)) catch null) orelse {
+        self.setSaveStatus(app, "Track save: no save of this seed yet", .{});
+        return;
+    };
+    const same_file = std.mem.eql(u8, save_file.path, self.save_path_buffer[0..self.save_path_len]);
+    if (!force and same_file and self.save_mtime == save_file.mtime) return;
+
+    const bytes = app.env.fs.readAll(s, save_file.path) catch {
+        // the game may be writing it right now: the next look tries again
+        return;
+    };
+    var save = engine.gamesave.GameSave.parse(s, bytes) catch {
+        self.setSaveStatus(app, "Track save: {s} couldn't be read", .{engine.fs.basename(engine.fs.dirname(save_file.path))});
+        return;
+    };
+    defer save.deinit(s);
+    if (save_file.path.len <= self.save_path_buffer.len) {
+        @memcpy(self.save_path_buffer[0..save_file.path.len], save_file.path);
+        self.save_path_len = save_file.path.len;
+    }
+    self.save_mtime = save_file.mtime;
+
+    const keys: ?*const seedchecklist.CheckObjectKeys = if (self.check_object_keys) |*known| known else null;
+    const levels_before = checklist.tracker_levels;
+    const newly_done = checklist.applyGameSave(&save, keys);
+    const tracker_changed = !std.mem.eql(u8, &levels_before, &checklist.tracker_levels);
+    const slot_name = engine.fs.basename(engine.fs.dirname(save_file.path));
+    if (keys == null) {
+        self.setSaveStatus(app, "Track save: following {s} (scan the game to mark checks too)", .{slot_name});
+    } else {
+        self.setSaveStatus(app, "Track save: following {s}", .{slot_name});
+    }
+    if (newly_done > 0 or tracker_changed) {
+        self.saveProgress(app);
+        self.showCheckRowTexts(app);
+        for (0..tracker_entry_count) |entry_index| self.showTrackerButton(app, entry_index);
+        if (newly_done > 0) app.writeFmt("Checklist: the game's save ({s}) marked {d} more check(s) done.", .{ slot_name, newly_done });
+    }
+    self.showSeedLine(app);
+}
+
+/// The seed line's Track save part (copied into the tab's buffer; cut when too long).
+fn setSaveStatus(self: *ChecklistTab, app: *App, comptime format: []const u8, args: anytype) void {
+    const text = std.fmt.bufPrint(&self.save_status_buffer, format, args) catch "Track save";
+    if (std.mem.eql(u8, text, self.save_status)) return;
+    self.save_status = text;
+    self.showSeedLine(app);
 }
 
 /// Reads the seed switched on now (its spoiler log and checklist.toml) into the model.
@@ -263,6 +380,8 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
     if (!progress_read) app.writeFmt("Checklist: {s} couldn't be read; starting this seed's checklist over (the file is replaced on the next change).", .{seedchecklist.progress_file_name});
     self.checklist = checklist;
     self.problem = "";
+    self.save_mtime = null;
+    self.save_status = "";
     self.scanOnceForAreas(app);
 }
 
@@ -302,6 +421,7 @@ fn activeSeedFolder(app: *App, allocator: Allocator) ?[]const u8 {
 fn showAll(self: *ChecklistTab, app: *App) void {
     self.showSeedLine(app);
     self.showNotes(app);
+    self.showTrackSaveSwitch();
     self.showCheckList(app);
     for (0..tracker_entry_count) |entry_index| self.showTrackerButton(app, entry_index);
 }
@@ -312,9 +432,22 @@ fn showSeedLine(self: *ChecklistTab, app: *App) void {
         return;
     };
     const sorted_note: []const u8 = if (self.location_areas == null) "   (scan the game to sort every check into its area)" else "";
-    self.seed_label.setText(app.fmtZ("{s}   \u{b7}   {d} / {d} checks done{s}", .{
+    const save_note: []const u8 = if (checklist.track_save and self.save_status.len > 0) self.save_status else "";
+    self.seed_label.setText(app.fmtZ("{s}   \u{b7}   {d} / {d} checks done{s}{s}{s}", .{
         engine.fs.basename(checklist.seed_folder), checklist.doneCount(), checklist.checks.len, sorted_note,
+        if (save_note.len > 0) "   \u{b7}   " else "", save_note,
     }));
+}
+
+/// The Track save switch: the seed's setting, off and disabled without a seed.
+fn showTrackSaveSwitch(self: *ChecklistTab) void {
+    const checklist = self.activeChecklist() orelse {
+        self.track_save_switch.setChecked(false);
+        self.track_save_switch.widget().setEnabled(false);
+        return;
+    };
+    self.track_save_switch.widget().setEnabled(true);
+    self.track_save_switch.setChecked(checklist.track_save);
 }
 
 /// The notes box: the seed's notes, or empty and read-only without a seed.
@@ -362,6 +495,18 @@ fn keepAreaHeadingInView(self: *ChecklistTab, area_index: usize) void {
 fn areaMatchesFilter(area_name: []const u8, filter_text: []const u8) bool {
     if (filter_text.len == 0) return true;
     return std.ascii.findIgnoreCase(area_name, filter_text) != null;
+}
+
+/// Every row's text again, in place (after Track save marked checks): the list keeps its scroll position.
+fn showCheckRowTexts(self: *ChecklistTab, app: *App) void {
+    const checklist = self.checklist orelse return;
+    for (self.rows.items, 0..) |row, row_index| {
+        const text = switch (row) {
+            .area_heading => |area_index| headingText(app, checklist.areas[area_index]),
+            .check => |check_index| checkText(app, checklist.checks[check_index]),
+        };
+        self.check_list.setItemText(@intCast(row_index), text);
+    }
 }
 
 /// After a check was toggled: its row, and its area's heading row (the count).
@@ -433,6 +578,11 @@ fn onNotesEdited(app: *App, editor: r.TextEditor) void {
 fn onAreaFilterChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
     const filter_input = (sender orelse return).as(r.TextInput) orelse return;
     update(app, .{ .area_filter_changed = filter_input.getText() });
+}
+
+fn onTrackSaveSwitched(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const switch_box = (sender orelse return).as(r.Checkbox) orelse return;
+    update(app, .{ .track_save_switched = switch_box.isChecked() });
 }
 
 fn onCollapseAll(app: *App, _: ?r.Widget, _: [:0]const u8) void {

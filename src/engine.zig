@@ -59,6 +59,7 @@ pub const compressor = @import("generator/compressor.zig");
 pub const Env = @import("platform/Env.zig");
 pub const longshot = @import("platform/longshot.zig");
 pub const saves = @import("platform/saves.zig");
+pub const gamesave = @import("platform/gamesave.zig");
 pub const launcher = @import("platform/launcher.zig");
 pub const updater = @import("platform/updater.zig");
 
@@ -73,6 +74,7 @@ test {
     _ = error_messages;
     _ = error_log;
     _ = seedchecklist;
+    _ = gamesave;
     _ = testseed;
     _ = host;
     _ = hash;
