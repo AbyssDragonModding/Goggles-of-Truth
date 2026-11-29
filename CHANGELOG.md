@@ -7,6 +7,23 @@ fix raises the last number (0.7.**5**).
 the same placement version put items in the same places, so you can rebuild an older seed with a newer version and
 keep your saves. When a version changes where items go, it gets a new placement version.
 
+## 0.8.6 - 2026-11-29
+
+Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this version.
+
+### New
+- **Checklist tab**: a tracker for the seed you're playing. It lists every check of the seed by area, with a
+  count of how many you've done in each. Double-click a check when you've done it: it turns green, shows the
+  item it held and marks that item on the tracker beside it. The tracker covers your items, upgrades, all 5
+  bottles, songs, Spiritual Stones, Medallions, keys, maps and compasses: click to mark one found or to step it up.
+  A notes box holds anything else you want to remember, such as hints, barren areas or what the Rainbow Bridge
+  needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
+  The seed needs its spoiler log (Create Spoiler Log on).
+
+### Removed
+- **checklist.xlsx**: seeds no longer come with the test checklist spreadsheet; the Checklist tab replaces it.
+  Rebuilding an older seed removes its old spreadsheet.
+
 ## 0.8.5 - 2026-11-28
 
 Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this version.

@@ -159,7 +159,8 @@ When only some choices of an option have a different status, they're named in th
 | Randomize buttons (each card, each tab, and Randomize All by the Seed preset) | 🟡 In testing |
 | Your own saved presets | 🟡 Semi-tested |
 | Excluded Locations (checks that only ever hold minor items) | 🟢 Stable |
-| Spoiler log (`spoiler.txt`, `spoiler.json`) and test checklist (`checklist.xlsx`) | 🟢 Stable |
+| Spoiler log (`spoiler.txt`, `spoiler.json`) | 🟢 Stable |
+| Checklist tab: the seed's checks by area, an item tracker and notes (`checklist.toml`) | 🟡 In testing |
 | Longshot support: finds the game, follows its updates, switches older seeds off | 🟢 Stable |
 | Per-Seed Saves (Longshot, and Lichii and other yuzu-family emulators) | 🟢 Stable |
 | Launch Game (starts Longshot or the emulator the output folder belongs to) | 🟡 Semi-tested (not yet tried with every emulator) |
@@ -183,7 +184,7 @@ The Python version is deprecated and no longer updated. Its last state is kept u
 ### Benchmark
 
 The same settings, the same game files and the same machine, every generator making a complete mod folder
-(including the spoiler log and checklist).
+(including the spoiler log).
 
 > **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The Zig versions spread
 > the compressing over the CPU's cores (0.7.3 uses about 75% of them: 24 threads here), so on a CPU with fewer cores
@@ -376,10 +377,10 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
     settings.txt      <- version, seed and settings string
     spoiler.txt       <- where every item is, plus a playthrough
     spoiler.json      <- the same, for tools
-    checklist.xlsx    <- test checklist (see below)
+    checklist.toml    <- your progress on the Checklist tab (see below)
 ```
 
-The spoiler and checklist are only written with **Create Spoiler Log** on (General Settings tab).
+The spoiler log is only written with **Create Spoiler Log** on (General Settings tab).
 
 **Sharing a seed:** the same **version + seed + settings string** always makes the same mod. Send the seed and the
 settings string (copy it from the window or `settings.txt`) so others can make it from their own game files.
@@ -522,42 +523,21 @@ A debug build says "(Debug Build)" after the name at the top of the window.
 
 ### The checklist
 
-Every seed with a spoiler log comes with `checklist.xlsx`. It opens in Excel, LibreOffice or Google Sheets
-(**File** > **Import** > **Upload** > **Replace spreadsheet**), with its dropdowns, colours and totals.
-
-**Left block (A–G): the settings.** Version, seed and settings string at the top (copy these into bug reports), a
-place for your emulator and name, then every setting with **Expected In-Game**, **How to Test**, **Result** and
-**Notes**.
-
-**Right block (J–O): the checks.** Every location by **Region** (roughly in visiting order), with its **Vanilla
-Item**, **Randomized Item** (shop items show their price), **Result** and **Notes**.
-
-**Result** is a dropdown, so "not tested yet" and "failed" look different:
-
-| Result | Colour | Use it when |
-|---|---|---|
-| **Pass** | green | It works as described |
-| **Partial** | orange | Mostly works, something is off (say what in Notes) |
-| **Fail** | red | It doesn't work |
-| *(empty)* | none | Not tested yet |
-
-Tips:
-- **Data** > **Create a filter** lets you show one region, or only failures.
-- You don't have to test everything. A few checks per region and every setting you can see in-game already help.
-- For anything that fails, write what happened: didn't appear, couldn't be picked up, wrong item or text, came back
-  after reloading, softlock, crash. Mention what you were doing and which items you had.
-
-**Exporting:** Google Sheets **File** > **Download** > **CSV**, or Excel **Save As** > **CSV UTF-8**. Don't move
-columns or delete the top rows, so results can be matched check by check.
+The **Checklist** tab tracks the seed you're playing (the one switched on in the output folder; the seed needs its
+spoiler log). It lists every check by area, with how many you've done in each. Double-click a check when you've done
+it: it turns green, shows the item it held, and marks that item on the tracker beside it. The tracker covers items
+and upgrades, songs, Spiritual Stones and Medallions, keys, maps and compasses (click to mark one found or step it
+up), and a notes box holds anything else: hints, barren areas, what the Rainbow Bridge needs. Everything is saved to
+`checklist.toml` in the seed's folder, and rebuilding the seed keeps it.
 
 ### Opening an issue
 
 Open an issue on the repository's **Issues** tab (search existing ones first) and include:
 
-- **Version, seed and settings string** (top of the checklist, or `settings.txt`)
+- **Version, seed and settings string** (`settings.txt`)
 - **Your emulator and its version**, and the game's version
 - **What went wrong and where:** the location name, what you expected, what happened
-- **Attachments:** the exported checklist `.csv`, the crash report from `crash_logs` (or `error_log.txt`) if the
+- **Attachments:** the crash report from `crash_logs` (or `error_log.txt`) if the
   randomizer crashed, and `spoiler.txt` if
   you have it
 
@@ -703,7 +683,7 @@ and push.
 | Folder | What's in it |
 |---|---|
 | `src/core` | Byte readers, hashes, file system, progress reporting, the seeded random number generator |
-| `src/formats` | The game's file formats: zstd, SARC, BYML, BFEVFL event flows, RESTBL, MSBT text, AINB, NUP packages, xlsx, TOML |
+| `src/formats` | The game's file formats: zstd, SARC, BYML, BFEVFL event flows, RESTBL, MSBT text, AINB, NUP packages, TOML |
 | `src/game` | Reading the game (folder or `.nup`), the version check, the location scan |
 | `src/settings` | The setting table, presets, settings strings, `user_settings.toml` |
 | `src/logic` | Items and the access rules for every region and location |
@@ -752,7 +732,7 @@ both, open an issue with the hash the randomizer shows.
 ## Versions
 
 Versions are `Major.Minor.Patch`: **Minor** goes up for a new setting or feature, **Patch** for fixes. Always say
-which version you used. It's shown under the window's title, in `settings.txt` and at the top of the checklist. What
+which version you used. It's shown under the window's title, and in `settings.txt`. What
 changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 **Placement version.** A seed's items, prices, hints and starting items come from its seed number, its settings

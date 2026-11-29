@@ -41,6 +41,7 @@ pub const page_definitions = [_]PageDefinition{
     .{ .marker_name = "hints", .xml = @embedFile("pages/hints.xml") },
     .{ .marker_name = "quality_of_life", .xml = @embedFile("pages/quality_of_life.xml") },
     .{ .marker_name = "exclusions", .xml = @embedFile("pages/exclusions.xml") },
+    .{ .marker_name = "checklist", .xml = @embedFile("pages/checklist.xml") },
     .{ .marker_name = "test_seeds", .xml = if (debug_build) @embedFile("pages/test_seeds.xml") else "" },
 };
 

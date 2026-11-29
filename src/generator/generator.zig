@@ -1,5 +1,5 @@
 //! Making a seed: check the game, plan and place the items (with retries), choose hints, write the mod folder, the
-//! spoiler log and the checklist, then switch the output folder's other seeds off and the saves over.
+//! spoiler log, then switch the output folder's other seeds off and the saves over.
 //! (rando/generator.py generate and write_spoiler.)
 
 const std = @import("std");
@@ -10,7 +10,6 @@ const logic = @import("../logic/logic.zig");
 const fill = @import("fill.zig");
 const hints = @import("hints.zig");
 const patches = @import("patches.zig");
-const checklist = @import("checklist.zig");
 const filecache = @import("filecache.zig");
 const fsmod = @import("../core/fs.zig");
 const hash = @import("../core/hash.zig");
@@ -333,10 +332,6 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
 
     if (st.flag(.create_spoiler)) {
         writeSpoiler(a, world, plan, placed_filler, hint_list, seed, sstr, mod_root, fs) catch |err| return patchError(err, progress);
-        // it holds every placement, so only with the spoiler
-        checklist.write(a, world, plan, placed_filler, mod_root, seed, sstr, fs) catch |err| {
-            progress.log("warning: checklist.xlsx not written ({s})", .{@errorName(err)});
-        };
     }
     const settings_txt = settingsText(a, seed, sstr, plan.test_placements_text) catch return error.OutOfMemory;
     fs.writeAll(fsmod.join(a, &.{ mod_root, "settings.txt" }) catch return error.OutOfMemory, settings_txt) catch |err|
@@ -548,7 +543,8 @@ pub fn placementMismatchMessage(allocator: Allocator, seed_name: []const u8, inf
     );
 }
 
-/// What every build writes at the top of a mod folder. Everything else there (the stored per-seed saves in saves/)
+/// What every build writes at the top of a mod folder (and checklist.xlsx, which builds before 0.8.5 wrote: a rebuild
+/// removes it). The Checklist tab's checklist.toml isn't one: a rebuild keeps the player's progress. Everything else there (the stored per-seed saves in saves/)
 /// is kept when a seed is made again into its own folder.
 const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder };
 

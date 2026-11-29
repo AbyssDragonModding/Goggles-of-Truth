@@ -9,6 +9,7 @@ const r = @import("raven");
 const engine = @import("engine");
 const layout = @import("layout.zig");
 const TestSeedsTab = @import("TestSeedsTab.zig");
+const ChecklistTab = @import("ChecklistTab.zig");
 const SearchPicker = @import("SearchPicker.zig");
 const themes = @import("themes.zig");
 /// Debug builds (local builds) have the Test Seeds tab; release builds (the GitHub ones) don't (layout.zig).
@@ -53,13 +54,14 @@ const dependents = [_]Dependent{
 
 // ------------------------------------------------------------------------------------------ the worker's queue
 
-const MessageKind = enum { log, locations, items, catalog, done, failed, idle };
+const MessageKind = enum { log, locations, location_areas, items, catalog, done, failed, idle };
 
 const Message = struct {
     kind: MessageKind,
     /// owned by the queue's allocator
     text: []u8 = &.{},
-    /// "locations": the location names; "items": the item names (Item Restrictions); "done": seed, mod root, settings
+    /// "locations": the location names; "location_areas": name, hint area key, name, hint area key... ("" for none;
+    /// the Checklist tab's areas); "items": the item names (Item Restrictions); "done": seed, mod root, settings
     /// string
     list: [][]u8 = &.{},
     /// "catalog" (debug builds): the Test Seeds tab's names from the scanned game
@@ -185,6 +187,8 @@ restrictions: std.ArrayList([]u8) = .empty,
 item_names: [][]u8 = &.{},
 /// the Test Seeds tab (debug builds only)
 test_tab: if (debug_build) TestSeedsTab else void,
+/// the Checklist tab: the seed being played, its checks and the item tracker
+checklist_tab: ChecklistTab,
 /// Starting Inventory: copies per entry of settings/startinventory.zig (kept here, like the excluded locations, so
 /// the setting's list never points into a freed arena; currentSettings puts it back)
 start_counts: startinventory.Counts = @splat(0),
@@ -375,6 +379,7 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .seeds_list = try find(root, r.ListView, "seeds_list"),
         .gen_btn = try find(root, r.Widget, "generate"),
         .test_tab = if (debug_build) try TestSeedsTab.init(gpa, root) else {},
+        .checklist_tab = try ChecklistTab.init(gpa, root),
         .badge_styles = layout.badgeStyles(),
         .st = Settings.defaults(),
         .custom_presets = engine.custompresets.CustomPresetList.init(gpa),
@@ -397,6 +402,8 @@ fn deinit(self: *App) void {
     self.clearRestrictions();
     self.restrictions.deinit(self.gpa);
     if (debug_build) self.test_tab.deinit();
+    ChecklistTab.saveBeforeClosing(self);
+    self.checklist_tab.deinit();
     self.freeItemNames();
     self.gpa.free(self.game_path);
     self.gpa.free(self.out_path);
@@ -528,6 +535,7 @@ fn bind(self: *App) AppError!void {
     self.theme_picker.pick(self.theme_index);
     self.applyWindowTheme();
     if (debug_build) TestSeedsTab.bindActions(self);
+    ChecklistTab.bindActions(self, try find(self.root, r.TabView, "tabs"));
 
     for (&settings.specs) |*s| {
         if (s.kind == .list) continue;
@@ -1522,6 +1530,7 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
         }
     }.less);
     self.queue.push(.{ .kind = .locations, .list = names });
+    if (locationAreaList(self.gpa, w)) |names_and_areas| self.queue.push(.{ .kind = .location_areas, .list = names_and_areas }) else |_| {}
     if (itemNamesForRestrictions(self.gpa, w)) |item_names| self.queue.push(.{ .kind = .items, .list = item_names }) else |_| {}
     if (debug_build) {
         // the Test Seeds tab's drop-downs: every string copied, so they outlive this game (teststart.buildCatalog)
@@ -1538,6 +1547,24 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
     }
     self.queue.pushText(.log, self.fmtWorker("Found {d} item locations.", .{w.locations.items.len}));
     return true;
+}
+
+/// Every location's name and hint area key (generator/hints.zig; "" for none), one after the other, for the Checklist
+/// tab. Allocated with `allocator`.
+fn locationAreaList(allocator: Allocator, w: *engine.world.World) error{OutOfMemory}![][]u8 {
+    const list = try allocator.alloc([]u8, w.locations.items.len * 2);
+    var filled: usize = 0;
+    errdefer {
+        for (list[0..filled]) |text| allocator.free(text);
+        allocator.free(list);
+    }
+    for (w.locations.items) |*location| {
+        list[filled] = try allocator.dupe(u8, location.name);
+        filled += 1;
+        list[filled] = try allocator.dupe(u8, engine.hints.areaOf(location) orelse "");
+        filled += 1;
+    }
+    return list;
 }
 
 /// The drop-down's items for Item Restrictions: every check's own item except junk, and the Progressive lines, by
@@ -1621,6 +1648,17 @@ fn workerMain(job: *Job) void {
     }
 }
 
+/// Scans the game without asking anything (the Checklist tab's areas): true when the scan started. Nothing happens
+/// while the worker is busy, when the game was scanned already, or when the game's path isn't usable.
+pub fn startQuietScan(self: *App) bool {
+    if (self.busy or self.world != null) return false;
+    if (!self.verifyGame().ok) return false;
+    const romfs = engine.gamefiles.cleanPath(self.frame.allocator(), self.romfs_in.getText()) catch return false;
+    if (romfs.len == 0) return false;
+    self.startJob(.scan, romfs, null);
+    return self.busy;
+}
+
 fn onScan(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const paths = self.checkPaths(false) orelse return;
     if (!self.requireGame()) return;
@@ -1659,6 +1697,7 @@ fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 /// The UI thread's pump: the working bar, and the worker's messages.
 fn poll(self: *App, _: r.Timer) void {
     _ = self.frame.reset(.retain_capacity);
+    ChecklistTab.update(self, .timer_ticked);
     if (self.busy) {
         // a gentle back-and-forth "working" bar
         self.phase += 0.08;
@@ -1685,6 +1724,7 @@ fn poll(self: *App, _: r.Timer) void {
                 self.fillRestrictionItems();
                 self.fillExclusions();
             },
+            .location_areas => ChecklistTab.takeLocationAreas(self, m.list),
             .catalog => if (debug_build) {
                 if (m.catalog) |box| {
                     self.test_tab.takeCatalog(self, box.arena, box.catalog);
@@ -1727,6 +1767,8 @@ fn poll(self: *App, _: r.Timer) void {
 // --------------------------------------------------------------------------------------- seeds and saves
 
 fn fillSeeds(self: *App) void {
+    // the seed list changes when a seed is made, played or rebuilt: the Checklist follows the seed switched on
+    defer ChecklistTab.update(self, .active_seed_may_have_changed);
     self.seeds_list.clearItems();
     for (self.seed_rows.items) |s| self.gpa.free(s);
     self.seed_rows.clearRetainingCapacity();

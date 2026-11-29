@@ -33,6 +33,7 @@
 			<!--@@page hints@@-->
 			<!--@@page quality_of_life@@-->
 			<!--@@page exclusions@@-->
+			<!--@@page checklist@@-->
 			<!--@@page test_seeds@@-->
 		</TabView>
 		<!-- Footer: settings string, progress, log -->

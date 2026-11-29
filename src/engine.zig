@@ -13,6 +13,7 @@ pub const version = @import("version.zig");
 pub const seedinfo = @import("core/seedinfo.zig");
 pub const testplan = @import("core/testplan.zig");
 pub const crashlog = @import("core/crashlog.zig");
+pub const seedchecklist = @import("core/seedchecklist.zig");
 
 // ---- file formats
 pub const zstd = @import("formats/zstd.zig");
@@ -26,7 +27,6 @@ pub const bntx = @import("formats/bntx.zig");
 pub const astc = @import("formats/astc.zig");
 pub const ainb = @import("formats/ainb.zig");
 pub const nup = @import("formats/nup.zig");
-pub const xlsx = @import("formats/xlsx.zig");
 pub const toml = @import("formats/toml.zig");
 
 // ---- the game
@@ -45,6 +45,7 @@ pub const progressive = @import("logic/progressive.zig");
 pub const patchset = @import("generator/patchset.zig");
 pub const fill = @import("generator/fill.zig");
 pub const generator = @import("generator/generator.zig");
+pub const hints = @import("generator/hints.zig");
 pub const teststart = @import("generator/teststart.zig");
 pub const testseed = @import("generator/testseed.zig");
 pub const filecache = @import("generator/filecache.zig");
@@ -64,6 +65,7 @@ test {
     _ = seedinfo;
     _ = testplan;
     _ = crashlog;
+    _ = seedchecklist;
     _ = testseed;
     _ = host;
     _ = hash;
@@ -79,7 +81,6 @@ test {
     _ = astc;
     _ = ainb;
     _ = nup;
-    _ = xlsx;
     _ = toml;
     _ = gamefiles;
     _ = gamecheck;

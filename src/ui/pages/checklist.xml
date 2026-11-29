@@ -1,0 +1,207 @@
+<!--
+  The "Checklist" page of the randomizer window (Raven XML): a tracker for the seed being played (the one switched on
+  in the output folder). src/ui/layout.zig puts it into main.xml's TabView at the page marker of the same name.
+  src/ui/ChecklistTab.zig fills the check list (one row per check of the seed's spoiler log, under a heading per
+  area), sets each tracker button's text, holds the notes box and saves all three to checklist.toml in the seed's folder
+  (src/core/seedchecklist.zig). Every tracker button is written out here: cl_track_<id> / cl.track.<id>, one per
+  entry of seedchecklist.tracker_entries (src/ui/pagecheck.zig checks that none is missing).
+-->
+<HBox Name="cl_page" Spacing="12" Slot.Title="Checklist">
+	<!-- The checks of the seed, by area -->
+	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Fill="0.6" Slot.Padding="6,10,0,10">
+		<VBox Spacing="10">
+			<HBox Spacing="12">
+				<Label Text="Checklist" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				<TestingBadge/>
+			</HBox>
+			<Label TextSize="13" Class="Muted" Wrap="true" Text="The seed you are playing (switched on in the output folder). Double-click a check when done: it turns green, shows its item and marks that item on the tracker. Saved to checklist.toml in the seed's folder. Needs the seed's spoiler log." Tooltip="Double-click a done check again to undo it (its item goes back down on the tracker too). Without a game scan, a check is sorted only by what its name says (Scan Game sorts every check into its area; the tab scans by itself the first time when it can)."/>
+			<HBox Spacing="10">
+				<Label Name="cl_seed_lab" Text="No seed loaded yet." TextSize="13" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
+				<Button Text="Scan Game" Style="Flat" OnClicked="rando.scan" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Read the game, so every check is listed under its own area (without a scan, only what a check's name says is used)."/>
+				<Button Text="Reload" Style="Flat" OnClicked="cl.reload" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Read the seed's spoiler log and checklist.toml again (for the seed switched on now)."/>
+			</HBox>
+			<ListView Name="cl_check_list" OnActivated="cl.toggle_check" Slot.Fill="1" Tooltip="Double-click a check to mark it done (it turns green, shows its item and marks the item on the tracker); double-click it again to undo."/>
+		</VBox>
+	</Border>
+	<!-- The notes and the item tracker -->
+	<ScrollBox Slot.Fill="0.4">
+		<VBox Spacing="12">
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,10,6,0">
+				<VBox Spacing="10">
+					<Label Text="Notes" TextSize="16" Class="Heading"/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Anything you want to remember: hints you've read, barren areas, what the Rainbow Bridge needs. Saved with the seed."/>
+					<TextEditor Name="cl_notes" MinHeight="170" Slot.Auto="true"/>
+				</VBox>
+			</Border>
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="Items" TextSize="16" Class="Heading" Tooltip="Click an item when you find it (a check you mark done marks its item too). An item with upgrades (such as Hookshot, then Longshot) goes up one each click, and back to none after the last."/>
+					<UniformGrid Columns="2" Spacing="6">
+						<Button Name="cl_track_ocarina" Text="Ocarina" Style="Flat" OnClicked="cl.track.ocarina" Tooltip="Ocarina: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_kokiri_sword" Text="Kokiri Sword" Style="Flat" OnClicked="cl.track.kokiri_sword" Tooltip="Kokiri Sword: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_biggoron_sword" Text="Biggoron Sword" Style="Flat" OnClicked="cl.track.biggoron_sword" Tooltip="Biggoron Sword: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_slingshot" Text="Slingshot" Style="Flat" OnClicked="cl.track.slingshot" Tooltip="Slingshot: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_bow" Text="Bow" Style="Flat" OnClicked="cl.track.bow" Tooltip="Bow: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_bomb_bag" Text="Bomb Bag" Style="Flat" OnClicked="cl.track.bomb_bag" Tooltip="Bomb Bag: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_boomerang" Text="Boomerang" Style="Flat" OnClicked="cl.track.boomerang" Tooltip="Boomerang: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_hookshot" Text="Hookshot" Style="Flat" OnClicked="cl.track.hookshot" Tooltip="Hookshot: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_megaton_hammer" Text="Megaton Hammer" Style="Flat" OnClicked="cl.track.megaton_hammer" Tooltip="Megaton Hammer: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_lens_of_truth" Text="Lenses of Truth" Style="Flat" OnClicked="cl.track.lens_of_truth" Tooltip="Lenses of Truth: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_strength" Text="Strength" Style="Flat" OnClicked="cl.track.strength" Tooltip="Strength: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_scale" Text="Scale" Style="Flat" OnClicked="cl.track.scale" Tooltip="Scale: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_iron_boots" Text="Iron Boots" Style="Flat" OnClicked="cl.track.iron_boots" Tooltip="Iron Boots: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_hover_boots" Text="Hover Boots" Style="Flat" OnClicked="cl.track.hover_boots" Tooltip="Hover Boots: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_mirror_shield" Text="Mirror Shield" Style="Flat" OnClicked="cl.track.mirror_shield" Tooltip="Mirror Shield: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_magic" Text="Magic" Style="Flat" OnClicked="cl.track.magic" Tooltip="Magic: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_wallet" Text="Wallet" Style="Flat" OnClicked="cl.track.wallet" Tooltip="Wallet: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_fire_arrow" Text="Fire Arrow" Style="Flat" OnClicked="cl.track.fire_arrow" Tooltip="Fire Arrow: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_ice_arrow" Text="Ice Arrow" Style="Flat" OnClicked="cl.track.ice_arrow" Tooltip="Ice Arrow: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_light_arrow" Text="Light Arrow" Style="Flat" OnClicked="cl.track.light_arrow" Tooltip="Light Arrow: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_dins_fire" Text="Din&apos;s Fire" Style="Flat" OnClicked="cl.track.dins_fire" Tooltip="Din&apos;s Fire: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_farores_wind" Text="Farore&apos;s Wind" Style="Flat" OnClicked="cl.track.farores_wind" Tooltip="Farore&apos;s Wind: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_nayrus_love" Text="Nayru&apos;s Love" Style="Flat" OnClicked="cl.track.nayrus_love" Tooltip="Nayru&apos;s Love: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_bottles" Text="Bottles" Style="Flat" OnClicked="cl.track.bottles" Tooltip="Bottles: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_zeldas_letter" Text="Zelda&apos;s Letter" Style="Flat" OnClicked="cl.track.zeldas_letter" Tooltip="Zelda&apos;s Letter: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_weird_egg" Text="Weird Egg" Style="Flat" OnClicked="cl.track.weird_egg" Tooltip="Weird Egg: click to step up; after the last it goes back to none."/>
+						<Button Name="cl_track_gerudo_pass" Text="Gerudo Pass" Style="Flat" OnClicked="cl.track.gerudo_pass" Tooltip="Gerudo Pass: click to step up; after the last it goes back to none."/>
+					</UniformGrid>
+				</VBox>
+			</Border>
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="Songs" TextSize="16" Class="Heading" Tooltip="Click a song when you learn it."/>
+					<UniformGrid Columns="2" Spacing="6">
+						<Button Name="cl_track_zeldas_lullaby" Text="Zelda&apos;s Lullaby" Style="Flat" OnClicked="cl.track.zeldas_lullaby" Tooltip="Zelda&apos;s Lullaby: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_eponas_song" Text="Epona&apos;s Song" Style="Flat" OnClicked="cl.track.eponas_song" Tooltip="Epona&apos;s Song: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_sarias_song" Text="Saria&apos;s Song" Style="Flat" OnClicked="cl.track.sarias_song" Tooltip="Saria&apos;s Song: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_suns_song" Text="Sun&apos;s Song" Style="Flat" OnClicked="cl.track.suns_song" Tooltip="Sun&apos;s Song: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_song_of_time" Text="Song of Time" Style="Flat" OnClicked="cl.track.song_of_time" Tooltip="Song of Time: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_song_of_storms" Text="Song of Storms" Style="Flat" OnClicked="cl.track.song_of_storms" Tooltip="Song of Storms: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_minuet_of_forest" Text="Minuet of the Forest" Style="Flat" OnClicked="cl.track.minuet_of_forest" Tooltip="Minuet of the Forest: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_bolero_of_fire" Text="Bolero of Fire" Style="Flat" OnClicked="cl.track.bolero_of_fire" Tooltip="Bolero of Fire: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_serenade_of_water" Text="Serenade of Water" Style="Flat" OnClicked="cl.track.serenade_of_water" Tooltip="Serenade of Water: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_requiem_of_spirit" Text="Requiem of Spirit" Style="Flat" OnClicked="cl.track.requiem_of_spirit" Tooltip="Requiem of Spirit: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_nocturne_of_shadow" Text="Nocturne of Shadow" Style="Flat" OnClicked="cl.track.nocturne_of_shadow" Tooltip="Nocturne of Shadow: click to mark it learned (again to undo)."/>
+						<Button Name="cl_track_prelude_of_light" Text="Prelude of Light" Style="Flat" OnClicked="cl.track.prelude_of_light" Tooltip="Prelude of Light: click to mark it learned (again to undo)."/>
+					</UniformGrid>
+				</VBox>
+			</Border>
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="Spiritual Stones and Medallions" TextSize="16" Class="Heading" Tooltip="Click a stone or medallion when you get it."/>
+					<UniformGrid Columns="3" Spacing="6">
+						<Button Name="cl_track_kokiri_emerald" Text="Kokiri Emerald" Style="Flat" OnClicked="cl.track.kokiri_emerald" Tooltip="Kokiri Emerald: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_goron_ruby" Text="Goron Ruby" Style="Flat" OnClicked="cl.track.goron_ruby" Tooltip="Goron Ruby: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_zora_sapphire" Text="Zora Sapphire" Style="Flat" OnClicked="cl.track.zora_sapphire" Tooltip="Zora Sapphire: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_forest_medallion" Text="Forest Medallion" Style="Flat" OnClicked="cl.track.forest_medallion" Tooltip="Forest Medallion: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_fire_medallion" Text="Fire Medallion" Style="Flat" OnClicked="cl.track.fire_medallion" Tooltip="Fire Medallion: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_water_medallion" Text="Water Medallion" Style="Flat" OnClicked="cl.track.water_medallion" Tooltip="Water Medallion: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_shadow_medallion" Text="Shadow Medallion" Style="Flat" OnClicked="cl.track.shadow_medallion" Tooltip="Shadow Medallion: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_spirit_medallion" Text="Spirit Medallion" Style="Flat" OnClicked="cl.track.spirit_medallion" Tooltip="Spirit Medallion: click to mark it found (again to undo)."/>
+						<Button Name="cl_track_light_medallion" Text="Light Medallion" Style="Flat" OnClicked="cl.track.light_medallion" Tooltip="Light Medallion: click to mark it found (again to undo)."/>
+					</UniformGrid>
+				</VBox>
+			</Border>
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="Keys" TextSize="16" Class="Heading" Tooltip="Small keys and boss keys per dungeon. The number of small keys is the seed&apos;s own when its spoiler log has them."/>
+					<HBox Spacing="6">
+						<Label Text="Forest Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_ForestTemple" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_ForestTemple" Tooltip="Forest Temple small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_ForestTemple" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_ForestTemple" Tooltip="Forest Temple boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Fire Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_FireTemple" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_FireTemple" Tooltip="Fire Temple small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_FireTemple" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_FireTemple" Tooltip="Fire Temple boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Water Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_WaterTemple" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_WaterTemple" Tooltip="Water Temple small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_WaterTemple" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_WaterTemple" Tooltip="Water Temple boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Shadow Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_ShadowTemple" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_ShadowTemple" Tooltip="Shadow Temple small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_ShadowTemple" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_ShadowTemple" Tooltip="Shadow Temple boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Spirit Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_SpiritTemple" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_SpiritTemple" Tooltip="Spirit Temple small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_SpiritTemple" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_SpiritTemple" Tooltip="Spirit Temple boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Bottom of the Well" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_BottomOfTheWell" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_BottomOfTheWell" Tooltip="Bottom of the Well small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Spacer Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Gerudo Training Ground" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_GerudoTrainingGround" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_GerudoTrainingGround" Tooltip="Gerudo Training Ground small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Spacer Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Ganon&apos;s Castle" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_small_keys_InsideGanonCastle" Text="Keys" Style="Flat" OnClicked="cl.track.small_keys_InsideGanonCastle" Tooltip="Ganon&apos;s Castle small keys: click for one more; after the last it goes back to 0. A seed with a key ring for this dungeon shows Key Ring instead." Slot.Fill="0.3"/>
+						<Button Name="cl_track_boss_key_InsideGanonCastle" Text="Boss Key" Style="Flat" OnClicked="cl.track.boss_key_InsideGanonCastle" Tooltip="Ganon&apos;s Castle boss key: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+				</VBox>
+			</Border>
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,10">
+				<VBox Spacing="10">
+					<Label Text="Maps and Compasses" TextSize="16" Class="Heading" Tooltip="The map and compass of each dungeon."/>
+					<HBox Spacing="6">
+						<Label Text="Deku Tree" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_InsideTheDekuTree" Text="Map" Style="Flat" OnClicked="cl.track.map_InsideTheDekuTree" Tooltip="Deku Tree map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_InsideTheDekuTree" Text="Compass" Style="Flat" OnClicked="cl.track.compass_InsideTheDekuTree" Tooltip="Deku Tree compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Dodongo&apos;s Cavern" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_DodongoCavern" Text="Map" Style="Flat" OnClicked="cl.track.map_DodongoCavern" Tooltip="Dodongo&apos;s Cavern map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_DodongoCavern" Text="Compass" Style="Flat" OnClicked="cl.track.compass_DodongoCavern" Tooltip="Dodongo&apos;s Cavern compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Jabu-Jabu&apos;s Belly" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_InsideJabuJabuBelly" Text="Map" Style="Flat" OnClicked="cl.track.map_InsideJabuJabuBelly" Tooltip="Jabu-Jabu&apos;s Belly map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_InsideJabuJabuBelly" Text="Compass" Style="Flat" OnClicked="cl.track.compass_InsideJabuJabuBelly" Tooltip="Jabu-Jabu&apos;s Belly compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Forest Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_ForestTemple" Text="Map" Style="Flat" OnClicked="cl.track.map_ForestTemple" Tooltip="Forest Temple map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_ForestTemple" Text="Compass" Style="Flat" OnClicked="cl.track.compass_ForestTemple" Tooltip="Forest Temple compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Fire Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_FireTemple" Text="Map" Style="Flat" OnClicked="cl.track.map_FireTemple" Tooltip="Fire Temple map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_FireTemple" Text="Compass" Style="Flat" OnClicked="cl.track.compass_FireTemple" Tooltip="Fire Temple compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Water Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_WaterTemple" Text="Map" Style="Flat" OnClicked="cl.track.map_WaterTemple" Tooltip="Water Temple map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_WaterTemple" Text="Compass" Style="Flat" OnClicked="cl.track.compass_WaterTemple" Tooltip="Water Temple compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Shadow Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_ShadowTemple" Text="Map" Style="Flat" OnClicked="cl.track.map_ShadowTemple" Tooltip="Shadow Temple map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_ShadowTemple" Text="Compass" Style="Flat" OnClicked="cl.track.compass_ShadowTemple" Tooltip="Shadow Temple compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Spirit Temple" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_SpiritTemple" Text="Map" Style="Flat" OnClicked="cl.track.map_SpiritTemple" Tooltip="Spirit Temple map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_SpiritTemple" Text="Compass" Style="Flat" OnClicked="cl.track.compass_SpiritTemple" Tooltip="Spirit Temple compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Bottom of the Well" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_BottomOfTheWell" Text="Map" Style="Flat" OnClicked="cl.track.map_BottomOfTheWell" Tooltip="Bottom of the Well map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_BottomOfTheWell" Text="Compass" Style="Flat" OnClicked="cl.track.compass_BottomOfTheWell" Tooltip="Bottom of the Well compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+					<HBox Spacing="6">
+						<Label Text="Ice Cavern" TextSize="13" Slot.Fill="0.4" Slot.VAlign="Center"/>
+						<Button Name="cl_track_map_IceCavern" Text="Map" Style="Flat" OnClicked="cl.track.map_IceCavern" Tooltip="Ice Cavern map: click when you find it." Slot.Fill="0.3"/>
+						<Button Name="cl_track_compass_IceCavern" Text="Compass" Style="Flat" OnClicked="cl.track.compass_IceCavern" Tooltip="Ice Cavern compass: click when you find it." Slot.Fill="0.3"/>
+					</HBox>
+				</VBox>
+			</Border>
+		</VBox>
+	</ScrollBox>
+</HBox>

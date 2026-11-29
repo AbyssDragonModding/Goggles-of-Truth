@@ -17,6 +17,7 @@
 
 const std = @import("std");
 const settings = @import("../settings/settings.zig");
+const seedchecklist = @import("../core/seedchecklist.zig");
 
 /// Every page file, as layout.zig builds them into the window.
 const pages = [_]struct { file: []const u8, xml: []const u8 }{
@@ -28,6 +29,7 @@ const pages = [_]struct { file: []const u8, xml: []const u8 }{
     .{ .file = "hints.xml", .xml = @embedFile("pages/hints.xml") },
     .{ .file = "quality_of_life.xml", .xml = @embedFile("pages/quality_of_life.xml") },
     .{ .file = "exclusions.xml", .xml = @embedFile("pages/exclusions.xml") },
+    .{ .file = "checklist.xml", .xml = @embedFile("pages/checklist.xml") },
 };
 
 /// `text` as an XML attribute value is written in the pages (line breaks as &#10;).
@@ -131,6 +133,23 @@ test "no page still has a generated-part marker" {
     for (pages) |p| {
         if (std.mem.indexOf(u8, p.xml, "<!--@@") != null) {
             std.debug.print("src/ui/pages/{s}: a <!--@@...@@--> marker is left (nothing fills it in any more)\n", .{p.file});
+            return error.PageMismatch;
+        }
+    }
+}
+
+test "every item tracker entry has its button in src/ui/pages/checklist.xml" {
+    const checklist_xml = @embedFile("pages/checklist.xml");
+    for (seedchecklist.tracker_entries) |entry| {
+        var buffer: [256]u8 = undefined;
+        // the button as src/ui/ChecklistTab.zig finds it (by name) and binds it (by action), written out once
+        const button = try std.fmt.bufPrint(&buffer, "<Button Name=\"cl_track_{s}\" Text=\"", .{entry.id});
+        const button_count = std.mem.count(u8, checklist_xml, button);
+        var action_buffer: [256]u8 = undefined;
+        const action = try std.fmt.bufPrint(&action_buffer, "OnClicked=\"cl.track.{s}\"", .{entry.id});
+        const action_count = std.mem.count(u8, checklist_xml, action);
+        if (button_count != 1 or action_count != 1) {
+            std.debug.print("src/ui/pages/checklist.xml: tracker entry {s} needs one button named cl_track_{s} with OnClicked=\"cl.track.{s}\" (found {d} buttons, {d} actions)\n", .{ entry.id, entry.id, entry.id, button_count, action_count });
             return error.PageMismatch;
         }
     }

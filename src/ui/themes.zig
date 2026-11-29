@@ -81,6 +81,8 @@ const heading_on_light = r.Color.rgba(0.545, 0.388, 0.0, 1.0); // #8B6300
 
 /// The colours the window's code sets itself (the game check's line, the drop-downs' text), for the theme in use.
 pub const CodeColors = struct {
+    /// the gold of the card titles (the Checklist tab's area headings)
+    heading: r.Color,
     muted: r.Color,
     success: r.Color,
     danger: r.Color,
@@ -88,6 +90,7 @@ pub const CodeColors = struct {
 };
 
 var current_code_colors = CodeColors{
+    .heading = randomizer_heading,
     .muted = randomizer_muted,
     .success = randomizer_success,
     .danger = randomizer_danger,
@@ -112,6 +115,7 @@ pub fn applyTheme(theme: Theme, wallpaper: ?r.Texture) void {
         setClassColor("Border", "PickerPopup", .panel, randomizer_popup_background);
         setClassColor("Border", "PickerPopup", .border, randomizer_outline);
         current_code_colors = .{
+            .heading = randomizer_heading,
             .muted = randomizer_muted,
             .success = randomizer_success,
             .danger = randomizer_danger,
@@ -130,6 +134,7 @@ pub fn applyTheme(theme: Theme, wallpaper: ?r.Texture) void {
         setClassColor("Border", "PickerPopup", .panel, r.themeGetColor(.popup));
         setClassColor("Border", "PickerPopup", .border, r.themeGetColor(.popup_border));
         current_code_colors = .{
+            .heading = if (dark) heading_on_dark else heading_on_light,
             .muted = muted,
             .success = r.themeGetColor(.success),
             .danger = r.themeGetColor(.danger),
