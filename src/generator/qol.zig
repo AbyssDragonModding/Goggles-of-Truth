@@ -218,9 +218,9 @@ pub fn patchDodongoBagBombs(world: *World, patches: *PatchSet, resource_sizes: *
 const song_teach_flow = "Event/EventFlow/Dm_SY_Ocarina.bfevfl.zs";
 const song_teach_flow_110 = "Event/EventFlow/Dm_SY_Ocarina.110.bfevfl.zs";
 const taught_songs = [_][]const u8{
-    "Item_Melody_ZeldaLullaby",   "Item_Melody_EponaSong",     "Item_Melody_SariaSong",     "Item_Melody_SunSong",
-    "Item_Melody_TimeSong",       "Item_Melody_StormSong",     "Item_Melody_ForestMinuet",  "Item_Melody_FireBolero",
-    "Item_Melody_WaterSerenade",  "Item_Melody_SpiritRequiem", "Item_Melody_ShadowNocturne", "Item_Melody_LightPrelude",
+    "Item_Melody_ZeldaLullaby",  "Item_Melody_EponaSong",     "Item_Melody_SariaSong",      "Item_Melody_SunSong",
+    "Item_Melody_TimeSong",      "Item_Melody_StormSong",     "Item_Melody_ForestMinuet",   "Item_Melody_FireBolero",
+    "Item_Melody_WaterSerenade", "Item_Melody_SpiritRequiem", "Item_Melody_ShadowNocturne", "Item_Melody_LightPrelude",
 };
 
 pub fn patchSongTeaching(world: *World, patches: *PatchSet, progress: *Progress) PatchError!void {

@@ -1545,6 +1545,9 @@ fn startJobWithPlan(self: *App, kind: @FieldType(Job, "kind"), game: []const u8,
         const restrictions = a.alloc([]const u8, req.settings.itemRestrictions().len) catch return self.jobFailed(job);
         for (req.settings.itemRestrictions(), 0..) |entry, i| restrictions[i] = a.dupe(u8, entry) catch return self.jobFailed(job);
         copy.settings.set(.item_restrictions, .{ .list = restrictions });
+        const start_items = a.alloc([]const u8, req.settings.startingInventory().len) catch return self.jobFailed(job);
+        for (req.settings.startingInventory(), 0..) |entry, i| start_items[i] = a.dupe(u8, entry) catch return self.jobFailed(job);
+        copy.settings.set(.starting_inventory, .{ .list = start_items });
         // a rebuilt test seed's chosen placements, too
         const placements = a.alloc(engine.seedinfo.TestPlacement, req.test_placements.len) catch return self.jobFailed(job);
         for (req.test_placements, 0..) |placement, i| placements[i] = .{

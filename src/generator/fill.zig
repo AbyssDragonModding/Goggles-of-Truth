@@ -64,7 +64,7 @@ fn priceTop(mode: []const u8) ?i64 {
 }
 pub const upgrades = [_][]const u8{ "Wallet_Medium", "Wallet_Large", "BombBag_Medium", "BombBag_Large" };
 pub const rewards = [_][]const u8{
-    "Stone_Forest", "Stone_Fire", "Stone_Water", "Medal_Forest", "Medal_Fire", "Medal_Water",
+    "Stone_Forest", "Stone_Fire",   "Stone_Water", "Medal_Forest", "Medal_Fire", "Medal_Water",
     "Medal_Shadow", "Medal_Spirit", "Medal_Light",
 };
 
@@ -74,8 +74,8 @@ pub const start_locations = [_][]const u8{ "event:HC Zeldas Letter", "event:HC M
 pub const rauru_location = "Rauru (Light Medallion)";
 /// Barren Dungeons: the dungeons that can be barren (Ganon's Castle never is: the game ends there)
 pub const barren_candidates = [_][]const u8{
-    "InsideTheDekuTree", "DodongoCavern",  "InsideJabuJabuBelly", "ForestTemple",         "FireTemple", "WaterTemple",
-    "ShadowTemple",      "SpiritTemple",   "BottomOfTheWell",     "GerudoTrainingGround", "IceCavern",
+    "InsideTheDekuTree", "DodongoCavern", "InsideJabuJabuBelly", "ForestTemple",         "FireTemple", "WaterTemple",
+    "ShadowTemple",      "SpiritTemple",  "BottomOfTheWell",     "GerudoTrainingGround", "IceCavern",
 };
 /// Barren Dungeons: Random picks 1 to this many
 const barren_random_max = 5;
@@ -105,11 +105,11 @@ fn eventSpotDungeon(name: []const u8) ?[]const u8 {
 pub const open_dmt_letter_junk = "Rupee_Red";
 /// Items the save can't simply be given (they need ammo, capacity, hearts, magic or a bottle slot set up too)
 const start_deny_prefixes = [_][]const u8{
-    "Heart_", "Token_Gold", "Bottle",   "BombBag_", "Quiver_",     "BulletBag_",   "Wallet_", "NutBag_",
-    "StickBag_", "Range_",  "FairyBless_", "Arrow_", "Bombchu",     "Bomb",         "Deku",    "Rupee_",
+    "Heart_",    "Token_Gold",  "Bottle",            "BombBag_", "Quiver_",  "BulletBag_", "Wallet_", "NutBag_",
+    "StickBag_", "Range_",      "FairyBless_",       "Arrow_",   "Bombchu",  "Bomb",       "Deku",    "Rupee_",
     "MagicJar_", "ArrowBundle", "ScrubBusinessSeed",
     // a key ring / dungeon boss key only does something through an item get (keyitems.zig: the ActionGuide hook)
-    "KeyRing_",  "BossKey_",
+    "KeyRing_", "BossKey_",
 };
 
 /// Refills that are useless without their container: the item a chest checks for before giving them. Bombchus
@@ -174,8 +174,8 @@ const always_vanilla = [_][]const u8{"Token_Gerudo"};
 const gs_floating_junk = [_][]const u8{ "Shield_Deku", "Shield_Hylian" };
 const NativeDrop = struct { item: []const u8, actor: []const u8 };
 const native_drops = [_]NativeDrop{
-    .{ .item = "BombBundle_Small", .actor = "Obj_Bomb" },     .{ .item = "DekuStickBundle_Small", .actor = "Obj_DekuStick" },
-    .{ .item = "DekuNutBundle", .actor = "Obj_DekuNut" },     .{ .item = "DekuSeedBundle", .actor = "Obj_DekuSeed" },
+    .{ .item = "BombBundle_Small", .actor = "Obj_Bomb" },       .{ .item = "DekuStickBundle_Small", .actor = "Obj_DekuStick" },
+    .{ .item = "DekuNutBundle", .actor = "Obj_DekuNut" },       .{ .item = "DekuSeedBundle", .actor = "Obj_DekuSeed" },
     .{ .item = "BombchuBundle_Small", .actor = "Obj_Bombchu" },
 };
 
@@ -501,7 +501,7 @@ pub const Plan = struct {
         defer everything.deinit(allocator);
         const rock_breakers = [_]logic.Item{ .BombBag_Small, .BombBag_Medium, .BombBag_Large, .Progressive_BombBag, .Hammer };
         for (0..logic.item_count) |index| {
-            const item: logic.Item = @enumFromInt(index);
+            const item: logic.Item = @fromBackingInt(@intCast(index));
             if (std.mem.indexOfScalar(logic.Item, &rock_breakers, item) != null) continue;
             // enough copies for every tier and every token count
             const copies: usize = if (item == .Token_Gold) 100 else 3;
@@ -571,9 +571,9 @@ pub const Plan = struct {
         var counted: std.ArrayList(ItemId) = .empty;
         var unknown: std.ArrayList([]const u8) = .empty;
         unknown.appendSlice(allocator, self.start_inventory_unknown) catch return error.OutOfMemory;
+
         for (keys) |key| {
             const tier_item = self.world.items.lookup(key) orelse blk: {
-                // an item no check holds isn't in the item list yet: added when the game has its item actor
                 const actor = std.fmt.allocPrint(allocator, "Item_{s}", .{key}) catch return error.OutOfMemory;
                 if (!self.world.actorExists(actor)) {
                     try unknown.append(allocator, key);
@@ -588,8 +588,25 @@ pub const Plan = struct {
                 }
             }
             try counted.append(allocator, item);
-            if (isSong(key) and !self.st.is(.shuffle_songs, "anywhere")) continue;
-            if (std.mem.indexOfScalar(ItemId, self.pool.items, item)) |k| self.pool.items[k] = blue_rupee;
+
+            // 1. Remove/replace from shuffled pool
+            if (!isSong(key) or self.st.is(.shuffle_songs, "anywhere")) {
+                if (std.mem.indexOfScalar(ItemId, self.pool.items, item)) |k| {
+                    self.pool.items[k] = blue_rupee;
+                }
+            }
+
+            // 2. Clear from fixed / forced arrays so vanilla locations don't double-grant it
+            for (self.fixed, 0..) |f, idx| {
+                if (f == item) {
+                    self.fixed[idx] = null;
+                }
+            }
+            for (self.forced, 0..) |f, idx| {
+                if (f == item) {
+                    self.forced[idx] = null;
+                }
+            }
         }
         self.start_inventory = counted.items;
         self.start_inventory_unknown = unknown.items;
@@ -1219,7 +1236,7 @@ pub const Plan = struct {
         for (always) |child_item| if (std.mem.eql(u8, name, @tagName(child_item))) return true;
         if (self.options.open_door) return false;
         const before_the_door = [_]logic.Item{
-            .Melody_TimeSong, .Progressive_Ocarina, .Ocarina_Fairy, .Ocarina_Time,
+            .Melody_TimeSong, .Progressive_Ocarina, .Ocarina_Fairy,       .Ocarina_Time,
             .Range_SlingShot, .Boomerang,           .Progressive_BombBag, .BombBag_Small,
         } ++ logic.child_stones;
         for (before_the_door) |child_item| if (std.mem.eql(u8, name, @tagName(child_item))) return true;
@@ -1649,11 +1666,11 @@ pub const Filler = struct {
             const s = spot orelse {
                 var left: [7]usize = @splat(0);
                 for (empty.items) |i| if (self.placed[i] == null) {
-                    left[@intFromEnum(plan.location(i).kind)] += 1;
+                    left[@backingInt(plan.location(i).kind)] += 1;
                 };
                 var text: std.ArrayList(u8) = .empty;
                 for (std.meta.tags(world_mod.Kind)) |kind| {
-                    const n = left[@intFromEnum(kind)];
+                    const n = left[@backingInt(kind)];
                     if (n == 0) continue;
                     if (text.items.len > 0) text.appendSlice(a, ", ") catch return error.OutOfMemory;
                     text.print(a, "{d} {s}", .{ n, @tagName(kind) }) catch return error.OutOfMemory;

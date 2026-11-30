@@ -10,7 +10,7 @@ pub const ErrorContext = struct {
     /// write). "" for none. Not owned: it must outlive the context's use (the error box and the error log copy it).
     detail: []const u8 = "",
 
-    pub inline fn make(err: anyerror, component: []const u8, src: std.builtin.SourceLocation) ErrorContext {
+    pub inline fn make(err: anyerror, component: []const u8, src: std.lang.SourceLocation) ErrorContext {
         return .{
             .err = err,
             .file = src.file,

@@ -112,6 +112,10 @@ pub fn build(b: *std.Build) void {
             }),
         });
         exe.root_module.addLibraryPath(b.path(lib.dir));
+
+        exe.root_module.omit_frame_pointer = false;
+        exe.root_module.strip = false;
+
         // On Windows the window is a GUI program: it opens without a console window, in debug builds too.
         // -Dconsole=true gives it one (to see debug prints and stack traces while working on it).
         if (t.os.tag == .windows) exe.subsystem = if (console) .console else .windows;

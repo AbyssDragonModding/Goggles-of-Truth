@@ -90,12 +90,12 @@ pub const Preset = struct {
 // why: the setting table and the Key enum are written separately; a mismatch would read the wrong spec
 comptime {
     for (specs, 0..) |s, i| {
-        if (@intFromEnum(s.key) != i) @compileError("settings table out of order at " ++ @tagName(s.key));
+        if (@backingInt(s.key) != i) @compileError("settings table out of order at " ++ @tagName(s.key));
     }
 }
 
 pub fn spec(key: Key) *const Spec {
-    return &specs[@intFromEnum(key)];
+    return &specs[@backingInt(key)];
 }
 
 /// The setting named `name` (as in user_settings.toml and the settings string), or null.
@@ -159,11 +159,11 @@ pub const Settings = struct {
     }
 
     pub fn get(self: *const Self, key: Key) Value {
-        return self.values[@intFromEnum(key)];
+        return self.values[@backingInt(key)];
     }
 
     pub fn set(self: *Self, key: Key, value: Value) void {
-        self.values[@intFromEnum(key)] = value;
+        self.values[@backingInt(key)] = value;
     }
 
     pub fn flag(self: *const Self, key: Key) bool {
@@ -375,7 +375,7 @@ comptime {
     for (presets) |p| {
         var count: usize = 0;
         for (p.values) |kv| {
-            const s = specs[@intFromEnum(kv.key)];
+            const s = specs[@backingInt(kv.key)];
             if (s.kind == .choice) {
                 var found = false;
                 for (s.options) |o| {
@@ -507,7 +507,8 @@ fn lessKeyName(_: void, a: Key, b: Key) bool {
 /// A JSON string as Python's json.dumps writes it (ASCII only: other characters as \uXXXX).
 fn writeJsonString(out: *std.ArrayList(u8), allocator: Allocator, s: []const u8) error{OutOfMemory}!void {
     try out.append(allocator, '"');
-    var view = std.unicode.Utf8View.init(s) catch std.unicode.Utf8View.initUnchecked(s);
+    const safe_utf8 = try allocator.dupe(u8, s);
+    var view = std.unicode.Utf8View.init(safe_utf8) catch std.unicode.Utf8View.initUnchecked(safe_utf8);
     var it = view.iterator();
     while (it.nextCodepoint()) |cp| {
         switch (cp) {

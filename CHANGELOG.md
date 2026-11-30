@@ -28,6 +28,9 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
   Nothing you marked yourself is ever unmarked. Chests, NPCs, shops and songs given by characters still need a
   double-click for now. Works with Longshot and emulator saves; the tab scans the game first. In testing.
 
+### Fixed 
+- **Crash for starting items**: Fixed OutOfMemory error crash when adding items directly to your starting inventory in the starting inventory tab
+
 ### Changed
 - **Clearer error messages**: when something goes wrong (making a seed, reading the game, saving your settings or
   checklist, launching the game), the window now says in plain words what happened and what you can try, with the
