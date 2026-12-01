@@ -29,6 +29,7 @@ pub const restbl = @import("formats/restbl.zig");
 pub const msbt = @import("formats/msbt.zig");
 pub const bntx = @import("formats/bntx.zig");
 pub const astc = @import("formats/astc.zig");
+pub const png = @import("formats/png.zig");
 pub const ainb = @import("formats/ainb.zig");
 pub const nup = @import("formats/nup.zig");
 pub const toml = @import("formats/toml.zig");
@@ -37,6 +38,7 @@ pub const toml = @import("formats/toml.zig");
 pub const gamefiles = @import("game/gamefiles.zig");
 pub const gamecheck = @import("game/gamecheck.zig");
 pub const world = @import("game/world.zig");
+pub const itemicons = @import("game/itemicons.zig");
 
 // ---- settings and logic
 pub const settings = @import("settings/settings.zig");
@@ -58,6 +60,7 @@ pub const compressor = @import("generator/compressor.zig");
 // ---- where the seeds go
 pub const Env = @import("platform/Env.zig");
 pub const longshot = @import("platform/longshot.zig");
+pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
 pub const gamesave = @import("platform/gamesave.zig");
 pub const launcher = @import("platform/launcher.zig");
@@ -88,6 +91,8 @@ test {
     _ = msbt;
     _ = bntx;
     _ = astc;
+    _ = png;
+    _ = itemicons;
     _ = ainb;
     _ = nup;
     _ = toml;
@@ -116,6 +121,7 @@ test {
     _ = filecache;
     _ = compressor;
     _ = longshot;
+    _ = modsfolders;
     _ = saves;
     _ = launcher;
 }

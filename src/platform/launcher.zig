@@ -4,6 +4,18 @@
 //! Which program: the output folder decides (saves.targetFor):
 //!   - a Longshot game's mods folder -> Longshot: the program in the Longshot path set in the window (the game
 //!     folder or the program itself), else the one next to the mods folder (<game folder>/longshot.exe);
+//!   - a Longshot Nightly profile's mods folder (<data>/profiles/<id>/mods, platform/modsfolders.zig) -> the Longshot
+//!     launcher, told to play that profile: `LongshotLauncher --play --profile <profile folder>` (the launcher's
+//!     README: "--play [<version>] [--profile <folder>] to play (what Steam tiles and desktop shortcuts run; no
+//!     launcher window opens)"; without a version the profile's own build plays). Nightly builds aren't started
+//!     directly: the launcher hands the game its profile, mods and shader folders (HOS_MODS, LONGSHOT_PROFILE...,
+//!     seen in the launcher's last-launch.log). The launcher: the Longshot path set in the window when it is the
+//!     launcher (or its folder), else where it installs (the launcher's docs/paths.md):
+//!         Windows: %LOCALAPPDATA%\Programs\LongshotLauncher\LongshotLauncher.exe     (on disk)
+//!         Linux:   ${XDG_DATA_HOME:-~/.local/share}/longshot/LongshotLauncher.AppImage   (docs)
+//!         macOS:   LongshotLauncher.app in /Applications or ~/Applications     (a guess: not documented)
+//!   - a Triforce game's mods folder (next to triforce_version.txt) -> that game's program (Triforce.exe on Windows,
+//!     on disk; the name on Linux, a test build, is a guess);
 //!   - an emulator's load/0400486024DEC000 folder -> the emulator: the program in the emulator path set in the
 //!     window (the program, or its folder), else the one next to a portable emulator's user folder. With an emulator
 //!     game file set (the game's .nsp/.xci or folder the emulator boots), the emulator starts that game directly.
@@ -15,6 +27,7 @@ const std = @import("std");
 const fsmod = @import("../core/fs.zig");
 const Env = @import("Env.zig");
 const host = @import("host.zig");
+const longshot = @import("longshot.zig");
 const saves = @import("saves.zig");
 const Allocator = std.mem.Allocator;
 
@@ -28,8 +41,11 @@ pub const LaunchPaths = struct {
     emulator_game: []const u8 = "",
 };
 
+/// What Launch Game starts: what the output folder belongs to (saves.targetFor).
+pub const LaunchKind = saves.TargetKind;
+
 pub const LaunchPlan = struct {
-    kind: saves.TargetKind,
+    kind: LaunchKind,
     /// the program and its arguments
     argv: []const []const u8,
     /// the folder it starts in (its own)
@@ -93,6 +109,53 @@ fn findEmulatorIn(allocator: Allocator, env: *const Env, folder: []const u8) err
     return fallback;
 }
 
+/// Program names of the Longshot launcher, per system (Nightly profiles are played through it).
+const longshot_launcher_programs: []const []const u8 = switch (host.host_system) {
+    .windows => &.{"LongshotLauncher.exe"},
+    .macos => &.{ "LongshotLauncher.app", "Longshot Launcher.app" },
+    .other_unix => &.{ "LongshotLauncher.AppImage", "LongshotLauncher", "longshot-launcher" },
+};
+
+/// Program names of a Triforce game, per system (Triforce supports Windows; the other names are guesses).
+const triforce_programs: []const []const u8 = switch (host.host_system) {
+    .windows => &.{"Triforce.exe"},
+    .macos => &.{ "Triforce.app", "Triforce" },
+    .other_unix => &.{ "Triforce", "Triforce.AppImage", "triforce" },
+};
+
+/// The first of `names` that exists in `folder`.
+fn findProgramIn(allocator: Allocator, env: *const Env, folder: []const u8, names: []const []const u8) error{OutOfMemory}!?[]const u8 {
+    for (names) |name| {
+        const full = try fsmod.join(allocator, &.{ folder, name });
+        if (env.fs.exists(full)) return full;
+    }
+    return null;
+}
+
+/// The Longshot launcher: the Longshot path set in the window when it is the launcher or its folder, else where it
+/// installs (see the top of this file).
+fn findLongshotLauncher(allocator: Allocator, env: *const Env, longshot_setting: []const u8) error{OutOfMemory}!?[]const u8 {
+    const trimmed = std.mem.trim(u8, longshot_setting, " \t\"");
+    if (trimmed.len > 0) {
+        const lower_name = try std.ascii.allocLowerString(allocator, fsmod.basename(trimmed));
+        const names_the_launcher = std.mem.indexOf(u8, lower_name, "launcher") != null;
+        if (names_the_launcher and env.fs.exists(trimmed) and !env.fs.isDir(trimmed)) return try allocator.dupe(u8, trimmed);
+        if (names_the_launcher and host.host_system == .macos and env.fs.isDir(trimmed) and std.ascii.endsWithIgnoreCase(trimmed, ".app")) return try allocator.dupe(u8, trimmed);
+        if (env.fs.isDir(trimmed)) {
+            if (try findProgramIn(allocator, env, trimmed, longshot_launcher_programs)) |in_folder| return in_folder;
+        }
+    }
+    const install_folders: []const []const u8 = switch (host.host_system) {
+        .windows => &.{try fsmod.join(allocator, &.{ try env.localAppData(allocator), "Programs", "LongshotLauncher" })},
+        .macos => &.{ "/Applications", try fsmod.join(allocator, &.{ env.home(), "Applications" }) },
+        .other_unix => &.{try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot" })},
+    };
+    for (install_folders) |folder| {
+        if (try findProgramIn(allocator, env, folder, longshot_launcher_programs)) |installed| return installed;
+    }
+    return null;
+}
+
 fn findLongshotIn(allocator: Allocator, env: *const Env, folder: []const u8) error{OutOfMemory}!?[]const u8 {
     for (longshot_programs) |name| {
         const full = try fsmod.join(allocator, &.{ folder, name });
@@ -110,6 +173,8 @@ fn programFromSetting(allocator: Allocator, env: *const Env, setting: []const u8
     if (!env.fs.isDir(trimmed)) return null;
     return switch (kind) {
         .longshot => try findLongshotIn(allocator, env, trimmed),
+        .longshot_nightly => try findProgramIn(allocator, env, trimmed, longshot_launcher_programs),
+        .triforce => try findProgramIn(allocator, env, trimmed, triforce_programs),
         .emulator => try findEmulatorIn(allocator, env, trimmed),
     };
 }
@@ -118,10 +183,13 @@ fn programFromSetting(allocator: Allocator, env: *const Env, setting: []const u8
 pub fn planLaunch(allocator: Allocator, env: *const Env, out_dir: []const u8, paths: LaunchPaths) error{OutOfMemory}!PlanResult {
     const out = std.mem.trim(u8, out_dir, " \t");
     const target = (try saves.targetFor(allocator, env, out)) orelse return .{
-        .problem = "The output folder isn't a Longshot mods folder or an emulator's load/0400486024DEC000 folder, so neither would load the seed from there. Choose one as the output folder first (the Longshot button finds Longshot's).",
+        .problem = "The output folder isn't a Longshot or Triforce mods folder or an emulator's load/0400486024DEC000 folder, so none of them would load the seed from there. Choose one as the output folder first (Auto Detect, next to Browse, finds them).",
     };
     var note: []const u8 = "";
     const program: []const u8 = switch (target.kind) {
+        // the profile folder and the Triforce game folder both hold the mods folder
+        .longshot_nightly => return planLongshotNightly(allocator, env, fsmod.dirname(target.mods), paths),
+        .triforce => return planTriforce(allocator, env, fsmod.dirname(target.mods)),
         .longshot => blk: {
             // the game folder holds the mods folder: its program is the one that loads this seed
             const own_game_folder = fsmod.dirname(target.mods);
@@ -174,6 +242,75 @@ pub fn planLaunch(allocator: Allocator, env: *const Env, out_dir: []const u8, pa
     } };
 }
 
+/// Plays a Longshot Nightly profile through the launcher (see the top of this file).
+fn planLongshotNightly(allocator: Allocator, env: *const Env, profile_folder: []const u8, paths: LaunchPaths) error{OutOfMemory}!PlanResult {
+    const launcher_program = (try findLongshotLauncher(allocator, env, paths.longshot)) orelse return .{
+        .problem = "The output folder is a Longshot Nightly profile's mods folder. Nightly profiles are played through the Longshot launcher, but it wasn't found where it installs. Set the Longshot path (General Settings tab, Launch Game card) to the LongshotLauncher program.",
+    };
+    var argv: std.ArrayList([]const u8) = .empty;
+    const is_app_bundle = host.host_system == .macos and std.ascii.endsWithIgnoreCase(launcher_program, ".app");
+    if (is_app_bundle) {
+        try argv.appendSlice(allocator, &.{ "open", "-a", launcher_program, "--args" });
+    } else {
+        try argv.append(allocator, launcher_program);
+    }
+    try argv.appendSlice(allocator, &.{ "--play", "--profile", profile_folder });
+    if (try longshotLauncherStableImportBlocker(allocator, env)) |linked_save_folder| {
+        return .{ .problem = try std.fmt.allocPrint(allocator, "The Longshot launcher can't start Nightly profiles from a shortcut right now, so Launch Game would only show the launcher's error.\n\nThe launcher is still trying to copy your Longshot (stable) saves into its profiles, and it stops because this folder is a link to another folder instead of a regular folder:\n{s}\n\nTry starting the profile from the Longshot launcher's own window instead. This is a problem in the Longshot launcher: Goggles of Truth leaves that folder alone, because your stable saves are in it.", .{linked_save_folder}) };
+    }
+    return .{ .ready = .{
+        .kind = .longshot_nightly,
+        .argv = argv.items,
+        .working_dir = fsmod.dirname(launcher_program),
+        .program = launcher_program,
+    } };
+}
+
+/// The Longshot launcher (seen with nightly-251, Dec 2026) copies the stable game's saves into its profiles once, and
+/// records that in <launcher home>/stable-saves-v1.json ({"complete": false, "sources": [...]} until it is done).
+/// While that copy isn't complete, every `--play` start (shortcuts, Steam tiles, Launch Game) tries it again first,
+/// and it refuses a stable game whose user/save (or user/save-work) is a link instead of a regular folder: it shows
+/// "<game>\user\save must be a regular folder." and plays nothing. Longshot stable itself can leave user/save as a
+/// junction to %APPDATA%\Longshot\save (found on disk), so this happens on real installs.
+/// Returns that linked folder when the launcher would refuse, so Launch Game can explain it instead; null otherwise.
+fn longshotLauncherStableImportBlocker(allocator: Allocator, env: *const Env) error{OutOfMemory}!?[]const u8 {
+    var import_pending = false;
+    for (try longshot.launcherDirs(allocator, env)) |launcher_home| {
+        const record = longshot.readJson(allocator, env, try fsmod.join(allocator, &.{ launcher_home, "stable-saves-v1.json" })) orelse continue;
+        if (record != .object) continue;
+        const complete = record.object.get("complete") orelse continue;
+        if (complete == .bool and !complete.bool) import_pending = true;
+    }
+    if (!import_pending) return null;
+    for (try longshot.findBuilds(allocator, env)) |stable_build| {
+        for ([_][]const u8{ "save", "save-work" }) |save_folder_name| {
+            const save_folder = try fsmod.join(allocator, &.{ stable_build.folder, "user", save_folder_name });
+            if (env.fs.isLink(save_folder)) return save_folder;
+        }
+    }
+    return null;
+}
+
+/// Starts the Triforce game whose mods folder is the output folder.
+fn planTriforce(allocator: Allocator, env: *const Env, game_folder: []const u8) error{OutOfMemory}!PlanResult {
+    const program = (try findProgramIn(allocator, env, game_folder, triforce_programs)) orelse return .{
+        .problem = try std.fmt.allocPrint(allocator, "No Triforce program was found next to the output folder (in {s}). Finish building the game with the Triforce launcher first.", .{game_folder}),
+    };
+    var argv: std.ArrayList([]const u8) = .empty;
+    const is_app_bundle = host.host_system == .macos and std.ascii.endsWithIgnoreCase(program, ".app");
+    if (is_app_bundle) {
+        try argv.appendSlice(allocator, &.{ "open", "-a", program });
+    } else {
+        try argv.append(allocator, program);
+    }
+    return .{ .ready = .{
+        .kind = .triforce,
+        .argv = argv.items,
+        .working_dir = game_folder,
+        .program = program,
+    } };
+}
+
 pub const LaunchError = error{LaunchFailed};
 
 /// Starts the plan's program, detached (its output isn't read). The error name says why it failed.
@@ -209,7 +346,7 @@ test "the output folder picks the program" {
     try env.fs.writeAll(try fsmod.join(a, &.{ game, "longshot_version.txt" }), "version=v3.1.1\n");
     try env.fs.writeAll(try fsmod.join(a, &.{ game, longshot_programs[0] }), "");
     const longshot_plan = (try planLaunch(a, &env, mods, .{})).ready;
-    try std.testing.expectEqual(saves.TargetKind.longshot, longshot_plan.kind);
+    try std.testing.expectEqual(LaunchKind.longshot, longshot_plan.kind);
     try std.testing.expectEqualStrings(longshot_programs[0], fsmod.basename(longshot_plan.program));
 
     // a portable emulator: the main program, not its command-line helper, and the game booted with -g
@@ -221,15 +358,93 @@ test "the output folder picks the program" {
     const game_file = try fsmod.join(a, &.{ root, "game.nsp" });
     try env.fs.writeAll(game_file, "");
     const emulator_plan = (try planLaunch(a, &env, load, .{ .emulator_game = game_file })).ready;
-    try std.testing.expectEqual(saves.TargetKind.emulator, emulator_plan.kind);
+    try std.testing.expectEqual(LaunchKind.emulator, emulator_plan.kind);
     try std.testing.expectEqualStrings("eden" ++ program_suffix, fsmod.basename(emulator_plan.program));
     try std.testing.expectEqualStrings("-g", emulator_plan.argv[emulator_plan.argv.len - 2]);
     try std.testing.expectEqualStrings(game_file, emulator_plan.argv[emulator_plan.argv.len - 1]);
+
+    // a Longshot Nightly profile: played through the launcher set as the Longshot path, with its profile folder
+    const profile = try fsmod.join(a, &.{ root, "data", "profiles", "default" });
+    const profile_mods = try fsmod.join(a, &.{ profile, "mods" });
+    try env.fs.makePath(profile_mods);
+    try env.fs.writeAll(try fsmod.join(a, &.{ profile, "profile.json" }), "{\"name\":\"Default\"}");
+    const launcher_folder = try fsmod.join(a, &.{ root, "LongshotLauncher" });
+    try env.fs.makePath(launcher_folder);
+    try env.fs.writeAll(try fsmod.join(a, &.{ launcher_folder, longshot_launcher_programs[0] }), "");
+    const nightly_plan = (try planLaunch(a, &env, profile_mods, .{ .longshot = launcher_folder })).ready;
+    try std.testing.expectEqual(LaunchKind.longshot_nightly, nightly_plan.kind);
+    try std.testing.expectEqualStrings(longshot_launcher_programs[0], fsmod.basename(nightly_plan.program));
+    try std.testing.expectEqualStrings("--profile", nightly_plan.argv[nightly_plan.argv.len - 2]);
+    try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, profile), nightly_plan.argv[nightly_plan.argv.len - 1]));
+    // no launcher found (nothing installed in this test's empty environment): a plain explanation, not a guess
+    try std.testing.expect((try planLaunch(a, &env, profile_mods, .{})) == .problem);
+
+    // a Triforce game: its program next to the mods folder
+    const triforce = try fsmod.join(a, &.{ root, "Triforce" });
+    const triforce_mods = try fsmod.join(a, &.{ triforce, "mods" });
+    try env.fs.makePath(triforce_mods);
+    try env.fs.writeAll(try fsmod.join(a, &.{ triforce, "triforce_version.txt" }), "version=v0.9.0\n");
+    try env.fs.writeAll(try fsmod.join(a, &.{ triforce, triforce_programs[0] }), "");
+    const triforce_plan = (try planLaunch(a, &env, triforce_mods, .{})).ready;
+    try std.testing.expectEqual(LaunchKind.triforce, triforce_plan.kind);
+    try std.testing.expectEqualStrings(triforce_programs[0], fsmod.basename(triforce_plan.program));
 
     // a plain folder: nothing to launch
     try std.testing.expect((try planLaunch(a, &env, root, .{})) == .problem);
     // a Longshot path that holds no Longshot: refused, not guessed
     try std.testing.expect((try planLaunch(a, &env, mods, .{ .longshot = emulator })) == .problem);
+}
+
+test "a Nightly launch is explained instead when the launcher's stable-saves copy would refuse a linked save folder" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try absoluteTestPath(a, try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path }));
+    var environ = std.process.Environ.Map.init(a);
+    const launcher_home = try fsmod.join(a, &.{ root, "LongshotLauncher" });
+    try environ.put("LONGSHOT_LAUNCHER_HOME", launcher_home);
+    const env = Env{ .environ = &environ, .fs = fsmod.Fs.init(std.testing.io), .app_dir = root };
+
+    // the launcher, a Nightly profile, and a stable game (listed in builds.json) with a regular user/save folder
+    try env.fs.makePath(launcher_home);
+    try env.fs.writeAll(try fsmod.join(a, &.{ launcher_home, longshot_launcher_programs[0] }), "");
+    const profile = try fsmod.join(a, &.{ root, "data", "profiles", "default" });
+    const profile_mods = try fsmod.join(a, &.{ profile, "mods" });
+    try env.fs.makePath(profile_mods);
+    try env.fs.writeAll(try fsmod.join(a, &.{ profile, "profile.json" }), "{\"name\":\"Default\"}");
+    const stable_game = try fsmod.join(a, &.{ root, "stable", "v3.2.0" });
+    try env.fs.makePath(try fsmod.join(a, &.{ stable_game, "mods" }));
+    try env.fs.writeAll(try fsmod.join(a, &.{ stable_game, "longshot_version.txt" }), "version=v3.2.0\n");
+    const builds_json = try std.json.Stringify.valueAlloc(a, .{ .builds = .{.{ .name = "v3.2.0", .folder = stable_game }} }, .{});
+    try env.fs.writeAll(try fsmod.join(a, &.{ launcher_home, "builds.json" }), builds_json);
+    const real_saves = try fsmod.join(a, &.{ root, "Roaming", "Longshot", "save" });
+    try env.fs.makePath(real_saves);
+    try env.fs.makePath(try fsmod.join(a, &.{ stable_game, "user", "save" }));
+    const paths = LaunchPaths{ .longshot = launcher_home };
+
+    // the copy isn't finished, but the save folder is a regular folder: the launcher copies it, so launch
+    const import_record = try fsmod.join(a, &.{ launcher_home, "stable-saves-v1.json" });
+    try env.fs.writeAll(import_record, "{\"complete\": false, \"sources\": []}");
+    try std.testing.expect((try planLaunch(a, &env, profile_mods, paths)) == .ready);
+
+    // user/save is a link to the real saves: the launcher would refuse, so explain it (where links can be made here)
+    const linked_save = try fsmod.join(a, &.{ stable_game, "user", "save" });
+    try env.fs.deleteTree(linked_save);
+    std.Io.Dir.cwd().symLink(std.testing.io, real_saves, linked_save, .{ .is_directory = true }) catch return error.SkipZigTest;
+    try std.testing.expect(env.fs.isLink(linked_save));
+    const refused = try planLaunch(a, &env, profile_mods, paths);
+    try std.testing.expect(refused == .problem);
+    try std.testing.expect(std.mem.indexOf(u8, refused.problem, linked_save) != null);
+
+    // the copy is finished: the launcher no longer looks at the stable game
+    try env.fs.writeAll(import_record, "{\"complete\": true, \"sources\": []}");
+    try std.testing.expect((try planLaunch(a, &env, profile_mods, paths)) == .ready);
+}
+
+fn absoluteTestPath(allocator: Allocator, path: []const u8) ![]const u8 {
+    return fsmod.Fs.init(std.testing.io).absolute(allocator, path);
 }
 
 test "emulator program names" {

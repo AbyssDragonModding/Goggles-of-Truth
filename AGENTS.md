@@ -10,6 +10,9 @@ This document outlines the mandatory architecture, coding standards, performance
   - Avoid implicit behaviors, implicit casts, or undisclosed allocations.
   - All allocations must explicitly accept an `Allocator` parameter.
   - Never suppress errors using `catch unreachable` unless mathematically proven impossible, and document the reason.
+
+- **Clear errors on user end (GUI)**: use "core/error_context.zig" as a helper for making error logs to the UI error_box
+- **Dont use soon to be depreciated code**: Don't use soon to be depreciated code after 0.17.1 to keep future compatibility (ex: std.builtin needs to be std.lang)
 - **New Features written in zig and not python then to zig:**
   - Features not ported from the other randomizer projects and are completely new to my project should be written in zig first and not python then translated to zig.
 - **Struct Method Signatures & Instantiation:**

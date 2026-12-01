@@ -138,19 +138,38 @@ test "no page still has a generated-part marker" {
     }
 }
 
-test "every item tracker entry has its button in src/ui/pages/checklist.xml" {
+test "every item tracker entry has its icon in src/ui/pages/checklist.xml" {
     const checklist_xml = @embedFile("pages/checklist.xml");
     for (seedchecklist.tracker_entries) |entry| {
         var buffer: [256]u8 = undefined;
-        // the button as src/ui/ChecklistTab.zig finds it (by name) and binds it (by action), written out once
-        const button = try std.fmt.bufPrint(&buffer, "<Button Name=\"cl_track_{s}\" Text=\"", .{entry.id});
-        const button_count = std.mem.count(u8, checklist_xml, button);
-        var action_buffer: [256]u8 = undefined;
-        const action = try std.fmt.bufPrint(&action_buffer, "OnClicked=\"cl.track.{s}\"", .{entry.id});
-        const action_count = std.mem.count(u8, checklist_xml, action);
-        if (button_count != 1 or action_count != 1) {
-            std.debug.print("src/ui/pages/checklist.xml: tracker entry {s} needs one button named cl_track_{s} with OnClicked=\"cl.track.{s}\" (found {d} buttons, {d} actions)\n", .{ entry.id, entry.id, entry.id, button_count, action_count });
+        // the icon as src/ui/ChecklistTab.zig finds it (by name; it binds the clicks and the drawing itself), written
+        // out once. Its attributes may come in any order (Slot.Row/Slot.Column first in the dungeon grid), so the name
+        // is looked for on its own and its element must be a Custom widget.
+        const name_attribute = try std.fmt.bufPrint(&buffer, " Name=\"cl_track_{s}\"", .{entry.id});
+        var icon_count: usize = 0;
+        var search_from: usize = 0;
+        while (std.mem.indexOfPos(u8, checklist_xml, search_from, name_attribute)) |name_at| {
+            search_from = name_at + name_attribute.len;
+            const element_start = std.mem.lastIndexOfScalar(u8, checklist_xml[0..name_at], '<') orelse continue;
+            if (std.mem.startsWith(u8, checklist_xml[element_start..], "<Custom ")) icon_count += 1;
+        }
+        if (icon_count != 1) {
+            std.debug.print("src/ui/pages/checklist.xml: tracker entry {s} needs one <Custom Name=\"cl_track_{s}\"/> (found {d})\n", .{ entry.id, entry.id, icon_count });
             return error.PageMismatch;
         }
     }
+    _ = try findOnce("Name=\"cl_icon_size\"");
+}
+
+test "the Auto Detect box and button have the names and actions the window binds" {
+    // src/ui/AutoDetectBox.zig finds the list by name and src/ui/App.zig binds these actions
+    const auto_detect_page = @embedFile("pages/auto_detect.xml");
+    const box_needles = [_][]const u8{ "Name=\"auto_detect_list\"", "OnActivated=\"auto_detect.use\"", "OnClicked=\"auto_detect.use\"", "OnClicked=\"auto_detect.cancel\"" };
+    for (box_needles) |needle| {
+        if (std.mem.indexOf(u8, auto_detect_page, needle) == null) {
+            std.debug.print("src/ui/pages/auto_detect.xml has no {s}\n", .{needle});
+            return error.PageMismatch;
+        }
+    }
+    _ = try findOnce("OnClicked=\"rando.auto_detect\"");
 }

@@ -17,6 +17,7 @@ const Rng = @import("../core/rng.zig").Rng;
 const Progress = @import("../core/Progress.zig");
 const Env = @import("../platform/Env.zig");
 const longshot = @import("../platform/longshot.zig");
+const modsfolders = @import("../platform/modsfolders.zig");
 const saves = @import("../platform/saves.zig");
 const version_mod = @import("../version.zig");
 const seedinfo = @import("../core/seedinfo.zig");
@@ -417,7 +418,7 @@ fn refuseWhileGameHoldsOtherSeeds(a: Allocator, env: *const Env, out_dir: []cons
     const running = saves.gameRunning(a, env, target) orelse return;
     if (running.len == 0) return;
     var other_active_seeds: std.ArrayList([]const u8) = .empty;
-    if (longshot.isModsFolder(a, env, out_dir)) {
+    if (modsfolders.switchesModsOffByRenaming(a, env, out_dir)) {
         for (longshot.activeSeeds(a, env, out_dir, name) catch return error.OutOfMemory) |seed_name| other_active_seeds.append(a, seed_name) catch return error.OutOfMemory;
     }
     if (target.kind == .emulator) {
@@ -431,7 +432,7 @@ fn refuseWhileGameHoldsOtherSeeds(a: Allocator, env: *const Env, out_dir: []cons
 }
 
 fn switchOtherSeeds(a: Allocator, env: *const Env, out_dir: []const u8, name: []const u8, st: *const Settings, rebuild: bool, progress: *Progress) GenerateError!void {
-    if (longshot.isModsFolder(a, env, out_dir)) {
+    if (modsfolders.switchesModsOffByRenaming(a, env, out_dir)) {
         // two seeds at once would mix, so the others are switched off
         for (longshot.switchOffOtherSeeds(a, env, out_dir, name) catch return error.OutOfMemory) |r| {
             progress.log("Longshot: switched off the older seed {s} (renamed to {s})", .{ r.old, r.new });

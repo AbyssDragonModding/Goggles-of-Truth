@@ -2,6 +2,10 @@
 //! flows whose item parameter equals `vanilla` (optionally only through sub-flow `via`), or, when `events` is
 //! given, exactly the named events (OotrR's gift lists: every branch of one gift gets the same item; a price is
 //! the Business Scrub's purchase Price, checked and kept for the price setting).
+//!
+//! `done_flags` are for the Checklist tab's Track save (EventLocation.done_flags). The minigames whose prize the
+//! game decides by what the player owns (Bombchu Bowling, Horseback Archery, the Big Poe buyer, the frogs' bug game,
+//! Biggoron) set no flag of their own, so they have none.
 
 const world = @import("world.zig");
 const EventLocation = world.EventLocation;
@@ -13,6 +17,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_ZeldaLullaby",
         .category = .song,
         .rule = .song_impa,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Zelda" },
     },
     .{
         .name = "Song from Malon",
@@ -20,6 +25,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_EponaSong",
         .category = .song,
         .rule = .song_malon,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Epona" },
     },
     .{
         .name = "Song from Saria",
@@ -27,6 +33,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_SariaSong",
         .category = .song,
         .rule = .song_saria,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Saria" },
     },
     .{
         .name = "Song from Royal Familys Tomb",
@@ -34,6 +41,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_SunSong",
         .category = .song,
         .rule = .song_tomb,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Sun_03" },
     },
     .{
         .name = "Song from Windmill",
@@ -41,6 +49,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_StormSong",
         .category = .song,
         .rule = .song_windmill,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Storm" },
     },
     .{
         .name = "Song from Ocarina of Time",
@@ -48,6 +57,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_TimeSong",
         .category = .song,
         .rule = .song_oot,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Time" },
     },
     .{
         .name = "HF Ocarina of Time",
@@ -55,6 +65,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Ocarina_Time",
         .category = .ocarina,
         .rule = .oot_gift,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Time" },
     },
     .{
         .name = "Sheik in Forest",
@@ -62,6 +73,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_ForestMinuet",
         .category = .song,
         .rule = .song_minuet,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Forest" },
     },
     .{
         .name = "Sheik in Crater",
@@ -69,6 +81,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_FireBolero",
         .category = .song,
         .rule = .song_bolero,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Fire" },
     },
     .{
         .name = "Sheik in Ice Cavern",
@@ -76,6 +89,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_WaterSerenade",
         .category = .song,
         .rule = .song_serenade,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Water" },
     },
     .{
         .name = "Sheik in Kakariko",
@@ -83,6 +97,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_ShadowNocturne",
         .category = .song,
         .rule = .song_nocturne,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Shadow" },
     },
     .{
         .name = "Sheik at Colossus",
@@ -90,6 +105,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_SpiritRequiem",
         .category = .song,
         .rule = .song_requiem,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Spilit" },
     },
     .{
         .name = "Sheik at Temple",
@@ -97,6 +113,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Melody_LightPrelude",
         .category = .song,
         .rule = .song_prelude,
+        .done_flags = &.{ "HavePlayedEvent.Dm_MelodyGet_Shine" },
     },
     .{
         .name = "Queen Gohma (Kokiri Emerald)",
@@ -104,6 +121,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Stone_Forest",
         .category = .reward,
         .rule = .deku_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Kokiri_0130" },
     },
     .{
         .name = "King Dodongo (Goron Ruby)",
@@ -111,6 +129,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Stone_Fire",
         .category = .reward,
         .rule = .dodongo_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_DeathMtTrail_0025" },
     },
     .{
         .name = "Barinade (Zora Sapphire)",
@@ -118,6 +137,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Stone_Water",
         .category = .reward,
         .rule = .jabu_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_ZoraFountain_0030", "HavePlayedEvent.Dm_InsideJabu_Jabu_0030" },
     },
     .{
         .name = "Phantom Ganon (Forest Medallion)",
@@ -125,6 +145,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Forest",
         .category = .reward,
         .rule = .forest_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Awake_Forest_Get" },
     },
     .{
         .name = "Volvagia (Fire Medallion)",
@@ -132,6 +153,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Fire",
         .category = .reward,
         .rule = .fire_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Awake_Fire_Get" },
     },
     .{
         .name = "Morpha (Water Medallion)",
@@ -139,6 +161,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Water",
         .category = .reward,
         .rule = .water_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Awake_Water_Get" },
     },
     .{
         .name = "Bongo Bongo (Shadow Medallion)",
@@ -146,6 +169,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Shadow",
         .category = .reward,
         .rule = .shadow_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Awake_Shadow_Get" },
     },
     .{
         .name = "Twinrova (Spirit Medallion)",
@@ -153,6 +177,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Spirit",
         .category = .reward,
         .rule = .spirit_done,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Awake_Spirit_Get" },
     },
     .{
         .name = "Rauru (Light Medallion)",
@@ -160,6 +185,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Medal_Light",
         .category = .reward,
         .rule = .adult,
+        .done_flags = &.{ "HavePlayedEvent.Dm_SageRoom_0005" },
     },
     .{
         .name = "DMT Great Fairy Reward",
@@ -167,6 +193,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_MP",
         .category = .fairy,
         .rule = .fairy_dmt,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Power" },
     },
     .{
         .name = "DMC Great Fairy Reward",
@@ -174,6 +201,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_MPDouble",
         .category = .fairy,
         .rule = .fairy_dmc,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Wisdom" },
     },
     .{
         .name = "OGC Great Fairy Reward",
@@ -181,6 +209,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_DefenseDouble",
         .category = .fairy,
         .rule = .fairy_ogc,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Courage" },
     },
     .{
         .name = "HC Great Fairy Reward",
@@ -188,6 +217,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_DinFire",
         .category = .fairy,
         .rule = .fairy_hc,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Din" },
     },
     .{
         .name = "ZF Great Fairy Reward",
@@ -195,6 +225,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FaroreWind",
         .category = .fairy,
         .rule = .fairy_zf,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Frore" },
     },
     .{
         .name = "Colossus Great Fairy Reward",
@@ -202,6 +233,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_NayruLove",
         .category = .fairy,
         .rule = .fairy_colossus,
+        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Nayru" },
     },
     .{
         .name = "GC Darunias Joy",
@@ -209,6 +241,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Gauntlet_Goron",
         .category = .npc,
         .rule = .darunia,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Goron_0030" },
         .events = &.{
             .{ .event = "Event127", .actor = "Item_Gauntlet_Goron" },
         },
@@ -219,6 +252,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_BombBag_Medium",
         .category = .npc,
         .rule = .rolling_goron,
+        .done_flags = &.{ "GoronCity_GetBombBag_fromGoron006" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event58", .actor = "Item_BombBag_Medium" },
@@ -231,6 +265,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_BulletBag_Medium",
         .category = .npc,
         .rule = .lw_target,
+        .done_flags = &.{ "LostWood_HitTargetOfDekuScrub_FirstClear" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event30", .actor = "Item_BulletBag_Medium" },
@@ -243,6 +278,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_StickBag_Medium",
         .category = .npc,
         .rule = .theater_skull,
+        .done_flags = &.{ "LostWood_ScrubForestStage_SkullMaskEventLaunched" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event29", .actor = "Item_StickBag_Medium" },
@@ -255,6 +291,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_NutBag_Medium",
         .category = .npc,
         .rule = .theater_truth,
+        .done_flags = &.{ "LostWood_ScrubForestStage_TrueMaskEventLaunched" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event2", .actor = "Item_NutBag_Medium" },
@@ -267,6 +304,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_BulletBag_Medium",
         .category = .npc,
         .rule = .market_gallery,
+        .done_flags = &.{ "MiniGame_HitTarget_HrlCity_Get_BulletBag" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event241", .actor = "Item_BulletBag_Medium" },
@@ -279,6 +317,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Quiver_Medium",
         .category = .npc,
         .rule = .kak_gallery,
+        .done_flags = &.{ "MiniGame_HitTarget_Kakariko_Get_Quiver" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event381", .actor = "Item_Quiver_Medium" },
@@ -335,6 +374,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Scale_Silver",
         .category = .npc,
         .rule = .zd_child,
+        .done_flags = &.{ "MiniGame_Diving_Cleared" },
         .events = &.{
             .{ .event = "Event21", .actor = "Item_Scale_Silver" },
         },
@@ -345,6 +385,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Bottle",
         .category = .npc,
         .rule = .kak_child,
+        .done_flags = &.{ "MiniGame_CatchCucco_IsCompleted", "Npc_Hylia_049_Child_IsCompleted" },
         .events = &.{
             .{ .event = "Event181", .actor = "Item_Bottle" },
         },
@@ -355,6 +396,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Bottle_Milk",
         .category = .npc,
         .rule = .llr_child,
+        .done_flags = &.{ "IsClear_Minigame_FindOutCucco" },
         .events = &.{
             .{ .event = "Event23", .actor = "Item_Bottle_Milk" },
         },
@@ -375,6 +417,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .fishing_child,
+        .done_flags = &.{ "MiniGame_Fishing_GetHeartPiece" },
         .events = &.{
             .{ .event = "Event573", .actor = "Obj_Heart_Piece" },
             .{ .event = "Event821", .actor = "Obj_Heart_Piece" },
@@ -386,6 +429,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Scale_Gold",
         .category = .npc,
         .rule = .fishing_adult,
+        .done_flags = &.{ "MiniGame_Fishing_GetGoldScale" },
         .events = &.{
             .{ .event = "Event579", .actor = "Item_Scale_Gold" },
             .{ .event = "Event822", .actor = "Item_Scale_Gold" },
@@ -397,6 +441,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .lab_dive,
+        .done_flags = &.{ "Npc_Hylia_045_HasDived" },
         .events = &.{
             .{ .event = "Event113", .actor = "Obj_Heart_Piece" },
         },
@@ -407,6 +452,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .frogs,
+        .done_flags = &.{ "MiniGame_FrogTenors_SongClear" },
         .events = &.{
             .{ .event = "Event384", .actor = "Obj_Heart_Piece" },
         },
@@ -425,6 +471,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .graveyard_child,
+        .done_flags = &.{ "GraveYard_DiggingHoleTour_Drop_HeartPiece" },
         .events = &.{
             // Only the hand-over. The prize the dig brings up out of the hole first (Event82, asked for by the name
             // Obj_Heart_Piece) can only be one of the actors Dampé holds, and it plays its own rise out of the hole
@@ -443,6 +490,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .skull_kid,
+        .done_flags = &.{ "Npc_SkullKid_Child_IsGetHeartPiece" },
         .events = &.{
             .{ .event = "Event71", .actor = "Obj_Heart_Piece" },
         },
@@ -453,6 +501,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .memory_game,
+        .done_flags = &.{ "Minigame_SkullKidSession_IsGetHeartPiece" },
         .events = &.{
             .{ .event = "Event24", .actor = "Obj_Heart_Piece" },
         },
@@ -463,6 +512,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .kak_adult_hook,
+        .done_flags = &.{ "Npc_Hylia_001_IsGetHeartPiece" },
         .events = &.{
             .{ .event = "Event4", .actor = "Obj_Heart_Piece" },
         },
@@ -473,6 +523,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
         .rule = .market_child,
+        .done_flags = &.{ "SubEvent_FindRichard_GetHeartPiece" },
         .events = &.{
             .{ .event = "Event16", .actor = "Obj_Heart_Piece" },
         },
@@ -483,6 +534,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_ZeldaLetter",
         .category = .quest,
         .rule = .zelda,
+        .done_flags = &.{ "HavePlayedEvent.Dm_HrlCastle_0050" },
     },
     .{
         .name = "ToT Light Arrows Cutscene",
@@ -490,6 +542,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Arrow_Light",
         .category = .quest,
         .rule = .light_arrows,
+        .done_flags = &.{ "HavePlayedEvent.Dm_TimeTemple_0130" },
     },
     .{
         .name = "DMT Biggoron",
@@ -504,6 +557,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_WeirdEgg",
         .category = .egg,
         .rule = .hc_child,
+        .done_flags = &.{ "HaveTalked_Special.Goto_HyruleCastle_Goto_HyruleCastle_AfterMalonAppear_Event38" },
     },
     .{
         .name = "Hideout Gerudo Membership Card",
@@ -511,6 +565,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Token_Gerudo",
         .category = .npc,
         .rule = .gerudo_card,
+        .done_flags = &.{ "HavePlayedEvent.Dm_Gerudo_0025" },
     },
     .{
         .name = "LW Deku Scrub Stick Upgrade",
@@ -518,6 +573,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_StickBag_Medium",
         .category = .scrub,
         .rule = .scrub_lw_bridge,
+        .done_flags = &.{ "LostWood_Enemy_Scrub_Business_DekuStickPouch_01" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event322", .actor = "Item_StickBag_Medium", .price = 40 },
@@ -531,6 +587,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_NutBag_Medium",
         .category = .scrub,
         .rule = .scrub_lw_nuts,
+        .done_flags = &.{ "Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event326", .actor = "Item_NutBag_Medium", .price = 40 },
@@ -543,6 +600,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .scrub,
         .rule = .scrub_hf,
+        .done_flags = &.{ "HyruleField_Enemy_Scrub_Business_HeartPiece_01" },
         .events = &.{
             .{ .event = "Event645", .actor = "Obj_Heart_Piece", .price = 100 },
         },
@@ -553,6 +611,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .scrub,
         .rule = .scrub_dmc,
+        .done_flags = &.{ "DeathMountain_Enemy_Scrub_Business_HeartPiece_01" },
         .events = &.{
             .{ .event = "Event293", .actor = "Obj_Heart_Piece", .price = 100 },
         },
@@ -563,6 +622,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Wallet_Medium",
         .category = .house,
         .rule = .tokens10,
+        .done_flags = &.{ "KakarikoVillage_GatheringTokenGold_GetReward10" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event398", .actor = "Item_Wallet_Medium" },
@@ -574,6 +634,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_AgonyStone",
         .category = .house,
         .rule = .tokens20,
+        .done_flags = &.{ "KakarikoVillage_GatheringTokenGold_GetReward20" },
         .events = &.{
             .{ .event = "Event75", .actor = "Item_AgonyStone" },
         },
@@ -584,6 +645,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_Wallet_Large",
         .category = .house,
         .rule = .tokens30,
+        .done_flags = &.{ "KakarikoVillage_GatheringTokenGold_GetReward30" },
         .upgrade_ok = true,
         .events = &.{
             .{ .event = "Event194", .actor = "Item_Wallet_Large" },
@@ -595,6 +657,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_BombchuBundle_Large",
         .category = .house,
         .rule = .tokens40,
+        .done_flags = &.{ "KakarikoVillage_GatheringTokenGold_GetReward40" },
         .events = &.{
             .{ .event = "Event200", .actor = "Item_BombchuBundle_Large" },
         },
@@ -605,6 +668,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Obj_Heart_Piece",
         .category = .house,
         .rule = .tokens50,
+        .done_flags = &.{ "KakarikoVillage_GatheringTokenGold_GetReward50" },
         .events = &.{
             .{ .event = "Event219", .actor = "Obj_Heart_Piece" },
         },

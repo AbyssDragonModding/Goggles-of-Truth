@@ -144,26 +144,36 @@ pub fn newestProgressFile(allocator: Allocator, env: *const Env, target: saves.T
 /// A small progress.sav for tests: Hookshot got (not the Longshot), 7 tokens, and two objects removed (a Kokiri
 /// Forest rupee and Gold Skulltula). Allocated with `allocator`.
 pub fn testSaveBytes(allocator: Allocator) ![]u8 {
+    return testSaveBytesWithFlags(allocator, &.{});
+}
+
+/// `testSaveBytes` with the Bool flags `true_flags` set too (a chest's opened flag, a minigame's done flag...).
+pub fn testSaveBytesWithFlags(allocator: Allocator, true_flags: []const []const u8) ![]u8 {
     var bytes: std.ArrayList(u8) = .empty;
     errdefer bytes.deinit(allocator);
-    const pairs = [_][2]u32{
+    var pairs: std.ArrayList([2]u32) = .empty;
+    defer pairs.deinit(allocator);
+    try pairs.appendSlice(allocator, &.{
         .{ 0, 0 }, // Bool
         .{ hash.mm3("IsGet.Item_Hookshot"), 1 },
         .{ hash.mm3("IsGet.Item_Longshot"), 0 },
+    });
+    for (true_flags) |flag_name| try pairs.append(allocator, .{ hash.mm3(flag_name), 1 });
+    try pairs.appendSlice(allocator, &.{
         .{ 0, 2 }, // Int
         .{ hash.mm3("PouchData.Item_Token_Gold.StockNum"), 7 },
         .{ 0, 32 }, // Bool64bitKey list
         .{ hash.mm3("Bool64bitKeys"), 0 }, // offset, written below
-    };
-    const data_offset: u32 = @intCast(table_start + pairs.len * 8);
+    });
+    const data_offset: u32 = @intCast(table_start + pairs.items.len * 8);
     var header: [table_start]u8 = @splat(0);
     std.mem.writeInt(u32, header[0..4], save_magic, .little);
     std.mem.writeInt(u32, header[8..12], data_offset, .little);
     try bytes.appendSlice(allocator, &header);
-    for (pairs, 0..) |pair, i| {
+    for (pairs.items, 0..) |pair, i| {
         var pair_bytes: [8]u8 = undefined;
         std.mem.writeInt(u32, pair_bytes[0..4], pair[0], .little);
-        std.mem.writeInt(u32, pair_bytes[4..8], if (i == pairs.len - 1) data_offset else pair[1], .little);
+        std.mem.writeInt(u32, pair_bytes[4..8], if (i == pairs.items.len - 1) data_offset else pair[1], .little);
         try bytes.appendSlice(allocator, &pair_bytes);
     }
     for ([_]u64{ 6618764049130440222, 17067594426901953848, 0 }) |key| {

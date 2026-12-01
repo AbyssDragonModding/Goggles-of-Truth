@@ -11,7 +11,11 @@
 //!   game has written it again, it is read (platform/gamesave.zig) and what it holds is marked
 //!   (SeedChecklist.applyGameSave).
 //! - View: `showAll` writes the model into the page's widgets: one list row per area heading and per check (the
-//!   rows are the only part made at run time), the seed line, the notes and each tracker button's text and style.
+//!   rows are the only part made at run time), the seed line, the notes and each tracker icon.
+//! - Tracker icons: each entry is a Custom widget of checklist.xml that draws the game's icon of its tier (gray while
+//!   not found yet; a count in its corner for tokens, bottles and keys), from the PNGs Scan Game takes from the game
+//!   (game/itemicons.zig); without them it draws the entry's name. A left click steps it up, a right click back. The
+//!   Icon size slider sets how big they are (16..128 pixels, 32 to start).
 
 const std = @import("std");
 const r = @import("raven");
@@ -38,8 +42,12 @@ const ListRow = union(enum) {
 pub const Message = union(enum) {
     /// a row of the check list was double-clicked (its index; -1 for none)
     check_row_activated: i32,
-    /// tracker entry (index into seedchecklist.tracker_entries) was clicked
+    /// tracker entry (index into seedchecklist.tracker_entries) was left-clicked: one tier up
     tracker_clicked: usize,
+    /// tracker entry was right-clicked: one tier back
+    tracker_stepped_back: usize,
+    /// the Icon size slider moved (pixels)
+    icon_size_changed: f32,
     /// the notes box was edited (its whole text, valid during the call)
     notes_edited: []const u8,
     /// the window's timer (every 0.1 s): saves edited notes once typing has paused
@@ -58,6 +66,13 @@ pub const Message = union(enum) {
     track_save_switched: bool,
 };
 
+/// The Icon size slider's range and start (checklist.xml has the same).
+const min_icon_size: f32 = 16;
+const max_icon_size: f32 = 128;
+const default_icon_size: f32 = 32;
+/// Room around an icon inside its widget.
+const icon_padding: f32 = 2;
+
 gpa: Allocator,
 // widgets (checklist.xml)
 page: r.Widget,
@@ -65,7 +80,10 @@ check_list: r.ListView,
 seed_label: r.Label,
 notes_editor: r.TextEditor,
 track_save_switch: r.Checkbox,
-tracker_buttons: [tracker_entry_count]r.Button,
+area_filter_input: r.TextInput,
+tracker_icons: [tracker_entry_count]r.Custom,
+icon_size_slider: r.Slider,
+icon_size_label: r.Label,
 
 // the model
 /// the seed's checklist (null: no seed switched on, or it couldn't be read; `problem` says why)
@@ -98,6 +116,11 @@ save_ticks: u32 = 0,
 /// what the seed line says about Track save: a literal, or text in `save_status_buffer`
 save_status: []const u8 = "",
 save_status_buffer: [256]u8 = undefined,
+/// how big the tracker's icons are drawn (pixels)
+icon_size: f32 = default_icon_size,
+/// the item icons' textures by file name ("Item_Hookshot.png", "Item_Hookshot_gray.png"); null: the file couldn't be
+/// loaded (looked for again after the next scan). Keys owned (gpa).
+icon_textures: std.StringHashMapUnmanaged(?r.Texture) = .empty,
 
 /// Timer ticks (0.1 s each) between two looks at the game's save.
 const save_check_interval_ticks = 10;
@@ -106,9 +129,9 @@ const save_check_interval_ticks = 10;
 const notes_save_delay_ticks = 10;
 
 pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
-    var buttons: [tracker_entry_count]r.Button = undefined;
+    var icons: [tracker_entry_count]r.Custom = undefined;
     inline for (tracker_entries, 0..) |entry, entry_index| {
-        buttons[entry_index] = try App.find(root, r.Button, "cl_track_" ++ entry.id);
+        icons[entry_index] = try App.find(root, r.Custom, "cl_track_" ++ entry.id);
     }
     return .{
         .gpa = gpa,
@@ -117,7 +140,10 @@ pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
         .seed_label = try App.find(root, r.Label, "cl_seed_lab"),
         .notes_editor = try App.find(root, r.TextEditor, "cl_notes"),
         .track_save_switch = try App.find(root, r.Checkbox, "cl_track_save"),
-        .tracker_buttons = buttons,
+        .area_filter_input = try App.find(root, r.TextInput, "cl_area_filter"),
+        .tracker_icons = icons,
+        .icon_size_slider = try App.find(root, r.Slider, "cl_icon_size"),
+        .icon_size_label = try App.find(root, r.Label, "cl_icon_size_lab"),
         .location_area_arena = std.heap.ArenaAllocator.init(gpa),
     };
 }
@@ -134,6 +160,18 @@ pub fn deinit(self: *ChecklistTab) void {
     self.rows.deinit(self.gpa);
     self.area_filter.deinit(self.gpa);
     self.location_area_arena.deinit();
+    self.forgetIconTextures();
+    self.icon_textures.deinit(self.gpa);
+}
+
+/// Drops every loaded icon texture (and the names of the files that couldn't be loaded).
+fn forgetIconTextures(self: *ChecklistTab) void {
+    var entries = self.icon_textures.iterator();
+    while (entries.next()) |entry| {
+        if (entry.value_ptr.*) |texture| texture.destroy();
+        self.gpa.free(entry.key_ptr.*);
+    }
+    self.icon_textures.clearRetainingCapacity();
 }
 
 /// The actions of checklist.xml, the list's row colours and the tab's opening.
@@ -144,8 +182,18 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.collapse_all", app, onCollapseAll);
     r.actionBind("cl.expand_all", app, onExpandAll);
     r.actionBind("cl.track_save", app, onTrackSaveSwitched);
-    inline for (tracker_entries) |entry| r.actionBind("cl.track." ++ entry.id, app, onTrackerClicked);
+    r.actionBind("cl.icon_size", app, onIconSizeChanged);
     const self = &app.checklist_tab;
+    // the filter follows every key typed (its OnChanged action only fires once the text is committed)
+    self.area_filter_input.setChangedCallback(app, onAreaFilterTyped);
+    self.icon_size_slider.setRange(min_icon_size, max_icon_size);
+    self.icon_size_slider.setValue(self.icon_size);
+    for (self.tracker_icons) |icon| {
+        icon.setPaintCallback(app, paintTrackerIcon);
+        icon.widget().setEventCallback(app, onTrackerIconEvent);
+        icon.widget().setCursor(.hand);
+    }
+    self.applyIconSize();
     self.check_list.setItemColorCallback(app, rowColor);
     self.notes_editor.setWordWrap(true);
     self.notes_editor.setPlaceholder("Hints, barren areas, Rainbow Bridge requirements...");
@@ -190,6 +238,16 @@ pub fn update(app: *App, message: Message) void {
             checklist.stepTracker(entry_index);
             self.saveProgress(app);
             self.showTrackerButton(app, entry_index);
+        },
+        .tracker_stepped_back => |entry_index| {
+            const checklist = self.activeChecklist() orelse return;
+            checklist.stepTrackerBack(entry_index);
+            self.saveProgress(app);
+            self.showTrackerButton(app, entry_index);
+        },
+        .icon_size_changed => |size| {
+            self.icon_size = std.math.clamp(@round(size), min_icon_size, max_icon_size);
+            self.applyIconSize();
         },
         .notes_edited => |notes_text| {
             const checklist = self.activeChecklist() orelse return;
@@ -247,6 +305,9 @@ pub fn update(app: *App, message: Message) void {
             self.showCheckList(app);
         },
         .location_areas_changed => {
+            // a scan may have just taken the icons from the game: look for the files that were missing again
+            self.forgetIconTextures();
+            for (self.tracker_icons) |icon| icon.widget().invalidate();
             if (self.checklist == null) return;
             self.loadActiveSeed(app);
             self.showAll(app);
@@ -327,7 +388,7 @@ fn followGameSave(self: *ChecklistTab, app: *App, force: bool) void {
     const tracker_changed = !std.mem.eql(u8, &levels_before, &checklist.tracker_levels);
     const slot_name = engine.fs.basename(engine.fs.dirname(save_file.path));
     if (keys == null) {
-        self.setSaveStatus(app, "Track save: following {s} (scan the game to mark checks too)", .{slot_name});
+        self.setSaveStatus(app, "Track save: following {s} (scan the game to mark ground items, Skulltulas and chests too)", .{slot_name});
     } else {
         self.setSaveStatus(app, "Track save: following {s}", .{slot_name});
     }
@@ -534,19 +595,124 @@ fn checkText(app: *App, check: seedchecklist.Check) [:0]const u8 {
     return app.fmtZ("            {s}", .{check.location_name});
 }
 
-/// A tracker button: what it says (its tier or count) and its style (filled once found).
+/// A tracker icon: its tooltip says what it shows now ("Hookshot: \u{2713} Longshot"), and it is drawn again.
 fn showTrackerButton(self: *ChecklistTab, app: *App, entry_index: usize) void {
-    const button = self.tracker_buttons[entry_index];
+    const icon = self.tracker_icons[entry_index].widget();
+    defer icon.invalidate();
+    const entry = tracker_entries[entry_index];
     const checklist = self.checklist orelse {
-        button.setText(app.z(tracker_entries[entry_index].label));
-        button.setStyle(.flat);
-        button.widget().setEnabled(false);
+        icon.setTooltip(app.z(entry.label));
         return;
     };
-    button.widget().setEnabled(true);
     const text = checklist.trackerText(app.frameAllocator(), entry_index) catch return;
-    button.setText(app.z(text));
-    button.setStyle(if (checklist.tracker_levels[entry_index] > 0) .primary else .flat);
+    icon.setTooltip(app.fmtZ("{s}: {s}   (left-click: one up, right-click: one back)", .{ entry.label, text }));
+}
+
+/// Every tracker icon's widget at the slider's size, and the size beside the slider.
+fn applyIconSize(self: *ChecklistTab) void {
+    const side = self.icon_size + 2 * icon_padding;
+    for (self.tracker_icons) |icon| {
+        icon.widget().setMinSize(side, side);
+        icon.widget().setMaxSize(side, side);
+        icon.widget().invalidate();
+    }
+    var buffer: [16]u8 = undefined;
+    const text = std.fmt.bufPrintSentinel(&buffer, "{d} px", .{@as(u32, @intFromFloat(self.icon_size))}, 0) catch return;
+    self.icon_size_label.setText(text);
+}
+
+/// The texture of icon file `<icon_name>.png` (or its `_gray` copy) in the icon cache, loaded the first time; null
+/// when there is no such file yet (no scan) or it can't be read.
+fn iconTexture(self: *ChecklistTab, app: *App, icon_name: []const u8, gray: bool) ?r.Texture {
+    var name_buffer: [128]u8 = undefined;
+    const file_name = std.fmt.bufPrint(&name_buffer, "{s}{s}.png", .{ icon_name, if (gray) engine.itemicons.gray_suffix else "" }) catch return null;
+    if (self.icon_textures.get(file_name)) |known| return known;
+    const key = self.gpa.dupe(u8, file_name) catch return null;
+    const texture = loadIconTexture(app, file_name);
+    self.icon_textures.put(self.gpa, key, texture) catch {
+        self.gpa.free(key);
+        if (texture) |loaded| loaded.destroy();
+        return null;
+    };
+    return texture;
+}
+
+fn loadIconTexture(app: *App, file_name: []const u8) ?r.Texture {
+    const s = app.frameAllocator();
+    const folder = engine.itemicons.cacheFolder(s, app.env.app_dir) catch return null;
+    const path = engine.fs.join(s, &.{ folder, file_name }) catch return null;
+    if (!app.env.fs.isFile(path)) return null;
+    const bytes = app.env.fs.readAll(s, path) catch return null;
+    return r.Texture.create(bytes) catch null;
+}
+
+/// Which tracker entry the Custom widget `widget` is, or null.
+fn trackerEntryOfWidget(self: *const ChecklistTab, widget: r.Widget) ?usize {
+    for (self.tracker_icons, 0..) |icon, entry_index| {
+        if (icon.widget() == widget) return entry_index;
+    }
+    return null;
+}
+
+/// Draws tracker icon `widget` (`width` x `height`): the game icon of its tier, gray while not found yet, with its
+/// count in the bottom right corner (tokens, bottles, keys); the entry's name in a box when there is no icon file.
+fn paintTrackerIcon(app: *App, widget: r.Widget, painter: *r.Painter, width: f32, height: f32) void {
+    const self = &app.checklist_tab;
+    const entry_index = self.trackerEntryOfWidget(widget) orelse return;
+    const level: u8 = if (self.checklist) |checklist| checklist.tracker_levels[entry_index] else 0;
+    const is_key_ring = if (self.checklist) |checklist| checklist.tracker_is_key_ring[entry_index] else false;
+    const side = @min(width, height) - 2 * icon_padding;
+    if (side <= 0) return;
+    const x = (width - side) / 2;
+    const y = (height - side) / 2;
+    // without a seed every icon is faded: there's nothing to mark
+    const fade: f32 = if (self.checklist == null) 0.45 else 1.0;
+    const shown = seedchecklist.trackerIconFor(entry_index, level);
+    const texture = if (shown) |icon| self.iconTexture(app, icon.name, icon.gray) else null;
+    if (texture) |loaded| {
+        // not found yet: the gray copy, a little see-through so the found ones stand out
+        const alpha: f32 = if (level == 0) 0.55 * fade else fade;
+        painter.image(loaded, x, y, side, side, r.Color.rgba(1, 1, 1, alpha));
+    } else {
+        // no icon file (the game wasn't scanned yet): the entry's initials in a box, filled once found
+        const background = if (level > 0) r.themeGetColor(.accent) else r.themeGetColor(.control);
+        painter.rect(x, y, side, side, side * 0.18, r.Color.rgba(background.r, background.g, background.b, background.a * fade));
+        var initials_buffer: [4:0]u8 = @splat(0);
+        const initials = initialsOf(tracker_entries[entry_index].label, &initials_buffer);
+        const text_color = if (level > 0) r.themeGetColor(.accent_text) else r.themeGetColor(.text);
+        const font_size = side * 0.38;
+        const measured = if (r.themeGetFont()) |font| font.measureText(font_size, initials) else null;
+        const text_width = if (measured) |m| m.width else font_size * 0.6 * @as(f32, @floatFromInt(initials.len));
+        const text_height = if (measured) |m| m.height else font_size;
+        painter.text(null, font_size, x + (side - text_width) / 2, y + (side - text_height) / 2, initials, r.Color.rgba(text_color.r, text_color.g, text_color.b, fade));
+    }
+    // the count of tokens, bottles and keys, in the bottom right corner
+    const count = seedchecklist.trackerCornerCount(entry_index, level, is_key_ring) orelse return;
+    if (count == 0) return;
+    var count_buffer: [4]u8 = undefined;
+    const count_text = std.fmt.bufPrintSentinel(&count_buffer, "{d}", .{count}, 0) catch return;
+    const font_size = @max(10, side * 0.36);
+    const measured = if (r.themeGetFont()) |font| font.measureText(font_size, count_text) else null;
+    const text_width = if (measured) |m| m.width else font_size * 0.6 * @as(f32, @floatFromInt(count_text.len));
+    const text_height = if (measured) |m| m.height else font_size;
+    const badge_width = text_width + font_size * 0.4;
+    const badge_x = x + side - badge_width;
+    const badge_y = y + side - text_height;
+    painter.rect(badge_x, badge_y, badge_width, text_height, text_height * 0.3, r.Color.rgba(0, 0, 0, 0.7 * fade));
+    painter.text(null, font_size, badge_x + (badge_width - text_width) / 2, badge_y, count_text, r.Color.rgba(1, 1, 1, fade));
+}
+
+/// Up to three capital letters of `label`'s words ("Biggoron Sword" -> "BS"), into `buffer`.
+fn initialsOf(label: []const u8, buffer: *[4:0]u8) [:0]const u8 {
+    var length: usize = 0;
+    var words = std.mem.tokenizeAny(u8, label, " '-");
+    while (words.next()) |word| {
+        if (length == 3) break;
+        buffer[length] = std.ascii.toUpper(word[0]);
+        length += 1;
+    }
+    buffer[length] = 0;
+    return buffer[0..length :0];
 }
 
 /// Area headings in the titles' gold (green once every check of the area is done), done checks in the theme's
@@ -597,12 +763,25 @@ fn onReload(app: *App, _: ?r.Widget, _: [:0]const u8) void {
     update(app, .reload_requested);
 }
 
-/// Every tracker button: its action's name (cl.track.<id>) says which.
-fn onTrackerClicked(app: *App, _: ?r.Widget, action: [:0]const u8) void {
-    const prefix = "cl.track.";
-    if (!std.mem.startsWith(u8, action, prefix)) return;
-    const entry_index = seedchecklist.trackerEntryIndex(action[prefix.len..]) orelse return;
-    update(app, .{ .tracker_clicked = entry_index });
+/// A tracker icon's mouse: a left click steps it up, a right click back.
+fn onTrackerIconEvent(app: *App, widget: r.Widget, event: r.Event) bool {
+    if (event.type != .mouse_down) return false;
+    const entry_index = app.checklist_tab.trackerEntryOfWidget(widget) orelse return false;
+    switch (event.button) {
+        .left => update(app, .{ .tracker_clicked = entry_index }),
+        .right => update(app, .{ .tracker_stepped_back = entry_index }),
+        else => return false,
+    }
+    return true;
+}
+
+fn onIconSizeChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const slider = (sender orelse return).as(r.Slider) orelse return;
+    update(app, .{ .icon_size_changed = slider.getValue() });
+}
+
+fn onAreaFilterTyped(app: *App, _: r.TextInput, text: [:0]const u8) void {
+    update(app, .{ .area_filter_changed = text });
 }
 
 fn onTabChanged(app: *App, tabs: r.TabView, index: i32) void {

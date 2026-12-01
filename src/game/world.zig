@@ -252,6 +252,12 @@ pub const EventLocation = struct {
     upgrade_ok: bool = false,
     via: ?[]const u8 = null,
     events: ?[]const NamedEvent = null,
+    /// The game's Bool save flags that are set once this gift was given (any one of them): the Checklist tab's Track
+    /// save marks the check done by them. Empty: the save can't tell (the check stays the player's to mark). Found in
+    /// the gift's event flows, next to its hand-over (a minigame's or NPC's own "done" flag, a Business Scrub's sold
+    /// flag), or the cutscene's own HavePlayedEvent.<flow> flag, which Skip Cutscenes also sets when it hands the
+    /// item over directly (generator/storyskip.zig). Checked to exist in a Longshot save.
+    done_flags: []const []const u8 = &.{},
 };
 
 /// The item parameters a gift event may hand its item over with.

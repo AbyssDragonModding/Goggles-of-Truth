@@ -49,7 +49,7 @@ pub const Build = struct {
 };
 
 /// The launcher's home folders to read, the one it uses first (see the top of this file).
-fn launcherDirs(allocator: Allocator, env: *const Env) error{OutOfMemory}![]const []const u8 {
+pub fn launcherDirs(allocator: Allocator, env: *const Env) error{OutOfMemory}![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     if (env.get("LONGSHOT_LAUNCHER_HOME")) |home_override| try out.append(allocator, try allocator.dupe(u8, home_override));
     if (builtin.os.tag == .windows) {
@@ -66,13 +66,13 @@ fn launcherDirs(allocator: Allocator, env: *const Env) error{OutOfMemory}![]cons
     return out.items;
 }
 
-fn readJson(allocator: Allocator, env: *const Env, path: []const u8) ?std.json.Value {
+pub fn readJson(allocator: Allocator, env: *const Env, path: []const u8) ?std.json.Value {
     const data = env.fs.readAll(allocator, path) catch return null;
     const parsed = std.json.parseFromSliceLeaky(std.json.Value, allocator, data, .{}) catch return null;
     return parsed;
 }
 
-fn jsonString(obj: std.json.ObjectMap, key: []const u8) ?[]const u8 {
+pub fn jsonString(obj: std.json.ObjectMap, key: []const u8) ?[]const u8 {
     const v = obj.get(key) orelse return null;
     return if (v == .string) v.string else null;
 }

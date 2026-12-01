@@ -1,8 +1,13 @@
-//! Per-seed saves: each seed keeps its own save slots, in Longshot and in Switch emulators.
+//! Per-seed saves: each seed keeps its own save slots, in Longshot (stable and Nightly), Triforce and Switch emulators.
 //!
 //! The game keeps all its save data in one folder per account:
 //!     Longshot (Windows):   %APPDATA%\Longshot\save\<account id>\
 //!     Longshot (Linux):     ~/.local/share/Longshot/save/<account id>/ (or $XDG_DATA_HOME, or ~/.config)
+//!     Longshot Nightly:     <profile folder>/saves/save/<account id>/, next to the profile's mods folder (each profile
+//!                           keeps its own; on disk: %LOCALAPPDATA%\Longshot\data\profiles\default\saves\save\<account>,
+//!                           and the game's log says "the saves are kept in ...\profiles\default\saves (LONGSHOT_PROFILE)")
+//!     Triforce:             <game folder>/user/save/<account id>/, next to its mods folder (on disk, and its log says
+//!                           "its saves are in D:\Games\Triforce\user")
 //!     emulators:            <NAND folder>/user/save/0000000000000000/<profile>/0400486024DEC000/
 //!                           (<emulator user folder>/nand, unless its config/qt-config.ini sets nand_directory)
 //! with the same files in each: option.sav (the game's options), account.sav (a small account-wide table), and the
@@ -17,7 +22,11 @@
 //!      is then kept), and the marker names the new seed.
 //! Nothing is deleted before it has been copied somewhere. option.sav is never touched. The game must be closed.
 //!
-//! Switching seeds on and off: Longshot skips mod folders starting with "." "-" "_" (longshot.zig); emulators of the
+//! Like Longshot stable's save-work folder, Nightly's saves/save-work and Triforce's user/save-tx are the game's own
+//! working copies while it runs; only the save folders above are switched (the game must be closed anyway).
+//!
+//! Switching seeds on and off: Longshot (stable and Nightly) and Triforce skip mod folders starting with "." "-" "_"
+//! (longshot.zig, modsfolders.zig); emulators of the
 //! yuzu family load every folder in load/<title id>/, so a seed is switched off by moving it into
 //! load/GogglesOfTruth_off/, which they don't read (it isn't a title id).
 
@@ -26,6 +35,7 @@ const builtin = @import("builtin");
 const fsmod = @import("../core/fs.zig");
 const Env = @import("Env.zig");
 const longshot = @import("longshot.zig");
+const modsfolders = @import("modsfolders.zig");
 const seedinfo = @import("../core/seedinfo.zig");
 const Allocator = std.mem.Allocator;
 
@@ -45,21 +55,39 @@ pub const SaveError = error{
     OutOfMemory,
 };
 
+/// What the output folder belongs to (and what Launch Game starts for it, launcher.zig).
 pub const TargetKind = enum {
+    /// a Longshot (stable) game's mods folder
     longshot,
+    /// a Longshot Nightly profile's mods folder
+    longshot_nightly,
+    /// a Triforce game's mods folder
+    triforce,
+    /// an emulator's load/<title id> folder
     emulator,
 
     pub fn label(self: TargetKind) []const u8 {
         return switch (self) {
             .longshot => "Longshot",
+            .longshot_nightly => "Longshot Nightly",
+            .triforce => "Triforce",
             .emulator => "emulator",
+        };
+    }
+
+    /// Whether the game skips mod folders whose name starts with "." "-" or "_", so a seed is switched off by renaming
+    /// it to _<name> (the emulators move it to load/GogglesOfTruth_off instead).
+    pub fn switchesSeedsOffByRenaming(self: TargetKind) bool {
+        return switch (self) {
+            .longshot, .longshot_nightly, .triforce => true,
+            .emulator => false,
         };
     }
 };
 
 pub const Target = struct {
     kind: TargetKind,
-    /// where the seeds are (Longshot mods/, or load/<title id>/)
+    /// where the seeds are (Longshot, Longshot Nightly or Triforce mods/, or load/<title id>/)
     mods: []const u8,
     save_dirs: []const []const u8,
     /// emulators: where switched-off seeds go
@@ -132,6 +160,16 @@ pub fn longshotSaveDirs(allocator: Allocator, env: *const Env) error{OutOfMemory
     });
 }
 
+/// A Longshot Nightly profile's account save folders: <profile>/saves/save/<account> (see the top of this file).
+pub fn longshotNightlySaveDirs(allocator: Allocator, env: *const Env, profile_folder: []const u8) error{OutOfMemory}![]const []const u8 {
+    return accountDirs(allocator, env, &.{try fsmod.join(allocator, &.{ profile_folder, "saves", "save" })});
+}
+
+/// A Triforce game's account save folders: <game>/user/save/<account> (see the top of this file).
+pub fn triforceSaveDirs(allocator: Allocator, env: *const Env, game_folder: []const u8) error{OutOfMemory}![]const []const u8 {
+    return accountDirs(allocator, env, &.{try fsmod.join(allocator, &.{ game_folder, "user", "save" })});
+}
+
 /// The emulator's user folder if `out` is its load/<title id> folder, else null.
 pub fn emulatorUserDir(allocator: Allocator, env: *const Env, out: []const u8) ?[]const u8 {
     const abs = env.fs.absolute(allocator, out) catch return null;
@@ -196,6 +234,12 @@ pub fn targetFor(allocator: Allocator, env: *const Env, out: []const u8) error{O
     const abs = env.fs.absolute(allocator, out) catch return null;
     if (longshot.isModsFolder(allocator, env, out)) {
         return Target{ .kind = .longshot, .mods = abs, .save_dirs = try longshotSaveDirs(allocator, env) };
+    }
+    if (modsfolders.longshotNightlyProfileOf(allocator, env, out)) |profile_folder| {
+        return Target{ .kind = .longshot_nightly, .mods = abs, .save_dirs = try longshotNightlySaveDirs(allocator, env, profile_folder) };
+    }
+    if (modsfolders.triforceGameOf(allocator, env, out)) |game_folder| {
+        return Target{ .kind = .triforce, .mods = abs, .save_dirs = try triforceSaveDirs(allocator, env, game_folder) };
     }
     const user = emulatorUserDir(allocator, env, out) orelse return null;
     // portable emulators keep "user" next to the program
@@ -286,7 +330,7 @@ pub fn switchOn(allocator: Allocator, env: *const Env, target: Target, name: []c
         folder = want;
     }
     const left = switch (target.kind) {
-        .longshot => blk: {
+        .longshot, .longshot_nightly, .triforce => blk: {
             _ = try longshot.switchOffOtherSeeds(allocator, env, target.mods, name);
             break :blk try longshot.activeSeeds(allocator, env, target.mods, name);
         },
@@ -352,7 +396,9 @@ pub fn gameRunning(allocator: Allocator, env: *const Env, target: Target) ?[]con
     }
     for (names) |n| {
         switch (target.kind) {
-            .longshot => if (std.mem.startsWith(u8, n, "longshot") and std.mem.indexOf(u8, n, "launcher") == null) return n,
+            // the game itself, not its launcher (the launcher doesn't hold the saves)
+            .longshot, .longshot_nightly => if (std.mem.startsWith(u8, n, "longshot") and std.mem.indexOf(u8, n, "launcher") == null) return n,
+            .triforce => if (std.mem.startsWith(u8, n, "triforce") and std.mem.indexOf(u8, n, "setup") == null and std.mem.indexOf(u8, n, "launcher") == null) return n,
             .emulator => {
                 for (exes.items) |e| if (std.mem.eql(u8, e, n)) return n;
                 const stem = n[0 .. std.mem.indexOfScalar(u8, n, '.') orelse n.len];
@@ -654,4 +700,50 @@ test "a rebuild keeps the seed's saves" {
         if (readTestFile(a, &env, folder, "slot_01/progress.sav")) |text| older_copy_found = std.mem.eql(u8, text, "other seed's save");
     }
     try std.testing.expect(older_copy_found);
+}
+
+test "Longshot Nightly profiles and Triforce games keep their saves next to their mods folder" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try std.fs.path.resolve(a, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    var environ = std.process.Environ.Map.init(a);
+    const env = Env{ .environ = &environ, .fs = fsmod.Fs.init(std.testing.io), .app_dir = root };
+    const account = "5a3c9e1f0b7d24680000000000000001";
+
+    // a Nightly profile: <profile>/mods and <profile>/saves/save/<account>; save-work is the game's working copy
+    const profile = try fsmod.join(a, &.{ root, "data", "profiles", "p-0a1b2c3d" });
+    try writeTestFile(a, &env, profile, "profile.json", "{\"name\":\"Randomizer\"}");
+    try writeTestFile(a, &env, try fsmod.join(a, &.{ profile, "saves", "save", account }), "option.sav", "o");
+    try writeTestFile(a, &env, try fsmod.join(a, &.{ profile, "saves", "save-work", account }), "option.sav", "o");
+    const profile_mods = try fsmod.join(a, &.{ profile, "mods" });
+    try writeTestFile(a, &env, try fsmod.join(a, &.{ profile_mods, "GogglesOfTruth_OLD", "romfs" }), "x", "x");
+    try writeTestFile(a, &env, try fsmod.join(a, &.{ profile_mods, "GogglesOfTruth_NEW", "romfs" }), "x", "x");
+    const nightly = (try targetFor(a, &env, profile_mods)).?;
+    try std.testing.expectEqual(TargetKind.longshot_nightly, nightly.kind);
+    try std.testing.expectEqual(@as(usize, 1), nightly.save_dirs.len);
+    try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, try fsmod.join(a, &.{ profile, "saves", "save", account })), nightly.save_dirs[0]));
+    // Play This Seed switches the other seed off by renaming it, as in Longshot stable
+    var msg = Messages{ .allocator = a };
+    _ = try switchOn(a, &env, nightly, "GogglesOfTruth_NEW", &msg);
+    try std.testing.expect(env.fs.isDir(try fsmod.join(a, &.{ profile_mods, "_GogglesOfTruth_OLD" })));
+
+    // a Triforce game: <game>/mods and <game>/user/save/<account>
+    const game = try fsmod.join(a, &.{ root, "Triforce" });
+    try writeTestFile(a, &env, game, "triforce_version.txt", "version=v0.9.0\n");
+    try writeTestFile(a, &env, try fsmod.join(a, &.{ game, "user", "save", account, "slot_00" }), "progress.sav", "p");
+    const game_mods = try fsmod.join(a, &.{ game, "mods" });
+    try env.fs.makePath(game_mods);
+    const triforce = (try targetFor(a, &env, game_mods)).?;
+    try std.testing.expectEqual(TargetKind.triforce, triforce.kind);
+    try std.testing.expectEqual(@as(usize, 1), triforce.save_dirs.len);
+    try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, try fsmod.join(a, &.{ game, "user", "save", account })), triforce.save_dirs[0]));
+    try std.testing.expect(triforce.kind.switchesSeedsOffByRenaming());
+
+    // a folder named mods that belongs to neither: not a target
+    const plain_mods = try fsmod.join(a, &.{ root, "Other", "mods" });
+    try env.fs.makePath(plain_mods);
+    try std.testing.expect((try targetFor(a, &env, plain_mods)) == null);
 }

@@ -16,6 +16,8 @@
 //!                                                     events, quests, cutscenes, locations, items) into <folder>
 //!   goggles_cli check <.nup, romfs or exefs>          game version check (prints the exefs/main SHA-256)
 //!   goggles_cli scan <.nup or romfs>                  scan the game and list a sample of the locations
+//!   goggles_cli icons <.nup or romfs> <folder> [size] write the Checklist tab's item icons (colour and grayscale
+//!                                                     PNGs), at most <size> pixels (default: the tab's)
 //!   goggles_cli vanilla-test <.nup or romfs>          is the vanilla placement beatable under the logic?
 //!   goggles_cli dump-world <game> <out.jsonl>         every location as JSON lines (for comparing builds)
 //!   goggles_cli dump-plan <game> <settings> <out.txt> the shuffled locations and the item pool
@@ -82,6 +84,8 @@ pub fn main(init: std.process.Init) !u8 {
         cmdCheck(gpa, fs, rest)
     else if (std.mem.eql(u8, command, "scan"))
         cmdScan(gpa, fs, rest)
+    else if (std.mem.eql(u8, command, "icons"))
+        cmdIcons(gpa, fs, rest)
     else if (std.mem.eql(u8, command, "vanilla-test"))
         cmdVanillaTest(gpa, fs, rest)
     else if (std.mem.eql(u8, command, "dump-world"))
@@ -361,6 +365,16 @@ fn cmdScan(gpa: Allocator, fs: engine.fs.Fs, args: []const [:0]const u8) !void {
     for (w.locations.items) |l| counts[@intFromEnum(l.kind)] += 1;
     std.debug.print("{d} locations ({d} items known):\n", .{ w.locations.items.len, w.items.count() });
     for (std.meta.tags(engine.world.Kind)) |k| std.debug.print("  {s}: {d}\n", .{ @tagName(k), counts[@intFromEnum(k)] });
+}
+
+fn cmdIcons(gpa: Allocator, fs: engine.fs.Fs, args: []const [:0]const u8) !void {
+    if (args.len != 2 and args.len != 3) return error.BadArguments;
+    const max_side: u32 = if (args.len == 3) std.fmt.parseInt(u32, args[2], 10) catch return error.BadArguments else engine.itemicons.max_icon_side;
+    const w = try openWorld(gpa, fs, args[0], true);
+    defer w.deinit();
+    var progress = engine.Progress.stderrPrinter();
+    // the workers allocate their pictures at the same time, so they share the thread-safe allocator
+    _ = try engine.itemicons.extractItemIcons(std.heap.smp_allocator, fs, w, args[1], max_side, &progress);
 }
 
 fn cmdVanillaTest(gpa: Allocator, fs: engine.fs.Fs, args: []const [:0]const u8) !void {

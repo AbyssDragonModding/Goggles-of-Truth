@@ -16,17 +16,35 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
   count of how many you've done in each, and a filter box: type part of an area's name (such as "Temple") to see
   only those areas. Double-click an area's heading to fold its checks away or open them again (Collapse All and
   Expand All do every area); a finished area's heading turns green. Double-click a check when you've done it: it turns green, shows the
-  item it held and marks that item on the tracker beside it. The tracker covers your items, upgrades, all 5
-  bottles, Gold Skulltula Tokens, songs, Spiritual Stones, Medallions, keys, maps and compasses: click to mark one
-  found or to step it up.
+  item it held and marks that item on the tracker beside it. The tracker covers your items, upgrades, Double
+  Defense, Pieces of Heart, up to 4 bottles (Ruto's Letter counts as one), Gold Skulltula Tokens, trade items (the child's egg,
+  cucco, Zelda's Letter and masks, and the adult's Pocket Egg through the Claim Check), songs, Spiritual Stones,
+  Medallions, keys, maps and compasses. The tracker shows the game's own item pictures, gray until you find
+  each one: left-click to step an item up (Bomb Bag, then Big Bomb Bag...), right-click to step it back. Tokens,
+  bottles, Pieces of Heart and keys show how many you have in the corner, and the Piece of Heart fills its heart a
+  quarter at a time. The Icon size slider makes the pictures bigger or smaller.
+  Scan Game takes the pictures from your game the first time (until then the tracker shows short names). The area
+  filter updates as you type.
   A notes box holds anything else you want to remember, such as hints, barren areas or what the Rainbow Bridge
   needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
   The seed needs its spoiler log (Create Spoiler Log on).
 - **Track save** (Checklist tab): turn it on and the checklist follows your game's save. Each time the game saves,
-  the items you picked up from the ground and the Gold Skulltulas you killed are marked done by themselves, and the
-  tracker shows the items, upgrades, songs, Spiritual Stones, Medallions, tokens, keys, maps and compasses you own.
-  Nothing you marked yourself is ever unmarked. Chests, NPCs, shops and songs given by characters still need a
-  double-click for now. Works with Longshot and emulator saves; the tab scans the game first. In testing.
+  the items you picked up from the ground, the Gold Skulltulas you killed, the chests you opened, the gifts
+  characters gave you, the minigame prizes you won and the Business Scrub upgrades you bought are marked done by
+  themselves. The tracker shows the items, upgrades, trade items, songs, Spiritual Stones, Medallions, tokens, keys,
+  maps and compasses you own, and counts the bottles from the checks that held them. Nothing you marked yourself
+  is ever unmarked. Shops, Bombchu Bowling, Horseback Archery, the Big Poe buyer, the frogs' bug game and Biggoron
+  still need a double-click. Works with Longshot and emulator saves; the tab scans the game first. In testing.
+- **Auto Detect** (replaces the Longshot button next to the output folder): finds where your game or emulator loads
+  mods and sends seeds there. It knows Longshot (stable, and each profile of the new Nightly builds), Triforce,
+  Fritchii and Lichii. If it finds more than one, a list opens so you can pick the one you play; if it finds none,
+  it tells you to choose the folder with Browse. 
+ - **Launch Game** starts the one you picked: for a Nightly profile it
+  opens that profile through the Longshot launcher, for Triforce its game. Per-seed saves, the seed list, Play This
+  Seed and Track save work with all of them too: a Nightly profile's saves are its own, kept next to its mods
+  folder. If the Longshot launcher can't start Nightly profiles from a shortcut (it is stuck copying your stable
+  saves), Launch Game tells you why and to start the profile from the launcher's window instead of showing the
+  launcher's error.
 
 ### Fixed 
 - **Crash for starting items**: Fixed OutOfMemory error crash when adding items directly to your starting inventory in the starting inventory tab
@@ -36,7 +54,7 @@ Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this 
   checklist, launching the game), the window now says in plain words what happened and what you can try, with the
   details for a bug report below and a Copy Details button. Every error is also written down in
   `logs/goggles_error_log.txt` next to the randomizer: attach that file when you report a problem.
-
+- **Stack Trace enabled**: Enabled stack tracing (usually a debugging feature) for release builds to help with error reporting on crashes. Slightly slows down a release build (but its pretty neglagible, on my system I still made seeds in 2.2 seconds on average)
 ### Removed
 - **checklist.xlsx**: seeds no longer come with the test checklist spreadsheet; the Checklist tab replaces it.
   Rebuilding an older seed removes its old spreadsheet.

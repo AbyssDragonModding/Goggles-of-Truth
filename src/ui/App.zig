@@ -12,6 +12,7 @@ const TestSeedsTab = @import("TestSeedsTab.zig");
 const ChecklistTab = @import("ChecklistTab.zig");
 const SearchPicker = @import("SearchPicker.zig");
 const ErrorBox = @import("ErrorBox.zig");
+const AutoDetectBox = @import("AutoDetectBox.zig");
 const ErrorContext = engine.ErrorContext;
 const themes = @import("themes.zig");
 /// Debug builds (local builds) have the Test Seeds tab; release builds (the GitHub ones) don't (layout.zig).
@@ -226,6 +227,11 @@ save_warned: bool = false,
 busy: bool = false,
 phase: f32 = 0,
 
+/// Auto Detect's model: the mods folders the last scan found (platform/modsfolders.zig), listed in its box
+/// (AutoDetectBox.zig) while the player picks one. Allocated in `auto_detect_arena`, replaced by the next scan.
+auto_detect_arena: std.heap.ArenaAllocator,
+auto_detect_found: []const engine.modsfolders.FoundModsFolder = &.{},
+
 /// the last game check, with the path and modification time it was made for (checking hashes exefs/main)
 check_arena: std.heap.ArenaAllocator,
 check: ?engine.gamecheck.GameCheck = null,
@@ -435,6 +441,7 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .custom_presets = engine.custompresets.CustomPresetList.init(gpa),
         .custom_preset_arena = std.heap.ArenaAllocator.init(gpa),
         .check_arena = std.heap.ArenaAllocator.init(gpa),
+        .auto_detect_arena = std.heap.ArenaAllocator.init(gpa),
         .queue = .{ .allocator = gpa, .io = io },
     };
     defer app.deinit();
@@ -474,6 +481,7 @@ fn deinit(self: *App) void {
     for (self.queue.items.items) |m| self.queue.freeMessage(m);
     self.queue.items.deinit(self.gpa);
     self.check_arena.deinit();
+    self.auto_detect_arena.deinit();
     self.custom_presets.deinit();
     self.custom_preset_settings.deinit(self.gpa);
     self.custom_preset_arena.deinit();
@@ -534,7 +542,9 @@ fn bind(self: *App) AppError!void {
         .{ .name = "rando.copy_string", .f = onCopyString },
         .{ .name = "rando.reset", .f = onReset },
         .{ .name = "rando.browse.nup", .f = onBrowseNup },
-        .{ .name = "rando.longshot", .f = onLongshot },
+        .{ .name = "rando.auto_detect", .f = onAutoDetect },
+        .{ .name = AutoDetectBox.use_action, .f = onAutoDetectUse },
+        .{ .name = AutoDetectBox.cancel_action, .f = onAutoDetectCancel },
         .{ .name = "rando.browse.romfs", .f = onBrowseFolder },
         .{ .name = "rando.browse.out", .f = onBrowseFolder },
         .{ .name = "rando.browse.longshot", .f = onBrowseLaunchPath },
@@ -1373,8 +1383,85 @@ fn useLongshot(self: *App, quiet: bool) void {
     }
 }
 
-fn onLongshot(self: *App, _: ?r.Widget, _: [:0]const u8) void {
-    self.useLongshot(false);
+// ------------------------------------------------------------------------------------------------- Auto Detect
+
+/// What Auto Detect does with what it found: nothing to use, one folder to use right away, or several to choose from.
+const AutoDetectOutcome = enum {
+    none_found,
+    use_the_only_one,
+    let_the_player_choose,
+
+    fn forFoundCount(found_count: usize) AutoDetectOutcome {
+        return switch (found_count) {
+            0 => .none_found,
+            1 => .use_the_only_one,
+            else => .let_the_player_choose,
+        };
+    }
+};
+
+/// Auto Detect (next to the output folder's Browse): looks for every supported game and emulator mods folder
+/// (platform/modsfolders.zig). One found is used; several are listed in the Auto Detect box to choose from.
+fn onAutoDetect(self: *App, _: ?r.Widget, _: [:0]const u8) void {
+    _ = self.auto_detect_arena.reset(.retain_capacity);
+    self.auto_detect_found = &.{};
+    const found = engine.modsfolders.findModsFolders(self.auto_detect_arena.allocator(), &self.env) catch |err| {
+        self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail("Looking for game and emulator mods folders"));
+        return;
+    };
+    self.auto_detect_found = found;
+    switch (AutoDetectOutcome.forFoundCount(found.len)) {
+        .none_found => {
+            self.write("Auto Detect: no game or emulator mods folder was found.");
+            self.messageBox("Auto Detect", "No game or emulator was found on this computer.\n\nAuto Detect looks for Longshot (stable and Nightly), Triforce, Fritchii and Lichii where they install by default. Build or run the game once first, or choose the mods folder yourself with Browse:\n  - Longshot or Triforce: the mods folder next to the game's program\n  - an emulator: its load/0400486024DEC000 folder");
+        },
+        .use_the_only_one => self.useFoundModsFolder(found[0]),
+        .let_the_player_choose => {
+            self.writeFmt("Auto Detect: found {d} places seeds can go; choose one in the box.", .{found.len});
+            AutoDetectBox.show(self.frame.allocator(), self.window, found) catch |err| {
+                self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail("The list of folders found couldn't be shown (src/ui/pages/auto_detect.xml)"));
+            };
+        },
+    }
+}
+
+/// The Auto Detect box's Use This Folder (or a double-click on a row): uses the chosen folder and closes the box.
+fn onAutoDetectUse(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const row = AutoDetectBox.selectedRow(sender) orelse return;
+    if (row >= self.auto_detect_found.len) return;
+    AutoDetectBox.close(sender);
+    self.useFoundModsFolder(self.auto_detect_found[row]);
+}
+
+fn onAutoDetectCancel(_: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    AutoDetectBox.close(sender);
+}
+
+/// Writes seeds to `found`'s mods folder: makes the folder if the launcher hasn't yet, puts it in the output folder
+/// field, and fills an empty game field with the launcher's game file.
+fn useFoundModsFolder(self: *App, found: engine.modsfolders.FoundModsFolder) void {
+    const a = self.frame.allocator();
+    const description = AutoDetectBox.rowText(a, found) catch found.mods_folder;
+    self.env.fs.makePath(found.mods_folder) catch |err| {
+        self.writeFmt("Auto Detect: couldn't create {s}: {s}", .{ found.mods_folder, @errorName(err) });
+        self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail(self.fmtZ("Couldn't create the mods folder of {s}", .{description})));
+        return;
+    };
+    self.out_in.setText(self.z(found.mods_folder));
+    self.pathChanged(.output, found.mods_folder);
+    self.writeFmt("Auto Detect: seeds go to {s}.", .{description});
+    if (engine.modsfolders.switchesModsOffByRenaming(a, &self.env, found.mods_folder)) {
+        self.write("  Older randomizer seeds there are switched off (renamed with _ in front) when you generate a new one.");
+    }
+    if (std.mem.trim(u8, self.game_path, " \t").len > 0) return;
+    var game_file = found.game_file;
+    if (found.launcher == .longshot_stable and !self.env.fs.isFile(game_file)) {
+        game_file = engine.longshot.launcherNup(a, &self.env) catch "";
+    }
+    if (game_file.len == 0 or !self.env.fs.isFile(game_file)) return;
+    self.romfs_in.setText(self.z(game_file));
+    self.pathChanged(.game, game_file);
+    self.writeFmt("Auto Detect: game file taken from {s}: {s}", .{ found.launcher.displayName(), game_file });
 }
 
 /// Hashes exefs/main (in the .nup, or next to the romfs folder) and shows the result (green = supported). The result
@@ -1611,8 +1698,9 @@ fn ensureWorld(self: *App, job: *const Job, progress: *engine.Progress) bool {
     self.gpa.free(self.world_path);
     self.world_path = path_copy;
 
-    // the location names, sorted, for the exclusion list
     const w = self.world.?;
+    self.extractItemIconsOnce(w);
+    // the location names, sorted, for the exclusion list
     const names = self.gpa.alloc([]u8, w.locations.items.len) catch return true;
     for (w.locations.items, 0..) |l, i| names[i] = self.gpa.dupe(u8, l.name) catch return true;
     std.mem.sort([]u8, names, {}, struct {
@@ -1638,6 +1726,22 @@ fn ensureWorld(self: *App, job: *const Job, progress: *engine.Progress) bool {
     }
     self.queue.pushText(.log, self.fmtWorker("Found {d} item locations.", .{w.locations.items.len}));
     return true;
+}
+
+/// The Checklist tab's item icons, taken from the scanned game into the cache folder the first time (game/itemicons.zig;
+/// later scans find them there). Runs on the worker, before the location areas are sent, so the tab finds the icons
+/// when it hears of the scan. A failure only leaves the tab with its text buttons, so it is said in the log.
+fn extractItemIconsOnce(self: *App, w: *engine.world.World) void {
+    const folder = engine.itemicons.cacheFolder(self.gpa, self.env.app_dir) catch return;
+    defer self.gpa.free(folder);
+    if (engine.itemicons.iconsReady(self.gpa, self.env.fs, folder)) return;
+    var progress = engine.Progress.silent();
+    // the workers allocate their pictures at the same time, so they share the thread-safe allocator
+    const written = engine.itemicons.extractItemIcons(std.heap.smp_allocator, self.env.fs, w, folder, engine.itemicons.max_icon_side, &progress) catch |err| {
+        self.queue.pushText(.log, self.fmtWorker("Checklist: the item icons couldn't be taken from the game ({s}); the tracker shows names instead.", .{@errorName(err)}));
+        return;
+    };
+    self.queue.pushText(.log, self.fmtWorker("Checklist: {d} item icons taken from the game.", .{written}));
 }
 
 /// For the Checklist tab, three strings per location: its name, its hint area key (generator/hints.zig; "" for
@@ -1878,7 +1982,7 @@ fn fillSeeds(self: *App) void {
     const a = arena.allocator();
     const out = std.mem.trim(u8, self.out_path, " \t");
     const target = (if (out.len > 0) engine.saves.targetFor(a, &self.env, out) catch null else null) orelse {
-        self.saves_lab.setText("Choose a Longshot mods folder or an emulator's load/0400486024DEC000 folder as the output folder to see its seeds.");
+        self.saves_lab.setText("Choose a Longshot or Triforce mods folder or an emulator's load/0400486024DEC000 folder as the output folder to see its seeds (Auto Detect, next to Browse, finds them).");
         return;
     };
     var owners: std.ArrayList([]const u8) = .empty;

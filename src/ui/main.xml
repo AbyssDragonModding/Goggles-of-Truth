@@ -21,7 +21,7 @@
 			<Label Text="Theme" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="How the randomizer window looks: its own Goggles of Truth theme, or one of the looks of Raven (the window's toolkit): light or dark, glass, high contrast, or the look of Windows, macOS or GNOME. It changes right away and is saved to user_settings.toml."/>
 			<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Goggles of Truth (default)" Slot.Fill="0.35" Slot.MaxSize="230" Slot.VAlign="Center"/>
 			<Button Name="open_folder" Text="  Open Folder  " OnClicked="rando.open_folder" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Open the output folder, where your generated seeds are"/>
-			<Button Name="launch_game" Text="  Launch Game  " OnClicked="rando.launch_game" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Start Longshot or the emulator the output folder belongs to (set their paths on the General Settings tab's Launch Game card). Generate first: the newest seed is the one switched on."/>
+			<Button Name="launch_game" Text="  Launch Game  " OnClicked="rando.launch_game" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Start the game or emulator the output folder belongs to: Longshot (stable, or the Nightly profile through its launcher), Triforce or an emulator (set their paths on the General Settings tab's Launch Game card). Generate first: the newest seed is the one switched on."/>
 			<Button Name="generate" Text="  Generate Mod  " Style="Primary" OnClicked="rando.generate" Slot.Auto="true" Slot.VAlign="Center"/>
 		</HBox>
 		<TabView Name="tabs" Slot.Fill="1" Slot.Padding="18,0,18,0">

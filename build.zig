@@ -28,8 +28,8 @@ pub fn build(b: *std.Build) void {
     // 2026-11-26; they have the window's Test Seeds tab). The released programs are release builds: the GitHub
     // workflow builds with -Doptimize=ReleaseFast. `--release` (= fast), `--release=safe` / `--release=small` choose
     // those modes.
-    const optimize: std.builtin.Optimize = b.option(
-        std.builtin.Optimize,
+    const optimize: std.lang.Optimize = b.option(
+        std.lang.Optimize,
         "optimize",
         "Debug (the default), ReleaseSafe, ReleaseFast or ReleaseSmall",
     ) orelse switch (b.graph.release_mode) {
@@ -195,7 +195,7 @@ pub fn build(b: *std.Build) void {
 
 /// The launcher's module: `root` is src/launcher_window.zig (the splash screen, with `raven`) or src/launcher.zig
 /// (the console, without). No engine: it only needs the updater and the platform modules, so it stays small.
-fn launcherModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, root: []const u8, raven: ?*std.Build.Module) *std.Build.Module {
+fn launcherModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode, strip: bool, root: []const u8, raven: ?*std.Build.Module) *std.Build.Module {
     const string = b.dependency("string", .{ .target = target, .optimize = optimize });
     const module = b.createModule(.{
         .root_source_file = b.path(root),
@@ -228,7 +228,7 @@ fn addLauncher(b: *std.Build, module: *std.Build.Module, os_dir: []const u8, sub
 }
 
 /// The engine module (src/engine.zig) for a target: zstd (C) compiled for it, and the string library.
-fn engineModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn engineModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode) *std.Build.Module {
     const zstd = buildZstd(b, target, optimize);
     const string = b.dependency("string", .{ .target = target, .optimize = optimize });
     const engine = b.createModule(.{
@@ -316,7 +316,7 @@ fn ravenLibraryFor(t: std.Target) ?RavenLibrary {
 
 /// zstd 1.5.7 (vendor/zstd, BSD licence) as a static library: compression and decompression with dictionaries.
 /// The x86-64 assembly decoder is left out (ZSTD_DISABLE_ASM), so the same C builds for every target.
-fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode) *std.Build.Step.Compile {
     const lib = b.addLibrary(.{
         .name = "zstd",
         .linkage = .static,
