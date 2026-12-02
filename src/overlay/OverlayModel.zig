@@ -550,11 +550,15 @@ test "the scan's locations are read from checklist_locations.tsv" {
 }
 
 test "the mods folder the launcher handed the game is the one shown" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
     var environ = std.process.Environ.Map.init(std.testing.allocator);
     defer environ.deinit();
-    try environ.put("LONGSHOT_PROFILE", "C:\\data\\profiles\\p-2");
+    // the system's own separators (a "C:\..." path has no folders on Linux)
+    try environ.put("LONGSHOT_PROFILE", try fsmod.join(a, &.{ "data", "profiles", "p-2" }));
     const env = engine.Env{ .environ = &environ, .fs = undefined, .app_dir = "" };
-    const listed = [_][]const u8{ "C:\\data\\profiles\\default\\mods", "C:\\data\\profiles\\p-2\\mods" };
+    const listed = [_][]const u8{ try fsmod.join(a, &.{ "data", "profiles", "default", "mods" }), try fsmod.join(a, &.{ "data", "profiles", "p-2", "mods" }) };
     try std.testing.expectEqualStrings(listed[1], playedModsFolder(&env, &listed).?);
     try std.testing.expect(playedModsFolder(&env, &.{}) == null);
 }
