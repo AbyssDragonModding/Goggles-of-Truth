@@ -1,0 +1,36 @@
+# 0.8.6 feature: Shuffle Dampe's Dig Spots. The ten other spots of Dampé's gravedigging tour (not the Piece of Heart
+# spot in front of the Hylian Shield grave) are checks: the first dig at a spot gives its item, later digs there give
+# rupees as before.
+# Start: child Link at night in the Graveyard with a Giant's Wallet and 500 rupees. Talk to Dampé, pay for the tour
+# and have him dig at every spot (stand on a soft soil spot and ask him to dig).
+# Check:
+# - the first dig at each spot plays Dampé's dig, then the item window of that spot's item (spoiler log: "Graveyard
+#   Dampe Dig Spot A".."H", "Graveyard Dampe Big Dig Spot A", "C"); the placed ones below are easy to recognise,
+# - digging the same spot again gives rupees (or nothing), never the item again,
+# - the spot in front of the Hylian Shield grave still gives the tour's own prize (here a Piece of Heart),
+# - leave the Graveyard and come back: the dug spots still give rupees only,
+# - the Checklist tab's Track save marks each dug spot done.
+name = "FEAT086DIG"
+seed = "FEAT086DG1"
+
+[settings]
+random_start_items = "off"
+shuffle_dampe_dig_spots = true
+
+[place]
+"Graveyard Dampe Dig Spot A" = "Megaton Hammer"
+"Graveyard Dampe Dig Spot D" = "Iron Boots"
+"Graveyard Dampe Dig Spot H" = "Hover Boots"
+"Graveyard Dampe Big Dig Spot A" = "Lenses of Truth"
+"Graveyard Dampe Big Dig Spot C" = "Fairy Slingshot"
+"Graveyard Dampe Gravedigging Tour" = "Piece of Heart"
+
+[start]
+age = "child"
+scene = "Graveyard"
+start_spot = "Front"
+time = 21
+items = ["Giant's Wallet"]
+
+[flags]
+"PlayerStatus.CurrentRupee" = 500

@@ -100,6 +100,20 @@ pub const saria_gate_old = "DoorOfTime_IsAfter_Step01_Exp";
 pub const saria_gate_new = "Rando_HasOcarina_Exp";
 pub const ocarina_flags = [_][]const u8{ "IsGet.Item_Ocarina_Fairy", "IsGet.Item_Ocarina_Time" };
 
+/// Adult Rolling Goron (qol.patchRollingGoronSchedule): the Fire quest's own "past StopDaruniaJr" check, a new
+/// "past TalkDaruniaJr" check made the same way, and "he still owes his Goron Tunic although the quest has moved past
+/// him" = he exists AND NOT his talk finished AND past TalkDaruniaJr. "Talk finished" is SageOfFire_Step02_DoorOpen,
+/// set right after the tunic (SageOfFire:Step02_DoorOpen, Darunia's statue moves). Not his "first talk" flag
+/// (SageOfFire_Step02_DaruniaJr_FirstTalked): the first talk's "he keeps crying" answer sets it without the tunic,
+/// and with it the stop-and-talk was gone for good (0.8.6 test seed FIX086GORON, second try).
+pub const fire_quest_past_stop_exp = "SageOfFire_IsAfter_StopDaruniaJr_Exp";
+pub const fire_quest_past_talk_exp = "Rando_SageOfFire_IsAfter_TalkDaruniaJr_Exp";
+pub const rolling_goron_pending_exp = "Rando_RollingGoron_StopPending_Exp";
+const rolling_goron_exists = "SageOfFire_GenerateDaruniaJr";
+const rolling_goron_talk_finished = "SageOfFire_Step02_DoorOpen";
+const fire_quest_stop_step = "StopDaruniaJr";
+const fire_quest_talk_step = "TalkDaruniaJr";
+
 /// First-arrival intro scenes whose arrival entry does nothing else (no quest step, flag or sub-flow): their "played"
 /// flag only feeds the entrance check. (The others are skipped inside their arrival flow: storyskip.zig.)
 pub const area_intros = [_][]const u8{
@@ -567,6 +581,70 @@ pub const GameDataPatcher = struct {
         return true;
     }
 
+    /// The Adult Rolling Goron's computed flags (see fire_quest_past_talk_exp). The "past TalkDaruniaJr" check is the
+    /// game's "past StopDaruniaJr" one with its step name changed ([12, quest] [2, step]: the quest's step is past
+    /// it). Returns false, changing nothing, when the game's flags are not as expected.
+    pub fn addRollingGoronFlags(self: *Self) PatchError!bool {
+        if (!self.rollingGoronFlagsPossible()) return false;
+        const past_stop = self.get(fire_quest_past_stop_exp, .BoolExp).?;
+        const tmpl = template(past_stop) orelse return false;
+        const past_talk_values = try byml.Array.create(self.allocator);
+        for (past_stop.getArray("Values").?.items.items) |value| {
+            const copy = try value.clone(self.allocator);
+            if (copy.asArray()) |pair| {
+                for (pair.items.items) |*part| {
+                    if (isStepName(part.*, fire_quest_stop_step)) part.* = renamedStep(part.*, fire_quest_talk_step);
+                }
+            }
+            try past_talk_values.append(self.allocator, copy);
+        }
+        try self.putExp(past_stop, fire_quest_past_talk_exp, past_talk_values.items.items);
+        try self.putExp(past_stop, rolling_goron_pending_exp, &.{
+            try self.flagRef(tmpl, rolling_goron_exists),
+            try self.flagRef(tmpl, rolling_goron_talk_finished),
+            try self.entry(tmpl, 5, null), // NOT
+            try self.entry(tmpl, 3, null), // AND
+            try self.expRef(tmpl, fire_quest_past_talk_exp),
+            try self.entry(tmpl, 3, null), // AND
+        });
+        self.changed += 1;
+        return true;
+    }
+
+    /// Are the flags the Adult Rolling Goron fix reads there, shaped as expected (the quest check names its step)?
+    pub fn rollingGoronFlagsPossible(self: *Self) bool {
+        if (self.find(rolling_goron_exists, .Bool) == null or self.find(rolling_goron_talk_finished, .Bool) == null) return false;
+        const past_stop = self.find(fire_quest_past_stop_exp, .BoolExp) orelse return false;
+        const values = past_stop.getArray("Values") orelse return false;
+        var names_its_step = false;
+        for (values.items.items) |value| {
+            const pair = value.asArray() orelse continue;
+            for (pair.items.items) |part| if (isStepName(part, fire_quest_stop_step)) {
+                names_its_step = true;
+            };
+        }
+        if (!names_its_step) return false;
+        // the quest (its Enum, which [12, hash] reads) has a TalkDaruniaJr step to compare with
+        const first = template(past_stop) orelse return false;
+        if (first.items.items.len < 2) return false;
+        const enum_hash = first.items.items[1].asInt() orelse return false;
+        const quest = self.index.get(@truncate(@as(u128, @bitCast(enum_hash)))) orelse return false;
+        return quest.kind == .Enum and hasRawValue(quest.row, fire_quest_talk_step);
+    }
+
+    /// Is formula part `part` the step `step` (its name, or the murmur3 hash the game stores)?
+    fn isStepName(part: byml.Value, step: []const u8) bool {
+        if (part.asString()) |text| return std.mem.eql(u8, text, step);
+        const number = part.asInt() orelse return false;
+        return number == mm3(step);
+    }
+
+    /// Formula part `part` naming `step` instead, in the same form (name or hash, same number type).
+    fn renamedStep(part: byml.Value, step: []const u8) byml.Value {
+        if (part.asString() != null) return .{ .string = step };
+        return part.sameIntType(mm3(step));
+    }
+
     fn firstBoolExp(self: *Self) ?*byml.Dict {
         const data = self.root.getDict("Data") orelse return null;
         const rows = data.getArray("BoolExp") orelse return null;
@@ -747,12 +825,47 @@ pub fn probeOf(world: *world_mod.World) PatchError!*GameDataPatcher {
     return &probe.patcher;
 }
 
+/// The ResetTypeValue bit of a placed object's save key (Bool64bitKey) that lets it reset, so the object comes back:
+/// the pots' keys have it (88), the rupees' and chests' don't (24).
+const object_key_resets_bit: i64 = 64;
+
+/// Potsanity: the save keys (Bool64bitKey, placement hashes) of `keys` stay set for good once set: their resetting
+/// bit is cleared. Returns how many keys were changed (a key the save data doesn't list is skipped with a warning).
+pub fn makeObjectKeysPermanent(world: *world_mod.World, patches: *patchset.PatchSet, keys: []const u64, progress: *Progress) PatchError!usize {
+    const a = patches.allocator;
+    const rel = try world.find(a, "GameData", "GameDataList");
+    const original = try patches.read(rel);
+    var gd = try GameDataPatcher.init(a, rel, original.data, original.dictionary, progress);
+    var changed: usize = 0;
+    for (keys) |key| {
+        const hit = gd.index.get(key) orelse {
+            progress.log("warning: the save data has no key {d}; that pot comes back once broken", .{key});
+            continue;
+        };
+        if (!std.mem.eql(u8, hit.kind_name, "Bool64bitKey")) continue;
+        const reset = hit.row.get("ResetTypeValue") orelse continue;
+        const value = reset.asInt() orelse continue;
+        if (value & object_key_resets_bit == 0) continue;
+        try hit.row.put(a, "ResetTypeValue", reset.sameIntType(value & ~object_key_resets_bit));
+        gd.changed += 1;
+        changed += 1;
+    }
+    try gd.finish(patches);
+    return changed;
+}
+
 /// Does the save data have an IsGet.<actor> flag (set the first time the item is owned)?
 pub fn isGetExists(world: *world_mod.World, actor: []const u8) PatchError!bool {
     const p = try probeOf(world);
     var buf: [256]u8 = undefined;
     const flag = std.fmt.bufPrint(&buf, "IsGet.{s}", .{actor}) catch return false;
     return p.hasFlag(flag);
+}
+
+/// Can the Adult Rolling Goron's flags be made (GameDataPatcher.addRollingGoronFlags)?
+pub fn rollingGoronFixPossible(world: *world_mod.World) PatchError!bool {
+    const p = try probeOf(world);
+    return p.rollingGoronFlagsPossible();
 }
 
 /// Is `name` a plain Bool save flag?
@@ -930,6 +1043,15 @@ pub fn apply(allocator: Allocator, world: *world_mod.World, patches: *patchset.P
     }
     if (!st.is(.rainbow_bridge, "vanilla")) {
         if (!try gd.rainbowBridge(BridgeNeeds.of(st.choice(.rainbow_bridge), st.int(.bridge_medallions), st.int(.bridge_tokens)))) ok = false;
+    }
+    // every seed: the adult Rolling Goron can still be stopped after the Fire quest moved past him
+    // (qol.patchRollingGoronSchedule, which only runs when rollingGoronFixPossible says these can be made)
+    if (!try gd.addRollingGoronFlags()) progress.log("warning: Rolling Goron: Fire quest flags not as expected; he can't be stopped after the quest moves on", .{});
+    // Shuffle Dampe's Dig Spots: a saved flag per dig spot, set by its first dig (qol.dampePrizeAtShieldGrave)
+    if (st.flag(.shuffle_dampe_dig_spots)) {
+        for (world_mod.dampe_dig_spots) |spot| {
+            if (!try gd.addSavedBool(spot.dug_flag, false, null)) return progress.fail(error.NotAsExpected, "the save data already has {s}", .{spot.dug_flag});
+        }
     }
     try gd.finish(patches);
     return ok;

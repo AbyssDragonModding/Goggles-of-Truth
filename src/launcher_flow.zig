@@ -5,7 +5,7 @@
 //!   2. asks GitHub for the newest release (platform/updater.zig) and compares it with this version
 //!   3. when a newer one is out: downloads this system's ZIP, unpacks it into a temporary folder and puts its files in
 //!      place of the installed ones, every replaced file kept until the swap is whole (a failure puts them all back).
-//!      What the player made (user_settings.toml, cache, save_backups, crash_logs, error_log.txt) is never touched.
+//!      What the player made (user_settings.toml, cache, save_backups, crash_logs, error_log.txt, logs) is never touched.
 //!      When the folder can't be written, the launcher asks for administrator rights (platform/elevation.zig).
 //!   4. starts the randomizer window: the updated one, or the installed one when there was no connection or the
 //!      update failed. The command-line only releases (ARM Windows and Linux) have no window.

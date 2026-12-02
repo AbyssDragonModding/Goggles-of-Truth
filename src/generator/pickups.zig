@@ -90,6 +90,20 @@ const world_physics_files = [_][]const u8{
 /// Obj_ pickup with pouch settings has the Box / HitAll body.
 const native_pickups_with_solid_body = [_][]const u8{"Obj_Ocarina_Time"};
 
+/// The game's own pickups that hover where they appear instead of falling: the Skulltula token (its own body and
+/// AI keep it where its Skulltula died), the Piece of Heart and the Heart Container (their HeartPiece / Heart bodies).
+/// Dropped by a pot, they stayed in the air where it broke (test reports, FEAT086POTK), so Potsanity's drops build
+/// them on the rupee's body (fallingCopy), as the Ocarina of Time's pickup is for every placement.
+const native_pickups_that_hover = [_][]const u8{ token_template, "Obj_Heart_Piece", "Obj_Heart_Container" };
+/// the name start of those falling copies: their own, so they never take the name of the game's own pickup's
+/// walk-over copy (Obj_RandoAuto_Token_Gold) or of another world pickup
+const fall_prefix = "Obj_RandoFall_";
+
+fn hoversWhereItAppears(actor: []const u8) bool {
+    for (native_pickups_that_hover) |name| if (std.mem.eql(u8, name, actor)) return true;
+    return false;
+}
+
 fn isNativePickupWithSolidBody(actor: []const u8) bool {
     for (native_pickups_with_solid_body) |name| if (std.mem.eql(u8, name, actor)) return true;
     return false;
@@ -115,6 +129,25 @@ fn packKey(allocator: Allocator, name: []const u8) error{OutOfMemory}![]const u8
 
 fn paramOf(allocator: Allocator, name: []const u8) error{OutOfMemory}![]const u8 {
     return std.fmt.allocPrint(allocator, "Actor/{s}.engine__actor__ActorParam.bgyml", .{name});
+}
+
+/// The size-table entry for a parameter file that grew from `old_len` to `new_len` bytes, whose entry was `old_size`.
+/// Why not old_size plus the bytes it grew: a parameter file's entry is the memory its parsed objects take, several
+/// times its bytes (Dampe's ActorHolderParam: 1344 bytes, entry 8040), and grows with its entries. Dampe's list of held
+/// actors grown from 7 to 17 with its entry grown by its 1464 new bytes crashed the game loading the Graveyard
+/// (GeneralFormatAsync, test report FEAT086DIG). It grows in proportion, with a quarter more to spare.
+pub fn scaledParamSize(old_size: u32, new_len: usize, old_len: usize) u32 {
+    if (old_len == 0 or new_len <= old_len) return old_size;
+    const scaled: u64 = @as(u64, old_size) * new_len / old_len;
+    const spared = scaled + scaled / 4;
+    return @intCast(@min(spared, std.math.maxInt(u32)));
+}
+
+test "a grown parameter file's size entry grows in proportion" {
+    try std.testing.expectEqual(@as(u32, 8040), scaledParamSize(8040, 1344, 1344));
+    // Dampe's held actors, 1344 -> 2808 bytes: about twice the entry, and a quarter more
+    try std.testing.expect(scaledParamSize(8040, 2808, 1344) >= 8040 * 2808 / 1344);
+    try std.testing.expectEqual(@as(u32, 100), scaledParamSize(100, 50, 100));
 }
 
 /// "?Component/X/Y.bgyml" -> "Component/X/Y.bgyml"
@@ -263,6 +296,10 @@ const AutoRow = struct {
     src: []const u8,
     /// an actor whose memory the copy needs at least too (the big tier chest runs the small tier chest's AI)
     memory_from: ?[]const u8 = null,
+    /// the copy has a name of its own (its ActorNameRef): its ActorInfo row's ActorName must say it too. Why: Dampe's
+    /// dig prizes (digSpotPrize) kept the prize's "Obj_Heart_Piece" there, so the 11 actors he holds all claimed that
+    /// name, and the game crashed loading the Graveyard (test report, FEAT086DIG)
+    own_actor_name: bool = false,
 };
 /// An existing actor (`actor`) given the model of `model_actor`.
 const Restyled = struct { actor: []const u8, model_actor: []const u8 };
@@ -355,6 +392,10 @@ pub const PickupCloner = struct {
         const target_param = try byml.loadDict(a, target_param_bytes);
         const comps = try target_param.ensureDict(a, "Components");
         try comps.put(a, "ModelInfoRef", .{ .string = model_info_ref });
+        // no effects: Dampé's prize inherits the Piece of Heart's glow (ELink, user Obj_Heart_Piece), which looked
+        // wrong on another item's model (test report, FEAT086DIG). An empty ref overrides the inherited one, as the
+        // prize's own LiftableRef and CaptureRef do.
+        try comps.put(a, "ELinkRef", .{ .string = "" });
         // the model's ModelInfo files (one, or a chain of $parents) that the pack lacks
         var add: std.ArrayList(sarc.NewFile) = .empty;
         for (model_files.entries) |e| {
@@ -367,12 +408,11 @@ pub const PickupCloner = struct {
         // The size table has an entry for each file inside a pack too, which the game reserves to load it. The
         // ActorParam grew (504 to 604 bytes for Dampé's prize), and with its entry left at the old size the game
         // overran it creating the actor (test reports, DIGREWARD1 and DIGTEST2: the Graveyard crashed whatever model
-        // it was given, more memory in ActorInfo made no difference). Its entry grows by as much; an added file
+        // it was given, more memory in ActorInfo made no difference). Its entry grows in proportion (scaledParamSize); an added file
         // without an entry of its own gets one.
         if (self.restbl.get(target_param_path)) |old_size| {
             // the file's own entry, updated in place (setSizes is for new paths: it skips a path whose hash is taken)
-            const growth: u32 = @intCast(@max(0, @as(i64, @intCast(new_param.len)) - @as(i64, @intCast(target_param_bytes.len))));
-            self.restbl.set(target_param_path, old_size + growth) catch return error.OutOfMemory;
+            self.restbl.set(target_param_path, scaledParamSize(old_size, new_param.len, target_param_bytes.len)) catch return error.OutOfMemory;
         }
         var entries: std.ArrayList(SizeEntry) = .empty;
         for (add.items) |f| {
@@ -385,6 +425,276 @@ pub const PickupCloner = struct {
             .model_actor = try self.keepText(model_actor),
         }) catch return error.OutOfMemory;
         return true;
+    }
+
+    /// Shuffle Dampe's Dig Spots: `clone` (world.dampe_dig_spots prize_actor), a copy of Dampé's Piece of Heart prize
+    /// `prize` (Obj_Heart_Piece_Digging_Hole) in the model of `item_actor`, for him to bring up out of a dig spot's
+    /// hole. Why a copy of the prize: what his dig brings up can only be an actor he holds (his ActorHolderParam,
+    /// qol.addDigSpotPrizesToDampe), and the prize plays its own rise out of the hole. The copy has its own name
+    /// (ActorNameRef, which is how the dig names what it brings up) and no pickup prompt (AttentionSenderRef empty):
+    /// the spot's item is handed over by the dig itself, so picking the copy up would give its Piece of Heart. False
+    /// (with a warning) when it can't be made.
+    pub fn digSpotPrize(self: *Self, clone: []const u8, prize: []const u8, item_actor: []const u8) PatchError!bool {
+        const a = self.patches.allocator;
+        if (clone.len > max_key_item_name) return self.progress.fail(error.NotAsExpected, "{s} is too long an actor name for the game", .{clone});
+        const raw = try self.patches.read(try packOf(a, prize));
+        const files = try listFiles(a, raw.data);
+        const prize_param_path = try paramOf(a, prize);
+        const prize_param_bytes = files.get(prize_param_path) orelse {
+            self.progress.log("warning: {s} has no ActorParam; Dampe's dig spots show no item", .{prize});
+            return false;
+        };
+        const param = try byml.loadDict(a, prize_param_bytes);
+        const comps = try param.ensureDict(a, "Components");
+        try comps.put(a, "ActorNameRef", .{ .string = std.fmt.allocPrint(a, "?ActorSystem/ActorName/{s}.engine__actor__ActorName.bgyml", .{clone}) catch return error.OutOfMemory });
+        try comps.put(a, "AttentionSenderRef", .{ .string = "" });
+        const new_param = try byml.dump(a, .{ .dict = param }, versionOf(prize_param_bytes), false);
+        const new_param_path = try paramOf(a, clone);
+        // the prize's own ActorParam stays in the pack unused (the archive writer only replaces or adds files); the game
+        // loads the actor by its own name
+        const data = try rebuildWith(a, raw.data, &.{}, &.{.{ .name = new_param_path, .data = new_param }});
+        try self.patches.emit(try packOf(a, clone), data, data, raw.dictionary, true);
+        const clone_key = try packKey(a, clone);
+        const entries = [_]SizeEntry{
+            .{ .path = clone_key, .size = self.newSize(clone_key, try packKey(a, prize), @as(i64, @intCast(data.len)) - @as(i64, @intCast(raw.data.len))) },
+            .{ .path = new_param_path, .size = self.newParamSize(new_param_path, prize_param_path, new_param.len, prize_param_bytes.len) },
+        };
+        try self.setSizes(&entries, false);
+        // its RSDB rows: the prize's (finish), then the item's model fields (restyled, by dressInModelOf)
+        self.auto_rows.append(self.allocator, .{ .clone = try self.keepText(clone), .src = try self.keepText(prize), .own_actor_name = true }) catch return error.OutOfMemory;
+        return self.dressInModelOf(clone, item_actor);
+    }
+
+    /// Potsanity: the pot that holds a random item in place of `pot` (Obj_Pot_A_01..08): "Obj_RandoPot_A_0N", the
+    /// same pot (lifted, thrown and broken as usual), except that
+    /// - it doesn't come back once broken: the rupees' NoRespawn save setting instead of the pots' SupplyObject one
+    ///   (with its save key made permanent too, gamedata.makeObjectKeysPermanent). Why: what a pot drops keeps no
+    ///   flag of its own (a Longshot save showed only the broken pots' own keys, which reset), so a pot that came
+    ///   back would drop its item again. A pot thrown off a ledge, into water or lava takes its item with it;
+    /// - it has a name of its own (its ActorNameRef and ActorInfo row), as every copy here does.
+    /// Null (with a warning) when it can't be made; the pot then stays as it is.
+    pub fn oneTimePot(self: *Self, pot: []const u8) PatchError!?[]const u8 {
+        const k = try self.key("pot", pot, null);
+        if (self.made.get(k)) |made| return made;
+        const built = try self.buildOneTimePot(pot);
+        self.made.put(k, built) catch return error.OutOfMemory;
+        return built;
+    }
+
+    const pot_prefix = "Obj_RandoPot_";
+    const pot_no_respawn_ref = "?Component/ActorGameDataSetting/NoRespawn.game__component__ActorGameDataSetting.bgyml";
+
+    fn buildOneTimePot(self: *Self, pot: []const u8) PatchError!?[]const u8 {
+        const a = self.patches.allocator;
+        const underscore = std.mem.indexOfScalar(u8, pot, '_') orelse return null;
+        // "Obj_Pot_A_01" -> "Obj_RandoPot_A_01" (after "Obj_Pot")
+        const tail_at = std.mem.indexOfScalarPos(u8, pot, underscore + 1, '_') orelse return null;
+        const clone = std.fmt.allocPrint(self.allocator, "{s}{s}", .{ pot_prefix[0 .. pot_prefix.len - 1], pot[tail_at..] }) catch return error.OutOfMemory;
+        if (clone.len > max_key_item_name) return null;
+        const raw = try self.patches.read(try packOf(a, pot));
+        const files = try listFiles(a, raw.data);
+        const pot_param_path = try paramOf(a, pot);
+        const pot_param_bytes = files.get(pot_param_path) orelse {
+            self.progress.log("warning: {s} has no ActorParam; its pots holding items come back once broken", .{pot});
+            return null;
+        };
+        const param = try byml.Dict.create(a);
+        try param.put(a, "$parent", .{ .string = try workPath(a, pot_param_path) });
+        const comps = try byml.Dict.create(a);
+        try comps.put(a, "ActorNameRef", .{ .string = std.fmt.allocPrint(a, "?ActorSystem/ActorName/{s}.engine__actor__ActorName.bgyml", .{clone}) catch return error.OutOfMemory });
+        try comps.put(a, "ActorGameDataSetting", .{ .string = pot_no_respawn_ref });
+        try param.put(a, "Components", .{ .dict = comps });
+        const new_param = try byml.dump(a, .{ .dict = param }, versionOf(pot_param_bytes), false);
+        const new_param_path = try paramOf(a, clone);
+
+        const data = try rebuildWith(a, raw.data, &.{}, &.{.{ .name = new_param_path, .data = new_param }});
+        try self.patches.emit(try packOf(a, clone), data, data, raw.dictionary, true);
+        const clone_key = try packKey(a, clone);
+        const entries = [_]SizeEntry{
+            .{ .path = clone_key, .size = self.newSize(clone_key, try packKey(a, pot), @as(i64, @intCast(data.len)) - @as(i64, @intCast(raw.data.len))) },
+            .{ .path = new_param_path, .size = self.newParamSize(new_param_path, pot_param_path, new_param.len, pot_param_bytes.len) },
+        };
+        try self.setSizes(&entries, false);
+        self.auto_rows.append(self.allocator, .{ .clone = clone, .src = try self.keepText(pot), .own_actor_name = true }) catch return error.OutOfMemory;
+        return clone;
+    }
+
+    /// Potsanity: what a pot drops for `world_actor` (a world-context actor): its walk-over world pickup
+    /// (worldActor), or, when that pickup has the rupee's body and a model drawn around its origin instead of from its
+    /// bottom (an Item_ model), a copy "Obj_RandoDrop_<item>" whose body and pickup area sit lower by the model's depth
+    /// under its origin (plus measuredExtraLift), so the model rests on the floor. Why: a placed pickup is raised by
+    /// its placement (restOnOriginalModelBottom), but a dropped one comes to rest on its body, whose bottom is the
+    /// actor's origin, and so lay half in the floor (test report, FEAT086POTK).
+    pub fn potDropActor(self: *Self, world_actor: []const u8) PatchError![]const u8 {
+        const base = if (hoversWhereItAppears(world_actor)) try self.fallingCopy(world_actor) else try self.worldActor(world_actor, true);
+        const k = try self.key("drop", base, null);
+        if (self.made.get(k)) |made| return made orelse base;
+        const built = try self.buildPotDrop(base);
+        self.made.put(k, built) catch return error.OutOfMemory;
+        return built orelse base;
+    }
+
+    /// A copy of `actor` (native_pickups_that_hover) on the rupee's body, keeping its model, name and pouch settings;
+    /// `actor` itself when none can be made.
+    fn fallingCopy(self: *Self, actor: []const u8) PatchError![]const u8 {
+        const k = try self.key("fall", actor, null);
+        if (!self.made.contains(k)) self.made.put(k, try self.build(actor, template_actor, fall_prefix, null)) catch return error.OutOfMemory;
+        return self.made.get(k).? orelse actor;
+    }
+
+    const drop_prefix = "Obj_RandoDrop_";
+    /// the most a dropped model is lifted (metres): worn-armour boxes can be far off (restOnOriginalModelBottom)
+    const max_drop_lift: f64 = 0.5;
+    /// the rupee body's files a drop copy replaces, and the new names' stems
+    const drop_physics_path = "Component/Physics/Rupee.engine__component__PhysicsParam.bgyml";
+    const drop_controller_path = "Phive/ControllerSetParam/Rupee.phive__ControllerSetParam.bgyml";
+    const drop_shape_paths = [_][]const u8{ "Phive/ShapeParam/Rupee_Body_0.phive__ShapeParam.bgyml", "Phive/ShapeParam/Rupee_Tgt_0.phive__ShapeParam.bgyml" };
+
+    fn buildPotDrop(self: *Self, base: []const u8) PatchError!?[]const u8 {
+        const a = self.patches.allocator;
+        const bottom = (try self.modelBottom(base)) orelse return null;
+        var lift: f64 = @max(0.0, -@as(f64, bottom)) + self.measuredExtraLift(base);
+        lift = @min(lift, max_drop_lift);
+        if (lift < 0.02) return null;
+        const raw = try self.patches.read(try packOf(a, base));
+        const files = try listFiles(a, raw.data);
+        const param_path = try paramOf(a, base);
+        const param_bytes = files.get(param_path) orelse return null;
+        const param = try byml.loadDict(a, param_bytes);
+        const comps = try param.ensureDict(a, "Components");
+        const physics_ref = comps.getString("PhysicsRef") orelse return null;
+        if (!std.mem.eql(u8, physics_ref, world_physics_ref)) return null; // a body of its own: rests as the game made it
+        const tail_at = if (std.mem.startsWith(u8, base, "Obj_RandoAuto_")) "Obj_RandoAuto_".len else if (std.mem.startsWith(u8, base, prefix)) prefix.len else if (std.mem.startsWith(u8, base, fall_prefix)) fall_prefix.len else (std.mem.indexOfScalar(u8, base, '_') orelse return null) + 1;
+        const clone = std.fmt.allocPrint(self.allocator, "{s}{s}", .{ drop_prefix, base[tail_at..] }) catch return error.OutOfMemory;
+
+        var add: std.ArrayList(sarc.NewFile) = .empty;
+        var entries: std.ArrayList(SizeEntry) = .empty;
+        // the shapes, lower by `lift` (every Y of the body capsule, the pickup cylinder and their boxes)
+        var new_shape_paths: [drop_shape_paths.len][]const u8 = undefined;
+        for (drop_shape_paths, 0..) |shape_path, n| {
+            const bytes = files.get(shape_path) orelse return null;
+            const shape = try byml.loadDict(a, bytes);
+            try lowerShape(a, .{ .dict = shape }, @floatCast(lift));
+            const new_bytes = try byml.dump(a, .{ .dict = shape }, versionOf(bytes), false);
+            const stem = if (n == 0) "Body" else "Tgt";
+            new_shape_paths[n] = std.fmt.allocPrint(a, "Phive/ShapeParam/{s}_{s}.phive__ShapeParam.bgyml", .{ clone, stem }) catch return error.OutOfMemory;
+            add.append(a, .{ .name = new_shape_paths[n], .data = new_bytes }) catch return error.OutOfMemory;
+            entries.append(a, .{ .path = new_shape_paths[n], .size = self.newParamSize(new_shape_paths[n], shape_path, new_bytes.len, bytes.len) }) catch return error.OutOfMemory;
+        }
+        // the controller set, naming the new shapes
+        const controller_bytes = files.get(drop_controller_path) orelse return null;
+        const controller = try byml.loadDict(a, controller_bytes);
+        const shapes = controller.getArray("ShapeNamePathAry") orelse return null;
+        for (shapes.items.items) |entry_value| {
+            const entry = entry_value.asDict() orelse continue;
+            const path = entry.getString("FilePath") orelse continue;
+            for (drop_shape_paths, new_shape_paths) |old_path, new_path| {
+                if (std.mem.eql(u8, path, try workPath(a, old_path))) try entry.put(a, "FilePath", .{ .string = try workPath(a, new_path) });
+            }
+        }
+        const new_controller = try byml.dump(a, .{ .dict = controller }, versionOf(controller_bytes), false);
+        const new_controller_path = std.fmt.allocPrint(a, "Phive/ControllerSetParam/{s}.phive__ControllerSetParam.bgyml", .{clone}) catch return error.OutOfMemory;
+        add.append(a, .{ .name = new_controller_path, .data = new_controller }) catch return error.OutOfMemory;
+        entries.append(a, .{ .path = new_controller_path, .size = self.newParamSize(new_controller_path, drop_controller_path, new_controller.len, controller_bytes.len) }) catch return error.OutOfMemory;
+        // the physics, naming the new controller set
+        const physics_bytes = files.get(drop_physics_path) orelse return null;
+        const physics = try byml.loadDict(a, physics_bytes);
+        try physics.put(a, "ControllerSetPath", .{ .string = try workPath(a, new_controller_path) });
+        const new_physics = try byml.dump(a, .{ .dict = physics }, versionOf(physics_bytes), false);
+        const new_physics_path = std.fmt.allocPrint(a, "Component/Physics/{s}.engine__component__PhysicsParam.bgyml", .{clone}) catch return error.OutOfMemory;
+        add.append(a, .{ .name = new_physics_path, .data = new_physics }) catch return error.OutOfMemory;
+        entries.append(a, .{ .path = new_physics_path, .size = self.newParamSize(new_physics_path, drop_physics_path, new_physics.len, physics_bytes.len) }) catch return error.OutOfMemory;
+        // the ActorParam: the pickup's, with the new physics
+        try comps.put(a, "PhysicsRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{new_physics_path}) catch return error.OutOfMemory });
+        const new_param = try byml.dump(a, .{ .dict = param }, versionOf(param_bytes), false);
+        const new_param_path = try paramOf(a, clone);
+        add.append(a, .{ .name = new_param_path, .data = new_param }) catch return error.OutOfMemory;
+        entries.append(a, .{ .path = new_param_path, .size = self.newParamSize(new_param_path, param_path, new_param.len, param_bytes.len) }) catch return error.OutOfMemory;
+
+        const data = try rebuildWith(a, raw.data, &.{}, add.items);
+        try self.patches.emit(try packOf(a, clone), data, data, raw.dictionary, true);
+        const clone_key = try packKey(a, clone);
+        entries.append(a, .{ .path = clone_key, .size = self.newSize(clone_key, try packKey(a, base), @as(i64, @intCast(data.len)) - @as(i64, @intCast(raw.data.len))) }) catch return error.OutOfMemory;
+        // `base` may be a clone made this run: its own pack's entry is new too, so fall back to the rupee's
+        if (entries.items[entries.items.len - 1].size == null) entries.items[entries.items.len - 1].size = self.newSize(clone_key, try packKey(a, template_actor), @as(i64, @intCast(data.len)));
+        try self.setSizes(entries.items, false);
+        self.auto_rows.append(self.allocator, .{ .clone = clone, .src = try self.keepText(base) }) catch return error.OutOfMemory;
+        return clone;
+    }
+
+    /// Every "Y" of a shape description's positions (centres, box corners) lowered by `lift`; its inertia (Tensor)
+    /// and Axis are directions and sizes, not positions, and keep theirs.
+    fn lowerShape(a: Allocator, value: byml.Value, lift: f32) PatchError!void {
+        switch (value) {
+            .dict => |d| {
+                for (d.entries.items) |*e| {
+                    if (std.mem.eql(u8, e.key, "Tensor") or std.mem.eql(u8, e.key, "Axis")) continue;
+                    if (std.mem.eql(u8, e.key, "Y") and e.value == .float) {
+                        e.value = .{ .float = e.value.float - lift };
+                    } else {
+                        try lowerShape(a, e.value, lift);
+                    }
+                }
+            },
+            .array => |arr| for (arr.items.items) |item| try lowerShape(a, item, lift),
+            else => {},
+        }
+    }
+
+    /// An actor to add to a holder's held actors (its ActorHolderParam): under entry `key`, as a copy of its entry
+    /// `like` naming `actor`.
+    pub const HeldActor = struct {
+        key: []const u8,
+        actor: []const u8,
+        like: []const u8,
+    };
+
+    /// A change to another file of the holder's pack, made with its held actors (qol.dampeBringsUpHeldActorByName).
+    pub const HolderPackEdit = struct {
+        path: []const u8,
+        edit: *const fn (allocator: Allocator, data: []const u8, progress: *Progress) PatchError![]u8,
+    };
+
+    /// Shuffle Dampe's Dig Spots: lists each of `held` among the actors `holder` (Dampé) holds, so his dig can bring
+    /// it up, and makes `pack_edit` to his pack in the same rebuild.
+    pub fn addHeldActors(self: *Self, holder: []const u8, held: []const HeldActor, pack_edit: ?HolderPackEdit) PatchError!void {
+        const a = self.patches.allocator;
+        const pack = try packOf(a, holder);
+        const raw = try self.patches.read(pack);
+        const files = try listFiles(a, raw.data);
+        const holder_path = std.fmt.allocPrint(a, "Component/ActorHolderParam/{s}.game__component__ActorHolderParam.bgyml", .{holder}) catch return error.OutOfMemory;
+        const holder_bytes = files.get(holder_path) orelse return self.progress.fail(error.NotAsExpected, "{s} has no {s}", .{ holder, holder_path });
+        const doc = try byml.loadDict(a, holder_bytes);
+        const settings = doc.getDict("ActorHoldSettings") orelse return self.progress.fail(error.NotAsExpected, "{s} holds no actors", .{holder});
+        for (held) |h| {
+            if (settings.get(h.key) != null) return self.progress.fail(error.NotAsExpected, "{s} already holds an actor under {s}", .{ holder, h.key });
+            const like_entry = settings.getDict(h.like) orelse return self.progress.fail(error.NotAsExpected, "{s} holds no {s}", .{ holder, h.like });
+            const entry = (try (byml.Value{ .dict = like_entry }).clone(a)).dict;
+            try entry.put(a, "Actor", .{ .string = std.fmt.allocPrint(a, "Work/Actor/{s}.engine__actor__ActorParam.gyml", .{h.actor}) catch return error.OutOfMemory });
+            try settings.put(a, h.key, .{ .dict = entry });
+        }
+        const new_bytes = try byml.dump(a, .{ .dict = doc }, versionOf(holder_bytes), false);
+        var replaced: std.ArrayList(sarc.NewFile) = .empty;
+        replaced.append(a, .{ .name = holder_path, .data = new_bytes }) catch return error.OutOfMemory;
+        if (pack_edit) |pe| {
+            const old = files.get(pe.path) orelse return self.progress.fail(error.NotAsExpected, "{s} has no {s}", .{ holder, pe.path });
+            const edited = try pe.edit(a, old, self.progress);
+            replaced.append(a, .{ .name = pe.path, .data = edited }) catch return error.OutOfMemory;
+            if (edited.len != old.len) try self.growSizeEntry(pe.path, edited.len, old.len);
+        }
+        const new_pack = try rebuildWith(a, raw.data, replaced.items, &.{});
+        try self.patches.emitZs(pack, raw, new_pack);
+        // the size table's entry of the file inside the pack grows with it (the game reserves its size to load it;
+        // dressInModelOf says what happened when it didn't)
+        try self.growSizeEntry(holder_path, new_bytes.len, holder_bytes.len);
+    }
+
+    fn growSizeEntry(self: *Self, path: []const u8, new_len: usize, old_len: usize) PatchError!void {
+        if (self.restbl.get(path)) |old_size| {
+            self.restbl.set(path, scaledParamSize(old_size, new_len, old_len)) catch return error.OutOfMemory;
+        } else {
+            self.progress.log("warning: no size table entry for {s}", .{path});
+        }
     }
 
     /// The actor to place in the world for `actor` (a world-context actor). `auto`: the pickup must be collected by
@@ -491,6 +801,14 @@ pub const PickupCloner = struct {
         if (self.restbl.get(path) != null) return null;
         const base = self.restbl.get(fallback) orelse return null;
         return base + @as(u32, @intCast(@max(0, delta)));
+    }
+
+    /// The size for a new parameter file (a .bgyml read into the game's objects) of `new_len` bytes made from one of
+    /// `old_len` bytes whose entry is `fallback`'s: scaledParamSize. Null as for newSize.
+    fn newParamSize(self: *Self, path: []const u8, fallback: []const u8, new_len: usize, old_len: usize) ?u32 {
+        if (self.restbl.get(path) != null) return null;
+        const base = self.restbl.get(fallback) orelse return null;
+        return scaledParamSize(base, new_len, old_len);
     }
 
     fn setSizes(self: *Self, entries: []const SizeEntry, only_new: bool) PatchError!void {
@@ -1434,6 +1752,7 @@ pub const PickupCloner = struct {
                 if (r.memory_from) |donor_name| {
                     if (std.mem.eql(u8, t.name, "ActorInfo")) if (findRow(t.rows, donor_name)) |donor| try raiseMemoryToFit(a, row, donor);
                 }
+                if (r.own_actor_name and row.contains("ActorName")) try row.put(a, "ActorName", .{ .string = r.clone });
                 try row.put(a, "__RowId", .{ .string = r.clone });
                 try insertSorted(a, t.rows, row, r.clone);
             }

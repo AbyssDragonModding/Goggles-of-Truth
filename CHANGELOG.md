@@ -7,6 +7,161 @@ fix raises the last number (0.7.**5**).
 the same placement version put items in the same places, so you can rebuild an older seed with a newer version and
 keep your saves. When a version changes where items go, it gets a new placement version.
 
+
+## 0.8.6 - 2026-12-01
+
+New placement version 0.8.6: items go to different places than in 0.8.5 for the same seed, so seeds made with an older version can't be rebuilt with this one. Make a new seed.
+
+### New
+- **Mod Manager tab**:(Brought forward from 0.9) install other mods for the game (texture packs, models, voices and the like) straight from
+  their .zip. Each mod can be switched on or off, moved up or down the list, or uninstalled, and the randomizer puts
+  the mods that are on into your game's mods folder (the output folder) by itself. Your own mods and your seeds in
+  that folder are never changed. Choose your game on the General Settings tab first.
+
+- **Mods that change the same file work together**: when two mods change different parts of the same game file, they
+  are merged into one file, so both changes show up in the game.
+
+- **Choose which mod wins**: when two mods change the same part of a file, a box asks which one to keep, by name
+  ("Randomizer" for your seed), for one file or for all of them at once. Until you choose, those mods aren't put into
+  the game.
+
+- **Generate Mod checks your mods first**: while two of your mods still clash, making a seed stops and the same box
+  opens, so you can sort it out before you play.
+
+- **Your mod list**: each mod has a checkbox to switch it on or off, arrows to move it up or down (higher mods win) and
+  a bin to uninstall it. You can also drag a mod up or down. Right-click a mod to rename it (the new name only shows in
+  the window).
+
+- **Reload**: changed a mod's files yourself? Reload reads your mods again and puts the changes into the game.
+
+- **See what clashes**: pick a clash to see exactly which bytes each mod changes, where they overlap, and what the
+  game and each mod have there.
+
+- **New seeds join the Mod Manager**: every seed you make shows up in the list. When one of your mods changes the same
+  game file as the seed (for example its texts), the two are merged so both work. Tick a seed to play it; delete it
+  from the list and the seed is left as it was made.
+
+- **Choose a mod's files**: when a mod's .zip isn't packed the usual way, such as an all-in-one mod with several
+  versions in their own folders, a box opens where you name the mod and tick the files it should have, folder by
+  folder. It warns you when two ticked files would replace the same game file.
+
+- Only .zip mods can be installed for now
+
+- **HSML code mods**: the Mod Manager also installs HSML (the code mod loader) and mods made for it, such as
+  Immersive Camera. Install HSML's own .zip and each mod's .zip, the version for where you play:
+  - Windows or Linux zips for Longshot and Triforce: they go into the game's own folder, next to the game.
+  - Switch zips for an emulator: they go into the emulator's mods folder, each in its own folder beside HSML. Switch
+    HSML on once in the emulator's Add-Ons list.
+
+  They come out again when you switch them off or uninstall them. The window tells you when HSML itself is missing,
+  or when two Switch mods would use the same slot. Not tested in-game yet.
+
+- **Checklist tab**: (Brought forward from 0.9) a tracker for the seed you're playing. It lists every check of the seed by area, with a
+  count of how many you've done in each, and a filter box: type part of an area's name (such as "Temple") to see
+  only those areas. A notes box holds anything else you want to remember, such as hints, barren areas or what the Rainbow Bridge
+  needs. Your progress and notes are saved with the seed, come back next time, and stay when you rebuild the seed.
+  The seed needs its spoiler log (Create Spoiler Log on).
+
+- **Track save** (Checklist tab): the checklist follows your game's save. It is on for every new seed, in the window and in
+  the game; turn it off and it stays off for that seed. Each time the game saves,
+  the items you picked up from the ground, the Gold Skulltulas you killed, the chests you opened, the gifts
+  characters gave you, the minigame prizes you won and the Business Scrub upgrades you bought are marked done by
+  themselves. The tracker shows the items, upgrades, trade items, songs, Spiritual Stones, Medallions, tokens, keys,
+  maps and compasses you own, and counts the bottles from the checks that held them. Nothing you marked yourself
+  is ever unmarked. Shops, Bombchu Bowling, Horseback Archery, the Big Poe buyer, the frogs' bug game and Biggoron
+  still need a double-click. Tested with Longshot (Nightly), Triforce, Fritchii is untested.
+
+- **In-game checklist** (Checklist tab, Install to game): shows the checklist and the item tracker inside the game,
+  in two windows you can move, dock to an edge of the game, or dock together by dragging one's title onto the
+  other; drag a docked window's tab or bar away to undock it. On Windows you can also drag a window out of the game
+  window onto your desktop or another screen (Settings can turn this off). The Checks window shows
+  the seed's name, how many of its checks you've done, and the checks by area (double-click one when it's done, as
+  in the tab). The Items window shows the items, with the maps, compasses and keys sorted by dungeon, and your
+  notes. Home shows or hides these two; Insert shows or hides the Goggles of Truth bar and the Settings window, so
+  you can keep the trackers on screen without the bar. In Settings you can change both keys, choose which windows
+  show, change the icon size and make the windows more or less see-through. The game and the Checklist tab share
+  your progress, so a check you mark in one shows up in the other, and Track save works in the game too. **Only
+  works with Longshot or Triforce, on Windows or Linux.** Close the game before you press Install to game. Home and
+  Insert no longer reach the game while the overlay is installed (Home used to open Longshot's Debug Tools menu). To
+  remove it on Windows, delete winmm.dll and the goggles_overlay folder from the game's folder. Tested with
+  Longshot (Nightly) and Triforce on Windows.
+  - **Linux:** the game has to run under X11 (on a Wayland desktop, start it with SDL_VIDEODRIVER=x11 and
+    SDL_VIDEO_DRIVER=x11); the overlay can't read the keys of a native Wayland window. To remove it, delete
+    ~/.local/share/vulkan/implicit_layer.d/goggles_overlay.json. On Linux the windows stay inside the game window.
+    Not tested on Linux yet.
+  
+- **New Launcher Support**: Triforce, and Longshot (Nightly) are now supported.
+- **Auto Detect** (replaces the Longshot button next to the output folder): finds where your game or emulator loads
+  mods and sends seeds there. It knows Longshot (stable, and each profile of the new Nightly builds), Triforce,
+  Fritchii and Lichii. If it finds more than one, a list opens so you can pick the one you play; if it finds none,
+  it tells you to choose the folder with Browse. 
+ - **Launch Game** starts the one you picked: for a Nightly profile it
+  opens that profile through the Longshot launcher, for Triforce its game. Per-seed saves, the seed list, Play This
+  Seed and Track save work with all of them too: a Nightly profile's saves are its own, kept next to its mods
+  folder. If the Longshot launcher can't start Nightly profiles from a shortcut (it is stuck copying your stable
+  saves), Launch Game tells you why and to start the profile from the launcher's window instead of showing the
+  launcher's error.
+
+- **Potsanity** (Items tab, off by default): the breakable pots in the world and in the dungeons become checks. A pot
+  that holds an item is a little bigger than the others; break it and its item falls to the ground. It stays broken
+  for good, so each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko and adult Zora's Domain are left out. They appear in the spoiler log and the
+  Checklist tab, and Track save marks a pot once it is broken.
+- **Shuffle Dampe's Dig Spots** (Items tab, off by default): the ten other spots Dampé digs on his gravedigging tour
+  become checks. At the first dig at each spot, Dampé digs up that spot's item, so you can see it rise out of the
+  hole, and then hands it to you; later digs there give rupees as before. The Piece of Heart
+  spot in front of the Hylian Shield grave stays as it is. A dungeon's own map, compass or keys never end up at these
+  spots. They appear in the spoiler log and the Checklist tab, and Track save marks a spot once it was dug.
+
+### Fixed 
+- **Crash for starting items**: Fixed OutOfMemory error crash when adding items directly to your starting inventory in the starting inventory tab
+- **Saria's Song cutscene** (Skip Cutscenes): Saria's scene in the Sacred Forest Meadow now gets skipped like the
+  other story scenes. The screen fades and you get the item right away. Make a new seed.
+- **Fire, Ice and Light Arrows before the Bow**: getting a magic arrow first let you shoot it without owning the Bow.
+  Magic arrows are now only placed where you need the Bow to reach them, so you'll always find the Bow first. This
+  changes where items go: make a new seed (a seed made with an older version can't be rebuilt with this one).
+- **Adult Rolling Goron in Goron City**: if you reached Death Mountain Crater or the Fire Temple before stopping
+  him (with Bolero of Fire, or from the summit), he kept rolling forever and you could never talk to him or get
+  his Goron Tunic. Now a bomb (or arrow) still stops him and his talk works, without setting your Fire Temple
+  progress back. Make a new seed.
+- **Dungeon maps, compasses and keys at Dampé's gravedigging tour**: a test seed could put a dungeon's own map,
+  compass or key in Dampé's tour, where it counted for nothing and seemed to be missing. That's no longer possible.
+  With Maps & Compasses set to Anywhere, the tour can still hold a map or compass, which works for its dungeon.
+
+- **Falling in the Chamber of Sages** (Skip Cutscenes): after an adult dungeon's boss, Link fell through the floor
+  of the Chamber of Sages and was put back on a platform before he got the reward. The sage's talk is still
+  skipped, but the short reward scene now plays again, so Link lands on the platform and gets the reward right away. Make a new seed.
+- **Invisible wall to the Deku Tree on adult starts**: with Starting Age Adult and Kokiri Forest set to Closed or
+  Closed Deku, child Link found Mido already stepped aside but couldn't walk past him. A seed that starts as adult now
+  always has an Open Kokiri Forest (the spoiler log says so). This changes where items go in those seeds: make a new
+  seed. 
+- **Longshot Nightly saves on Linux**: Auto Detect didn't find Longshot Nightly profiles on Linux, so their saves
+  weren't found either. It now looks where the Longshot launcher keeps them on Linux. Not tested on Linux yet.
+- **Seeds on newer Longshot Nightly builds**: newer Nightly builds stopped loading a seed they hadn't set up
+  themselves and showed a box asking to import it first. Seeds written to a Nightly profile now come ready to load.
+- **Two seeds switched on after making a test seed again**: making a switched-off test seed again while the game was
+  running switched it back on before stopping with "close the game first", so the game then loaded two seeds. Now
+  nothing in the mods folder changes until the seed is actually made.
+
+### Changed
+- **Seed bag and quiver come with the Slingshot and Bow**: a new game no longer starts with an empty Deku Seed bag
+  and quiver in the pause menu. Finding the Slingshot now also gives you the seed bag and 30 seeds, and finding the
+  Bow gives you the quiver and 30 arrows (unless you already found a bigger one). Make a new seed.
+- **Clearer error messages**: when something goes wrong (making a seed, reading the game, saving your settings or
+  checklist, launching the game), the window now says in plain words what happened and what you can try, with the
+  details for a bug report below and a Copy Details button. Every error is also written down in
+  `logs/goggles_error_log.txt` next to the randomizer: attach that file when you report a problem.
+- **Expert preset**: now also turns on Potsanity and Shuffle Dampe's Dig Spots.
+- **Standard preset**: now also turns on Shuffle Dampe's Dig Spots.
+- **Hell preset** (new): Expert made as hard as the tested options go. The Rainbow Bridge needs every Gold Skulltula
+  token, medallion and Spiritual Stone, maps and compasses are somewhere in their own dungeon, shops and Business Scrubs
+  cost up to 1000 rupees, and the hints are useless.
+- **Stack Trace enabled**: Enabled stack tracing (usually a debugging feature) for release builds to help with error reporting on crashes. Slightly slows down a release build (but its pretty neglagible, on my system I still made seeds in 2.2 seconds on average)
+### Removed
+- **checklist.xlsx**: seeds no longer come with the test checklist spreadsheet; the Checklist tab replaces it.
+  Rebuilding an older seed removes its old spreadsheet.
+- **Create Spoiler Log and Per-Seed Saves switches**: every seed now always comes with its spoiler log and keeps its
+  own save slots, so the two switches are gone from the General Settings tab. Old settings files still work.
+
 ## 0.8.5 - 2026-11-28
 
 Same placement version as 0.8.3: seeds made with 0.8.3 can be rebuilt with this version.

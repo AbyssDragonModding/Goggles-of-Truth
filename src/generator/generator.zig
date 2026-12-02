@@ -1,5 +1,5 @@
 //! Making a seed: check the game, plan and place the items (with retries), choose hints, write the mod folder, the
-//! spoiler log and the checklist, then switch the output folder's other seeds off and the saves over.
+//! spoiler log, then switch the output folder's other seeds off and the saves over.
 //! (rando/generator.py generate and write_spoiler.)
 
 const std = @import("std");
@@ -10,7 +10,6 @@ const logic = @import("../logic/logic.zig");
 const fill = @import("fill.zig");
 const hints = @import("hints.zig");
 const patches = @import("patches.zig");
-const checklist = @import("checklist.zig");
 const filecache = @import("filecache.zig");
 const fsmod = @import("../core/fs.zig");
 const hash = @import("../core/hash.zig");
@@ -18,11 +17,13 @@ const Rng = @import("../core/rng.zig").Rng;
 const Progress = @import("../core/Progress.zig");
 const Env = @import("../platform/Env.zig");
 const longshot = @import("../platform/longshot.zig");
+const modsfolders = @import("../platform/modsfolders.zig");
 const saves = @import("../platform/saves.zig");
 const version_mod = @import("../version.zig");
 const seedinfo = @import("../core/seedinfo.zig");
 const testplan = @import("../core/testplan.zig");
 const teststart = @import("teststart.zig");
+const mod_manager = @import("../core/mod_manager/root.zig");
 const Allocator = std.mem.Allocator;
 const Settings = settings_mod.Settings;
 const World = world_mod.World;
@@ -59,6 +60,11 @@ pub const Request = struct {
     /// Rebuild Seed / `--rebuild`: the same seed made again into its own folder. Its saves stay with it
     /// (saves.keepSavesForRebuild): the game's slots are never emptied or switched away for it.
     rebuild: bool = false,
+    /// Test seeds only (testseed.prepare): the seed's own folder switched off since (_GogglesOfTruth_<name>), switched
+    /// back on (renamed to the seed's folder) to make the seed again in it. Why here and not in prepare: the rename
+    /// waits until every check has passed and files are about to be written, so a refused seed (the game running, a
+    /// failed fill) leaves the mods folder as it was (test report: a refused remake left two seeds switched on).
+    switch_back_on_folder: ?[]const u8 = null,
 };
 
 pub const Result = struct {
@@ -109,6 +115,11 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     const game = gamecheck.check(a, fs, request.exefs, request.game_path) catch return error.OutOfMemory;
     if (!game.ok) return progress.fail(error.GenerationFailed, "{s}", .{game.message});
     progress.log("{s}", .{game.message});
+    // Mod Manager (core/mod_manager): mods switched on that change the same part of a file stop the seed before
+    // anything is made, until the player chooses which one wins (the window opens its resolver for that)
+    if (mod_manager.manager.describeUnresolvedConflicts(a, fs, env.app_dir) catch return error.OutOfMemory) |conflicts| {
+        return progress.fail(error.GenerationFailed, "{s}", .{conflicts});
+    }
 
     const st = &request.settings;
     const sstr = settings_mod.toString(a, st) catch return error.OutOfMemory;
@@ -131,7 +142,7 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     // a test plan's start (teststart.zig): the request's, or when rebuilding, the plan the seed folder keeps. Checked
     // against the game before the fill, so a wrong name stops the test at once (and before the earlier build's files,
     // the kept plan among them, are removed).
-    const plan_folder = fsmod.join(a, &.{ request.out_dir, name }) catch return error.OutOfMemory;
+    const plan_folder = request.switch_back_on_folder orelse (fsmod.join(a, &.{ request.out_dir, name }) catch return error.OutOfMemory);
     const test_plan_text: ?[]const u8 = request.test_plan_text orelse if (request.rebuild)
         (testplan.readFromSeedFolder(a, fs, plan_folder) catch return error.OutOfMemory)
     else
@@ -163,9 +174,19 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     const rolled_st = a.create(settings_mod.Settings) catch return error.OutOfMemory;
     rolled_st.* = rolled.settings;
     for (rolled.rolls) |roll| progress.log("Random: {s} is {s}", .{ roll.label, roll.value });
+    var random_rolls: []const settings_mod.randomize.Roll = rolled.rolls;
+    // Starting Age: Adult always has an Open Kokiri Forest. An adult start begins past the forest's opening (the
+    // Forest quest at Step02), which moves Mido aside, but his blocker flag stays set unless the forest is Open: child
+    // Link met an invisible wall on the way to the Deku Tree (player report, 0.8.5). Closed and Closed Deku are for
+    // child starts only.
+    if (fill.startsAsAdult(rolled_st, seed_key) and !rolled_st.is(.open_forest, "open")) {
+        rolled_st.set(.open_forest, .{ .choice = "open" });
+        progress.log("Starting Age: Adult opens Kokiri Forest (Closed and Closed Deku are for child starts)", .{});
+        random_rolls = std.mem.concat(a, settings_mod.randomize.Roll, &.{ rolled.rolls, &.{.{ .label = "Kokiri Forest", .value = "Open (adult start)" }} }) catch return error.OutOfMemory;
+    }
     const plan = fill.Plan.init(a, world, rolled_st, seed_key) catch |err| return planError(err, progress);
     plan.chosen_settings = st;
-    plan.random_rolls = rolled.rolls;
+    plan.random_rolls = random_rolls;
     if (request.test_placements.len > 0) {
         if (plan.applyTestPlacements(request.test_placements) catch return error.OutOfMemory) |problem| {
             return progress.fail(error.GenerationFailed, "test placement: {s}", .{problem});
@@ -286,10 +307,12 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         if (fsmod.isInside(game_abs, mod_abs)) return progress.fail(error.GenerationFailed, "The output folder must not be inside the romfs folder.", .{});
     }
 
+    // a switched-off seed folder to make again in: its files are read from there until it is switched back on below
+    const existing_seed_folder = request.switch_back_on_folder orelse mod_root;
     if (request.rebuild) {
         // why checked again here (the window and the command line check before starting): nothing may rebuild a seed
         // over one with other placements, whichever way the request came; nothing has been written yet
-        switch (try checkRebuild(a, fs, mod_root)) {
+        switch (try checkRebuild(a, fs, existing_seed_folder)) {
             .other_placements => |info| return progress.fail(error.GenerationFailed, "{s}", .{try placementMismatchMessage(a, name, info)}),
             .ready, .not_a_seed => {},
         }
@@ -298,6 +321,14 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
             if (saves.gameRunning(a, env, target)) |running| {
                 if (running.len > 0) return progress.fail(error.GenerationFailed, "{s} is running: close it first, then rebuild the seed (its saves are kept)", .{running});
             }
+        }
+    }
+    // every check has passed: only now is the switched-off seed folder switched back on (see Request.switch_back_on_folder)
+    if (request.switch_back_on_folder) |switched_off_folder| {
+        if (!fs.exists(mod_root) and fs.isDir(switched_off_folder)) {
+            fs.rename(switched_off_folder, mod_root) catch |err|
+                return progress.fail(error.GenerationFailed, "{s} is switched off and couldn't be switched back on ({s}). Close the game, then make the seed again (nothing was written).", .{ name, @errorName(err) });
+            progress.log("{s} was switched off: switched back on to make it again", .{name});
         }
     }
     try clearEarlierBuild(a, fs, mod_root, name, progress);
@@ -331,13 +362,8 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         if ((c.misses > 0 or c.finished_stored > 0) and c.warning == null) c.trim(gpa);
     }
 
-    if (st.flag(.create_spoiler)) {
-        writeSpoiler(a, world, plan, placed_filler, hint_list, seed, sstr, mod_root, fs) catch |err| return patchError(err, progress);
-        // it holds every placement, so only with the spoiler
-        checklist.write(a, world, plan, placed_filler, mod_root, seed, sstr, fs) catch |err| {
-            progress.log("warning: checklist.xlsx not written ({s})", .{@errorName(err)});
-        };
-    }
+    // every seed has its spoiler log (Create Spoiler Log was a setting until 0.8.6)
+    writeSpoiler(a, world, plan, placed_filler, hint_list, seed, sstr, mod_root, fs) catch |err| return patchError(err, progress);
     const settings_txt = settingsText(a, seed, sstr, plan.test_placements_text) catch return error.OutOfMemory;
     fs.writeAll(fsmod.join(a, &.{ mod_root, "settings.txt" }) catch return error.OutOfMemory, settings_txt) catch |err|
         return progress.fail(error.GenerationFailed, "couldn't write settings.txt ({s})", .{@errorName(err)});
@@ -346,8 +372,15 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         fs.writeAll(fsmod.join(a, &.{ mod_root, testplan.file_name_in_seed_folder }) catch return error.OutOfMemory, text) catch |err|
             return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ testplan.file_name_in_seed_folder, @errorName(err) });
     }
+    // a Longshot Nightly profile only loads a mod folder with a mod.json (longshot.mod_manifest_file)
+    if (modsfolders.longshotNightlyProfileOf(a, env, request.out_dir) != null) {
+        longshot.writeModManifestIfMissing(a, env, mod_root, name) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ longshot.mod_manifest_file, @errorName(err) }),
+        };
+    }
 
-    try switchOtherSeeds(a, env, request.out_dir, name, st, request.rebuild, progress);
+    try switchOtherSeeds(a, env, request.out_dir, name, request.rebuild, progress);
 
     const t1 = std.Io.Timestamp.now(fs.io, .awake);
     const ms = @divTrunc(t1.nanoseconds - t0.nanoseconds, std.time.ns_per_ms);
@@ -422,7 +455,7 @@ fn refuseWhileGameHoldsOtherSeeds(a: Allocator, env: *const Env, out_dir: []cons
     const running = saves.gameRunning(a, env, target) orelse return;
     if (running.len == 0) return;
     var other_active_seeds: std.ArrayList([]const u8) = .empty;
-    if (longshot.isModsFolder(a, env, out_dir)) {
+    if (modsfolders.switchesModsOffByRenaming(a, env, out_dir)) {
         for (longshot.activeSeeds(a, env, out_dir, name) catch return error.OutOfMemory) |seed_name| other_active_seeds.append(a, seed_name) catch return error.OutOfMemory;
     }
     if (target.kind == .emulator) {
@@ -435,8 +468,8 @@ fn refuseWhileGameHoldsOtherSeeds(a: Allocator, env: *const Env, out_dir: []cons
     return progress.fail(error.GenerationFailed, "{s} is running and these seeds are switched on: {s}. While the game runs it keeps their files open, so they can't be switched off, and it would load them together with the new seed. Close {s} first, then make the seed again (nothing was written).", .{ running, listed, running });
 }
 
-fn switchOtherSeeds(a: Allocator, env: *const Env, out_dir: []const u8, name: []const u8, st: *const Settings, rebuild: bool, progress: *Progress) GenerateError!void {
-    if (longshot.isModsFolder(a, env, out_dir)) {
+fn switchOtherSeeds(a: Allocator, env: *const Env, out_dir: []const u8, name: []const u8, rebuild: bool, progress: *Progress) GenerateError!void {
+    if (modsfolders.switchesModsOffByRenaming(a, env, out_dir)) {
         // two seeds at once would mix, so the others are switched off
         for (longshot.switchOffOtherSeeds(a, env, out_dir, name) catch return error.OutOfMemory) |r| {
             progress.log("Longshot: switched off the older seed {s} (renamed to {s})", .{ r.old, r.new });
@@ -479,7 +512,8 @@ fn switchOtherSeeds(a: Allocator, env: *const Env, out_dir: []const u8, name: []
             progress.log("WARNING: the emulator would load these seeds too, and they couldn't be moved (close the emulator first): {s}", .{std.mem.join(a, ", ", failed) catch return error.OutOfMemory});
         }
     }
-    if (st.flag(.per_seed_saves)) {
+    // every seed keeps its own save slots (Per-Seed Saves was a setting until 0.8.6)
+    {
         var msg = saves.Messages{ .allocator = a };
         const switched = if (rebuild) saves.keepSavesForRebuild(a, env, target, name, &msg) else saves.switchSaves(a, env, target, name, &msg);
         switched catch |err| switch (err) {
@@ -548,7 +582,8 @@ pub fn placementMismatchMessage(allocator: Allocator, seed_name: []const u8, inf
     );
 }
 
-/// What every build writes at the top of a mod folder. Everything else there (the stored per-seed saves in saves/)
+/// What every build writes at the top of a mod folder (and checklist.xlsx, which builds before 0.8.5 wrote: a rebuild
+/// removes it). The Checklist tab's checklist.toml isn't one: a rebuild keeps the player's progress. Everything else there (the stored per-seed saves in saves/)
 /// is kept when a seed is made again into its own folder.
 const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder };
 

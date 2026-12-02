@@ -9,6 +9,7 @@
 //!   zig build run-launcher -- ARGS    build and start the launcher (e.g. -- --check-only --pretend-version 0.8.0)
 //!   zig build run                     build and start the window
 //!   zig build test                    unit tests of the engine (no game files needed)
+//!   zig build overlay                 the in-game checklist overlay only (Windows: zig-out/windows/overlay)
 //!   zig build -Dtarget=x86_64-linux   cross-compile (x86_64/aarch64 for windows, linux and macos; the window needs a
 //!                                     prebuilt Raven library, so aarch64 windows/linux get the command-line tool only)
 //!
@@ -28,8 +29,8 @@ pub fn build(b: *std.Build) void {
     // 2026-11-26; they have the window's Test Seeds tab). The released programs are release builds: the GitHub
     // workflow builds with -Doptimize=ReleaseFast. `--release` (= fast), `--release=safe` / `--release=small` choose
     // those modes.
-    const optimize: std.builtin.Optimize = b.option(
-        std.builtin.Optimize,
+    const optimize: std.lang.Optimize = b.option(
+        std.lang.Optimize,
         "optimize",
         "Debug (the default), ReleaseSafe, ReleaseFast or ReleaseSmall",
     ) orelse switch (b.graph.release_mode) {
@@ -112,6 +113,10 @@ pub fn build(b: *std.Build) void {
             }),
         });
         exe.root_module.addLibraryPath(b.path(lib.dir));
+
+        exe.root_module.omit_frame_pointer = false;
+        exe.root_module.strip = false;
+
         // On Windows the window is a GUI program: it opens without a console window, in debug builds too.
         // -Dconsole=true gives it one (to see debug prints and stack traces while working on it).
         if (t.os.tag == .windows) exe.subsystem = if (console) .console else .windows;
@@ -180,18 +185,132 @@ pub fn build(b: *std.Build) void {
         addLauncher(b, launcherModule(b, target, optimize, strip, "src/launcher.zig", null), os_dir, null);
     }
 
+    // ---- the in-game checklist overlay (Longshot and Triforce; src/platform/overlayinstall.zig says how it loads).
+    // Windows: always x86_64-windows-gnu (the games are x64 programs; an aarch64 Windows build carries the x64
+    // overlay, as the games run emulated there). Linux: the target's x86_64 or aarch64, with glibc. Not macOS:
+    // neither game runs there.
+    const overlay_system_supported = t.os.tag == .windows or (t.os.tag == .linux and (t.cpu.arch == .x86_64 or t.cpu.arch == .aarch64));
+    if (overlay_system_supported) addGameOverlay(b, target, optimize, strip, os_dir);
+
     // ---- tests of the engine
     const tests = b.addTest(.{ .root_module = engine });
     const run_tests = b.addRunArtifact(tests);
-    const test_step = b.step("test", "Run the engine's and the launcher's unit tests");
+    const test_step = b.step("test", "Run the engine's, the launcher's and the overlay's unit tests");
     test_step.dependOn(&run_tests.step);
     const launcher_tests = b.addTest(.{ .root_module = launcher_test_module });
     test_step.dependOn(&b.addRunArtifact(launcher_tests).step);
+    // the overlay's model (pure Zig: no Vulkan, no ImGui), on the host
+    const overlay_model_tests = b.addTest(.{ .root_module = overlayModelModule(b, target, optimize, engine) });
+    test_step.dependOn(&b.addRunArtifact(overlay_model_tests).step);
+}
+
+/// The overlay's Zig part (src/overlay/overlay_library.zig: its model and the C functions the view calls).
+fn overlayModelModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode, engine: *std.Build.Module) *std.Build.Module {
+    const string = b.dependency("string", .{ .target = target, .optimize = optimize });
+    return b.createModule(.{
+        .root_source_file = b.path("src/overlay/overlay_library.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+        .imports = &.{
+            .{ .name = "engine", .module = engine },
+            .{ .name = "string", .module = string.module("string") },
+        },
+    });
+}
+
+/// The overlay's files in zig-out/<system>/overlay, which "Install to game" copies (src/platform/overlayinstall.zig):
+///   Windows (always x86_64: both games are x64 programs)
+///     winmm.dll                    the loader (src/overlay/platform/windows/winmm_proxy.zig, Zig, no C library)
+///     goggles_overlay.dll          the Vulkan layer and the overlay
+///     goggles_overlay_layer.json   the layer's manifest for the Vulkan loader
+///   Linux (x86_64 or aarch64, as the target; glibc, as the games use)
+///     libgoggles_overlay.so        the Vulkan layer and the overlay (its manifest is written by the installer, which
+///                                  knows where the library goes)
+/// The layer and the overlay: Zig model (src/overlay/overlay_library.zig) + C++ view, layer and the system's input
+/// (src/overlay/platform/<system>), Dear ImGui 1.93.0 docking (vendor/imgui) and the Vulkan headers 1.4.357
+/// (vendor/Vulkan-Headers).
+fn addGameOverlay(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode, strip: bool, os_dir: []const u8) void {
+    const is_windows = target.result.os.tag == .windows;
+    const overlay_target = if (is_windows)
+        b.resolveTargetQuery(.{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu })
+    else
+        b.resolveTargetQuery(.{ .cpu_arch = target.result.cpu.arch, .os_tag = .linux, .abi = .gnu });
+    const overlay_dir = b.fmt("{s}/overlay", .{os_dir});
+    const overlay_step = b.step("overlay", "Build only the in-game checklist overlay (Longshot and Triforce; Windows x64, Linux)");
+
+    const overlay_engine = engineModule(b, overlay_target, optimize);
+    const overlay_model = overlayModelModule(b, overlay_target, optimize, overlay_engine);
+    overlay_model.strip = strip;
+    overlay_model.link_libcpp = true;
+    const overlay = b.addLibrary(.{ .name = "goggles_overlay", .linkage = .dynamic, .root_module = overlay_model });
+    overlay_model.addIncludePath(b.path("vendor/imgui"));
+    overlay_model.addIncludePath(b.path("vendor/Vulkan-Headers/include"));
+    overlay_model.addIncludePath(b.path("src/overlay"));
+    // no Vulkan function is called directly: every call goes down the layer chain through the next layer's
+    // GetProcAddr (a direct call would go back through the loader into this layer)
+    overlay_model.addCMacro("VK_NO_PROTOTYPES", "1");
+    overlay_model.addCMacro("IMGUI_IMPL_VULKAN_NO_PROTOTYPES", "1");
+    overlay_model.addCMacro("IMGUI_DISABLE_DEMO_WINDOWS", "1");
+    // src/overlay/overlay_imconfig.h: a failed ImGui check is logged, never closes the game
+    overlay_model.addCMacro("IMGUI_USER_CONFIG", "\"overlay_imconfig.h\"");
+    // the game owns the controller: ImGui reads only the mouse and keyboard
+    overlay_model.addCMacro("IMGUI_IMPL_WIN32_DISABLE_GAMEPAD", "1");
+    // Hidden symbols: Longshot has its own (other) Dear ImGui inside. On Linux a library's exported symbols can be
+    // bound to the program's copies of the same name, so only the layer's vk* entry points (and the Zig model's
+    // goggles_overlay_* functions) are visible outside the library.
+    const cpp_flags: []const []const u8 = &.{ "-std=c++17", "-fno-exceptions", "-fvisibility=hidden", "-fvisibility-inlines-hidden" };
+    overlay_model.addCSourceFiles(.{
+        .root = b.path("vendor/imgui"),
+        .files = &.{
+            "imgui.cpp",
+            "imgui_draw.cpp",
+            "imgui_tables.cpp",
+            "imgui_widgets.cpp",
+            "backends/imgui_impl_vulkan.cpp",
+        },
+        .flags = cpp_flags,
+    });
+    overlay_model.addCSourceFiles(.{
+        .root = b.path("src/overlay"),
+        .files = &.{ "vulkan_layer.cpp", "overlay_view.cpp" },
+        .flags = cpp_flags,
+    });
+
+    var installs: std.ArrayList(*std.Build.Step) = .empty;
+    if (is_windows) {
+        overlay_model.addCSourceFiles(.{ .root = b.path("vendor/imgui"), .files = &.{"backends/imgui_impl_win32.cpp"}, .flags = cpp_flags });
+        overlay_model.addCSourceFiles(.{ .root = b.path("src/overlay"), .files = &.{"platform/windows/win32_input.cpp"}, .flags = cpp_flags });
+        for ([_][]const u8{ "user32", "gdi32", "imm32", "dwmapi" }) |system_library| overlay_model.linkSystemLibrary(system_library, .{});
+        const loader = b.addLibrary(.{
+            .name = "winmm",
+            .linkage = .dynamic,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path("src/overlay/platform/windows/winmm_proxy.zig"),
+                .target = overlay_target,
+                .optimize = optimize,
+                .strip = strip,
+            }),
+        });
+        installs.append(b.allocator, &b.addInstallFileWithDir(loader.getEmittedBin(), .{ .custom = overlay_dir }, "winmm.dll").step) catch @panic("OOM");
+        installs.append(b.allocator, &b.addInstallFileWithDir(overlay.getEmittedBin(), .{ .custom = overlay_dir }, "goggles_overlay.dll").step) catch @panic("OOM");
+        installs.append(b.allocator, &b.addInstallFileWithDir(b.path("src/overlay/goggles_overlay_layer.json"), .{ .custom = overlay_dir }, "goggles_overlay_layer.json").step) catch @panic("OOM");
+    } else {
+        // X11 is opened at run time (dlopen of libxcb.so.1): no X11 headers or libraries at build time
+        overlay_model.addCSourceFiles(.{ .root = b.path("src/overlay"), .files = &.{"platform/linux/xcb_input.cpp"}, .flags = cpp_flags });
+        overlay_model.linkSystemLibrary("dl", .{});
+        overlay_model.linkSystemLibrary("pthread", .{});
+        installs.append(b.allocator, &b.addInstallFileWithDir(overlay.getEmittedBin(), .{ .custom = overlay_dir }, "libgoggles_overlay.so").step) catch @panic("OOM");
+    }
+    for (installs.items) |install| {
+        b.getInstallStep().dependOn(install);
+        overlay_step.dependOn(install);
+    }
 }
 
 /// The launcher's module: `root` is src/launcher_window.zig (the splash screen, with `raven`) or src/launcher.zig
 /// (the console, without). No engine: it only needs the updater and the platform modules, so it stays small.
-fn launcherModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode, strip: bool, root: []const u8, raven: ?*std.Build.Module) *std.Build.Module {
+fn launcherModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode, strip: bool, root: []const u8, raven: ?*std.Build.Module) *std.Build.Module {
     const string = b.dependency("string", .{ .target = target, .optimize = optimize });
     const module = b.createModule(.{
         .root_source_file = b.path(root),
@@ -224,7 +343,7 @@ fn addLauncher(b: *std.Build, module: *std.Build.Module, os_dir: []const u8, sub
 }
 
 /// The engine module (src/engine.zig) for a target: zstd (C) compiled for it, and the string library.
-fn engineModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
+fn engineModule(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode) *std.Build.Module {
     const zstd = buildZstd(b, target, optimize);
     const string = b.dependency("string", .{ .target = target, .optimize = optimize });
     const engine = b.createModule(.{
@@ -312,7 +431,7 @@ fn ravenLibraryFor(t: std.Target) ?RavenLibrary {
 
 /// zstd 1.5.7 (vendor/zstd, BSD licence) as a static library: compression and decompression with dictionaries.
 /// The x86-64 assembly decoder is left out (ZSTD_DISABLE_ASM), so the same C builds for every target.
-fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Step.Compile {
+fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode) *std.Build.Step.Compile {
     const lib = b.addLibrary(.{
         .name = "zstd",
         .linkage = .static,

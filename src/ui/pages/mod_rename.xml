@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Mod Manager's Rename box: a new name for a mod (or seed) in the list, from the row's right-click menu. Only the
+  window shows the name: the mod keeps its folders and id. In Raven's XML layout like the window's pages.
+
+  src/ui/ModManagerTab.zig makes it from this file each time (Raven shows it as a dialog of the window and deletes it
+  when it closes) and fills in:
+    mm_rename_title   which mod is renamed
+    mm_rename_input   the name (the one shown now, to edit); empty puts the mod's own name back
+  The actions are bound by ModManagerTab.bindActions: mm.rename_ok keeps the name, mm.rename_cancel closes the box.
+
+  The root is the dialog's content, not a <Window>.
+-->
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="520">
+	<VBox Spacing="10">
+		<Label Name="mm_rename_title" Text="Rename" TextSize="20" Class="Heading" Slot.Auto="true"/>
+		<Label Text="The new name only shows in this window: the mod keeps its files and folders. Leave it empty to use the mod's own name again." TextSize="13" Class="Muted" Wrap="true" Slot.Auto="true"/>
+		<TextInput Name="mm_rename_input" Placeholder="The mod's own name" Slot.Auto="true"/>
+		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Cancel  " Style="Flat" OnClicked="mm.rename_cancel" Slot.Auto="true"/>
+			<Button Name="mm_rename_ok" Text="  Rename  " Style="Primary" OnClicked="mm.rename_ok" Slot.Auto="true"/>
+		</HBox>
+	</VBox>
+</Border>

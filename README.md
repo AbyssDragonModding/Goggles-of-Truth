@@ -159,10 +159,11 @@ When only some choices of an option have a different status, they're named in th
 | Randomize buttons (each card, each tab, and Randomize All by the Seed preset) | 🟡 In testing |
 | Your own saved presets | 🟡 Semi-tested |
 | Excluded Locations (checks that only ever hold minor items) | 🟢 Stable |
-| Spoiler log (`spoiler.txt`, `spoiler.json`) and test checklist (`checklist.xlsx`) | 🟢 Stable |
+| Spoiler log (`spoiler.txt`, `spoiler.json`) | 🟢 Stable |
+| Checklist tab: the seed's checks by area, an item tracker and notes (`checklist.toml`) | 🟡 In testing |
 | Longshot support: finds the game, follows its updates, switches older seeds off | 🟢 Stable |
 | Per-Seed Saves (Longshot, and Lichii and other yuzu-family emulators) | 🟢 Stable |
-| Launch Game (starts Longshot or the emulator the output folder belongs to) | 🟡 Semi-tested (not yet tried with every emulator) |
+| Launch Game (starts Longshot, Triforce or the emulator the output folder belongs to) | 🟡 Semi-tested (not yet tried with every emulator) |
 | File cache (always on): later seeds reuse files compressed before (the mod is byte for byte the same) | 🟢 Stable |
 | Command-line tool (`goggles_cli`) | 🟢 Stable |
 | Launcher (`goggles_launcher`): updates to the newest version by itself, then opens the randomizer | 🟡 In testing (Windows tried; Linux and macOS admin prompts not yet) |
@@ -183,7 +184,7 @@ The Python version is deprecated and no longer updated. Its last state is kept u
 ### Benchmark
 
 The same settings, the same game files and the same machine, every generator making a complete mod folder
-(including the spoiler log and checklist).
+(including the spoiler log).
 
 > **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The Zig versions spread
 > the compressing over the CPU's cores (0.7.3 uses about 75% of them: 24 threads here), so on a CPU with fewer cores
@@ -358,8 +359,8 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
    - **Browse .nup** picks the game's `.nup` file (its own exefs is used for the version check).
    - **Browse folder** picks the extracted romfs folder (or the folder holding `romfs` and `exefs`). The output
      folder can't be inside the romfs.
-   - **Playing on PC with [Longshot](https://git.magicbean.dev/MagicBeanDev/Longshot)?** Click **Longshot**. See
-     [Playing with Longshot](#playing-with-longshot-pc).
+   - **Auto Detect** (next to the output folder's Browse) finds where your game or emulator loads mods and sets the
+     output folder to it. See [Auto Detect](#auto-detect).
    - The line under the game turns **green** when your version is supported.
 2. Optional: **Scan game** checks your files and fills the **Exclusions** tab, where you can double-click a location
    so it never holds an important item.
@@ -376,10 +377,10 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
     settings.txt      <- version, seed and settings string
     spoiler.txt       <- where every item is, plus a playthrough
     spoiler.json      <- the same, for tools
-    checklist.xlsx    <- test checklist (see below)
+    checklist.toml    <- your progress on the Checklist tab (see below)
 ```
 
-The spoiler and checklist are only written with **Create Spoiler Log** on (General Settings tab).
+The spoiler log is only written with **Create Spoiler Log** on (General Settings tab).
 
 **Sharing a seed:** the same **version + seed + settings string** always makes the same mod. Send the seed and the
 settings string (copy it from the window or `settings.txt`) so others can make it from their own game files.
@@ -419,17 +420,38 @@ and the randomizer installs seeds and manages saves for you.
 [Longshot](https://git.magicbean.dev/MagicBeanDev/Longshot) runs the game natively on Windows and Linux.
 
 1. Build the game with the Longshot launcher first.
-2. Click **Longshot** next to the output folder. It finds the launcher's game (by default in
+2. Click **Auto Detect** next to the output folder. It finds the launcher's game (by default in
    `Games\Longshot\<version>` in your user folder), sets the output folder to its `mods` folder, and fills in the
-   launcher's `.nup` if the game field is empty. On the first start this happens by itself. (The launcher's list
-   of builds is in `%LOCALAPPDATA%\LongshotLauncher` on Windows and `~/.local/share/longshot/launcher` on Linux.)
-   A Longshot game somewhere else: choose its `mods` folder (next to `longshot.exe`) with **Browse**.
+   launcher's `.nup` if the game field is empty. On the first start this happens by itself for a stable build. (The
+   launcher's list of builds is in `%LOCALAPPDATA%\LongshotLauncher` on Windows and
+   `~/.local/share/longshot/launcher` on Linux.) **Nightly** builds keep mods per profile, so each profile is its
+   own choice (see [Auto Detect](#auto-detect)). A Longshot game somewhere else: choose its `mods` folder (next to
+   `longshot.exe`) with **Browse**.
 3. **Close the game, then generate.** Longshot reads mods only when it starts.
 4. Longshot loads every mod in `mods`, so older seeds are **switched off** by renaming them to
    `_GogglesOfTruth_<seed>` (seeds before 0.6.0 were `OoTR_Remake_<seed>`). Nothing is deleted; remove the `_` to
    play one again. Other mods are left alone.
 5. After a Longshot update (a new `Games\Longshot\<version>` folder), the randomizer switches to the new `mods`
    folder by itself. Seeds in the old folder aren't loaded any more.
+
+### Auto Detect
+
+**Auto Detect**, next to the output folder's **Browse**, looks for these and sets the output folder to the one it
+finds. If it finds several, a list opens with each one's name, version or profile, and folder: pick the one you play.
+If it finds none, choose the folder yourself with **Browse**.
+
+| Found | Mods folder (Windows) | Linux / macOS |
+|---|---|---|
+| **Longshot** (stable) | `mods` in the game folder (`Games\Longshot\stable\<version>`) | the same |
+| **Longshot Nightly**, each profile | `%LOCALAPPDATA%\Longshot\data\profiles\<profile>\mods` | `~/.local/share/longshot/profiles/<profile>/mods` (Linux) |
+| **Triforce** | `mods` in the game folder it built (read from its build log) | Windows only for now |
+| **Fritchii**, **Lichii** | `%APPDATA%\<name>\load 0486024DEC000` (or the load folder set in the emulator) | `~/.local/share/<name>/load/0400486024DEC000` |
+
+Older seeds are switched off by themselves in Longshot (stable and Nightly) and Triforce mods folders; in an
+emulator's folder they're moved to `load/GogglesOfTruth_off`. Portable emulators (a `user` folder next to the
+program) aren't found: choose their `load/0400486024DEC000` folder with **Browse**. [Launch Game](#launch-game)
+starts whichever one you picked, and [per-seed saves](#per-seed-saves), the seed list and the Checklist's Track
+save use that one's saves.
 
 ### Launch Game
 
@@ -438,14 +460,25 @@ and the randomizer installs seeds and manages saves for you.
 | Output folder | Starts |
 |---|---|
 | A Longshot game's `mods` folder | **Longshot**: the program in the **Longshot** path, else `longshot.exe` in that game folder (next to `mods`) |
+| A Longshot Nightly profile's `mods` folder | **The Longshot launcher**, playing that profile (`LongshotLauncher --play --profile <profile folder>`, the same as a desktop shortcut): the launcher in the **Longshot** path, else where it installs (`%LOCALAPPDATA%\Programs\LongshotLauncher` on Windows) |
+| A Triforce game's `mods` folder | **Triforce**: `Triforce.exe` in that game folder (next to `mods`) |
 | An emulator's `load/0400486024DEC000` folder | **The emulator**: the program in the **Emulator** path, else the one next to a portable emulator's `user` folder |
-| Anything else | Nothing (neither would load the seed from there); the window says so |
+| Anything else | Nothing (none of them would load the seed from there); the window says so |
+
+> [!NOTE]
+> Until the Longshot launcher has finished copying your stable Longshot saves into its profiles, it retries that copy
+> every time a profile is started from a shortcut. It refuses, and plays nothing, when the stable game's `user\save`
+> folder is a link instead of a regular folder ("…\user\save must be a regular folder."). Longshot stable can leave
+> that folder as a link to `%APPDATA%\Longshot\save`. When that is the case, Launch Game explains it instead of
+> starting the launcher: start the profile from the launcher's own window. Goggles of Truth doesn't change that
+> folder, because your stable saves are in it.
 
 Set the paths on the **General Settings** tab's **Launch Game** card (they're kept in `user_settings.toml`):
 
 - **Longshot**: the Longshot game folder (with `longshot.exe` and `mods`) or the program. Empty: the game whose
   `mods` folder is the output folder. A path to another Longshot game is used, with a note in the log that it won't
-  load this seed.
+  load this seed. For a Nightly profile, the `LongshotLauncher` program (or its folder) instead, when it isn't where
+  it installs.
 - **Emulator**: the emulator's program (yuzu, Eden, Citron, Lichii, Ryujinx...) or the folder it's in. Empty: found
   only for a portable emulator.
 - **Emulator game file** (optional): the game's `.nsp`/`.xci` as you'd open it in the emulator. Set, the emulator
@@ -459,7 +492,10 @@ close it first, so a new seed and its saves are loaded.
 With **Per-Seed Saves** on (General Settings > Output, on by default), every seed keeps its own six save slots. It works
 when the output folder is:
 
-- Longshot's `mods` folder (saves in `%APPDATA%\Longshot\save\<account>`, on Linux `~/.local/share/Longshot/save`), or
+- Longshot's `mods` folder (saves in `%APPDATA%\Longshot\save\<account>`, on Linux `~/.local/share/Longshot/save`),
+- a Longshot **Nightly** profile's `mods` folder (saves next to it, in the profile's `saves\save\<account>`: each
+  profile has its own),
+- a **Triforce** game's `mods` folder (saves next to it, in the game folder's `user\save\<account>`), or
 - an emulator's `load/0400486024DEC000` folder (Eden, Citron, Sudachi, Lichii and other yuzu-family emulators). Older
   seeds are then switched off by moving them to `load/GogglesOfTruth_off`. The emulator's `config/qt-config.ini` says
   where its saves are, and you're warned if it reads mods from somewhere else.
@@ -522,42 +558,21 @@ A debug build says "(Debug Build)" after the name at the top of the window.
 
 ### The checklist
 
-Every seed with a spoiler log comes with `checklist.xlsx`. It opens in Excel, LibreOffice or Google Sheets
-(**File** > **Import** > **Upload** > **Replace spreadsheet**), with its dropdowns, colours and totals.
-
-**Left block (A–G): the settings.** Version, seed and settings string at the top (copy these into bug reports), a
-place for your emulator and name, then every setting with **Expected In-Game**, **How to Test**, **Result** and
-**Notes**.
-
-**Right block (J–O): the checks.** Every location by **Region** (roughly in visiting order), with its **Vanilla
-Item**, **Randomized Item** (shop items show their price), **Result** and **Notes**.
-
-**Result** is a dropdown, so "not tested yet" and "failed" look different:
-
-| Result | Colour | Use it when |
-|---|---|---|
-| **Pass** | green | It works as described |
-| **Partial** | orange | Mostly works, something is off (say what in Notes) |
-| **Fail** | red | It doesn't work |
-| *(empty)* | none | Not tested yet |
-
-Tips:
-- **Data** > **Create a filter** lets you show one region, or only failures.
-- You don't have to test everything. A few checks per region and every setting you can see in-game already help.
-- For anything that fails, write what happened: didn't appear, couldn't be picked up, wrong item or text, came back
-  after reloading, softlock, crash. Mention what you were doing and which items you had.
-
-**Exporting:** Google Sheets **File** > **Download** > **CSV**, or Excel **Save As** > **CSV UTF-8**. Don't move
-columns or delete the top rows, so results can be matched check by check.
+The **Checklist** tab tracks the seed you're playing (the one switched on in the output folder; the seed needs its
+spoiler log). It lists every check by area, with how many you've done in each. Double-click a check when you've done
+it: it turns green, shows the item it held, and marks that item on the tracker beside it. The tracker covers items
+and upgrades, songs, Spiritual Stones and Medallions, keys, maps and compasses (click to mark one found or step it
+up), and a notes box holds anything else: hints, barren areas, what the Rainbow Bridge needs. Everything is saved to
+`checklist.toml` in the seed's folder, and rebuilding the seed keeps it.
 
 ### Opening an issue
 
 Open an issue on the repository's **Issues** tab (search existing ones first) and include:
 
-- **Version, seed and settings string** (top of the checklist, or `settings.txt`)
+- **Version, seed and settings string** (`settings.txt`)
 - **Your emulator and its version**, and the game's version
 - **What went wrong and where:** the location name, what you expected, what happened
-- **Attachments:** the exported checklist `.csv`, the crash report from `crash_logs` (or `error_log.txt`) if the
+- **Attachments:** the crash report from `crash_logs` (or `error_log.txt`) if the
   randomizer crashed, and `spoiler.txt` if
   you have it
 
@@ -703,7 +718,7 @@ and push.
 | Folder | What's in it |
 |---|---|
 | `src/core` | Byte readers, hashes, file system, progress reporting, the seeded random number generator |
-| `src/formats` | The game's file formats: zstd, SARC, BYML, BFEVFL event flows, RESTBL, MSBT text, AINB, NUP packages, xlsx, TOML |
+| `src/formats` | The game's file formats: zstd, SARC, BYML, BFEVFL event flows, RESTBL, MSBT text, AINB, NUP packages, TOML |
 | `src/game` | Reading the game (folder or `.nup`), the version check, the location scan |
 | `src/settings` | The setting table, presets, settings strings, `user_settings.toml` |
 | `src/logic` | Items and the access rules for every region and location |
@@ -752,7 +767,7 @@ both, open an issue with the hash the randomizer shows.
 ## Versions
 
 Versions are `Major.Minor.Patch`: **Minor** goes up for a new setting or feature, **Patch** for fixes. Always say
-which version you used. It's shown under the window's title, in `settings.txt` and at the top of the checklist. What
+which version you used. It's shown under the window's title, and in `settings.txt`. What
 changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 **Placement version.** A seed's items, prices, hints and starting items come from its seed number, its settings

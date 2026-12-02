@@ -70,12 +70,15 @@ pub const skips = [_]SkipList{
         "Dm_TimeTemple_0050", "Dm_TimeTemple_0055", "Dm_SageRoom_0010", "Dm_TimeTemple_0090", "Dm_TimeTemple_0095",
         "Dm_TimeTemple_0110", "Dm_TimeTemple_0115", "Dm_TimeTemple_0125", "Dm_TimeTemple_0130", "Dm_TimeTemple_0135",
     } },
-    // after a boss: the sage awakens and hands over the medallion; the Deku Tree, Darunia and Ruto hand over the
-    // stones; and the rest of each post-boss chain (each one a timeline or a talk-only flowchart)
+    // after a boss: the sage's awakening talk (Dm_Awake_<sage>); the Deku Tree, Darunia and Ruto hand over the
+    // stones; and the rest of each post-boss chain (each one a timeline or a talk-only flowchart).
+    // The sage's reward scene (Dm_Awake_<sage>_Get) keeps playing: the boss's blue warp drops Link at the Chamber of
+    // Sages' origin, below its platforms, and that scene is what warps him onto the centre platform (to 0, 100.15, 0)
+    // and holds him there. With it skipped too (before 0.8.6) Link fell into the void, was put back on a platform
+    // and only then got the reward (player reports). Its item is the randomized one (npc_tables.display).
     .{ .flow = "Dm_SY_BancChange_EscapeDungeon", .scenes = &.{
-        "Dm_Awake_Forest",        "Dm_Awake_Forest_Get",    "Dm_Awake_Fire",          "Dm_Awake_Fire_Get",
-        "Dm_Awake_Water",         "Dm_Awake_Water_Get",     "Dm_Awake_Shadow",        "Dm_Awake_Shadow_Get",
-        "Dm_Awake_Spirit",        "Dm_Awake_Spirit_Get",    "Dm_Kokiri_0130",         "Dm_DeathMtTrail_0025",
+        "Dm_Awake_Forest",        "Dm_Awake_Fire",          "Dm_Awake_Water",         "Dm_Awake_Shadow",
+        "Dm_Awake_Spirit",        "Dm_Kokiri_0130",         "Dm_DeathMtTrail_0025",
         "Dm_ZoraFountain_0030",   "Dm_Deku_0010",           "Dm_Kokiri_0080",         "Dm_Kokiri_0090",
         "Dm_Kokiri_0095",         "Dm_Kokiri_0140",         "Dm_Kokiri_0158",         "Dm_Kokiri_0160",
         "Dm_Kokiri_0162",         "Dm_DodongoCave_0030",    "Dm_DeathMtTrail_0020",   "Dm_DeathMtTrail_0027",
@@ -112,6 +115,11 @@ pub const skips = [_]SkipList{
         },
         .song_lessons = true,
     },
+    // Sacred Forest Meadow: Saria's Song. Saria's stump trigger (SacredForestMeadow:SacredForestMeadow_Field_MelodyGet_Saria)
+    // plays the song scene, which teaches the song (a lesson) and hands over the spot's item; Darunia's quest step
+    // that follows it (Get_StoneOfFire_MelodyGet_Saria) still runs. Missing from this list before 0.8.6, so the
+    // scene played even with Skip Cutscenes on.
+    .{ .flow = "SacredForestMeadow", .scenes = &.{"Dm_MelodyGet_Saria"}, .song_lessons = true },
 };
 
 /// Skip Area Intros, for the intros whose arrival entry also advances a quest or sets flags: the intro's transition
@@ -157,6 +165,10 @@ const presentation_words = [_][]const u8{
     "GoOffstage", "DoNothing",  "NorifyCut",  "ScreenShot",   "DoCommand", "TerrainCalc",    "Culling",   "EquipmentUserRequestChangeState",
     "BootsChange", "PerformanceImportantMenu", "DisplayGet", "Chemical", "SetTime",  "Shading",        "PlayerEventStartWith", "CloseDemoScreen",
     "Occlusion",  "SetPerformerSystem",
+    // who plays the music in a song lesson (Saria in Dm_MelodyGet_Saria): only the lesson reads it
+    "InstrumentPlayer",
+    // a rendering setting while the scene plays (PostProcessingActor in Dm_MelodyGet_Saria)
+    "DynamicResolution",
 };
 
 fn isPresentation(action: []const u8) bool {
@@ -373,6 +385,23 @@ fn setFlagParams(allocator: Allocator, flag: []const u8) PatchError!*Container {
     });
 }
 
+/// Is `event` a scene transition (EventSystemActor.EventTransition) to a scene whose own flow opens with a fade-in?
+/// False for anything else, and for a scene without a readable flow of its own.
+fn playedSceneOpensWithFadeIn(allocator: Allocator, world: *World, patches: *PatchSet, fc: *const evfl.Flowchart, event: *const evfl.Event, progress: *Progress) PatchError!bool {
+    if (!fc.isAction(event, "EventSystemActor", "EventTransition")) return false;
+    const params = event.kind.action.params orelse return false;
+    const scene = params.getString("EventName") orelse return false;
+    const scene_rel = try flowRel(allocator, scene);
+    if (!world.files.exists(scene_rel)) return false;
+    const scene_data = (try patches.read(scene_rel)).data;
+    var scene_doc = flows.readFlow(allocator, scene_data, scene, progress) catch |err| switch (err) {
+        error.NotAsExpected => return false,
+        else => return err,
+    };
+    const fade = try firstFade(allocator, &scene_doc) orelse return false;
+    return fade.fade_in;
+}
+
 /// Quest flow `data` with each transition to one of `scenes` replaced by its effects.
 fn skipScenes(allocator: Allocator, world: *World, patches: *PatchSet, data: []const u8, scenes: []const []const u8, area_intro: bool, song_lessons: bool, progress: *Progress) PatchError!SkipResult {
     var doc = try flows.readFlow(allocator, data, "quest flow", progress);
@@ -472,8 +501,16 @@ fn skipScenes(allocator: Allocator, world: *World, patches: *PatchSet, data: []c
             for (preds[t].items) |j| if (!skipped[j]) {
                 after_skip = false;
             };
+            // a talk-only scene followed straight by a scene that still plays and opens with a fade-in of its own: no
+            // fade, the next scene fades in itself once it has placed Link (the sage's reward scene warps him onto
+            // the Chamber of Sages' platform first; a fade-in before it showed Link at the warp's drop spot, below
+            // the platforms)
+            const next_scene_fades_in = old_next < event_count and !skipped[old_next] and
+                try playedSceneOpensWithFadeIn(allocator, world, patches, fc, &fc.events.items[old_next], progress);
             var fade_colour: ?Param = null;
-            if (!after_skip and p.fade != null and (p.fade.?.fade_in or p.items.len > 0)) {
+            if (next_scene_fades_in and p.items.len == 0) {
+                fade_colour = null;
+            } else if (!after_skip and p.fade != null and (p.fade.?.fade_in or p.items.len > 0)) {
                 fade_colour = p.fade.?.colour;
             } else if (!after_skip and p.items.len > 0) {
                 fade_colour = .{ .int = 0 };
@@ -960,5 +997,34 @@ pub fn patchAreaIntros(world: *World, patches: *PatchSet, progress: *Progress) P
         try patches.emitZs(rel, orig, result.data);
         const joined = std.mem.join(a, ", ", result.flags) catch return error.OutOfMemory;
         progress.log("Skip Cutscenes (area intros): {s} emptied (sets {s})", .{ scene, if (joined.len > 0) joined else "nothing" });
+    }
+}
+
+test "Saria's Song scene is skipped from the meadow trigger, lesson and all" {
+    var found_meadow_skip = false;
+    for (skips) |skip_list| {
+        if (!std.mem.eql(u8, skip_list.flow, "SacredForestMeadow")) continue;
+        found_meadow_skip = flows.contains(skip_list.scenes, "Dm_MelodyGet_Saria") and skip_list.song_lessons;
+    }
+    try std.testing.expect(found_meadow_skip);
+    // the two actions of Dm_MelodyGet_Saria that only stage the scene
+    try std.testing.expect(isPresentation("EventTriggerSetOwnAsInstrumentPlayer"));
+    try std.testing.expect(isPresentation("EventSetDynamicResolutionLoadThreshold"));
+    // still refused: a hand-over or a quest step is never presentation
+    try std.testing.expect(!isPresentation("EventTriggerAddOrRemovePouchContent"));
+    try std.testing.expect(!isPresentation("EventExecuteProgressChallengeStep"));
+}
+
+test "the sages' reward scenes keep playing; only their awakening talks are skipped" {
+    const sages = [_][]const u8{ "Forest", "Fire", "Water", "Shadow", "Spirit" };
+    var name_buffer: [64]u8 = undefined;
+    for (skips) |skip_list| {
+        if (!std.mem.eql(u8, skip_list.flow, "Dm_SY_BancChange_EscapeDungeon")) continue;
+        for (sages) |sage| {
+            const awakening_talk = try std.fmt.bufPrint(&name_buffer, "Dm_Awake_{s}", .{sage});
+            try std.testing.expect(flows.contains(skip_list.scenes, awakening_talk));
+            const reward_scene = try std.fmt.bufPrint(&name_buffer, "Dm_Awake_{s}_Get", .{sage});
+            try std.testing.expect(!flows.contains(skip_list.scenes, reward_scene));
+        }
     }
 }

@@ -90,12 +90,12 @@ pub const Preset = struct {
 // why: the setting table and the Key enum are written separately; a mismatch would read the wrong spec
 comptime {
     for (specs, 0..) |s, i| {
-        if (@intFromEnum(s.key) != i) @compileError("settings table out of order at " ++ @tagName(s.key));
+        if (@backingInt(s.key) != i) @compileError("settings table out of order at " ++ @tagName(s.key));
     }
 }
 
 pub fn spec(key: Key) *const Spec {
-    return &specs[@intFromEnum(key)];
+    return &specs[@backingInt(key)];
 }
 
 /// The setting named `name` (as in user_settings.toml and the settings string), or null.
@@ -112,7 +112,9 @@ pub const renamed = [_][2][]const u8{.{ "free_bombs", "bag_bombs_no_bracelet" }}
 /// cache_files (Cache Compressed Files, 0.7.2) is always on since 0.7.3: an old user_settings.toml line is ignored.
 /// progressive_items (Progressive Items, 0.8.0) is always on since 0.8.3, now that progressive items can lie on the
 /// ground and be sold (generator/progressive_pickups.zig): an old settings string or file with it off is read as on.
-pub const built_in = [_][]const u8{ "skip_saria_intro", "cache_files", "progressive_items" };
+/// create_spoiler (Create Spoiler Log) and per_seed_saves (Per-Seed Saves) are always on since 0.8.6: every seed
+/// writes its spoiler log and keeps its own save slots; an old user_settings.toml line with them off is ignored.
+pub const built_in = [_][]const u8{ "skip_saria_intro", "cache_files", "progressive_items", "create_spoiler", "per_seed_saves" };
 pub const removed = [_][]const u8{"unrestricted_items"};
 
 /// Settings merged into another (old name, new name): an old settings string or file with the old one on turns
@@ -159,11 +161,11 @@ pub const Settings = struct {
     }
 
     pub fn get(self: *const Self, key: Key) Value {
-        return self.values[@intFromEnum(key)];
+        return self.values[@backingInt(key)];
     }
 
     pub fn set(self: *Self, key: Key, value: Value) void {
-        self.values[@intFromEnum(key)] = value;
+        self.values[@backingInt(key)] = value;
     }
 
     pub fn flag(self: *const Self, key: Key) bool {
@@ -330,7 +332,7 @@ pub fn applyPreset(st: Settings, preset: *const Preset) Settings {
 
 /// The settings a preset leaves alone: they decide what is excluded and where and how things are written, not how
 /// the seed plays.
-pub const non_gameplay_keys = [_]Key{ .excluded_locations, .item_restrictions, .create_spoiler, .per_seed_saves, .title_subtitle };
+pub const non_gameplay_keys = [_]Key{ .excluded_locations, .item_restrictions, .title_subtitle };
 
 pub fn isGameplayKey(key: Key) bool {
     for (non_gameplay_keys) |k| if (k == key) return false;
@@ -375,7 +377,7 @@ comptime {
     for (presets) |p| {
         var count: usize = 0;
         for (p.values) |kv| {
-            const s = specs[@intFromEnum(kv.key)];
+            const s = specs[@backingInt(kv.key)];
             if (s.kind == .choice) {
                 var found = false;
                 for (s.options) |o| {
@@ -493,7 +495,7 @@ pub fn settingStatus(key: Key, value: ?[]const u8) Status {
 
 /// Settings that only decide where and how things are written, not what the seed is: left out of the settings string
 /// (and so of every seed's random stream).
-const not_in_string = [_]Key{ .per_seed_saves, .title_subtitle };
+const not_in_string = [_]Key{.title_subtitle};
 
 /// `st` (read from a settings string) with the settings the string leaves out taken from `own` (the player's).
 pub fn keepSettingsOutsideString(st: *Settings, own: *const Settings) void {
@@ -507,7 +509,8 @@ fn lessKeyName(_: void, a: Key, b: Key) bool {
 /// A JSON string as Python's json.dumps writes it (ASCII only: other characters as \uXXXX).
 fn writeJsonString(out: *std.ArrayList(u8), allocator: Allocator, s: []const u8) error{OutOfMemory}!void {
     try out.append(allocator, '"');
-    var view = std.unicode.Utf8View.init(s) catch std.unicode.Utf8View.initUnchecked(s);
+    const safe_utf8 = try allocator.dupe(u8, s);
+    var view = std.unicode.Utf8View.init(safe_utf8) catch std.unicode.Utf8View.initUnchecked(safe_utf8);
     var it = view.iterator();
     while (it.nextCodepoint()) |cp| {
         switch (cp) {
@@ -679,20 +682,19 @@ test "settings string round trip" {
 }
 
 test "output-only settings stay out of the settings string" {
-    // why: the settings string is part of every seed's random stream, so turning per-seed saves off must never
+    // why: the settings string is part of every seed's random stream, so turning the title subtitle off must never
     // change the seed
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const defaults = Settings.defaults();
     var changed = Settings.defaults();
-    changed.set(.per_seed_saves, .{ .boolean = false });
     changed.set(.title_subtitle, .{ .boolean = false });
     try std.testing.expectEqualStrings(try toString(a, &defaults), try toString(a, &changed));
     // and reading a string back keeps the player's own choices for them
     var read = try fromString(a, try toString(a, &defaults));
     keepSettingsOutsideString(&read, &changed);
-    try std.testing.expect(!read.flag(.per_seed_saves) and !read.flag(.title_subtitle));
+    try std.testing.expect(!read.flag(.title_subtitle));
 }
 
 test "the presets only use options that aren't experimental" {
@@ -717,10 +719,10 @@ test "the presets only use options that aren't experimental" {
 test "a custom preset carries the gameplay settings only" {
     var source = Settings.defaults();
     source.set(.open_forest, .{ .choice = "open" });
-    source.set(.create_spoiler, .{ .boolean = false });
+    source.set(.title_subtitle, .{ .boolean = false });
     const applied = applyGameplaySettings(Settings.defaults(), &source);
     try std.testing.expect(applied.is(.open_forest, "open"));
-    try std.testing.expect(applied.flag(.create_spoiler));
+    try std.testing.expect(applied.flag(.title_subtitle));
     try std.testing.expect(sameGameplaySettings(&applied, &source));
 }
 

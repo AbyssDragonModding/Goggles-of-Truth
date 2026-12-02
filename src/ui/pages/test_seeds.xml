@@ -24,7 +24,7 @@
 					</HBox>
 					<HBox Spacing="10">
 						<Label Text="Settings" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center"/>
-						<ComboBox Name="ts_base" Items="This window's settings|Settings string below|Preset: Beginner|Preset: Standard|Preset: Expert|Preset: Race" OnChanged="ts.changed" Slot.Fill="0.42" Tooltip="This window's settings: the plan carries their settings string, so the seed is made the same from the command line.&#10;A preset is applied on top of the settings string below (or the window's settings when it's empty)."/>
+						<ComboBox Name="ts_base" Items="This window's settings|Settings string below|Preset: Beginner|Preset: Standard|Preset: Expert|Preset: Race|Preset: Hell" OnChanged="ts.changed" Slot.Fill="0.42" Tooltip="This window's settings: the plan carries their settings string, so the seed is made the same from the command line.&#10;A preset is applied on top of the settings string below (or the window's settings when it's empty)."/>
 						<TextInput Name="ts_settings_string" Placeholder="settings string (optional)" OnChanged="ts.changed" Slot.Fill="0.4"/>
 					</HBox>
 					<HBox Spacing="10">

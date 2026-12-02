@@ -1,6 +1,6 @@
 //! The randomizer's name and versions.
 //!
-//! `version` is the release (shown in the window, settings.txt, the spoiler log and the checklist).
+//! `version` is the release (shown in the window, settings.txt, and the spoiler log).
 //!
 //! `placement_version` is what goes into every seed's random stream instead (with the seed number and the settings
 //! string): the same three always place every item, price, hint and starting item the same way. It only changes when
@@ -13,9 +13,9 @@
 //! `goggles_cli generate ... --dump-placement <file.json>` before and after it: the files must be the same, or
 //! `placement_version` must become the new release.
 
-pub const version = "0.8.5";
+pub const version = "0.8.6";
 /// The release whose placements this one makes (see above).
-pub const placement_version = "0.8.3";
+pub const placement_version = "0.8.6";
 /// an OoT (2026 remake) randomizer mod
 pub const name = "Goggles of Truth Randomizer";
 

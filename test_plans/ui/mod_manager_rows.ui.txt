@@ -1,0 +1,176 @@
+# Scripted UI test of the Mod Manager's list (src/ui/UiScript.zig; debug builds only).
+#
+# What it checks: installing, each row's up / down / bin buttons, dragging a row, the checkbox, the right-click menu's
+# Rename and the Rename box.
+#
+# How to run it, in a copy of the program folder (it installs mods and writes into its output folder):
+#   1. user_settings.toml there: your game, and an output folder that is NOT your game's mods folder (a scratch one)
+#   2. ui_test_mods/ next to the program: "UI Test Mod One.zip", "UI Test Mod Two.zip", "UI Test Mod Three.zip", each a
+#      small mod with a romfs folder of new files (such as romfs/UiTest/one.txt), and "UI Test Mod Four.zip", "UI Test
+#      Mod Five.zip", "UI Test Mod Six.zip", which all add the same file (romfs/UiTest/shared.txt) with different text,
+#      and "UI Test HSML Mod.zip": an HSML code mod's folder, "HSML Folder/hsml/uitest.dll" and "HSML Folder/mod.txt"
+#      holding "name = UI Test HSML Mod", and "UI Test All In One.zip": "Version A/romfs/UiTest/aio.txt",
+#      "Version A/readme.txt" and "Version B/romfs/UiTest/aio.txt" (different text)
+#   3. set GOGGLES_UI_SCRIPT to this file and start goggles_of_truth_rando; the window runs it and closes. The results
+#      go to this file's path + ".results.txt" (or GOGGLES_UI_RESULTS), the pictures next to the program.
+
+tab mm_page
+install ui_test_mods/UI Test Mod One.zip
+wait_idle
+install ui_test_mods/UI Test Mod Two.zip
+wait_idle
+install ui_test_mods/UI Test Mod Three.zip
+wait_idle
+wait 5
+capture ui_mod_manager_01_installed.png
+expect_rows UI Test Mod Three | UI Test Mod Two | UI Test Mod One
+
+# the row buttons (the window's own start-up scan may still be running: wait for it)
+wait_idle
+expect_log UI script
+# and for the list to be drawn again after the last deploy (a row remade under the mouse misses its first click)
+wait 10
+click mm_row_down row 0
+wait_idle
+wait 3
+expect_rows UI Test Mod Two | UI Test Mod Three | UI Test Mod One
+click mm_row_up row 2
+wait_idle
+wait 3
+expect_rows UI Test Mod Two | UI Test Mod One | UI Test Mod Three
+
+# dragging the bottom mod to the top
+drag row 2 to row 0
+wait_idle
+wait 3
+expect_rows UI Test Mod Three | UI Test Mod Two | UI Test Mod One
+
+# the checkbox: off takes the mod's files out of the game, on puts them back
+click mm_row_check row 1
+wait_idle
+wait 3
+expect_checked 1 off
+expect_log 1 removed
+click mm_row_check row 1
+wait_idle
+wait 3
+expect_checked 1 on
+
+# right-click menu: Rename
+right_click mm_row row 0
+wait 3
+capture ui_mod_manager_02_menu.png
+menu Rename...
+wait 5
+select_all
+type Renamed Three
+capture ui_mod_manager_03_rename.png
+click mm_rename_ok dialog
+wait 3
+expect_rows Renamed Three | UI Test Mod Two | UI Test Mod One
+
+# the bin
+auto_confirm on
+click mm_row_delete row 2
+wait_idle
+wait 3
+expect_rows Renamed Three | UI Test Mod Two
+expect_log Uninstalled UI Test Mod One
+capture ui_mod_manager_04_after_delete.png
+
+# Reload: a file added by hand to a mod's kept folder is picked up
+expect_info 1 1 file
+add_mod_file 1 UiTest/extra.txt added by hand
+click mm_reload_btn
+wait_idle
+wait 3
+expect_info 1 2 files
+expect_log Reloaded 2 mods from disk
+
+# conflicts: Four and Five add the same file; the resolver's Prioritize Existing for All
+install ui_test_mods/UI Test Mod Four.zip
+wait_idle
+install ui_test_mods/UI Test Mod Five.zip
+wait_idle
+wait 5
+expect_unresolved 1
+expect_button btn_resolve_prioritize_existing Prioritize UI Test Mod Four
+expect_button btn_resolve_prioritize_incoming Prioritize UI Test Mod Five
+expect_button mm_resolve_all_existing Prioritize UI Test Mod Four for All
+expect_button mm_resolve_all_incoming Prioritize UI Test Mod Five for All
+capture ui_mod_manager_05_resolver.png
+click mm_resolve_all_existing dialog
+wait_idle
+wait 3
+expect_unresolved 0
+expect_winners UI Test Mod Four
+
+# Six adds it too (two new conflicts); Prioritize New for All
+install ui_test_mods/UI Test Mod Six.zip
+wait_idle
+wait 5
+expect_unresolved 2
+# Six against Four and against Five: not the same two mods everywhere
+expect_button mm_resolve_all_existing Prioritize Older Mods for All
+expect_button mm_resolve_all_incoming Prioritize Newer Mods for All
+click mm_resolve_all_incoming dialog
+wait_idle
+wait 3
+expect_unresolved 0
+
+# a seed the randomizer made adds that file too: its button says "Randomizer"
+write_file game_mods/GogglesOfTruth_UITEST/romfs/UiTest/shared.txt shared file as the seed has it
+adopt_seed game_mods/GogglesOfTruth_UITEST
+wait_idle
+wait 5
+expect_rows GogglesOfTruth_UITEST | UI Test Mod Six | UI Test Mod Five | UI Test Mod Four | Renamed Three | UI Test Mod Two
+expect_info 0 Seed
+expect_unresolved 3
+expect_button btn_resolve_prioritize_incoming Prioritize Randomizer
+capture ui_mod_manager_06_seed_conflict.png
+click mm_resolve_all_incoming dialog
+wait_idle
+wait 3
+expect_unresolved 0
+expect_winners GogglesOfTruth_UITEST
+
+# an HSML code mod: named from its mod.txt, never a file conflict; the scratch output folder is no PC port's
+install ui_test_mods/UI Test HSML Mod.zip
+wait_idle
+wait 5
+expect_rows UI Test HSML Mod | GogglesOfTruth_UITEST | UI Test Mod Six | UI Test Mod Five | UI Test Mod Four | Renamed Three | UI Test Mod Two
+expect_info 0 HSML code mod
+expect_unresolved 0
+expect_log the PC version of HSML and its mods runs only in Longshot and Triforce
+
+# an all-in-one archive (two versions, each with its own romfs folder): the install chooser opens
+install ui_test_mods/UI Test All In One.zip
+wait_idle
+wait 5
+expect_chooser_rows Version A | readme.txt | romfs | Version B | romfs
+expect_chooser_summary 1 file ticked
+click mi_row_expand chooser_row 4
+wait 3
+expect_chooser_rows Version A | readme.txt | romfs | Version B | romfs | UiTest
+click mi_row_check chooser_row 3
+wait 2
+expect_chooser_summary would both become the game's UiTest/aio.txt
+# Version A is partly ticked (its readme isn't): the first click ticks all of it, the second unticks it
+click mi_row_check chooser_row 0
+wait 2
+expect_chooser_summary would both become the game's UiTest/aio.txt
+click mi_row_check chooser_row 0
+wait 2
+expect_chooser_summary 1 file ticked
+click mi_name_input dialog
+select_all
+type UI Test AIO B
+capture ui_mod_manager_08_chooser.png
+click mi_ok dialog
+wait_idle
+wait 5
+expect_rows UI Test AIO B | UI Test HSML Mod | GogglesOfTruth_UITEST | UI Test Mod Six | UI Test Mod Five | UI Test Mod Four | Renamed Three | UI Test Mod Two
+expect_info 0 1 file
+expect_log Installed UI Test AIO B (1 files)
+capture ui_mod_manager_09_end.png
+quit

@@ -41,6 +41,8 @@ pub const page_definitions = [_]PageDefinition{
     .{ .marker_name = "hints", .xml = @embedFile("pages/hints.xml") },
     .{ .marker_name = "quality_of_life", .xml = @embedFile("pages/quality_of_life.xml") },
     .{ .marker_name = "exclusions", .xml = @embedFile("pages/exclusions.xml") },
+    .{ .marker_name = "checklist", .xml = @embedFile("pages/checklist.xml") },
+    .{ .marker_name = "mod_manager", .xml = @embedFile("pages/mod_manager.xml") },
     .{ .marker_name = "test_seeds", .xml = if (debug_build) @embedFile("pages/test_seeds.xml") else "" },
 };
 
@@ -145,7 +147,7 @@ pub fn windowXml(allocator: Allocator) LayoutError![]u8 {
 
     var tip_text = string.String.init(allocator);
     defer tip_text.deinit();
-    try tip_text.append("Sets every gameplay setting for a seed difficulty, or for racing (Excluded Locations, Create Spoiler Log and Per-Seed Saves are kept).\n" ++
+    try tip_text.append("Sets every gameplay setting for a seed difficulty, or for racing (Excluded Locations and the Title Screen Subtitle are kept).\n" ++
         "No experimental option is used. Change anything afterwards and the preset shows Custom. Your own saved presets (\u{2605}) are listed after these.\n\n");
     for (settings.presets, 0..) |p, i| {
         if (i > 0) try tip_text.append("\n\n");

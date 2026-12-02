@@ -1,0 +1,27 @@
+# 0.8.6 fix: a dungeon map at Dampé's gravedigging tour (player report: the compass, and probably the map, could
+# not be found there). Maps & Compasses is set to Anywhere, the only setting that may put them outside a dungeon
+# (0.8.6: test plans can no longer put a dungeon's own map there, where it counted for nothing).
+# Start: child Link at night in the Graveyard with 100 rupees. Talk to Dampé, pay for the tour and follow him; the
+# prize comes out of the hole in front of the Hylian Shield grave.
+# Check:
+# - the prize rising out of the hole looks like a map and can be seen,
+# - the item window says the Great Deku Tree's map,
+# - the pause menu's map for that dungeon shows the map (it may take the next item you get to show up).
+name = "FIX086DAMPEM"
+seed = "FIX086DMM1"
+
+[settings]
+random_start_items = "off"
+maps_compasses = "anywhere"
+
+[place]
+"Graveyard Dampe Gravedigging Tour" = "Map (Deku Tree)"
+
+[start]
+age = "child"
+scene = "Graveyard"
+start_spot = "Front"
+time = 21
+
+[flags]
+"PlayerStatus.CurrentRupee" = 100

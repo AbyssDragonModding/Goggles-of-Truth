@@ -1,0 +1,32 @@
+# 0.8.6 fix, Chamber of Sages fall (Skip Cutscenes): the whole trip, from the Forest Temple boss room. This seed
+# starts where Phantom Ganon's defeat puts Link (EndPos_SageOfForest, the same spot as StartPos_SageOfForest), with
+# the save as the defeat leaves it: the Forest quest at Step09, the paintings gone, the defeat and boss-exit scenes
+# seen. The blue warp is made by the boss's death, so it may not be there in this seed: if it isn't, use
+# FIX086WARPFIGHT (bugfix_086_sage_warp_boss_fight), which starts before the fight.
+# Check: walk into the blue warp, then
+# - no fall in the Chamber of Sages: Link appears standing on the centre platform,
+# - no Saria awakening talk, the reward scene plays and hands over the reward,
+# - Link is sent to the Kokiri Forest (adult) warp pad.
+name = "FIX086WARP"
+seed = "FIX086WAR1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+
+[start]
+age = "adult"
+scene = "ForestTemple"
+start_spot = "StartPos_SageOfForest"
+items = ["Fairy Bow", "Hookshot"]
+
+[quests]
+SageOfForest = "Step09"
+
+[flags]
+"SageOfForest_IsBefore_Step08" = false
+"PhantomGanonPaintings_TemporaryDelete" = true
+"HavePlayedEvent.ForestTemple_SageOfForest_PhantomGanonDefeat" = true
+"HavePlayedEvent.Dm_ForestTemple_BossOut" = true
+"HavePlayedEvent.Dm_ForestTemple_BossIn" = true
+"HavePlayedEvent.ForestTemple_SageOfForest_PhantomGanonAppearance" = true

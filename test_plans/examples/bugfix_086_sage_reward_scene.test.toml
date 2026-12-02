@@ -1,0 +1,24 @@
+# 0.8.6 fix: after an adult dungeon's boss with Skip Cutscenes on, Link fell through the void in the Chamber of Sages,
+# was put back on a platform and only then got the reward (player reports). The boss's blue warp drops Link at the
+# Chamber's centre, below the platforms; the sage's reward scene is what lifts him onto the platform, and it was
+# skipped too. Now only the sage's awakening talk is skipped and the reward scene plays.
+# Start: adult Link arriving in the Chamber of Sages exactly as Phantom Ganon's blue warp brings him (the same spot
+# and the same event), with Skip Cutscenes on.
+# Check:
+# - no fall: Link appears standing on the centre platform,
+# - no sage awakening talk (Saria doesn't speak), but the reward scene plays: the reward floats down, glows and is
+#   handed over (with these settings it may be a randomized item: its model is shown),
+# - afterwards Link is sent to the Kokiri Forest (adult) warp pad as usual.
+name = "FIX086SAGE"
+seed = "FIX086SAG1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+
+[start]
+age = "adult"
+scene = "SageRoom"
+position = [0.0, 0.0, 0.0]
+facing = 0
+boot_event = "ForestTemple_SageOfForest_SageRoom"

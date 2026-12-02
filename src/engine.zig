@@ -13,6 +13,12 @@ pub const version = @import("version.zig");
 pub const seedinfo = @import("core/seedinfo.zig");
 pub const testplan = @import("core/testplan.zig");
 pub const crashlog = @import("core/crashlog.zig");
+pub const error_context = @import("core/error_context.zig");
+pub const ErrorContext = error_context.ErrorContext;
+pub const error_messages = @import("core/error_messages.zig");
+pub const error_log = @import("core/error_log.zig");
+pub const seedchecklist = @import("core/seedchecklist.zig");
+pub const mod_manager = @import("core/mod_manager/root.zig");
 
 // ---- file formats
 pub const zstd = @import("formats/zstd.zig");
@@ -24,15 +30,16 @@ pub const restbl = @import("formats/restbl.zig");
 pub const msbt = @import("formats/msbt.zig");
 pub const bntx = @import("formats/bntx.zig");
 pub const astc = @import("formats/astc.zig");
+pub const png = @import("formats/png.zig");
 pub const ainb = @import("formats/ainb.zig");
 pub const nup = @import("formats/nup.zig");
-pub const xlsx = @import("formats/xlsx.zig");
 pub const toml = @import("formats/toml.zig");
 
 // ---- the game
 pub const gamefiles = @import("game/gamefiles.zig");
 pub const gamecheck = @import("game/gamecheck.zig");
 pub const world = @import("game/world.zig");
+pub const itemicons = @import("game/itemicons.zig");
 
 // ---- settings and logic
 pub const settings = @import("settings/settings.zig");
@@ -45,6 +52,7 @@ pub const progressive = @import("logic/progressive.zig");
 pub const patchset = @import("generator/patchset.zig");
 pub const fill = @import("generator/fill.zig");
 pub const generator = @import("generator/generator.zig");
+pub const hints = @import("generator/hints.zig");
 pub const teststart = @import("generator/teststart.zig");
 pub const testseed = @import("generator/testseed.zig");
 pub const filecache = @import("generator/filecache.zig");
@@ -53,7 +61,10 @@ pub const compressor = @import("generator/compressor.zig");
 // ---- where the seeds go
 pub const Env = @import("platform/Env.zig");
 pub const longshot = @import("platform/longshot.zig");
+pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
+pub const gamesave = @import("platform/gamesave.zig");
+pub const overlayinstall = @import("platform/overlayinstall.zig");
 pub const launcher = @import("platform/launcher.zig");
 pub const updater = @import("platform/updater.zig");
 
@@ -64,6 +75,13 @@ test {
     _ = seedinfo;
     _ = testplan;
     _ = crashlog;
+    _ = error_context;
+    _ = error_messages;
+    _ = error_log;
+    _ = seedchecklist;
+    _ = mod_manager;
+    _ = gamesave;
+    _ = overlayinstall;
     _ = testseed;
     _ = host;
     _ = hash;
@@ -77,9 +95,10 @@ test {
     _ = msbt;
     _ = bntx;
     _ = astc;
+    _ = png;
+    _ = itemicons;
     _ = ainb;
     _ = nup;
-    _ = xlsx;
     _ = toml;
     _ = gamefiles;
     _ = gamecheck;
@@ -88,12 +107,14 @@ test {
     _ = settings.startinventory;
     _ = settings.randomize;
     _ = @import("ui/pagecheck.zig");
+    _ = @import("game/event_locations.zig");
     _ = usersettings;
     _ = custompresets;
     _ = logic;
     _ = progressive;
     _ = @import("generator/progressive_flows.zig");
     _ = @import("generator/progressive_pickups.zig");
+    _ = @import("generator/basebags.zig");
     _ = @import("generator/pedestal.zig");
     _ = @import("generator/ocarina_handover.zig");
     _ = @import("generator/teststart.zig");
@@ -106,6 +127,7 @@ test {
     _ = filecache;
     _ = compressor;
     _ = longshot;
+    _ = modsfolders;
     _ = saves;
     _ = launcher;
 }

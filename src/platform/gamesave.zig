@@ -1,0 +1,207 @@
+//! Reading the game's own save (slot_NN/progress.sav), for the Checklist tab's Track save. Read only: the save is
+//! never written here.
+//!
+//! The file, as the game writes it (checked against Longshot saves; the same layout as the game's GameDataList):
+//!
+//!   0x00  u32 magic 0x01020304, u32 format version, u32 offset of the data area (where the table ends)
+//!   0x20  the table: (u32 name hash, u32 value) pairs up to the data area. A pair whose hash is 0 starts a section
+//!         and its value is the section's type. The name hash is MurmurHash3 (seed 0) of the flag's name, such as
+//!         "IsGet.Item_Hookshot" or "DungeonInfo.ForestTemple.SmallKeyNum".
+//!         type 0  Bool: the value is the flag (0 or 1)
+//!         type 2  Int: the value is the number
+//!         type 32 Bool64bitKey: one entry, whose value is the offset of a list of u64 keys that runs to the end of
+//!                 the file. The keys are placed objects that are gone from their stage for good: a freestanding
+//!                 rupee or item taken (its actor Hash), a Gold Skulltula killed (its actor Hash, and Hash + 2), a
+//!                 pot broken, a rock lifted.
+//!   other types (arrays, enums, structs, floats...) aren't read.
+//!
+//! Which save: the save folders of the output folder's target (platform/saves.zig): the one Per-Seed Saves says
+//! belongs to the seed (its goggles_of_truth_seed.txt), else any. Of its slot_NN folders, the progress.sav written
+//! last: the game writes each autosave to the next slot, so the newest is where the player is now.
+
+const std = @import("std");
+const fsmod = @import("../core/fs.zig");
+const hash = @import("../core/hash.zig");
+const saves = @import("saves.zig");
+const Env = @import("Env.zig");
+const Allocator = std.mem.Allocator;
+
+pub const progress_file_name = "progress.sav";
+const save_magic: u32 = 0x01020304;
+const table_start: usize = 0x20;
+
+const SectionType = enum(u32) {
+    bool_flag = 0,
+    int_number = 2,
+    removed_object_keys = 32,
+    _,
+};
+
+pub const ParseError = error{
+    OutOfMemory,
+    /// the file isn't a progress.sav this reader understands (too short, another magic, a table past its end)
+    NotAGameSave,
+};
+
+/// The parts of a progress.sav the Checklist reads.
+pub const GameSave = struct {
+    /// Bool flags by name hash
+    bool_flags: std.AutoHashMapUnmanaged(u32, bool) = .empty,
+    /// Int flags by name hash
+    int_numbers: std.AutoHashMapUnmanaged(u32, u32) = .empty,
+    /// placed objects gone for good (Bool64bitKey keys)
+    removed_object_keys: std.AutoHashMapUnmanaged(u64, void) = .empty,
+
+    pub fn deinit(self: *GameSave, allocator: Allocator) void {
+        self.bool_flags.deinit(allocator);
+        self.int_numbers.deinit(allocator);
+        self.removed_object_keys.deinit(allocator);
+    }
+
+    /// Reads a progress.sav's bytes. The result holds no pointer into `bytes`.
+    pub fn parse(allocator: Allocator, bytes: []const u8) ParseError!GameSave {
+        if (bytes.len < table_start) return error.NotAGameSave;
+        if (std.mem.readInt(u32, bytes[0..4], .little) != save_magic) return error.NotAGameSave;
+        const data_offset = std.mem.readInt(u32, bytes[8..12], .little);
+        if (data_offset < table_start or data_offset > bytes.len) return error.NotAGameSave;
+
+        var save = GameSave{};
+        errdefer save.deinit(allocator);
+        var section: SectionType = @enumFromInt(std.math.maxInt(u32));
+        var pair_at: usize = table_start;
+        while (pair_at + 8 <= data_offset) : (pair_at += 8) {
+            const name_hash = std.mem.readInt(u32, bytes[pair_at..][0..4], .little);
+            const value = std.mem.readInt(u32, bytes[pair_at + 4 ..][0..4], .little);
+            if (name_hash == 0) {
+                section = @enumFromInt(value);
+                continue;
+            }
+            switch (section) {
+                .bool_flag => try save.bool_flags.put(allocator, name_hash, value != 0),
+                .int_number => try save.int_numbers.put(allocator, name_hash, value),
+                .removed_object_keys => {
+                    if (value > bytes.len) return error.NotAGameSave;
+                    var key_at: usize = value;
+                    while (key_at + 8 <= bytes.len) : (key_at += 8) {
+                        const key = std.mem.readInt(u64, bytes[key_at..][0..8], .little);
+                        if (key != 0) try save.removed_object_keys.put(allocator, key, {});
+                    }
+                },
+                _ => {},
+            }
+        }
+        return save;
+    }
+
+    /// The Bool flag `name` (false when the save has no such flag).
+    pub fn flag(self: *const GameSave, name: []const u8) bool {
+        return self.bool_flags.get(hash.mm3(name)) orelse false;
+    }
+
+    /// The Int flag `name`, or null when the save has no such flag.
+    pub fn number(self: *const GameSave, name: []const u8) ?u32 {
+        return self.int_numbers.get(hash.mm3(name));
+    }
+
+    /// Is the placed object with actor hash `key` gone for good (taken, killed)?
+    pub fn objectRemoved(self: *const GameSave, key: u64) bool {
+        return self.removed_object_keys.contains(key);
+    }
+};
+
+/// A progress.sav and when it was last written.
+pub const SaveFile = struct {
+    path: []const u8,
+    mtime: i96,
+};
+
+/// The progress.sav of seed `seed_name` written last, among the save folders of `target`, or null when there is
+/// none (the game hasn't saved yet). Allocated with `allocator`.
+pub fn newestProgressFile(allocator: Allocator, env: *const Env, target: saves.Target, seed_name: []const u8) error{OutOfMemory}!?SaveFile {
+    // Per-Seed Saves names the seed each save folder belongs to; without it any save folder is the seed's
+    var owned_dirs: std.ArrayList([]const u8) = .empty;
+    for (target.save_dirs) |save_dir| {
+        const owner = saves.owner(allocator, env, save_dir) orelse continue;
+        if (std.mem.eql(u8, saves.seedName(owner), saves.seedName(seed_name))) try owned_dirs.append(allocator, save_dir);
+    }
+    const dirs = if (owned_dirs.items.len > 0) owned_dirs.items else target.save_dirs;
+
+    var newest: ?SaveFile = null;
+    for (dirs) |save_dir| {
+        const names = env.fs.listDir(allocator, save_dir) catch continue;
+        for (names) |slot_name| {
+            if (!std.mem.startsWith(u8, slot_name, "slot_")) continue;
+            const path = try fsmod.join(allocator, &.{ save_dir, slot_name, progress_file_name });
+            const written = env.fs.mtime(path) orelse continue;
+            if (newest == null or written > newest.?.mtime) newest = .{ .path = path, .mtime = written };
+        }
+    }
+    return newest;
+}
+
+// ----------------------------------------------------------------------------------------------------- tests
+
+/// A small progress.sav for tests: Hookshot got (not the Longshot), 7 tokens, and two objects removed (a Kokiri
+/// Forest rupee and Gold Skulltula). Allocated with `allocator`.
+pub fn testSaveBytes(allocator: Allocator) ![]u8 {
+    return testSaveBytesWithFlags(allocator, &.{});
+}
+
+/// `testSaveBytes` with the Bool flags `true_flags` set too (a chest's opened flag, a minigame's done flag...).
+pub fn testSaveBytesWithFlags(allocator: Allocator, true_flags: []const []const u8) ![]u8 {
+    var bytes: std.ArrayList(u8) = .empty;
+    errdefer bytes.deinit(allocator);
+    var pairs: std.ArrayList([2]u32) = .empty;
+    defer pairs.deinit(allocator);
+    try pairs.appendSlice(allocator, &.{
+        .{ 0, 0 }, // Bool
+        .{ hash.mm3("IsGet.Item_Hookshot"), 1 },
+        .{ hash.mm3("IsGet.Item_Longshot"), 0 },
+    });
+    for (true_flags) |flag_name| try pairs.append(allocator, .{ hash.mm3(flag_name), 1 });
+    try pairs.appendSlice(allocator, &.{
+        .{ 0, 2 }, // Int
+        .{ hash.mm3("PouchData.Item_Token_Gold.StockNum"), 7 },
+        .{ 0, 32 }, // Bool64bitKey list
+        .{ hash.mm3("Bool64bitKeys"), 0 }, // offset, written below
+    });
+    const data_offset: u32 = @intCast(table_start + pairs.items.len * 8);
+    var header: [table_start]u8 = @splat(0);
+    std.mem.writeInt(u32, header[0..4], save_magic, .little);
+    std.mem.writeInt(u32, header[8..12], data_offset, .little);
+    try bytes.appendSlice(allocator, &header);
+    for (pairs.items, 0..) |pair, i| {
+        var pair_bytes: [8]u8 = undefined;
+        std.mem.writeInt(u32, pair_bytes[0..4], pair[0], .little);
+        std.mem.writeInt(u32, pair_bytes[4..8], if (i == pairs.items.len - 1) data_offset else pair[1], .little);
+        try bytes.appendSlice(allocator, &pair_bytes);
+    }
+    for ([_]u64{ 6618764049130440222, 17067594426901953848, 0 }) |key| {
+        var key_bytes: [8]u8 = undefined;
+        std.mem.writeInt(u64, &key_bytes, key, .little);
+        try bytes.appendSlice(allocator, &key_bytes);
+    }
+    return bytes.toOwnedSlice(allocator);
+}
+
+test "a progress.sav's flags, numbers and removed objects" {
+    const allocator = std.testing.allocator;
+    const bytes = try testSaveBytes(allocator);
+    defer allocator.free(bytes);
+    var save = try GameSave.parse(allocator, bytes);
+    defer save.deinit(allocator);
+    try std.testing.expect(save.flag("IsGet.Item_Hookshot"));
+    try std.testing.expect(!save.flag("IsGet.Item_Longshot"));
+    try std.testing.expect(!save.flag("IsGet.Item_NotInThisSave"));
+    try std.testing.expectEqual(@as(?u32, 7), save.number("PouchData.Item_Token_Gold.StockNum"));
+    try std.testing.expect(save.objectRemoved(6618764049130440222));
+    try std.testing.expect(save.objectRemoved(17067594426901953848));
+    try std.testing.expect(!save.objectRemoved(0));
+    try std.testing.expect(!save.objectRemoved(4349272251343787229));
+}
+
+test "not a save" {
+    try std.testing.expectError(error.NotAGameSave, GameSave.parse(std.testing.allocator, "too short"));
+    var wrong_magic: [table_start]u8 = @splat(0);
+    try std.testing.expectError(error.NotAGameSave, GameSave.parse(std.testing.allocator, &wrong_magic));
+}

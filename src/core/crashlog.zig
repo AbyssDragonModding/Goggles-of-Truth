@@ -110,8 +110,8 @@ fn writeReportText(w: *Io.Writer, kind: []const u8, what: []const u8, stamp: Dat
     };
 }
 
-/// A UTC date and time of day, from seconds since 1970.
-const DateTime = struct {
+/// A UTC date and time of day, from seconds since 1970 (also the error log's time stamps: core/error_log.zig).
+pub const DateTime = struct {
     year: u16,
     month: u8,
     day: u8,
@@ -119,7 +119,7 @@ const DateTime = struct {
     minute: u8,
     second: u8,
 
-    fn fromSeconds(seconds_since_1970: i64) DateTime {
+    pub fn fromSeconds(seconds_since_1970: i64) DateTime {
         const epoch_seconds = std.time.epoch.EpochSeconds{ .secs = @intCast(@max(seconds_since_1970, 0)) };
         const year_day = epoch_seconds.getEpochDay().calculateYearDay();
         const month_day = year_day.calculateMonthDay();

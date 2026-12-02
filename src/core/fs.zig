@@ -60,6 +60,19 @@ pub const Fs = struct {
         return self.kindOf(path) != .missing;
     }
 
+    /// Whether `path` itself is a link (a symbolic link, or on Windows a junction) rather than a regular file or
+    /// folder. The link isn't followed.
+    pub fn isLink(self: Self, path: []const u8) bool {
+        if (path.len == 0) return false;
+        const st = Dir.cwd().statFile(self.io, path, .{ .follow_symlinks = false }) catch return false;
+        if (st.kind == .sym_link) return true;
+        // why: a stat that doesn't follow links may still call a Windows junction a folder; reading it as a link is
+        // the sure test
+        var target_buffer: [Dir.max_path_bytes]u8 = undefined;
+        _ = Dir.cwd().readLink(self.io, path, &target_buffer) catch return false;
+        return true;
+    }
+
     /// Modification time in nanoseconds, or null when the path can't be read.
     pub fn mtime(self: Self, path: []const u8) ?i96 {
         const st = Dir.cwd().statFile(self.io, path, .{}) catch return null;

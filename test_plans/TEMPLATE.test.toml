@@ -21,7 +21,7 @@
 # ---------------------------------------------------------------------------------------------- the seed
 name = "MYTEST1"                 # letters, digits, - and _ only; the seed folder is GogglesOfTruth_MYTEST1
 # seed = "ABCDEFGHJK"            # leave out for a random seed (kept when the plan is made again)
-# preset = "Standard"            # Beginner, Standard, Expert or Race, on top of your own settings
+# preset = "Standard"            # Beginner, Standard, Expert, Hell or Race, on top of your own settings
 # settings_string = "eNq..."     # or a settings string instead of your own settings
 
 [settings]

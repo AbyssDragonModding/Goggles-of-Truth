@@ -1,0 +1,12 @@
+# 0.8.6 fix: Fire, Ice and Light Arrows found before the Bow let Link shoot without owning it (the game makes each
+# magic arrow a bow of its own). The shipped fix (A) doesn't change the arrows: it only places them where the Bow is
+# needed to reach them, so the Bow always comes first. (Test B, making the arrows unusable without the Bow in the
+# pause menu, failed in-game and doesn't ship.)
+# This is a normal seed with your own settings, nothing placed by hand. Open its spoiler log:
+# - find the Fairy Bow and each magic arrow; in the Playthrough, every magic arrow listed there is in a LATER sphere
+#   than the Bow,
+# - try to reach each magic arrow's spot without the Bow: it should be impossible (it needs the Bow, or needs
+#   something that needs the Bow),
+# - play normally: the Bow comes first, then the magic arrows equip and shoot as usual.
+name = "FIX086ARROWA"
+seed = "FIX086ARA1"

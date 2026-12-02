@@ -20,7 +20,7 @@
 //! If the computer stops between 2 and 5 (power cut, the program killed), the journal is still there at the next
 //! start: `undoInterruptedInstall` puts every <name>.old-update back, so the old version is whole again.
 //! What the player made (user_settings.toml, custom_presets.toml, cache, save_backups, crash_logs, error_log.txt,
-//! seeds) is never in a release; a release entry with one of those names is skipped anyway (`kept_user_files`).
+//! logs, seeds) is never in a release; a release entry with one of those names is skipped anyway (`kept_user_files`).
 //!
 //! AGENTS.md: OS-specific choices (which ZIP, which files are programs) are kept here, in a platform module.
 
@@ -97,6 +97,7 @@ pub const kept_user_files = [_][]const u8{
     "save_backups",
     "crash_logs",
     "error_log.txt",
+    "logs",
 };
 
 /// True when `name` (an entry of the program folder) is something the player made (`kept_user_files`).
@@ -601,6 +602,7 @@ test "what the player made is never replaced" {
     try std.testing.expect(isKeptUserFile("user_settings.toml"));
     try std.testing.expect(isKeptUserFile("save_backups"));
     try std.testing.expect(isKeptUserFile("error_log.txt"));
+    try std.testing.expect(isKeptUserFile("logs"));
     try std.testing.expect(!isKeptUserFile("goggles_cli"));
     try std.testing.expect(!isKeptUserFile("README.md"));
 }

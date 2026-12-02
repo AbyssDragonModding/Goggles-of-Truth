@@ -1,0 +1,23 @@
+# 0.8.6 feature: Potsanity in a dungeon. Start: child Link with the Kokiri Sword at the entrance of Dodongo's Cavern.
+# Placed: the two pots of the first big room ("Dodongo Cavern Pot 1 (room 2)" and "Pot 2 (room 2)").
+# Check:
+# - both pots are a little bigger than plain pots and can be lifted and thrown; breaking them drops their items,
+#   which fall and rest on the ground,
+# - leave the dungeon and come back: those two pots stay gone,
+# - the Checklist tab's Track save marks both pots done once broken.
+name = "FEAT086POTD"
+seed = "FEAT086PD1"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+
+[place]
+"Dodongo Cavern Pot 1 (room 2)" = "Megaton Hammer"
+"Dodongo Cavern Pot 2 (room 2)" = "Piece of Heart"
+
+[start]
+age = "child"
+scene = "DodongoCavern"
+time = 10
+items = ["Kokiri Sword"]

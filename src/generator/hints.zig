@@ -193,14 +193,27 @@ fn openAirElsewhere(folder: []const u8, middle: []const u8) bool {
 pub fn areaOf(loc: *const world_mod.Location) ?[]const u8 {
     if (loc.dungeon) |d| return d;
     if (loc.region) |r| return r;
-    if (lookup(&name_areas, loc.name)) |a| return a;
-    for (prefix_areas) |p| if (std.mem.startsWith(u8, loc.name, p.key)) return p.value;
+    return areaOfLocationName(loc.name);
+}
+
+/// The hint area of a location known only by its name (an event, or a spoiler log read without the scanned game):
+/// its exact name first, then its name's prefix ("KF ", "Fire Temple "). Null when the name says nothing.
+pub fn areaOfLocationName(location_name: []const u8) ?[]const u8 {
+    if (lookup(&name_areas, location_name)) |a| return a;
+    for (prefix_areas) |p| if (std.mem.startsWith(u8, location_name, p.key)) return p.value;
     return null;
 }
 
 pub fn areaName(area: ?[]const u8) []const u8 {
     const a = area orelse return "somewhere";
     return lookup(&area_names, a) orelse a;
+}
+
+/// Where hint area `area` comes in the hint area table (roughly the order a run visits them); an area the table
+/// doesn't name comes after all of them. The Checklist tab lists its areas in this order.
+pub fn areaRank(area: []const u8) usize {
+    for (area_names, 0..) |p, i| if (std.mem.eql(u8, p.key, area)) return i;
+    return area_names.len;
 }
 
 fn isDungeonArea(area: []const u8) bool {

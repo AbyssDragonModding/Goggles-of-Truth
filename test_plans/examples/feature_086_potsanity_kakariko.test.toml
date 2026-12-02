@@ -1,0 +1,35 @@
+# 0.8.6 feature: Potsanity. Breakable pots are checks; a pot holding a random item is a little bigger than the others.
+# Start: child Link with the Kokiri Sword, by day in Kakariko, at the gate to Death Mountain.
+# Placed (the spoiler log lists every pot):
+# - "Kakariko Village Child Pot 1": the pot about 15 m west of the start, by the gate,
+# - "Kakariko Village Child Pot 2": a Gold Skulltula token (spoiler log: where the pot stands),
+# - "Kakariko Village Child Pot 7" and "8": the two pots about 28 m south of the start, side by side,
+# - "Kakariko Village Child Pot 9" and "10": the two pots side by side further down, near the well.
+# Check:
+# - the pots holding items are a little bigger than plain pots and are lifted and thrown as usual,
+# - breaking one (thrown, or with the sword) drops its item, which falls and rests on the ground and is picked up
+#   by walking into it (a Piece of Heart still needs A),
+# - the token falls to the ground too, even from a pot thrown at a wall, and counts as a token,
+# - leave Kakariko, wait a while and come back: the broken pots holding items stay gone (plain pots come back),
+# - the Checklist tab's Track save marks each broken pot holding an item done.
+name = "FEAT086POTK"
+seed = "FEAT086PK1"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+
+[place]
+"Kakariko Village Child Pot 1" = "Megaton Hammer"
+"Kakariko Village Child Pot 2" = "Token"
+"Kakariko Village Child Pot 7" = "Piece of Heart"
+"Kakariko Village Child Pot 8" = "Iron Boots"
+"Kakariko Village Child Pot 9" = "Hover Boots"
+"Kakariko Village Child Pot 10" = "Lenses of Truth"
+
+[start]
+age = "child"
+scene = "KakarikoVillage"
+start_spot = "Kakariko_MountainTrailSide"
+time = 10
+items = ["Kokiri Sword"]

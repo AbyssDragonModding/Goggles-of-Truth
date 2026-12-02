@@ -41,6 +41,9 @@ pub const Texture = struct {
     /// absolute offset of mip level 0 in the file
     data_offset: usize,
     data_size: usize,
+    /// Where each output channel (R, G, B, A) comes from: 0 = zero, 1 = one, 2..5 = the stored R, G, B, A (the
+    /// game's white song icons store R and repeat it: 2, 2, 2, 5).
+    channel_sources: [4]u8 = .{ 2, 3, 4, 5 },
 
     /// The texture's width and height in compression blocks (4x4 for ASTC 4x4).
     pub fn blocksWide(self: Texture) u32 {
@@ -76,32 +79,44 @@ pub fn blockLinearOffset(x: u32, y: u32, width_elements: u32, block_height_gobs:
     return gob_address + element_in_gob * bytes_per_element;
 }
 
+/// How many textures BNTX file `data` holds.
+pub fn textureCount(data: []const u8) BntxError!u32 {
+    if (data.len < 0x40 or !std.mem.eql(u8, data[0..4], file_magic)) return error.InvalidData;
+    return bytes.u32At(data, texture_count_offset);
+}
+
+/// Texture `index` (below `textureCount`) of BNTX file `data`. Its name points into `data`.
+pub fn textureAt(data: []const u8, index: u32) BntxError!Texture {
+    if (index >= try textureCount(data)) return error.InvalidData;
+    const table = std.math.cast(usize, try bytes.u64At(data, texture_info_table_offset)) orelse return error.InvalidData;
+    const info = std.math.cast(usize, try bytes.u64At(data, table + @as(usize, index) * 8)) orelse return error.InvalidData;
+    if (!std.mem.eql(u8, try bytes.sliceAt(data, info, info + 4), texture_info_magic)) return error.InvalidData;
+    const name_at = std.math.cast(usize, try bytes.u64At(data, info + 0x60)) orelse return error.InvalidData;
+    const name_len = try bytes.u16At(data, name_at);
+    const mip_table = std.math.cast(usize, try bytes.u64At(data, info + 0x70)) orelse return error.InvalidData;
+    const channel_bytes = try bytes.sliceAt(data, info + 0x58, info + 0x5C);
+    const texture = Texture{
+        .name = try bytes.sliceAt(data, name_at + 2, name_at + 2 + name_len),
+        .format = try bytes.u32At(data, info + 0x1C),
+        .width = try bytes.u32At(data, info + 0x24),
+        .height = try bytes.u32At(data, info + 0x28),
+        .block_height_gobs = @as(u32, 1) << @intCast((try bytes.u32At(data, info + 0x34)) & 7),
+        .mip_count = try bytes.u16At(data, info + 0x16),
+        .data_offset = std.math.cast(usize, try bytes.u64At(data, mip_table)) orelse return error.InvalidData,
+        .data_size = try bytes.u32At(data, info + 0x50),
+        .channel_sources = channel_bytes[0..4].*,
+    };
+    if (texture.data_offset + texture.data_size > data.len) return error.InvalidData;
+    return texture;
+}
+
 /// The texture named `name` in BNTX file `data`, or null when the file has none by that name.
 pub fn findTexture(data: []const u8, name: []const u8) BntxError!?Texture {
-    if (data.len < 0x40 or !std.mem.eql(u8, data[0..4], file_magic)) return error.InvalidData;
-    const count = try bytes.u32At(data, texture_count_offset);
-    const table = std.math.cast(usize, try bytes.u64At(data, texture_info_table_offset)) orelse return error.InvalidData;
-    var i: usize = 0;
-    while (i < count) : (i += 1) {
-        const info = std.math.cast(usize, try bytes.u64At(data, table + i * 8)) orelse return error.InvalidData;
-        if (!std.mem.eql(u8, try bytes.sliceAt(data, info, info + 4), texture_info_magic)) return error.InvalidData;
-        const name_at = std.math.cast(usize, try bytes.u64At(data, info + 0x60)) orelse return error.InvalidData;
-        const name_len = try bytes.u16At(data, name_at);
-        const texture_name = try bytes.sliceAt(data, name_at + 2, name_at + 2 + name_len);
-        if (!std.mem.eql(u8, texture_name, name)) continue;
-        const mip_table = std.math.cast(usize, try bytes.u64At(data, info + 0x70)) orelse return error.InvalidData;
-        const texture = Texture{
-            .name = texture_name,
-            .format = try bytes.u32At(data, info + 0x1C),
-            .width = try bytes.u32At(data, info + 0x24),
-            .height = try bytes.u32At(data, info + 0x28),
-            .block_height_gobs = @as(u32, 1) << @intCast((try bytes.u32At(data, info + 0x34)) & 7),
-            .mip_count = try bytes.u16At(data, info + 0x16),
-            .data_offset = std.math.cast(usize, try bytes.u64At(data, mip_table)) orelse return error.InvalidData,
-            .data_size = try bytes.u32At(data, info + 0x50),
-        };
-        if (texture.data_offset + texture.data_size > data.len) return error.InvalidData;
-        return texture;
+    const count = try textureCount(data);
+    var index: u32 = 0;
+    while (index < count) : (index += 1) {
+        const texture = try textureAt(data, index);
+        if (std.mem.eql(u8, texture.name, name)) return texture;
     }
     return null;
 }

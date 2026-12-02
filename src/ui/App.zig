@@ -9,7 +9,14 @@ const r = @import("raven");
 const engine = @import("engine");
 const layout = @import("layout.zig");
 const TestSeedsTab = @import("TestSeedsTab.zig");
+const ChecklistTab = @import("ChecklistTab.zig");
+pub const ModManagerTab = @import("ModManagerTab.zig");
+/// scripted UI tests (debug builds: GOGGLES_UI_SCRIPT)
+const UiScript = @import("UiScript.zig");
 const SearchPicker = @import("SearchPicker.zig");
+const ErrorBox = @import("ErrorBox.zig");
+const AutoDetectBox = @import("AutoDetectBox.zig");
+const ErrorContext = engine.ErrorContext;
 const themes = @import("themes.zig");
 /// Debug builds (local builds) have the Test Seeds tab; release builds (the GitHub ones) don't (layout.zig).
 pub const debug_build = layout.debug_build;
@@ -53,17 +60,22 @@ const dependents = [_]Dependent{
 
 // ------------------------------------------------------------------------------------------ the worker's queue
 
-const MessageKind = enum { log, locations, items, catalog, done, failed, idle };
+const MessageKind = enum { log, locations, location_areas, items, catalog, done, failed, idle };
 
 const Message = struct {
     kind: MessageKind,
     /// owned by the queue's allocator
     text: []u8 = &.{},
-    /// "locations": the location names; "items": the item names (Item Restrictions); "done": seed, mod root, settings
+    /// "locations": the location names; "location_areas": name, hint area key, object hashes, name... (the
+    /// Checklist tab's areas and Track save; locationAreaList); "items": the item names (Item Restrictions); "done": seed, mod root, settings
     /// string
     list: [][]u8 = &.{},
     /// "catalog" (debug builds): the Test Seeds tab's names from the scanned game
     catalog: ?*CatalogBox = null,
+    /// "failed": the error and where it happened (its detail is `text`, put in when the message is shown), and the
+    /// error box's title
+    error_context: ?ErrorContext = null,
+    failure_title: []const u8 = "",
 };
 
 /// The Test Seeds tab's catalog and the arena that holds it, on its way from the worker.
@@ -87,6 +99,13 @@ const Queue = struct {
     fn pushText(self: *Queue, kind: MessageKind, text: []const u8) void {
         const copy = self.allocator.dupe(u8, text) catch return;
         self.push(.{ .kind = kind, .text = copy });
+    }
+
+    /// A failure on the worker: shown in the error box and written to the error log on the UI thread. `detail` is
+    /// copied (the message's text).
+    fn pushFailure(self: *Queue, failure_title: []const u8, context: ErrorContext, detail: []const u8) void {
+        const copy: []u8 = self.allocator.dupe(u8, detail) catch &.{};
+        self.push(.{ .kind = .failed, .text = copy, .error_context = context, .failure_title = failure_title });
     }
 
     /// Takes every waiting message (the caller frees them with freeMessage).
@@ -185,6 +204,10 @@ restrictions: std.ArrayList([]u8) = .empty,
 item_names: [][]u8 = &.{},
 /// the Test Seeds tab (debug builds only)
 test_tab: if (debug_build) TestSeedsTab else void,
+/// the Checklist tab: the seed being played, its checks and the item tracker
+checklist_tab: ChecklistTab,
+/// the Mod Manager tab: installed mods, their conflicts and deploying them into the game (src/core/mod_manager)
+mod_manager_tab: ModManagerTab,
 /// Starting Inventory: copies per entry of settings/startinventory.zig (kept here, like the excluded locations, so
 /// the setting's list never points into a freed arena; currentSettings puts it back)
 start_counts: startinventory.Counts = @splat(0),
@@ -208,6 +231,11 @@ loaded: bool = false,
 save_warned: bool = false,
 busy: bool = false,
 phase: f32 = 0,
+
+/// Auto Detect's model: the mods folders the last scan found (platform/modsfolders.zig), listed in its box
+/// (AutoDetectBox.zig) while the player picks one. Allocated in `auto_detect_arena`, replaced by the next scan.
+auto_detect_arena: std.heap.ArenaAllocator,
+auto_detect_found: []const engine.modsfolders.FoundModsFolder = &.{},
 
 /// the last game check, with the path and modification time it was made for (checking hashes exefs/main)
 check_arena: std.heap.ArenaAllocator,
@@ -271,6 +299,43 @@ pub fn writeFmt(self: *App, comptime format: []const u8, args: anytype) void {
 
 fn messageBox(self: *App, title: []const u8, text: []const u8) void {
     _ = r.messageBox(self.window, self.z(title), self.z(text), .ok);
+}
+
+/// An error the player should see: written to the error log (core/error_log.zig), then shown in the error box
+/// (ErrorBox.zig) under `title` (what was being done). Every error the window catches goes through here or
+/// `logError`.
+pub fn reportError(self: *App, title: []const u8, context: ErrorContext) void {
+    const log_outcome = self.writeErrorLog(context);
+    const a = self.frame.allocator();
+    const view = ErrorBox.ErrorBoxView.fromContext(a, title, context, log_outcome) catch {
+        // out of memory for the box's texts: the plain message box still says what failed
+        self.messageBox(title, @errorName(context.err));
+        return;
+    };
+    ErrorBox.show(a, self.window, view);
+}
+
+/// An error only written down (the error log; the window's log list or a tab says it too): one the player can go
+/// on without.
+pub fn logError(self: *App, context: ErrorContext) void {
+    _ = self.writeErrorLog(context);
+}
+
+/// Adds `context` to logs/goggles_error_log.txt next to the program. Best-effort: a log that can't be written is
+/// skipped (the box says so), the error is still shown.
+fn writeErrorLog(self: *App, context: ErrorContext) ErrorBox.LogOutcome {
+    const a = self.frame.allocator();
+    if (!engine.error_log.appendEntry(a, self.io, self.env.app_dir, context)) return .not_written;
+    var path = engine.error_log.logFilePath(a, self.env.app_dir) catch return .not_written;
+    return .{ .written = path.toOwnedSlice() catch return .not_written };
+}
+
+fn onErrorBoxOk(_: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    ErrorBox.onOk(sender);
+}
+
+fn onErrorBoxCopy(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    if (ErrorBox.onCopyDetails(self.frame.allocator(), sender)) self.write("Error details copied to clipboard.");
 }
 
 fn color(rgba: [4]f32) r.Color {
@@ -375,11 +440,14 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .seeds_list = try find(root, r.ListView, "seeds_list"),
         .gen_btn = try find(root, r.Widget, "generate"),
         .test_tab = if (debug_build) try TestSeedsTab.init(gpa, root) else {},
+        .checklist_tab = try ChecklistTab.init(gpa, root),
+        .mod_manager_tab = try ModManagerTab.init(gpa, io, &env, root),
         .badge_styles = layout.badgeStyles(),
         .st = Settings.defaults(),
         .custom_presets = engine.custompresets.CustomPresetList.init(gpa),
         .custom_preset_arena = std.heap.ArenaAllocator.init(gpa),
         .check_arena = std.heap.ArenaAllocator.init(gpa),
+        .auto_detect_arena = std.heap.ArenaAllocator.init(gpa),
         .queue = .{ .allocator = gpa, .io = io },
     };
     defer app.deinit();
@@ -397,6 +465,9 @@ fn deinit(self: *App) void {
     self.clearRestrictions();
     self.restrictions.deinit(self.gpa);
     if (debug_build) self.test_tab.deinit();
+    ChecklistTab.saveBeforeClosing(self);
+    self.checklist_tab.deinit();
+    self.mod_manager_tab.deinit();
     self.freeItemNames();
     self.gpa.free(self.game_path);
     self.gpa.free(self.out_path);
@@ -417,6 +488,7 @@ fn deinit(self: *App) void {
     for (self.queue.items.items) |m| self.queue.freeMessage(m);
     self.queue.items.deinit(self.gpa);
     self.check_arena.deinit();
+    self.auto_detect_arena.deinit();
     self.custom_presets.deinit();
     self.custom_preset_settings.deinit(self.gpa);
     self.custom_preset_arena.deinit();
@@ -477,7 +549,9 @@ fn bind(self: *App) AppError!void {
         .{ .name = "rando.copy_string", .f = onCopyString },
         .{ .name = "rando.reset", .f = onReset },
         .{ .name = "rando.browse.nup", .f = onBrowseNup },
-        .{ .name = "rando.longshot", .f = onLongshot },
+        .{ .name = "rando.auto_detect", .f = onAutoDetect },
+        .{ .name = AutoDetectBox.use_action, .f = onAutoDetectUse },
+        .{ .name = AutoDetectBox.cancel_action, .f = onAutoDetectCancel },
         .{ .name = "rando.browse.romfs", .f = onBrowseFolder },
         .{ .name = "rando.browse.out", .f = onBrowseFolder },
         .{ .name = "rando.browse.longshot", .f = onBrowseLaunchPath },
@@ -503,6 +577,8 @@ fn bind(self: *App) AppError!void {
         .{ .name = "rando.restrict_clear", .f = onRestrictClear },
         .{ .name = "rando.start_remove", .f = onStartRemove },
         .{ .name = "rando.start_clear", .f = onStartClear },
+        .{ .name = ErrorBox.ok_action, .f = onErrorBoxOk },
+        .{ .name = ErrorBox.copy_action, .f = onErrorBoxCopy },
     };
     inline for (actions) |action| r.actionBind(action.name, self, action.f);
     // the Randomize buttons: everything, each tab, each card (a setting group); bound from the setting table
@@ -528,6 +604,8 @@ fn bind(self: *App) AppError!void {
     self.theme_picker.pick(self.theme_index);
     self.applyWindowTheme();
     if (debug_build) TestSeedsTab.bindActions(self);
+    ChecklistTab.bindActions(self, try find(self.root, r.TabView, "tabs"));
+    ModManagerTab.bindActions(self);
 
     for (&settings.specs) |*s| {
         if (s.kind == .list) continue;
@@ -566,6 +644,7 @@ fn bind(self: *App) AppError!void {
     }
     _ = self.verifyGame();
     self.fillSeeds();
+    if (debug_build) UiScript.start(self);
 }
 
 /// Shows a setting's value in its control.
@@ -756,15 +835,15 @@ fn onPresetPicked(context: *anyopaque) void {
 fn onSavePreset(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const name = std.mem.trim(u8, self.preset_name_in.getText(), " \t");
     engine.custompresets.validatePresetName(name) catch {
-        self.messageBox("Save preset", "Type a name for your preset first (up to 40 characters, without |). It can't be Custom or the name of a built-in preset (Beginner, Standard, Expert, Race).");
+        self.messageBox("Save preset", "Type a name for your preset first (up to 40 characters, without |). It can't be Custom or the name of a built-in preset (Beginner, Standard, Expert, Hell, Race).");
         return;
     };
     const a = self.frame.allocator();
     const st = self.currentSettings(a) catch return;
     const settings_string = settings.toString(a, &st) catch return;
     const existed = self.custom_presets.indexOfName(name) != null;
-    _ = self.custom_presets.savePreset(name, settings_string) catch {
-        self.write("Couldn't save the preset (out of memory).");
+    _ = self.custom_presets.savePreset(name, settings_string) catch |err| {
+        self.reportError("Save preset", ErrorContext.make(err, "Custom presets", @src()).withDetail(name));
         return;
     };
     self.storeCustomPresets();
@@ -790,11 +869,15 @@ fn onDeletePreset(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 
 /// Writes custom_presets.toml (the log says when it can't).
 fn storeCustomPresets(self: *App) void {
-    const failure = engine.custompresets.save(self.frame.allocator(), &self.env, &self.custom_presets) catch {
-        self.write("Couldn't save custom_presets.toml (out of memory).");
+    const failure = engine.custompresets.save(self.frame.allocator(), &self.env, &self.custom_presets) catch |err| {
+        self.reportError("Couldn't save your presets", ErrorContext.make(err, "Custom presets", @src()).withDetail("custom_presets.toml"));
         return;
     };
-    if (failure) |reason| self.writeFmt("Couldn't save custom_presets.toml: {s}", .{reason});
+    if (failure) |reason| {
+        // why: custompresets.save gives the file error back as its name
+        const err = engine.error_messages.errorFromName(fsmod.FsError, reason) orelse error.SaveFailed;
+        self.reportError("Couldn't save your presets", ErrorContext.make(err, "Custom presets", @src()).withDetail("custom_presets.toml"));
+    }
 }
 
 const randomize_all_action = "rando.randomize.all";
@@ -1242,7 +1325,10 @@ fn onLaunchGame(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         .longshot = self.longshot_path,
         .emulator = self.emulator_path,
         .emulator_game = self.emulator_game_path,
-    }) catch return) {
+    }) catch |err| {
+        self.reportError("Launch Game", ErrorContext.make(err, "Launch Game", @src()).withDetail(out));
+        return;
+    }) {
         .ready => |ready| ready,
         .problem => |problem| {
             self.messageBox("Launch Game", problem);
@@ -1258,8 +1344,8 @@ fn onLaunchGame(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         }
     }
     if (plan.note.len > 0) self.write(plan.note);
-    engine.launcher.launch(&self.env, plan) catch {
-        self.messageBox("Launch Game", self.fmtZ("{s} couldn't be started.", .{plan.program}));
+    engine.launcher.launch(&self.env, plan) catch |err| {
+        self.reportError("Launch Game", ErrorContext.make(err, "Launch Game", @src()).withDetail(self.fmtZ("{s} couldn't be started.", .{plan.program})));
         return;
     };
     self.writeFmt("Launch Game: started {s} ({s}).", .{ plan.program, plan.kind.label() });
@@ -1280,6 +1366,9 @@ fn useLongshot(self: *App, quiet: bool) void {
     const mods = b.mods(a) catch return;
     self.env.fs.makePath(mods) catch |err| {
         self.writeFmt("Longshot: couldn't create {s}: {s}", .{ mods, @errorName(err) });
+        const context = ErrorContext.make(err, "Longshot", @src()).withDetail(self.fmtZ("Couldn't create {s}", .{mods}));
+        // the first start looks for Longshot by itself: no box then, only the log
+        if (quiet) self.logError(context) else self.reportError("Longshot", context);
         return;
     };
     self.out_in.setText(self.z(mods));
@@ -1303,8 +1392,85 @@ fn useLongshot(self: *App, quiet: bool) void {
     }
 }
 
-fn onLongshot(self: *App, _: ?r.Widget, _: [:0]const u8) void {
-    self.useLongshot(false);
+// ------------------------------------------------------------------------------------------------- Auto Detect
+
+/// What Auto Detect does with what it found: nothing to use, one folder to use right away, or several to choose from.
+const AutoDetectOutcome = enum {
+    none_found,
+    use_the_only_one,
+    let_the_player_choose,
+
+    fn forFoundCount(found_count: usize) AutoDetectOutcome {
+        return switch (found_count) {
+            0 => .none_found,
+            1 => .use_the_only_one,
+            else => .let_the_player_choose,
+        };
+    }
+};
+
+/// Auto Detect (next to the output folder's Browse): looks for every supported game and emulator mods folder
+/// (platform/modsfolders.zig). One found is used; several are listed in the Auto Detect box to choose from.
+fn onAutoDetect(self: *App, _: ?r.Widget, _: [:0]const u8) void {
+    _ = self.auto_detect_arena.reset(.retain_capacity);
+    self.auto_detect_found = &.{};
+    const found = engine.modsfolders.findModsFolders(self.auto_detect_arena.allocator(), &self.env) catch |err| {
+        self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail("Looking for game and emulator mods folders"));
+        return;
+    };
+    self.auto_detect_found = found;
+    switch (AutoDetectOutcome.forFoundCount(found.len)) {
+        .none_found => {
+            self.write("Auto Detect: no game or emulator mods folder was found.");
+            self.messageBox("Auto Detect", "No game or emulator was found on this computer.\n\nAuto Detect looks for Longshot (stable and Nightly), Triforce, Fritchii and Lichii where they install by default. Build or run the game once first, or choose the mods folder yourself with Browse:\n  - Longshot or Triforce: the mods folder next to the game's program\n  - an emulator: its load/0400486024DEC000 folder");
+        },
+        .use_the_only_one => self.useFoundModsFolder(found[0]),
+        .let_the_player_choose => {
+            self.writeFmt("Auto Detect: found {d} places seeds can go; choose one in the box.", .{found.len});
+            AutoDetectBox.show(self.frame.allocator(), self.window, found) catch |err| {
+                self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail("The list of folders found couldn't be shown (src/ui/pages/auto_detect.xml)"));
+            };
+        },
+    }
+}
+
+/// The Auto Detect box's Use This Folder (or a double-click on a row): uses the chosen folder and closes the box.
+fn onAutoDetectUse(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const row = AutoDetectBox.selectedRow(sender) orelse return;
+    if (row >= self.auto_detect_found.len) return;
+    AutoDetectBox.close(sender);
+    self.useFoundModsFolder(self.auto_detect_found[row]);
+}
+
+fn onAutoDetectCancel(_: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    AutoDetectBox.close(sender);
+}
+
+/// Writes seeds to `found`'s mods folder: makes the folder if the launcher hasn't yet, puts it in the output folder
+/// field, and fills an empty game field with the launcher's game file.
+fn useFoundModsFolder(self: *App, found: engine.modsfolders.FoundModsFolder) void {
+    const a = self.frame.allocator();
+    const description = AutoDetectBox.rowText(a, found) catch found.mods_folder;
+    self.env.fs.makePath(found.mods_folder) catch |err| {
+        self.writeFmt("Auto Detect: couldn't create {s}: {s}", .{ found.mods_folder, @errorName(err) });
+        self.reportError("Auto Detect", ErrorContext.make(err, "Auto Detect", @src()).withDetail(self.fmtZ("Couldn't create the mods folder of {s}", .{description})));
+        return;
+    };
+    self.out_in.setText(self.z(found.mods_folder));
+    self.pathChanged(.output, found.mods_folder);
+    self.writeFmt("Auto Detect: seeds go to {s}.", .{description});
+    if (engine.modsfolders.switchesModsOffByRenaming(a, &self.env, found.mods_folder)) {
+        self.write("  Older randomizer seeds there are switched off (renamed with _ in front) when you generate a new one.");
+    }
+    if (std.mem.trim(u8, self.game_path, " \t").len > 0) return;
+    var game_file = found.game_file;
+    if (found.launcher == .longshot_stable and !self.env.fs.isFile(game_file)) {
+        game_file = engine.longshot.launcherNup(a, &self.env) catch "";
+    }
+    if (game_file.len == 0 or !self.env.fs.isFile(game_file)) return;
+    self.romfs_in.setText(self.z(game_file));
+    self.pathChanged(.game, game_file);
+    self.writeFmt("Auto Detect: game file taken from {s}: {s}", .{ found.launcher.displayName(), game_file });
 }
 
 /// Hashes exefs/main (in the .nup, or next to the romfs folder) and shows the result (green = supported). The result
@@ -1344,7 +1510,11 @@ fn verifyGame(self: *App) engine.gamecheck.GameCheck {
 
 fn requireGame(self: *App) bool {
     const g = self.verifyGame();
-    if (!g.ok) self.messageBox(if (g.status != .missing) "Game version not supported" else "exefs not found", g.message);
+    if (!g.ok) {
+        // a game that isn't there, or isn't the version the randomizer supports
+        const err: anyerror = if (g.status == .missing) error.FileNotFound else error.UnsupportedVersion;
+        self.reportError(if (g.status != .missing) "Game version not supported" else "exefs not found", ErrorContext.make(err, "Game check", @src()).withDetail(g.message));
+    }
     return g.ok;
 }
 
@@ -1356,7 +1526,7 @@ fn onOpenFolder(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     }
     const opener: []const u8 = engine.host.folder_opener_command;
     _ = std.process.spawn(self.io, .{ .argv = &.{ opener, out }, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore }) catch |err| {
-        self.messageBox("Output", self.fmtZ("Couldn't open the folder:\n{s}", .{@errorName(err)}));
+        self.reportError("Couldn't open the folder", ErrorContext.make(err, "Open Folder", @src()).withDetail(out));
     };
 }
 
@@ -1397,7 +1567,8 @@ fn checkPaths(self: *App, need_out: bool) ?CheckedPaths {
     const is_nup = engine.gamefiles.isNup(self.env.fs, romfs);
     const found = engine.gamefiles.findRomfs(self.env.fs, a, romfs) catch null;
     if (!is_nup and (romfs.len == 0 or !self.env.fs.isDir(romfs) or found == null)) {
-        self.messageBox("Game", "Choose your game's .nup file or its extracted romfs folder.\n(A romfs folder holds Pack/ZsDic.pack.zs and a Banc folder.)");
+        const why = if (romfs.len == 0) "No game is chosen yet." else if (!self.env.fs.exists(romfs)) self.fmtZ("{s} doesn't exist.", .{romfs}) else self.fmtZ("{s} is not the game's .nup file or romfs folder.", .{romfs});
+        self.reportError("Game", ErrorContext.make(error.FileNotFound, "Game files", @src()).withDetail(self.fmtZ("{s}\nChoose your game's .nup file or its extracted romfs folder (a romfs folder holds Pack/ZsDic.pack.zs and a Banc folder).", .{why})));
         return null;
     }
     if (need_out) {
@@ -1470,6 +1641,9 @@ fn startJobWithPlan(self: *App, kind: @FieldType(Job, "kind"), game: []const u8,
         const restrictions = a.alloc([]const u8, req.settings.itemRestrictions().len) catch return self.jobFailed(job);
         for (req.settings.itemRestrictions(), 0..) |entry, i| restrictions[i] = a.dupe(u8, entry) catch return self.jobFailed(job);
         copy.settings.set(.item_restrictions, .{ .list = restrictions });
+        const start_items = a.alloc([]const u8, req.settings.startingInventory().len) catch return self.jobFailed(job);
+        for (req.settings.startingInventory(), 0..) |entry, i| start_items[i] = a.dupe(u8, entry) catch return self.jobFailed(job);
+        copy.settings.set(.starting_inventory, .{ .list = start_items });
         // a rebuilt test seed's chosen placements, too
         const placements = a.alloc(engine.seedinfo.TestPlacement, req.test_placements.len) catch return self.jobFailed(job);
         for (req.test_placements, 0..) |placement, i| placements[i] = .{
@@ -1482,12 +1656,31 @@ fn startJobWithPlan(self: *App, kind: @FieldType(Job, "kind"), game: []const u8,
     self.busy = true;
     self.gen_btn.setEnabled(false);
     if (debug_build) self.test_tab.setBusy(true);
-    self.worker = std.Thread.spawn(.{}, workerMain, .{job}) catch {
+    self.worker = std.Thread.spawn(.{}, workerMain, .{job}) catch |err| {
         self.busy = false;
         self.gen_btn.setEnabled(true);
         if (debug_build) self.test_tab.setBusy(false);
         self.write("ERROR: the worker thread could not be started");
+        self.reportError(jobFailureTitle(job), ErrorContext.make(err, jobComponent(job), @src()).withDetail("The worker thread could not be started."));
         return self.jobFailed(job);
+    };
+}
+
+/// The part of the randomizer a job is (the error box and the error log).
+fn jobComponent(job: *const Job) []const u8 {
+    return switch (job.kind) {
+        .scan => "Game scan",
+        .generate => if (job.request.rebuild) "Seed rebuild" else "Seed generation",
+        .test_seed => "Test seed",
+    };
+}
+
+/// The error box's title when a job fails.
+fn jobFailureTitle(job: *const Job) []const u8 {
+    return switch (job.kind) {
+        .scan => "The game couldn't be read",
+        .generate => if (job.request.rebuild) "Rebuild failed" else "Generation failed",
+        .test_seed => "Test seed failed",
     };
 }
 
@@ -1497,7 +1690,8 @@ fn jobFailed(self: *App, job: *Job) void {
 }
 
 /// Opens (or re-uses) the scanned game. Runs on the worker.
-fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
+fn ensureWorld(self: *App, job: *const Job, progress: *engine.Progress) bool {
+    const game = job.game;
     if (self.world != null and std.mem.eql(u8, self.world_path, game)) return true;
     if (self.world) |w| {
         w.deinit(); // release the previous .nup
@@ -1505,15 +1699,17 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
     }
     if (engine.gamefiles.isNup(self.env.fs, game)) self.queue.pushText(.log, self.fmtWorker("Reading the game from {s}", .{game}));
     self.world = engine.world.World.init(self.gpa, self.env.fs, game, progress) catch |err| {
-        self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+        // every job scans the game first: a failure here is the game's, whatever the job was
+        self.queue.pushFailure("The game couldn't be read", ErrorContext.make(err, "Game scan", @src()), if (progress.failureMessage().len > 0) progress.failureMessage() else game);
         return false;
     };
     const path_copy = self.gpa.dupe(u8, game) catch return false;
     self.gpa.free(self.world_path);
     self.world_path = path_copy;
 
-    // the location names, sorted, for the exclusion list
     const w = self.world.?;
+    self.extractItemIconsOnce(w);
+    // the location names, sorted, for the exclusion list
     const names = self.gpa.alloc([]u8, w.locations.items.len) catch return true;
     for (w.locations.items, 0..) |l, i| names[i] = self.gpa.dupe(u8, l.name) catch return true;
     std.mem.sort([]u8, names, {}, struct {
@@ -1522,6 +1718,7 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
         }
     }.less);
     self.queue.push(.{ .kind = .locations, .list = names });
+    if (locationAreaList(self.gpa, w)) |names_and_areas| self.queue.push(.{ .kind = .location_areas, .list = names_and_areas }) else |_| {}
     if (itemNamesForRestrictions(self.gpa, w)) |item_names| self.queue.push(.{ .kind = .items, .list = item_names }) else |_| {}
     if (debug_build) {
         // the Test Seeds tab's drop-downs: every string copied, so they outlive this game (teststart.buildCatalog)
@@ -1538,6 +1735,49 @@ fn ensureWorld(self: *App, game: []const u8, progress: *engine.Progress) bool {
     }
     self.queue.pushText(.log, self.fmtWorker("Found {d} item locations.", .{w.locations.items.len}));
     return true;
+}
+
+/// The Checklist tab's item icons, taken from the scanned game into the cache folder the first time (game/itemicons.zig;
+/// later scans find them there). Runs on the worker, before the location areas are sent, so the tab finds the icons
+/// when it hears of the scan. A failure only leaves the tab with its text buttons, so it is said in the log.
+fn extractItemIconsOnce(self: *App, w: *engine.world.World) void {
+    const folder = engine.itemicons.cacheFolder(self.gpa, self.env.app_dir) catch return;
+    defer self.gpa.free(folder);
+    if (engine.itemicons.iconsReady(self.gpa, self.env.fs, folder)) return;
+    var progress = engine.Progress.silent();
+    // the workers allocate their pictures at the same time, so they share the thread-safe allocator
+    const written = engine.itemicons.extractItemIcons(std.heap.smp_allocator, self.env.fs, w, folder, engine.itemicons.max_icon_side, &progress) catch |err| {
+        self.queue.pushText(.log, self.fmtWorker("Checklist: the item icons couldn't be taken from the game ({s}); the tracker shows names instead.", .{@errorName(err)}));
+        return;
+    };
+    self.queue.pushText(.log, self.fmtWorker("Checklist: {d} item icons taken from the game.", .{written}));
+}
+
+/// For the Checklist tab, three strings per location: its name, its hint area key (generator/hints.zig; "" for
+/// none) and the actor hashes of its placed object in the stages, in decimal, separated by "," ("" for an event,
+/// shop or NPC check): Track save looks for them among the save's removed objects. Allocated with `allocator`.
+fn locationAreaList(allocator: Allocator, w: *engine.world.World) error{OutOfMemory}![][]u8 {
+    const list = try allocator.alloc([]u8, w.locations.items.len * 3);
+    var filled: usize = 0;
+    errdefer {
+        for (list[0..filled]) |text| allocator.free(text);
+        allocator.free(list);
+    }
+    for (w.locations.items) |*location| {
+        list[filled] = try allocator.dupe(u8, location.name);
+        filled += 1;
+        list[filled] = try allocator.dupe(u8, engine.hints.areaOf(location) orelse "");
+        filled += 1;
+        var object_keys: std.ArrayList(u8) = .empty;
+        defer object_keys.deinit(allocator);
+        for (location.stage_refs) |stage_ref| {
+            if (object_keys.items.len > 0) try object_keys.append(allocator, ',');
+            try object_keys.print(allocator, "{d}", .{stage_ref.hash});
+        }
+        list[filled] = try allocator.dupe(u8, object_keys.items);
+        filled += 1;
+    }
+    return list;
 }
 
 /// The drop-down's items for Item Restrictions: every check's own item except junk, and the Progressive lines, by
@@ -1585,19 +1825,19 @@ fn workerMain(job: *Job) void {
         self.gpa.destroy(job);
     }
     var progress = engine.Progress{ .context = &self.queue, .write_fn = queueLine };
-    if (!self.ensureWorld(job.game, &progress)) return;
+    if (!self.ensureWorld(job, &progress)) return;
     switch (job.kind) {
         .scan => self.queue.pushText(.log, "Scan complete."),
         .test_seed => {
             const a = job.arena.allocator();
             var problem = engine.testseed.Problem{};
             const prepared = engine.testseed.prepare(a, self.env.fs, job.plan_text, job.request.settings, job.request.game_path, job.request.out_dir, &problem) catch |err| {
-                self.queue.pushText(.failed, if (err == error.InvalidPlan) self.fmtWorker("test plan: {s}", .{problem.message}) else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, "Test seed", @src()), if (err == error.InvalidPlan) self.fmtWorker("test plan: {s}", .{problem.message}) else "");
                 return;
             };
             for (prepared.notes) |note| self.queue.pushText(.log, note);
             const result = engine.generator.generate(self.gpa, a, &self.env, prepared.request, self.world, &progress) catch |err| {
-                self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, "Test seed", @src()), progress.failureMessage());
                 return;
             };
             self.queue.pushText(.log, self.fmtWorker("Test seed {s} written to {s}. Start a NEW game in it to get the test start.", .{ result.seed, result.mod_root }));
@@ -1609,7 +1849,7 @@ fn workerMain(job: *Job) void {
         },
         .generate => {
             const result = engine.generator.generate(self.gpa, job.arena.allocator(), &self.env, job.request, self.world, &progress) catch |err| {
-                self.queue.pushText(.failed, if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err));
+                self.queue.pushFailure(jobFailureTitle(job), ErrorContext.make(err, jobComponent(job), @src()), progress.failureMessage());
                 return;
             };
             const list = self.gpa.alloc([]u8, 3) catch return;
@@ -1621,6 +1861,17 @@ fn workerMain(job: *Job) void {
     }
 }
 
+/// Scans the game without asking anything (the Checklist tab's areas): true when the scan started. Nothing happens
+/// while the worker is busy, when the game was scanned already, or when the game's path isn't usable.
+pub fn startQuietScan(self: *App) bool {
+    if (self.busy or self.world != null) return false;
+    if (!self.verifyGame().ok) return false;
+    const romfs = engine.gamefiles.cleanPath(self.frame.allocator(), self.romfs_in.getText()) catch return false;
+    if (romfs.len == 0) return false;
+    self.startJob(.scan, romfs, null);
+    return self.busy;
+}
+
 fn onScan(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const paths = self.checkPaths(false) orelse return;
     if (!self.requireGame()) return;
@@ -1630,6 +1881,8 @@ fn onScan(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const paths = self.checkPaths(true) orelse return;
     if (!self.requireGame()) return;
+    // mods switched on in the Mod Manager that conflict stop the seed here (the resolver opens)
+    if (!ModManagerTab.allowsGeneration(self)) return;
     const a = self.frame.allocator();
     const st = self.currentSettings(a) catch return;
     // why: every Generate makes a new seed. A seed number that was already made (this session, or a seed folder in
@@ -1659,6 +1912,9 @@ fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 /// The UI thread's pump: the working bar, and the worker's messages.
 fn poll(self: *App, _: r.Timer) void {
     _ = self.frame.reset(.retain_capacity);
+    ChecklistTab.update(self, .timer_ticked);
+    ModManagerTab.update(self, .timer_ticked);
+    if (debug_build) UiScript.tick(self);
     if (self.busy) {
         // a gentle back-and-forth "working" bar
         self.phase += 0.08;
@@ -1685,6 +1941,7 @@ fn poll(self: *App, _: r.Timer) void {
                 self.fillRestrictionItems();
                 self.fillExclusions();
             },
+            .location_areas => ChecklistTab.takeLocationAreas(self, m.list),
             .catalog => if (debug_build) {
                 if (m.catalog) |box| {
                     self.test_tab.takeCatalog(self, box.arena, box.catalog);
@@ -1708,12 +1965,15 @@ fn poll(self: *App, _: r.Timer) void {
                 self.writeFmt("Seed {s} written to {s}", .{ seed, m.list[1] });
                 self.messageBox("Mod created", self.fmtZ("{s}\n\nSettings string:\n{s}", .{ m.list[1], m.list[2] }));
                 self.fillSeeds();
+                // the new seed joins the Mod Manager's list (merged with the mods switched on there)
+                ModManagerTab.adoptNewSeed(self, m.list[1]);
             },
             .failed => {
+                const context = (m.error_context orelse ErrorContext.make(error.GenerationFailed, "Seed generation", @src())).withDetail(m.text);
                 const first_line = m.text[0 .. std.mem.indexOfScalar(u8, m.text, '\n') orelse m.text.len];
-                self.writeFmt("ERROR: {s}", .{first_line});
+                if (first_line.len > 0) self.writeFmt("ERROR: {s}", .{first_line}) else self.writeFmt("ERROR: {s} ({s})", .{ context.component, @errorName(context.err) });
                 self.progress_bar.setValue(0.0);
-                self.messageBox("Generation failed", m.text[0..@min(m.text.len, 2000)]);
+                self.reportError(if (m.failure_title.len > 0) m.failure_title else "Generation failed", context);
             },
             .idle => {
                 self.busy = false;
@@ -1727,6 +1987,10 @@ fn poll(self: *App, _: r.Timer) void {
 // --------------------------------------------------------------------------------------- seeds and saves
 
 fn fillSeeds(self: *App) void {
+    // the seed list changes when a seed is made, played or rebuilt: the Checklist follows the seed switched on, and
+    // the Mod Manager the seeds' folders (they are renamed when switched)
+    defer ChecklistTab.update(self, .active_seed_may_have_changed);
+    defer ModManagerTab.seedsMayHaveChanged(self);
     self.seeds_list.clearItems();
     for (self.seed_rows.items) |s| self.gpa.free(s);
     self.seed_rows.clearRetainingCapacity();
@@ -1735,7 +1999,7 @@ fn fillSeeds(self: *App) void {
     const a = arena.allocator();
     const out = std.mem.trim(u8, self.out_path, " \t");
     const target = (if (out.len > 0) engine.saves.targetFor(a, &self.env, out) catch null else null) orelse {
-        self.saves_lab.setText("Choose a Longshot mods folder or an emulator's load/0400486024DEC000 folder as the output folder to see its seeds.");
+        self.saves_lab.setText("Choose a Longshot or Triforce mods folder or an emulator's load/0400486024DEC000 folder as the output folder to see its seeds (Auto Detect, next to Browse, finds them).");
         return;
     };
     var owners: std.ArrayList([]const u8) = .empty;
@@ -1786,7 +2050,10 @@ fn onRebuildSelected(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         self.messageBox("Rebuild Seed", "That seed's folder wasn't found; click Refresh.");
         return;
     };
-    const info = switch (engine.generator.checkRebuild(a, self.env.fs, folder) catch return) {
+    const info = switch (engine.generator.checkRebuild(a, self.env.fs, folder) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail(folder));
+        return;
+    }) {
         .ready => |ready| ready,
         .not_a_seed => {
             self.messageBox("Rebuild Seed", self.fmtZ("{s} has no readable settings.txt, so it can't be made again.", .{folder}));
@@ -1798,20 +2065,20 @@ fn onRebuildSelected(self: *App, _: ?r.Widget, _: [:0]const u8) void {
             return;
         },
     };
-    var st = engine.settings.fromString(a, info.settings_string) catch {
-        self.messageBox("Rebuild Seed", "That seed's settings string can't be read by this version.");
+    var st = engine.settings.fromString(a, info.settings_string) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail("That seed's settings string can't be read by this version."));
         return;
     };
     engine.settings.keepSettingsOutsideString(&st, &self.st);
-    const test_placements = engine.seedinfo.parseTestPlacements(a, info.test_placements) catch {
-        self.messageBox("Rebuild Seed", "That seed's test placements can't be read.");
+    const test_placements = engine.seedinfo.parseTestPlacements(a, info.test_placements) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed rebuild", @src()).withDetail("That seed's test placements can't be read."));
         return;
     };
     // why: a switched-off seed is switched on first, so the rebuild goes into its own folder (with its stored
     // saves) and not into a new one next to it
     var msg = engine.saves.Messages{ .allocator = a };
-    const active_folder = engine.saves.switchOn(a, &self.env, target, seed_name, &msg) catch {
-        self.messageBox("Rebuild Seed", if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on.");
+    const active_folder = engine.saves.switchOn(a, &self.env, target, seed_name, &msg) catch |err| {
+        self.reportError("Rebuild Seed", ErrorContext.make(err, "Seed saves", @src()).withDetail(if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on."));
         self.fillSeeds();
         return;
     };
@@ -1838,21 +2105,23 @@ fn onPlaySeed(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
 
 fn playSeed(self: *App, index: i32) void {
     if (self.busy or index < 0 or index >= self.seed_rows.items.len) return;
+    self.playSeedNamed(self.seed_rows.items[@intCast(index)]);
+}
+
+/// Play This Seed for seed `seed_name` (GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (the
+/// seed list's Play button, and a seed ticked on the Mod Manager tab).
+pub fn playSeedNamed(self: *App, seed_name: []const u8) void {
+    if (self.busy) return;
     var arena = std.heap.ArenaAllocator.init(self.gpa);
     defer arena.deinit();
     const a = arena.allocator();
     const target = (engine.saves.targetFor(a, &self.env, std.mem.trim(u8, self.out_path, " \t")) catch null) orelse return;
-    const name = a.dupe(u8, self.seed_rows.items[@intCast(index)]) catch return;
+    const name = a.dupe(u8, seed_name) catch return;
     var msg = engine.saves.Messages{ .allocator = a };
-    const result = if (self.st.flag(.per_seed_saves))
-        engine.saves.play(a, &self.env, target, name, &msg)
-    else blk: {
-        _ = engine.saves.switchOn(a, &self.env, target, name, &msg) catch |err| break :blk err;
-        msg.add("Per-Seed Saves is off: saves not changed", .{}) catch {};
-        break :blk {};
-    };
-    result catch {
-        self.messageBox("Play This Seed", if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on.");
+    // every seed keeps its own save slots (Per-Seed Saves was a setting until 0.8.6)
+    const result = engine.saves.play(a, &self.env, target, name, &msg);
+    result catch |err| {
+        self.reportError("Play This Seed", ErrorContext.make(err, "Seed saves", @src()).withDetail(if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on."));
         self.fillSeeds();
         return;
     };
@@ -1896,15 +2165,26 @@ fn save(self: *App) bool {
         .longshot = self.longshot_path,
         .emulator = self.emulator_path,
         .emulator_game = self.emulator_game_path,
-    }, .{ .theme = themes.themes[self.theme_index].value }) catch return false;
+    }, .{ .theme = themes.themes[self.theme_index].value }) catch |save_err| {
+        self.warnSettingsNotSaved(ErrorContext.make(save_err, "Settings", @src()));
+        return false;
+    };
     if (err) |e| {
-        if (!self.save_warned) {
-            self.save_warned = true;
-            self.writeFmt("Couldn't save user_settings.toml: {s}", .{e});
-        }
+        // why: usersettings.save gives the file error back as its name
+        const file_err = engine.error_messages.errorFromName(fsmod.FsError, e) orelse error.SaveFailed;
+        self.warnSettingsNotSaved(ErrorContext.make(file_err, "Settings", @src()));
         return false;
     }
     return true;
+}
+
+/// The settings are saved on every change: a file that can't be written is shown once, then only logged.
+fn warnSettingsNotSaved(self: *App, context: ErrorContext) void {
+    const with_file = context.withDetail("user_settings.toml (next to the program) couldn't be saved: your settings will be lost when the window closes.");
+    if (self.save_warned) return self.logError(with_file);
+    self.save_warned = true;
+    self.writeFmt("Couldn't save user_settings.toml: {s}", .{@errorName(context.err)});
+    self.reportError("Couldn't save your settings", with_file);
 }
 
 /// The reason the window couldn't open (for the message box `main` shows).
