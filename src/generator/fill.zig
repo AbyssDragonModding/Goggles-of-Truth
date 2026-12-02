@@ -32,6 +32,9 @@ pub const FillError = error{
 /// Items a shuffled shelf may not sell. Shop_Rando_ shelves are bought once (pickups.zig), as in OotrR; the token
 /// stays off shelves, and so do the rewards. (Progressive items can't go on a shelf either: Plan.allowed.)
 pub const shop_forbidden = [_][]const u8{"Token_Gold"} ++ rewards;
+/// Fire, Ice and Light Arrows: each is a bow of its own in the game, so they only go where the Bow is needed first
+/// (Plan.markSpotsThatNeedTheBow)
+pub const magic_arrows = [_][]const u8{ "Arrow_Fire", "Arrow_Ice", "Arrow_Light" };
 /// OotrR: every shuffled shelf costs 10 rupees
 pub const shop_price: i64 = 10;
 /// Shelves whose purchase the game needs: at least one copy of each stays on sale. The Deku Shield and the tunics
@@ -150,16 +153,25 @@ const start_with_bonus = [_]BonusItem{
 /// purchase hands over the next tier, generator/progressive_pickups.zig) can; the other big chests and the invisible
 /// ones can't. See logic/progressive.zig.
 pub fn canGiveProgressive(st: *const Settings, loc: *const world_mod.Location) bool {
+    // Dampé's dig spots: their hand-over is made by the tour's flow edit (qol.dampePrizeAtShieldGrave), after the
+    // progressive hand-overs are branched, so it can only give one item
+    if (loc.category == .dig) return false;
     return loc.kind == .event or loc.kind == .shop or isGroundSpot(loc) or world_mod.chestCanCheckOwned(loc, st.flag(.chest_size_matches));
 }
 
-/// An item lying in the world: a freestanding spot, a rupee spot, a boss Heart Container spot or a Gold Skulltula's
-/// drop. A progressive item there is its line's own pickup (logic/progressive.zig Chain.ground_pickup_item).
+/// An item lying in the world: a freestanding spot, a rupee spot, a boss Heart Container spot, a Gold Skulltula's
+/// or a pot's drop. A progressive item there is its line's own pickup (logic/progressive.zig Chain.ground_pickup_item).
 pub fn isGroundSpot(loc: *const world_mod.Location) bool {
     return switch (loc.kind) {
-        .freestanding, .rupee, .heart_container, .gs => true,
+        .freestanding, .rupee, .heart_container, .gs, .pot => true,
         .chest, .event, .shop => false,
     };
+}
+
+/// A spot whose item is a token-based pickup (a Gold Skulltula's drop, patches.zig): it refuses the junk with no
+/// pickup of its own (Plan.gsRefuses). A pot drops an ordinary world pickup, which any item has.
+pub fn dropsTokenPickup(loc: *const world_mod.Location) bool {
+    return loc.kind == .gs;
 }
 
 /// The upgrade line of a progressive item, or null for any other item.
@@ -214,6 +226,17 @@ comptime {
 }
 
 /// Small Keys as key rings (Any Dungeon, Overworld, Anywhere).
+/// Does this seed start as adult Link? Starting Age: Random is drawn from the seed with a stream of its own, so it
+/// never changes other choices. The generator asks it before the fill too (Kokiri Forest is Open on adult starts).
+pub fn startsAsAdult(st: *const Settings, seed_key: []const u8) bool {
+    const mode = st.choice(.starting_age);
+    if (std.mem.eql(u8, mode, "adult")) return true;
+    if (!std.mem.eql(u8, mode, "random")) return false;
+    var key_buf: [1024]u8 = undefined;
+    var rng = Rng.fromText(std.fmt.bufPrint(&key_buf, "starting_age|{s}", .{seed_key}) catch seed_key);
+    return rng.below(2) == 1;
+}
+
 pub fn keyRingMode(st: *const Settings) bool {
     return st.is(.small_keys, "any_dungeon") or st.is(.small_keys, "overworld") or st.is(.small_keys, "anywhere");
 }
@@ -285,6 +308,9 @@ pub const Plan = struct {
     /// spots that need bombs or the Megaton Hammer to get at (a bombable rock or wall): the first Bomb Bag never goes
     /// there (markSpotsBehindBombRocks)
     behind_bomb_rock: []bool,
+    /// spots the logic can only reach with the Bow: the only spots that take Fire, Ice or Light Arrows
+    /// (markSpotsThatNeedTheBow)
+    needs_the_bow: []bool,
     start_locs: []bool,
     /// Barren Dungeons: shuffled spots in a barren dungeon, which hold rupees only (barrenRefuses)
     barren: []bool,
@@ -338,6 +364,7 @@ pub const Plan = struct {
             .user_excluded = try boolArray(allocator, n),
             .restricted = try boolArray(allocator, n),
             .behind_bomb_rock = try boolArray(allocator, n),
+            .needs_the_bow = try boolArray(allocator, n),
             .restrictions = .empty,
             .restriction_problems = .empty,
             .start_locs = try boolArray(allocator, n),
@@ -428,6 +455,7 @@ pub const Plan = struct {
         @memcpy(self.user_excluded, self.excluded);
         try self.resolveItemRestrictions();
         try self.markSpotsBehindBombRocks();
+        try self.markSpotsThatNeedTheBow();
         try self.chooseBarrenDungeons();
         return self;
     }
@@ -513,6 +541,39 @@ pub const Plan = struct {
         }
     }
 
+    /// The base rule "Fire, Ice and Light Arrows only after the Bow" (0.8.6 report: magic arrows found first let Link
+    /// shoot without the Bow). Why: the game's own item table makes each magic arrow a bow of its own (PouchActorInfo
+    /// Item_Arrow_*: WeaponType Bow, ShootableActor NormalArrow), and its pause-menu slot has no Bow check, because
+    /// the normal game always gives the Bow first. So the arrows only go where the logic needs the Bow to get them: a
+    /// shuffled spot qualifies when the logic can't reach it with every item except the Bow.
+    fn markSpotsThatNeedTheBow(self: *Self) FillError!void {
+        const allocator = self.allocator;
+        var everything_but_the_bow = logic.State.init(allocator, self.world.items.count(), &self.options) catch return error.OutOfMemory;
+        defer everything_but_the_bow.deinit(allocator);
+        for (0..logic.item_count) |index| {
+            const item: logic.Item = @fromBackingInt(@intCast(index));
+            if (item == .Range_Bow) continue;
+            // enough copies for every tier and every token count
+            const copies: usize = if (item == .Token_Gold) 100 else 3;
+            for (0..copies) |_| everything_but_the_bow.addKeepingCache(item.id());
+        }
+        everything_but_the_bow.clearCache();
+        for (self.shuffled.items) |i| {
+            if (!logic.check(&everything_but_the_bow, self.rules[i])) self.needs_the_bow[i] = true;
+        }
+    }
+
+    /// Does a new game start with the Bow (Starting Inventory)? Then the magic arrows may go anywhere.
+    fn startsWithTheBow(self: *const Self) bool {
+        for (self.start_inventory) |item| if (std.mem.eql(u8, self.itemName(item), @tagName(logic.Item.Range_Bow))) return true;
+        return false;
+    }
+
+    /// Fire, Ice or Light Arrows, which the game lets Link shoot on their own (markSpotsThatNeedTheBow).
+    fn isMagicArrow(self: *const Self, item: ItemId) bool {
+        return inList(self.itemName(item), &magic_arrows);
+    }
+
     /// Does a new game start with a Bomb Bag (Starting Inventory)?
     fn startsWithBombBag(self: *const Self) bool {
         for (self.start_inventory) |item| if (self.isFirstBombBag(item)) return true;
@@ -545,14 +606,7 @@ pub const Plan = struct {
 
     /// Starting Age: Random is drawn from the seed with a stream of its own, so it never changes other choices.
     fn chooseStartingAge(self: *Self) void {
-        const mode = self.st.choice(.starting_age);
-        if (std.mem.eql(u8, mode, "adult")) {
-            self.options.start_adult = true;
-        } else if (std.mem.eql(u8, mode, "random")) {
-            var key_buf: [1024]u8 = undefined;
-            var rng = Rng.fromText(std.fmt.bufPrint(&key_buf, "starting_age|{s}", .{self.seed_key}) catch self.seed_key);
-            self.options.start_adult = rng.below(2) == 1;
-        }
+        self.options.start_adult = startsAsAdult(self.st, self.seed_key);
     }
 
     /// Starting Inventory: the chosen items (settings/startinventory.zig) as the logic counts them, and one copy of
@@ -737,6 +791,15 @@ pub const Plan = struct {
             // starts with a bag (Starting Inventory)
             if (self.behind_bomb_rock[location_index] and self.isFirstBombBag(item) and !self.startsWithBombBag()) {
                 return std.fmt.allocPrint(allocator, "\"{s}\" can't hold \"{s}\": it is behind a bombable rock, so it would need bombs to get the Bomb Bag", .{ request.location, request.item }) catch error.OutOfMemory;
+            }
+            // why refused: a dungeon's own map, compass or key outside it counts for nothing (the game credits the
+            // dungeon Link is in): a test plan put a compass at Dampé's tour and it was never found
+            if (!ownDungeonItemFitsLocation(self.location(location_index), self.itemName(item))) {
+                return std.fmt.allocPrint(allocator, "\"{s}\" can't hold \"{s}\": a dungeon's own map, compass or key only counts in its own dungeon (boss keys, maps and compasses in its chests); set Maps & Compasses or the keys to Anywhere to place them elsewhere", .{ request.location, request.item }) catch error.OutOfMemory;
+            }
+            // why refused: magic arrows found before the Bow let Link shoot without it (markSpotsThatNeedTheBow)
+            if (!self.needs_the_bow[location_index] and self.isMagicArrow(item) and !self.startsWithTheBow()) {
+                return std.fmt.allocPrint(allocator, "\"{s}\" can't hold \"{s}\": magic arrows only go where the Bow is needed first, or the game would let you shoot them without a Bow", .{ request.location, request.item }) catch error.OutOfMemory;
             }
             // why refused: a test plan that forbids and places the same pair contradicts itself
             if (self.isRestricted(location_index, item)) {
@@ -1004,6 +1067,8 @@ pub const Plan = struct {
             .freestanding => st.flag(.shuffle_freestanding),
             .rupee => st.flag(.shuffle_rupees),
             .heart_container => st.flag(.shuffle_heart_containers),
+            .pot => st.flag(.shuffle_pots),
+            .dig => st.flag(.shuffle_dampe_dig_spots),
             .chest => true,
             else => false,
         };
@@ -1243,6 +1308,20 @@ pub const Plan = struct {
         return false;
     }
 
+    /// May `loc` hold a dungeon's own item (`name` "<item>@<dungeon>": its map, compass or keys as the game's generic
+    /// ones)? Only inside that dungeon: the game credits a generic map, compass or key to the dungeon Link is in, so
+    /// anywhere else it counts for nothing (0.8.6 report: a compass at Dampé's gravedigging tour was never found).
+    /// Boss keys, maps and compasses only count when a chest's opening gives them (qol.zig
+    /// patchSmallChestDungeonItems); a pickup only puts them in the pouch.
+    pub fn ownDungeonItemFitsLocation(loc: *const Location, name: []const u8) bool {
+        const at = std.mem.indexOfScalar(u8, name, '@') orelse return true;
+        const dungeon = loc.dungeon orelse return false;
+        if (!std.mem.eql(u8, dungeon, name[at + 1 ..])) return false;
+        const dtype = dungeonItemType(name);
+        if (dtype == .boss_keys or dtype == .maps_compasses) return loc.kind == .chest;
+        return true;
+    }
+
     /// May shuffled location `i` receive `item`?
     pub fn allowed(self: *Self, i: usize, item: ItemId) FillError!bool {
         const st = self.st;
@@ -1254,6 +1333,7 @@ pub const Plan = struct {
         if (self.barren[i] and self.barrenRefuses(i, item)) return false;
         if (self.isRestricted(i, item)) return false;
         if (self.behind_bomb_rock[i] and self.isFirstBombBag(item)) return false;
+        if (!self.needs_the_bow[i] and self.isMagicArrow(item) and !self.startsWithTheBow()) return false;
         const own_dungeon = std.mem.indexOfScalar(u8, name, '@');
         // Skip Child Zelda's start checks take any item except own-dungeon items: one a save default can hold is set
         // in the new save, any other is handed over when the game starts (faststart.giveAtStart)
@@ -1272,7 +1352,11 @@ pub const Plan = struct {
             if (std.mem.eql(u8, mode, "any_dungeon") and loc.dungeon == null) return false;
             if (std.mem.eql(u8, mode, "overworld") and loc.dungeon != null) return false;
         }
-        if (loc.kind == .gs and try self.gsRefuses(item)) return false;
+        if (dropsTokenPickup(loc) and try self.gsRefuses(item)) return false;
+        // Dampé's dig spots hand their item over with the tour's own hand-over call, which creates the named actor in
+        // Link's hands: an Ocarina's Item_ actor is the equipment Link wears, which crashed a hand-over (patches.zig
+        // writePatches says why), and the dig spots have no display-actor swap
+        if (loc.category == .dig and World.wornEquipmentBase(name) != null) return false;
         // a barren dungeon's boss spot and song spot take junk like any other spot, and their displaced reward or
         // song goes to an ordinary spot (chooseBarrenDungeons)
         const is_reward_loc = loc.category == .reward and !self.barren[i];
@@ -1292,15 +1376,7 @@ pub const Plan = struct {
             const forest = loc.region != null and logic.isForestRegion(loc.region.?);
             if (!isDekuSlingshotChest(loc, &self.world.items) and (loc.dungeon != null or !forest)) return false;
         }
-        if (own_dungeon) |at| {
-            // dungeon items stay in their own dungeon
-            const dungeon = loc.dungeon orelse return false;
-            if (!std.mem.eql(u8, dungeon, name[at + 1 ..])) return false;
-            // Boss keys, maps and compasses only count for the dungeon when a chest's opening gives them (qol.zig
-            // patchSmallChestDungeonItems); a pickup only puts them in the pouch.
-            if (dtype == .boss_keys or dtype == .maps_compasses) return loc.kind == .chest;
-            return true;
-        }
+        if (own_dungeon != null) return ownDungeonItemFitsLocation(loc, name);
         if (loc.kind == .shop) {
             // a shelf needs a pouch actor with its own pack
             if (world_mod.isJunkName(name)) return true; // the shelf keeps its normal goods
@@ -1648,7 +1724,7 @@ pub const Filler = struct {
                 junk_left -= 1;
             } else {
                 var free: usize = 0;
-                for (empty.items) |i| if (self.placed[i] == null and plan.location(i).kind != .gs) {
+                for (empty.items) |i| if (self.placed[i] == null and !dropsTokenPickup(plan.location(i))) {
                     free += 1;
                 };
                 if (free <= junk_left) spot = try self.firstEmpty(empty.items, item, .gs);
@@ -1664,7 +1740,7 @@ pub const Filler = struct {
                 spot = try self.makeRoomOffSkulltulas(empty.items, &item);
             }
             const s = spot orelse {
-                var left: [7]usize = @splat(0);
+                var left: [std.meta.tags(world_mod.Kind).len]usize = @splat(0);
                 for (empty.items) |i| if (self.placed[i] == null) {
                     left[@backingInt(plan.location(i).kind)] += 1;
                 };
@@ -1781,7 +1857,7 @@ pub const Filler = struct {
     fn makeRoomOffSkulltulas(self: *Self, empty: []const usize, item: *ItemId) FillError!?usize {
         const plan = self.plan;
         var gs_free: std.ArrayList(usize) = .empty;
-        for (empty) |i| if (self.placed[i] == null and plan.location(i).kind == .gs) try appendItem(usize, &gs_free, self.allocator, i);
+        for (empty) |i| if (self.placed[i] == null and dropsTokenPickup(plan.location(i))) try appendItem(usize, &gs_free, self.allocator, i);
 
         // the placed locations in a random order
         const Keyed = struct { loc: usize, key: f64 };
@@ -1795,7 +1871,7 @@ pub const Filler = struct {
         for (others.items) |o| {
             const moved = self.placed[o.loc].?;
             const other = plan.location(o.loc);
-            if (other.kind == .gs or plan.start_locs[o.loc] or logic.isProgression(moved) or plan.isJunk(moved) or
+            if (dropsTokenPickup(other) or plan.start_locs[o.loc] or logic.isProgression(moved) or plan.isJunk(moved) or
                 !try plan.allowed(o.loc, item.*)) continue;
             for (gs_free.items) |g| {
                 if (try plan.allowed(g, moved)) {
@@ -1814,3 +1890,81 @@ pub const Filler = struct {
         return null;
     }
 };
+
+test "a dungeon's own map, compass or key never leaves its dungeon (Dampé's tour got one)" {
+    const dampe_tour = Location{
+        .id = "test_dampe",
+        .name = "Graveyard Dampe Gravedigging Tour",
+        .region = null,
+        .dungeon = null,
+        .kind = .event,
+        .category = .event,
+        .ages = .{ .child = true },
+        .vanilla = 0,
+        .vanilla_actor = "Obj_Heart_Piece",
+    };
+    const forest_chest = Location{
+        .id = "test_forest_chest",
+        .name = "Forest Temple Chest",
+        .region = "ForestTemple",
+        .dungeon = "ForestTemple",
+        .kind = .chest,
+        .category = .chest,
+        .ages = .{ .adult = true },
+        .vanilla = 0,
+        .vanilla_actor = "Obj_TBox_A_01",
+    };
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dampe_tour, "Dungeon_Compass@ForestTemple"));
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dampe_tour, "Dungeon_Map@ForestTemple"));
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dampe_tour, "Dungeon_SmallKey@ForestTemple"));
+    try std.testing.expect(Plan.ownDungeonItemFitsLocation(&forest_chest, "Dungeon_Compass@ForestTemple"));
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&forest_chest, "Dungeon_Compass@FireTemple"));
+    // an item of no dungeon goes anywhere
+    try std.testing.expect(Plan.ownDungeonItemFitsLocation(&dampe_tour, "Hookshot"));
+}
+
+test "Dampé's dig spots take no dungeon's own items and no progressive items; pots are ground spots" {
+    const dig_spot = Location{
+        .id = "dig:Soil_A",
+        .name = "Graveyard Dampe Dig Spot A",
+        .region = null,
+        .dungeon = null,
+        .kind = .event,
+        .category = .dig,
+        .ages = .{ .child = true },
+        .vanilla = 0,
+        .vanilla_actor = "Obj_Rupee_Blue",
+        .rule_key = .graveyard_child,
+    };
+    for ([_][]const u8{ "Dungeon_Compass@ForestTemple", "Dungeon_Map@WaterTemple", "Dungeon_SmallKey@ShadowTemple", "Dungeon_BossKey@FireTemple" }) |own_item| {
+        try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dig_spot, own_item));
+    }
+    try std.testing.expect(Plan.ownDungeonItemFitsLocation(&dig_spot, "Hookshot"));
+    const st = Settings.defaults();
+    try std.testing.expect(!canGiveProgressive(&st, &dig_spot));
+    try std.testing.expect(!isGroundSpot(&dig_spot));
+
+    const dungeon_pot = Location{
+        .id = "stage:DodongoCavern:1876671093443800633",
+        .name = "Dodongo's Cavern Pot 1 (room 2)",
+        .region = "DodongoCavern",
+        .dungeon = "DodongoCavern",
+        .kind = .pot,
+        .category = .pot,
+        .ages = .{ .child = true },
+        .vanilla = 0,
+        .vanilla_actor = "Rupee_Green",
+        .room = 2,
+    };
+    try std.testing.expect(isGroundSpot(&dungeon_pot));
+    try std.testing.expect(canGiveProgressive(&st, &dungeon_pot));
+    // a pot's own dungeon's small key may drop from it; its map, compass and boss key only come from chests
+    try std.testing.expect(Plan.ownDungeonItemFitsLocation(&dungeon_pot, "Dungeon_SmallKey@DodongoCavern"));
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dungeon_pot, "Dungeon_Map@DodongoCavern"));
+    try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&dungeon_pot, "Dungeon_SmallKey@ForestTemple"));
+}
+
+test "magic arrows are the items that wait for the Bow" {
+    for ([_][]const u8{ "Arrow_Fire", "Arrow_Ice", "Arrow_Light" }) |arrow| try std.testing.expect(inList(arrow, &magic_arrows));
+    try std.testing.expect(!inList("Range_Bow", &magic_arrows));
+}

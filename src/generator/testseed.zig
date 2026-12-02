@@ -34,7 +34,7 @@ pub const Problem = struct {
 };
 
 /// The generator request for `plan_text`. `base` stands in when the plan has no settings string (the window's
-/// settings, or user_settings.toml for the command line); its Per-Seed Saves is kept either way.
+/// settings, or user_settings.toml for the command line).
 pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: Settings, game_path: []const u8, out_dir: []const u8, problem: *Problem) PrepareError!Prepared {
     var plan_problem = testplan.Problem{};
     const plan = testplan.parse(allocator, plan_text, &plan_problem) catch |err| switch (err) {
@@ -50,7 +50,7 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
     }
     if (plan.preset.len > 0) {
         const preset = settings_mod.findPreset(plan.preset) orelse
-            return refuse(problem, try std.fmt.allocPrint(allocator, "no built-in preset named {s} (Beginner, Standard, Expert, Race)", .{plan.preset}));
+            return refuse(problem, try std.fmt.allocPrint(allocator, "no built-in preset named {s} (Beginner, Standard, Expert, Hell, Race)", .{plan.preset}));
         st = settings_mod.applyPreset(st, preset);
     }
     var warnings: std.ArrayList([]const u8) = .empty;
@@ -73,17 +73,18 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
     const folder = try fsmod.join(allocator, &.{ out_dir, mod_name });
     var notes: std.ArrayList([]const u8) = .empty;
     // the plan's seed made before and switched off since (another seed made after it renamed it _GogglesOfTruth_<name>):
-    // switched back on, so it is made again in its own folder with its saves, not as a second copy beside it (test
-    // report: _GogglesOfTruth_UNDERWATER1, "(2)", "(3)" piling up in the mods folder)
+    // made again in its own folder with its saves, not as a second copy beside it (test report:
+    // _GogglesOfTruth_UNDERWATER1, "(2)", "(3)" piling up in the mods folder). The generator switches it back on, and
+    // only once every check has passed: renamed here, a refused seed (the game running) left two seeds switched on.
     const switched_off = try fsmod.join(allocator, &.{ out_dir, try std.fmt.allocPrint(allocator, "_{s}", .{mod_name}) });
+    var switch_back_on_folder: ?[]const u8 = null;
     if (!fs.exists(folder) and fs.isDir(switched_off)) {
-        if (fs.rename(switched_off, folder)) {
-            try notes.append(allocator, try std.fmt.allocPrint(allocator, "{s} was switched off: switched back on to make it again", .{mod_name}));
-        } else |_| {}
+        switch_back_on_folder = switched_off;
+        try notes.append(allocator, try std.fmt.allocPrint(allocator, "{s} is switched off: it is switched back on when the seed is made again", .{mod_name}));
     }
     var seed: ?[]const u8 = if (plan.seed.len > 0) plan.seed else null;
     var rebuild = false;
-    switch (try generator.checkRebuild(allocator, fs, folder)) {
+    switch (try generator.checkRebuild(allocator, fs, switch_back_on_folder orelse folder)) {
         .not_a_seed => {},
         .other_placements => |info| {
             try notes.append(allocator, try std.fmt.allocPrint(allocator, "note: {s} was made by {s}, whose placements differ; it is made anew", .{ mod_name, info.release }));
@@ -112,6 +113,7 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
             .test_placements = plan.placements,
             .test_plan_text = plan_text,
             .rebuild = rebuild,
+            .switch_back_on_folder = switch_back_on_folder,
         },
         .notes = notes.items,
     };
@@ -143,4 +145,23 @@ test "a plan's settings, forbid list and folder" {
     try std.testing.expectEqualStrings("KF Chest 1 | Hookshot", prepared.request.settings.itemRestrictions()[0]);
     try std.testing.expectError(error.InvalidPlan, prepare(a, fs, "name = \"A\"\n[settings]\nno_such = true", Settings.defaults(), "g", "o", &problem));
     try std.testing.expect(problem.message.len > 0);
+}
+
+test "a switched-off seed folder stays switched off until the generator makes the seed" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const mods_folder = try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    const fs = fsmod.Fs.init(std.testing.io);
+    const switched_off_folder = try fsmod.join(a, &.{ mods_folder, "_GogglesOfTruth_UNIT2" });
+    try fs.makePath(switched_off_folder);
+
+    var problem = Problem{};
+    const prepared = try prepare(a, fs, "name = \"UNIT2\"\nseed = \"S2\"", Settings.defaults(), "game", mods_folder, &problem);
+    // preparing touches nothing: a refused seed (the game running) must leave the mods folder as it was
+    try std.testing.expect(fs.isDir(switched_off_folder));
+    try std.testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "GogglesOfTruth_UNIT2" })));
+    try std.testing.expectEqualStrings(switched_off_folder, prepared.request.switch_back_on_folder.?);
 }

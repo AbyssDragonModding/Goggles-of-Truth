@@ -2,7 +2,7 @@
 //!
 //! The file sits next to the program, beside user_settings.toml. Each custom preset is a name and a settings string
 //! (the same text the window's Copy button gives), so a preset can be shared like any settings string. Applying one
-//! sets every gameplay setting, like a built-in preset; Excluded Locations, Create Spoiler Log and Per-Seed Saves are
+//! sets every gameplay setting, like a built-in preset; Excluded Locations and the Title Screen Subtitle are
 //! kept as they are (settings.applyGameplaySettings).
 //!
 //!     [custom_presets]

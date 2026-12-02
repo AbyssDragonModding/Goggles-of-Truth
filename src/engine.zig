@@ -18,6 +18,7 @@ pub const ErrorContext = error_context.ErrorContext;
 pub const error_messages = @import("core/error_messages.zig");
 pub const error_log = @import("core/error_log.zig");
 pub const seedchecklist = @import("core/seedchecklist.zig");
+pub const mod_manager = @import("core/mod_manager/root.zig");
 
 // ---- file formats
 pub const zstd = @import("formats/zstd.zig");
@@ -63,6 +64,7 @@ pub const longshot = @import("platform/longshot.zig");
 pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
 pub const gamesave = @import("platform/gamesave.zig");
+pub const overlayinstall = @import("platform/overlayinstall.zig");
 pub const launcher = @import("platform/launcher.zig");
 pub const updater = @import("platform/updater.zig");
 
@@ -77,7 +79,9 @@ test {
     _ = error_messages;
     _ = error_log;
     _ = seedchecklist;
+    _ = mod_manager;
     _ = gamesave;
+    _ = overlayinstall;
     _ = testseed;
     _ = host;
     _ = hash;
@@ -103,12 +107,14 @@ test {
     _ = settings.startinventory;
     _ = settings.randomize;
     _ = @import("ui/pagecheck.zig");
+    _ = @import("game/event_locations.zig");
     _ = usersettings;
     _ = custompresets;
     _ = logic;
     _ = progressive;
     _ = @import("generator/progressive_flows.zig");
     _ = @import("generator/progressive_pickups.zig");
+    _ = @import("generator/basebags.zig");
     _ = @import("generator/pedestal.zig");
     _ = @import("generator/ocarina_handover.zig");
     _ = @import("generator/teststart.zig");

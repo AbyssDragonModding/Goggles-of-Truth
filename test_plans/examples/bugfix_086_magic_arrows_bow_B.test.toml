@@ -1,0 +1,27 @@
+# 0.8.6, magic arrows without the Bow: TEST B (an experiment, not part of the release). The shipped fix only puts
+# Fire, Ice and Light Arrows where the Bow is needed first. This seed also tries a game-side fix: in the pause menu's
+# item table, the "arrows only" version of each magic arrow is made unusable, so only the "Bow and arrow" version
+# should work. After making it, copy the edited table in (see the report): it is not made by the randomizer.
+# Start: adult Link outside the Kokiri Shop with Fire, Ice and Light Arrows and no Bow. The Fairy Bow is in Mido's
+# house (Kokiri Forest Chest 4).
+# Check, BEFORE getting the Bow:
+# - pause menu: are the three magic arrows greyed out / impossible to put on a button? Can you shoot them at all?
+# Then get the Bow from Mido's house and check AFTER:
+# - can each magic arrow be put on a button and shot (fire, ice, light effect)? Does it use magic?
+# Result wanted: before = unusable, after = works. If they still don't work with the Bow, test B failed (the game
+# doesn't switch to the Bow-and-arrow version) and this edit must never ship.
+# RESULT (tested 2026-12-01): FAILED. The arrows couldn't be equipped before the Bow, and still couldn't after it.
+# Only the placement rule ships (fill.zig markSpotsThatNeedTheBow).
+name = "FIX086ARROWB"
+seed = "FIX086ARB1"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+
+[place]
+"Kokiri Forest Chest 4" = "Fairy Bow"
+
+[start]
+age = "adult"
+items = ["Fire Arrow", "Ice Arrow", "Light Arrow"]

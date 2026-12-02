@@ -278,6 +278,34 @@ pub fn newerBuild(allocator: Allocator, env: *const Env, out: []const u8) error{
     return if (VersionKey.less(old_v, new_v)) new else null;
 }
 
+/// The manifest file of a Longshot Nightly mod (a "manifest mod"). Nightly builds from December 2026 no longer load a
+/// mod folder without one: a bare romfs folder is "an emulator's layout" that must be imported first
+/// (`Longshot.exe mod import <folder>`), and the game warns at each start, naming the folder (test report: a switched
+/// off test seed that was never played was named). Import leaves the folder where it is and only adds this file.
+pub const mod_manifest_file = "mod.json";
+
+/// The mod.json Longshot's own import writes, field for field (read from mods it imported: Longshot's docs don't
+/// describe the file): "id" is "local/" and the folder's name in lower case, "name" the folder's name, "version"
+/// 1.0.0.
+pub fn modManifestText(allocator: Allocator, mod_name: []const u8) error{OutOfMemory}![]u8 {
+    const id = try std.fmt.allocPrint(allocator, "local/{s}", .{mod_name});
+    defer allocator.free(id);
+    const lowercase_id = try std.ascii.allocLowerString(allocator, id);
+    defer allocator.free(lowercase_id);
+    return std.json.Stringify.valueAlloc(allocator, .{ .id = lowercase_id, .name = mod_name, .version = "1.0.0" }, .{ .whitespace = .indent_2 });
+}
+
+/// Writes mod.json into mod folder `mod_folder` (named `mod_name`, without a switched-off "_") unless it has one
+/// already: one Longshot wrote is left as it is.
+pub fn writeModManifestIfMissing(allocator: Allocator, env: *const Env, mod_folder: []const u8, mod_name: []const u8) !void {
+    const manifest_path = try fsmod.join(allocator, &.{ mod_folder, mod_manifest_file });
+    defer allocator.free(manifest_path);
+    if (env.fs.exists(manifest_path)) return;
+    const text = try modManifestText(allocator, mod_name);
+    defer allocator.free(text);
+    try env.fs.writeAll(manifest_path, text);
+}
+
 pub const Renamed = struct { old: []const u8, new: []const u8 };
 
 /// Renames every other randomizer seed in `mods_dir` to _<name>, so Longshot loads only `keep`.
@@ -444,4 +472,16 @@ test "Longshot builds are found the way the launcher lays them out" {
     try std.testing.expectEqualStrings("v3.2.0", builds[0].name); // the launcher's default first
     try std.testing.expectEqualStrings("v3.1.1", builds[1].name);
     try std.testing.expect(isModsFolder(a, &env, try fsmod.join(a, &.{ scanned, "mods" })));
+}
+
+test "mod.json is what Longshot's own import writes" {
+    const text = try modManifestText(std.testing.allocator, "GogglesOfTruth_FIX086FOREST");
+    defer std.testing.allocator.free(text);
+    const expected_manifest =
+        "{\n" ++
+        "  \"id\": \"local/gogglesoftruth_fix086forest\",\n" ++
+        "  \"name\": \"GogglesOfTruth_FIX086FOREST\",\n" ++
+        "  \"version\": \"1.0.0\"\n" ++
+        "}";
+    try std.testing.expectEqualStrings(expected_manifest, text);
 }

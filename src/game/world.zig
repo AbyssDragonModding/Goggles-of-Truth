@@ -26,6 +26,9 @@ pub const WorldError = error{
 };
 
 pub const event_locations = @import("event_locations.zig").event_locations;
+pub const dampe_dig_spots = @import("event_locations.zig").dampe_dig_spots;
+pub const dampe_dig_spot_vanilla = @import("event_locations.zig").dampe_dig_spot_vanilla;
+pub const dampeDigSpotNamed = @import("event_locations.zig").dampeDigSpotNamed;
 
 /// Dungeon stage folders and the age(s) Link visits them at.
 pub const Dungeon = struct { name: []const u8, ages: Ages };
@@ -152,7 +155,7 @@ pub const Ages = struct {
     }
 };
 
-pub const Kind = enum { chest, freestanding, heart_container, gs, rupee, event, shop };
+pub const Kind = enum { chest, freestanding, heart_container, gs, rupee, pot, event, shop };
 
 pub const Category = enum {
     chest,
@@ -171,6 +174,10 @@ pub const Category = enum {
     scrub,
     egg,
     ocarina,
+    /// a breakable pot (Potsanity)
+    pot,
+    /// one of Dampé's gravedigging tour dig spots (Shuffle Dampe's Dig Spots)
+    dig,
 };
 
 /// An actor placement in a stage file.
@@ -337,7 +344,61 @@ fn stageKind(g: []const u8) ?StageKind {
     // there is collected once. Silver rupees are puzzle pieces and stay vanilla.
     if (eqlAny(g, &.{ "Obj_Rupee_Green", "Obj_Rupee_Blue", "Obj_Rupee_Red", "Obj_Rupee_Purple" })) return .{ .kind = .rupee, .label = "Freestanding Rupee" };
     if (std.mem.eql(u8, g, "Enemy_Skulltula_Gold")) return .{ .kind = .gs, .label = "Gold Skulltula" };
+    if (isBreakablePot(g)) return .{ .kind = .pot, .label = "Pot" };
     return null;
+}
+
+/// The game's breakable pots, Obj_Pot_A_01 to Obj_Pot_A_08 (Potsanity). Left out: the _Respawn copies (pots that come
+/// back at once, e.g. the bomb pots before bosses), the _Dream copies (the boss-rush DreamWorld), the Shadow Temple's
+/// skull pots and the Kakariko cooking pots, which aren't plain breakable pots.
+pub fn isBreakablePot(actor: []const u8) bool {
+    const prefix = "Obj_Pot_A_0";
+    if (actor.len != prefix.len + 1 or !std.mem.startsWith(u8, actor, prefix)) return false;
+    return actor[prefix.len] >= '1' and actor[prefix.len] <= '8';
+}
+
+/// A location's label; for an overworld pot its age's ("Child Pot", "Adult Pot"). Why: the child and adult stage
+/// files place the same pot apart (another hash, another drop key), so each age's pot is a check of its own.
+fn potLabel(sk: StageKind, folder: []const u8, ages: Ages) []const u8 {
+    if (sk.kind != .pot or isDungeon(folder)) return sk.label;
+    if (ages.only(true, false)) return "Child Pot";
+    if (ages.only(false, true)) return "Adult Pot";
+    return sk.label;
+}
+
+/// The item a pot drops in the unchanged game, from its placement's Drop__DropActor or Drop__DropTable (an actor
+/// name or a drop table name; "" when it has neither): the vanilla item of its check. A random drop table counts as
+/// its typical drop; a pot without one (most of them drop nothing or a few rupees from the pot's own table) as a
+/// Green Rupee. Only what goes into the item pool depends on this, all of it junk.
+pub fn potVanillaItem(drop_actor: []const u8, drop_table: []const u8) []const u8 {
+    const actor_items = [_]struct { actor: []const u8, item: []const u8 }{
+        .{ .actor = "Obj_Rupee_Green", .item = "Rupee_Green" },          .{ .actor = "Obj_Rupee_Blue", .item = "Rupee_Blue" },
+        .{ .actor = "Obj_Rupee_Red", .item = "Rupee_Red" },              .{ .actor = "Obj_Heart", .item = "Heart" },
+        .{ .actor = "Obj_Fairy", .item = "Heart" },                      .{ .actor = "Obj_MagicJar_Small", .item = "MagicJar_Small" },
+        .{ .actor = "Obj_Bomb", .item = "BombBundle_Small" },            .{ .actor = "Obj_ArrowBundle_Small", .item = "ArrowBundle_Small" },
+        .{ .actor = "Obj_DekuStick", .item = "DekuStickBundle_Small" },
+    };
+    for (actor_items) |entry| if (std.mem.eql(u8, entry.actor, drop_actor)) return entry.item;
+    const table_items = [_]struct { part: []const u8, item: []const u8 }{
+        .{ .part = "Heart", .item = "Heart" },          .{ .part = "MagicJar", .item = "MagicJar_Small" },
+        .{ .part = "Bomb", .item = "BombBundle_Small" }, .{ .part = "DekuStick", .item = "DekuStickBundle_Small" },
+        .{ .part = "RangeWeapon", .item = "ArrowBundle_Small" },
+    };
+    for (table_items) |entry| if (std.mem.indexOf(u8, drop_table, entry.part) != null) return entry.item;
+    return "Rupee_Green";
+}
+
+test "breakable pots and their vanilla drops" {
+    try std.testing.expect(isBreakablePot("Obj_Pot_A_01"));
+    try std.testing.expect(isBreakablePot("Obj_Pot_A_08"));
+    try std.testing.expect(!isBreakablePot("Obj_Pot_A_06_Dream"));
+    try std.testing.expect(!isBreakablePot("Obj_Pot_A_07_Respawn"));
+    try std.testing.expect(!isBreakablePot("Obj_Pot_A_09"));
+    try std.testing.expect(!isBreakablePot("Obj_ShadowTemple_SkullPot_A_01"));
+    try std.testing.expectEqualStrings("Rupee_Blue", potVanillaItem("Obj_Rupee_Blue", ""));
+    try std.testing.expectEqualStrings("Heart", potVanillaItem("", "DropTable_Obj_Heart"));
+    try std.testing.expectEqualStrings("MagicJar_Small", potVanillaItem("", "DropTable_Obj_MagicJar_Small"));
+    try std.testing.expectEqualStrings("Rupee_Green", potVanillaItem("", "None"));
 }
 
 test "chest sizes" {
@@ -510,6 +571,7 @@ pub const World = struct {
         self.loadText(progress);
         try self.scanStages(progress);
         try self.scanEvents(progress);
+        try self.addDampeDigSpots();
         try self.scanShops();
         try self.internConstants();
 
@@ -807,6 +869,26 @@ pub const World = struct {
         return false;
     }
 
+    /// Every per-object save key the game's save data has (GameDataList's Bool64bitKey rows): the objects whose state
+    /// a save can keep. Allocated with `allocator`.
+    fn savedObjectKeys(self: *Self, allocator: Allocator, progress: *Progress) WorldError!std.AutoHashMap(u64, void) {
+        var keys = std.AutoHashMap(u64, void).init(allocator);
+        var tmp = std.heap.ArenaAllocator.init(self.gpa);
+        defer tmp.deinit();
+        const t = tmp.allocator();
+        const rel = try self.find(t, "GameData", "GameDataList");
+        const d = self.readZs(t, rel) catch return progress.fail(error.InvalidData, "{s} couldn't be read.", .{rel});
+        const root = byml.loadDict(t, d.data) catch return progress.fail(error.InvalidData, "{s} is not as expected.", .{rel});
+        const data = root.getDict("Data") orelse return progress.fail(error.InvalidData, "{s} has no Data.", .{rel});
+        const rows = data.getArray("Bool64bitKey") orelse return keys;
+        for (rows.items.items) |row_value| {
+            const row = row_value.asDict() orelse continue;
+            const key: u64 = @truncate(@as(u128, @bitCast(row.getInt("Hash") orelse continue)));
+            keys.put(key, {}) catch return error.OutOfMemory;
+        }
+        return keys;
+    }
+
     fn scanStages(self: *Self, progress: *Progress) WorldError!void {
         const a = self.arena.allocator();
         var keep = std.heap.ArenaAllocator.init(self.gpa);
@@ -818,6 +900,7 @@ pub const World = struct {
         var merged = std.AutoHashMap(u64, std.ArrayList(*Merged)).init(k);
         var all: std.ArrayList(*Merged) = .empty;
 
+        const saved_object_keys = try self.savedObjectKeys(k, progress);
         const banc = self.files.listDir(k, "Banc") catch return progress.fail(error.GameFiles, "Banc couldn't be listed.", .{});
         var folders: std.ArrayList([]const u8) = .empty;
         for (banc) |f| {
@@ -831,6 +914,13 @@ pub const World = struct {
             const sub = std.fmt.allocPrint(k, "Banc/{s}", .{folder}) catch return error.OutOfMemory;
             const names = self.files.listDir(k, sub) catch return error.GameFiles;
             const folder_copy = a.dupe(u8, folder) catch return error.OutOfMemory;
+            // a stage with another version for adult Link (Kakariko, Zora's Domain: "_Adult_Alternative", loaded
+            // once a later quest step changes the area): its adult pots each have their own placement in each version,
+            // and the logic doesn't know which version is loaded, so neither version's adult pots are checks
+            var has_adult_alternative = false;
+            for (names) |fname| {
+                if (std.mem.indexOf(u8, fname, "_Adult_Alternative") != null) has_adult_alternative = true;
+            }
             for (names) |fname| {
                 if (!std.mem.endsWith(u8, fname, ".bcett.byml.zs") or std.mem.startsWith(u8, fname, "Demo_")) continue;
                 _ = tmp.reset(.retain_capacity);
@@ -881,12 +971,22 @@ pub const World = struct {
                     const flag_name = if (presence) |p| p.getString("FlagName") orelse "" else "";
                     if (sk.kind == .rupee and std.mem.startsWith(u8, flag_name, scrub_drop_flag)) continue;
 
+                    // a pot is a check only when the save data keeps its own key: the pot holding an item stays broken
+                    // by it (generator/pickups.zig oneTimePot)
+                    if (sk.kind == .pot and !saved_object_keys.contains(h)) continue;
+                    if (sk.kind == .pot and has_adult_alternative and ages.adult) continue;
+
                     const vanilla_actor: []const u8 = switch (sk.kind) {
                         .chest => blk: {
                             const drop = if (dyn) |dd| dd.getString("Drop__DropActor") orelse "" else "";
                             break :blk if (drop.len > 0) drop else "Obj_Rupee_Green";
                         },
                         .gs => "Obj_Token_Gold",
+                        // the item key itself (canon leaves it as it is)
+                        .pot => potVanillaItem(
+                            if (dyn) |dd| dd.getString("Drop__DropActor") orelse "" else "",
+                            if (dyn) |dd| dd.getString("Drop__DropTable") orelse "" else "",
+                        ),
                         else => g,
                     };
 
@@ -905,7 +1005,7 @@ pub const World = struct {
                             .region = folder_copy,
                             .hash = h,
                             .kind = sk.kind,
-                            .label = sk.label,
+                            .label = potLabel(sk, folder, ages),
                             .actor = a.dupe(u8, g) catch return error.OutOfMemory,
                             .vanilla_actor = a.dupe(u8, vanilla_actor) catch return error.OutOfMemory,
                             .ages = .{},
@@ -1043,6 +1143,27 @@ pub const World = struct {
                 .rule_key = spec.rule,
                 .upgrade_ok = spec.upgrade_ok,
                 .price_refs = price_refs.items,
+            }) catch return error.OutOfMemory;
+        }
+    }
+
+    /// Dampé's gravedigging tour's other dig spots (event_locations.dampe_dig_spots): checks with no item node of
+    /// their own in a flow; the tour's flow edit hands their items over (generator/qol.zig dampePrizeAtShieldGrave).
+    fn addDampeDigSpots(self: *Self) WorldError!void {
+        const a = self.arena.allocator();
+        for (dampe_dig_spots) |spot| {
+            self.locations.append(a, Location{
+                .id = std.fmt.allocPrint(a, "dig:{s}", .{spot.soil}) catch return error.OutOfMemory,
+                .name = spot.name,
+                .region = null,
+                .dungeon = null,
+                .kind = .event,
+                .category = .dig,
+                .ages = .{ .child = true },
+                .vanilla = try self.items.intern(dampe_dig_spot_vanilla),
+                .vanilla_actor = "Obj_Rupee_Blue",
+                // the tour itself: child Link at the Graveyard at night, as for its Piece of Heart
+                .rule_key = .graveyard_child,
             }) catch return error.OutOfMemory;
         }
     }
@@ -1269,6 +1390,7 @@ fn kindCategory(kind: Kind) Category {
         .heart_container => .heart_container,
         .gs => .gs,
         .rupee => .rupee,
+        .pot => .pot,
         .event => .event,
         .shop => .shop,
     };

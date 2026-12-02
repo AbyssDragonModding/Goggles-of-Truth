@@ -34,6 +34,7 @@
 			<!--@@page quality_of_life@@-->
 			<!--@@page exclusions@@-->
 			<!--@@page checklist@@-->
+			<!--@@page mod_manager@@-->
 			<!--@@page test_seeds@@-->
 		</TabView>
 		<!-- Footer: settings string, progress, log -->
@@ -48,7 +49,7 @@
 				<HBox Spacing="10">
 					<Label Text="Your presets" TextSize="14" Slot.Fill="0.25" Slot.VAlign="Center" Tooltip="Save the settings you have now as your own preset. It shows in the Seed preset list with a star, after the built-in ones, and is kept in custom_presets.toml next to the program."/>
 					<TextInput Name="preset_name_in" Placeholder="Name for your preset" Slot.Fill="0.5"/>
-					<Button Text="Save Preset" OnClicked="rando.save_preset" Slot.Auto="true" Tooltip="Save every gameplay setting you have now under this name (a preset with the same name is updated). Excluded Locations, Create Spoiler Log and Per-Seed Saves aren't part of a preset."/>
+					<Button Text="Save Preset" OnClicked="rando.save_preset" Slot.Auto="true" Tooltip="Save every gameplay setting you have now under this name (a preset with the same name is updated). Excluded Locations and the Title Screen Subtitle aren't part of a preset."/>
 					<Button Text="Delete Preset" Style="Flat" OnClicked="rando.delete_preset" Slot.Auto="true" Tooltip="Delete the saved preset chosen in the Seed preset list (the built-in presets can't be deleted)."/>
 				</HBox>
 				<HBox Spacing="10">

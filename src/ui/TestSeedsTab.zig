@@ -39,7 +39,7 @@ const StoryRow = union(enum) {
     unseen: []u8,
 };
 
-const Base = enum(i32) { window = 0, settings_string = 1, beginner = 2, standard = 3, expert = 4, race = 5 };
+const Base = enum(i32) { window = 0, settings_string = 1, beginner = 2, standard = 3, expert = 4, race = 5, hell = 6 };
 
 gpa: Allocator,
 // widgets (test_seeds.xml)
@@ -725,6 +725,7 @@ pub fn planText(self: *TestSeedsTab, app: *App, a: Allocator) error{OutOfMemory}
         .standard => "Standard",
         .expert => "Expert",
         .race => "Race",
+        .hell => "Hell",
         else => null,
     };
     if (preset) |p| try out.print(a, "preset = \"{s}\"\n", .{p});
@@ -899,7 +900,7 @@ fn fillFromPlan(self: *TestSeedsTab, app: *App, a: Allocator, plan: testplan.Tes
     self.name_in.setText(app.z(plan.name));
     self.seed_in.setText(app.z(plan.seed));
     self.settings_string_in.setText(app.z(plan.settings_string));
-    const base: Base = if (std.mem.eql(u8, plan.preset, "Beginner")) .beginner else if (std.mem.eql(u8, plan.preset, "Standard")) .standard else if (std.mem.eql(u8, plan.preset, "Expert")) .expert else if (std.mem.eql(u8, plan.preset, "Race")) .race else if (plan.settings_string.len > 0) .settings_string else .window;
+    const base: Base = if (std.mem.eql(u8, plan.preset, "Beginner")) .beginner else if (std.mem.eql(u8, plan.preset, "Standard")) .standard else if (std.mem.eql(u8, plan.preset, "Expert")) .expert else if (std.mem.eql(u8, plan.preset, "Race")) .race else if (std.mem.eql(u8, plan.preset, "Hell")) .hell else if (plan.settings_string.len > 0) .settings_string else .window;
     self.base_in.setSelected(@intFromEnum(base));
     for (plan.setting_overrides) |entry| {
         const line = std.fmt.allocPrint(a, "{s} = {s}", .{ entry.key, tomlValueText(a, entry.value) catch return }) catch return;

@@ -1,0 +1,35 @@
+# 0.8.6 fix: adult Link couldn't talk to the Rolling Goron (Darunia's son, "Link the Goron") in Goron City.
+# Why it happened: he only stops when bombed while the Fire Temple quest is at its "stop the rolling Goron" step.
+# Reaching Death Mountain Crater or the Fire Temple first (Bolero of Fire, the summit) moved the quest past that step,
+# and from then on he just kept rolling. This seed starts in exactly that state: adult Link in Goron City at the
+# crater door, the Goron City arrival scene already seen (he exists and rolls), and the quest already at "meet Sheik
+# in the crater". Bombs and the Bow are in the pouch.
+# Check:
+# - he rolls around the middle floor as usual,
+# - a bomb (or an arrow) in his path stops him, and talking to him then works: his talk plays and he gives the
+#   Goron Tunic (with this seed's settings the tunic is the vanilla gift),
+# - after the talk the Fire quest is NOT set back: the pause menu's quest page still shows the crater / Sheik step,
+#   and Darunia's room statue moves as usual,
+# - talking to him again later only gives his normal lines, no second tunic.
+# - his first talk ends in a choice. Pick the answer that makes him keep crying once: he must still roll again
+#   (leave Goron City and come back if he's gone), stop for a bomb and offer the choice again until you help him.
+name = "FIX086GORON"
+seed = "FIX086GOR1"
+
+[settings]
+random_start_items = "off"
+
+[start]
+age = "adult"
+scene = "GoronCity"
+start_spot = "GoronCity_CraterSide"
+items = ["Bomb Bag", "Fairy Bow"]
+
+[quests]
+SageOfFire = "MeetSheik"
+
+[flags]
+"SageOfFire_GenerateDaruniaJr" = true
+"HavePlayedEvent.SageOfFire_CityIn" = true
+"PouchData.Item_Bomb.StockNum" = 20
+"PouchData.Item_Arrow_Normal.StockNum" = 30

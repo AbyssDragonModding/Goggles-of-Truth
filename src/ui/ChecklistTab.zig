@@ -16,6 +16,10 @@
 //!   not found yet; a count in its corner for tokens, bottles and keys), from the PNGs Scan Game takes from the game
 //!   (game/itemicons.zig); without them it draws the entry's name. A left click steps it up, a right click back. The
 //!   Icon size slider sets how big they are (16..128 pixels, 32 to start).
+//! - In-game overlay: Install to game puts the same checklist into Longshot or Triforce (platform/overlayinstall.zig,
+//!   src/overlay). The game and the tab share checklist.toml: the timer reads it again when the overlay wrote it
+//!   (its modification time changed), and each scan writes checklist_locations.tsv next to the program for the
+//!   overlay (each check's area and placed objects).
 
 const std = @import("std");
 const r = @import("raven");
@@ -64,6 +68,8 @@ pub const Message = union(enum) {
     all_areas_collapsed: bool,
     /// the Track save switch was turned on or off
     track_save_switched: bool,
+    /// Install to game: put the in-game overlay into the game of the output folder
+    install_overlay_requested,
 };
 
 /// The Icon size slider's range and start (checklist.xml has the same).
@@ -84,6 +90,7 @@ area_filter_input: r.TextInput,
 tracker_icons: [tracker_entry_count]r.Custom,
 icon_size_slider: r.Slider,
 icon_size_label: r.Label,
+overlay_status_label: r.Label,
 
 // the model
 /// the seed's checklist (null: no seed switched on, or it couldn't be read; `problem` says why)
@@ -116,6 +123,9 @@ save_ticks: u32 = 0,
 /// what the seed line says about Track save: a literal, or text in `save_status_buffer`
 save_status: []const u8 = "",
 save_status_buffer: [256]u8 = undefined,
+/// checklist.toml's modification time when the tab last read or wrote it; another time means the in-game overlay
+/// wrote it (then the tab reads it again)
+known_progress_mtime: ?i96 = null,
 /// how big the tracker's icons are drawn (pixels)
 icon_size: f32 = default_icon_size,
 /// the item icons' textures by file name ("Item_Hookshot.png", "Item_Hookshot_gray.png"); null: the file couldn't be
@@ -144,6 +154,7 @@ pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
         .tracker_icons = icons,
         .icon_size_slider = try App.find(root, r.Slider, "cl_icon_size"),
         .icon_size_label = try App.find(root, r.Label, "cl_icon_size_lab"),
+        .overlay_status_label = try App.find(root, r.Label, "cl_overlay_status_lab"),
         .location_area_arena = std.heap.ArenaAllocator.init(gpa),
     };
 }
@@ -183,6 +194,7 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.expand_all", app, onExpandAll);
     r.actionBind("cl.track_save", app, onTrackSaveSwitched);
     r.actionBind("cl.icon_size", app, onIconSizeChanged);
+    r.actionBind("cl.install_overlay", app, onInstallOverlay);
     const self = &app.checklist_tab;
     // the filter follows every key typed (its OnChanged action only fires once the text is committed)
     self.area_filter_input.setChangedCallback(app, onAreaFilterTyped);
@@ -259,6 +271,7 @@ pub fn update(app: *App, message: Message) void {
             self.save_ticks += 1;
             if (self.save_ticks >= save_check_interval_ticks) {
                 self.save_ticks = 0;
+                self.followProgressWrittenByOverlay(app);
                 self.followGameSave(app, false);
             }
             if (!self.notes_unsaved) return;
@@ -304,6 +317,7 @@ pub fn update(app: *App, message: Message) void {
             self.saveProgress(app);
             self.showCheckList(app);
         },
+        .install_overlay_requested => self.installOverlay(app),
         .location_areas_changed => {
             // a scan may have just taken the icons from the game: look for the files that were missing again
             self.forgetIconTextures();
@@ -343,7 +357,66 @@ pub fn takeLocationAreas(app: *App, location_triples: []const []const u8) void {
     }
     self.location_areas = areas;
     self.check_object_keys = object_keys;
+    writeLocationsForOverlay(app, location_triples);
     update(app, .location_areas_changed);
+}
+
+/// checklist_locations.tsv next to the program: the scan's locations for the in-game overlay, which can't scan the
+/// game itself. Only written down when it fails: the tab works without it.
+fn writeLocationsForOverlay(app: *App, location_triples: []const []const u8) void {
+    var scratch = std.heap.ArenaAllocator.init(app.checklist_tab.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const path = engine.fs.join(s, &.{ app.env.app_dir, engine.overlayinstall.locations_file_name }) catch return;
+    var text = engine.overlayinstall.locationsText(s, location_triples) catch return;
+    app.env.fs.writeAtomic(s, path, text.slice()) catch |err| {
+        app.logError(engine.ErrorContext.make(err, "Checklist overlay", @src()).withDetail(path));
+    };
+}
+
+/// Install to game: the overlay goes into the Longshot or Triforce game whose mods folder is the output folder.
+/// What happened is said beside the button; a failure also in the error box.
+fn installOverlay(self: *ChecklistTab, app: *App) void {
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const report = engine.overlayinstall.install(s, &app.env, app.out_path) catch |err| {
+        self.overlay_status_label.setText(app.fmtZ("Not installed: {s}", .{engine.error_messages.plainMessageFor(err).what_happened}));
+        const context = engine.ErrorContext.make(err, "Checklist overlay", @src()).withDetail(app.fmtZ("Output folder: {s}", .{app.out_path}));
+        app.reportError("Couldn't install the in-game overlay (it only works with Longshot or Triforce)", context);
+        return;
+    };
+    const game_folder = if (report.game_folders.len > 0) report.game_folders[0] else "";
+    const more_folders: []const u8 = if (report.game_folders.len > 1) app.fmtZ(" (and {d} more builds of this version)", .{report.game_folders.len - 1}) else "";
+    self.overlay_status_label.setText(app.fmtZ("Installed for {s} in {s}{s}. Start the game and press Home. Only works with Longshot or Triforce.", .{
+        report.kind.displayName(), game_folder, more_folders,
+    }));
+    app.writeFmt("Checklist: the in-game overlay was installed for {s} in {s}{s}. In the game, Home shows and hides it (Longshot and Triforce only).", .{ report.kind.displayName(), game_folder, more_folders });
+    // the overlay sorts the checks by the scan's areas: scanned once now if it never was
+    self.scanOnceForAreas(app);
+}
+
+/// When checklist.toml was written by someone else since the tab last read or wrote it (the in-game overlay), the
+/// seed is read again, so both show the same. Not while notes typed here are waiting to be saved.
+fn followProgressWrittenByOverlay(self: *ChecklistTab, app: *App) void {
+    if (self.notes_unsaved) return;
+    const checklist = self.checklist orelse return;
+    var buffer: [2048]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    const path = engine.fs.join(fixed.allocator(), &.{ checklist.seed_folder, seedchecklist.progress_file_name }) catch return;
+    const mtime = app.env.fs.mtime(path);
+    if (std.meta.eql(mtime, self.known_progress_mtime)) return;
+    self.loadActiveSeed(app);
+    self.showAll(app);
+}
+
+/// Remembers checklist.toml's time now (after the tab read or wrote it).
+fn rememberProgressTime(self: *ChecklistTab, app: *App) void {
+    const checklist = self.checklist orelse return;
+    var buffer: [2048]u8 = undefined;
+    var fixed = std.heap.FixedBufferAllocator.init(&buffer);
+    const path = engine.fs.join(fixed.allocator(), &.{ checklist.seed_folder, seedchecklist.progress_file_name }) catch return;
+    self.known_progress_mtime = app.env.fs.mtime(path);
 }
 
 /// Track save: when the switch is on and the game has written its newest save of the seed since the last look
@@ -428,7 +501,7 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
         if (err != error.SpoilerMissing) app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(folder));
         // the seed line keeps the text, so it goes in the tab's own buffer (a seed name too long for it is cut)
         self.problem = switch (err) {
-            error.SpoilerMissing => std.fmt.bufPrint(&self.problem_buffer, "{s} has no spoiler log (spoiler.json): make a seed with Create Spoiler Log on to use the checklist.", .{seed_name}) catch "This seed has no spoiler log (spoiler.json).",
+            error.SpoilerMissing => std.fmt.bufPrint(&self.problem_buffer, "{s} has no spoiler log (spoiler.json): make the seed again (Rebuild Seed) to use the checklist.", .{seed_name}) catch "This seed has no spoiler log (spoiler.json).",
             error.SpoilerUnreadable => std.fmt.bufPrint(&self.problem_buffer, "{s}'s spoiler.json can't be read.", .{seed_name}) catch "This seed's spoiler.json can't be read.",
             error.OutOfMemory => "Out of memory.",
         };
@@ -443,6 +516,7 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
     self.problem = "";
     self.save_mtime = null;
     self.save_status = "";
+    self.rememberProgressTime(app);
     self.scanOnceForAreas(app);
 }
 
@@ -456,6 +530,7 @@ fn scanOnceForAreas(self: *ChecklistTab, app: *App) void {
 
 fn saveProgress(self: *ChecklistTab, app: *App) void {
     const checklist = self.activeChecklist() orelse return;
+    defer self.rememberProgressTime(app);
     checklist.saveProgress(app.env.fs) catch |err| {
         const context = engine.ErrorContext.make(err, "Checklist", @src()).withDetail(app.fmtZ("{s} couldn't be saved in {s}: your checklist progress since the last save will be lost.", .{ seedchecklist.progress_file_name, checklist.seed_folder }));
         // saved after every change: the box comes once per seed, the log gets every time
@@ -773,6 +848,10 @@ fn onTrackerIconEvent(app: *App, widget: r.Widget, event: r.Event) bool {
         else => return false,
     }
     return true;
+}
+
+fn onInstallOverlay(app: *App, _: ?r.Widget, _: [:0]const u8) void {
+    update(app, .install_overlay_requested);
 }
 
 fn onIconSizeChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {

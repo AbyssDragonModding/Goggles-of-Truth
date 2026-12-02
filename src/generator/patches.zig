@@ -32,6 +32,7 @@ const filecache = @import("filecache.zig");
 const compressor = @import("compressor.zig");
 const keyitems = @import("keyitems.zig");
 const progressive_pickups = @import("progressive_pickups.zig");
+const basebags = @import("basebags.zig");
 const longshot_vines = @import("longshot_vines.zig");
 const progressive = @import("../logic/progressive.zig");
 const progressive_flows = @import("progressive_flows.zig");
@@ -279,6 +280,17 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     const stand_ins = try progressive_pickups.build(world, &patches, &cloner, stand_in_needs, progress);
     patches.endStep();
     if (stand_ins > 0) progress.log("Progressive items: {d} stand-in items for copies on the ground, in chests and on shop shelves ({d} shelves)", .{ stand_ins, stand_in_needs.shelves.len });
+    // every seed: the Slingshot and the Bow bring their base seed bag and quiver (basebags.zig), checked at the end of
+    // every item get, as the key items and progressive pickups are
+    {
+        const orig = try patches.read(basebags.action_guide_flow);
+        const hooked = basebags.addHook(a, orig.data, progress) catch |err| switch (err) {
+            error.NotAsExpected, error.InvalidData => return progress.fail(error.SettingFailed, "the Slingshot's and Bow's base bags: {s} is not as expected ({s})", .{ basebags.action_guide_flow, progress.failureMessage() }),
+            else => return err,
+        };
+        try patches.emitZs(basebags.action_guide_flow, orig, hooked);
+        patches.endStep();
+    }
 
     // Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
     // area (matchKeepAwayAreasToChests)
@@ -308,6 +320,20 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         try patches.emitZs(rel, orig, try byml.dumpDefault(s, .{ .dict = root }));
         patches.endStep();
     }
+    // Potsanity: the pots holding a random item keep their save key for good once broken, as a rupee's
+    // (pickups.oneTimePot says why)
+    {
+        var pot_keys: std.ArrayList(u64) = .empty;
+        var edit_lists = stage_edits.valueIterator();
+        while (edit_lists.next()) |list| for (list.items) |edit| {
+            if (world.locations.items[edit.loc].kind == .pot and !edit.resize_only) pot_keys.append(a, edit.hash) catch return error.OutOfMemory;
+        };
+        if (pot_keys.items.len > 0) {
+            const made = try gamedata.makeObjectKeysPermanent(world, &patches, pot_keys.items, progress);
+            progress.log("Potsanity: {d} pots with an item stay broken once broken", .{made});
+            patches.endStep();
+        }
+    }
     if (chest_spots.items.len > 0) {
         const moved = try matchKeepAwayAreasToChests(a, &patches, world, chest_spots.items);
         if (moved > 0) progress.log("Chest Size Matches Contents: {d} keep-away areas follow their chest's size", .{moved});
@@ -321,6 +347,11 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         const item = placed[i] orelse continue;
         if (item == l.vanilla) continue;
         const model_actor = try requireActor(a, world, item, .world, progress);
+        // why: the game's own map, compass and keys credit the dungeon Link is in, so at the Graveyard they would
+        // count for nothing (the fill and test plans keep them in their dungeon: fill.ownDungeonItemFitsLocation)
+        if (std.mem.startsWith(u8, model_actor, "Item_Dungeon_")) {
+            return progress.fail(error.NotAsExpected, "Dampé's gravedigging tour can't give {s}: it only counts inside its dungeon", .{model_actor});
+        }
         if (try cloner.dressInModelOf(qol.dampe_dig_prize_actor, model_actor)) {
             progress.log("Dampé's gravedigging tour: the prize he digs up looks like {s}", .{model_actor});
         }
@@ -457,6 +488,9 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     if (st.flag(.skip_deku_talk) and !st.is(.open_forest, "open")) flow_edits.append(a, .{ .what = "Skip the Great Deku Tree's Talk", .rel = faststart.mido_flow, .kind = .deku_meeting }) catch return error.OutOfMemory;
     if (st.flag(.quick_chests)) flow_edits.append(a, .{ .what = "Chests Without Cutscene", .rel = faststart.chest_flow, .kind = .quick_chest }) catch return error.OutOfMemory;
     if (st.flag(.skip_epona_race)) flow_edits.append(a, .{ .what = "Skip Epona Race", .rel = faststart.epona_song_flow, .kind = .epona }) catch return error.OutOfMemory;
+    const dig_spot_gifts = try dampeDigSpotGifts(a, world, plan, &cloner, locs, placed, progress);
+    patches.endStep();
+    if (dig_spot_gifts.len > 0) progress.log("Shuffle Dampe's Dig Spots: {d} dig spots give their items on the first dig", .{dig_spot_gifts.len});
     for (flow_edits.items) |fe| {
         const orig = try patches.read(fe.rel);
         const new = (switch (fe.kind) {
@@ -464,7 +498,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
             .opening_without_movie => faststart.openingWithoutMovie(s, orig.data, progress),
             .start_outside => faststart.startOutside(s, orig.data, progress),
             .memory_game => qol.memoryGameAllRewards(s, orig.data, progress),
-            .dampe_prize_spot => qol.dampePrizeAtShieldGrave(s, orig.data, progress),
+            .dampe_prize_spot => qol.dampePrizeAtShieldGrave(s, orig.data, dig_spot_gifts, progress),
             .bridge_guard => qol.bridgeQuestGuard(s, orig.data, progress),
             .deku_meeting => faststart.completeDekuMeeting(s, orig.data, progress),
             .quick_chest => faststart.quickChest(s, orig.data, progress),
@@ -477,6 +511,28 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         try patches.emitZs(fe.rel, orig, new);
         progress.log("{s}: {s} changed", .{ fe.what, fsmod.basename(fe.rel) });
         patches.endStep();
+    }
+
+    // every seed: the adult Rolling Goron can still be stopped and talked to after the Fire quest moved past him
+    // (qol.zig says why); its computed flags are added with the save data (gamedata.addRollingGoronFlags)
+    if (try gamedata.rollingGoronFixPossible(world)) {
+        const fire_quest = try patches.read(qol.fire_quest_flow);
+        const guarded = qol.rollingGoronQuestGuards(s, fire_quest.data, progress) catch |err| switch (err) {
+            error.NotAsExpected, error.InvalidData => blk: {
+                progress.log("warning: Rolling Goron: {s} not changed ({s}); he can't be stopped after the Fire quest moves on", .{ fsmod.basename(qol.fire_quest_flow), progress.failureMessage() });
+                break :blk null;
+            },
+            else => return err,
+        };
+        if (guarded) |new_flow| {
+            if (try qol.patchRollingGoronSchedule(world, &patches, progress)) {
+                try patches.emitZs(qol.fire_quest_flow, fire_quest, new_flow);
+                progress.log("Rolling Goron: he can be stopped and talked to after the Fire quest moves on", .{});
+            }
+        }
+        patches.endStep();
+    } else {
+        progress.log("warning: Rolling Goron: Fire quest flags not as expected; he can't be stopped after the quest moves on", .{});
     }
 
     // Ocarinas found in chests: after the chest scenes' item guide, the display actor is swapped for the real Ocarina
@@ -605,8 +661,12 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
             start_gifts.append(a, actor) catch return error.OutOfMemory;
         }
     }
-    // the base seed bag and quiver on every new save (faststart.base_bags_at_start), added silently like an ocarina
-    for (faststart.base_bags_at_start) |bag| {
+    // a Slingshot or Bow in the start items brings its base bag at the start, added silently like an ocarina (found
+    // in the game, the ActionGuide hook adds it: basebags.zig)
+    var start_weapons: std.ArrayList([]const u8) = .empty;
+    for ([_][]const []const u8{ start_items.items, start_gifts.items, start_by_event.items }) |list| start_weapons.appendSlice(a, list) catch return error.OutOfMemory;
+    for (start_weapons.items) |actor| {
+        const bag = basebags.baseBagOf(actor) orelse continue;
         if (world.actorExists(bag) and !flows.contains(start_by_event.items, bag)) start_by_event.append(a, bag) catch return error.OutOfMemory;
     }
     // the shelves' computed flags, each once, sorted
@@ -1194,6 +1254,19 @@ fn patchActor(
             }
             try actor.put(a, "Presence", .{ .dict = presence });
         },
+        .pot => {
+            // Potsanity: the pot that doesn't come back once broken (pickups.oneTimePot says why), dropping
+            // the item as a world pickup, which falls to the ground like a rupee and is collected by walking into it
+            // (pickups.potDropActor, which also rests its model on the floor; a token-based pickup floated where the
+            // pot broke, test report FEAT086POTK). The
+            // pot's drop table goes: it would drop its hearts or rupees next to the item.
+            const dyn = try actor.ensureDict(a, "Dynamic");
+            const world_actor = if (fill.progressiveChainOf(plan, item)) |line| line.ground_pickup_item else try requireActor(a, world, item, .world, progress);
+            try dyn.put(a, "Drop__DropActor", .{ .string = try cloner.potDropActor(world_actor) });
+            _ = dyn.remove("Drop__DropTable");
+            if (try cloner.oneTimePot(actor.getString("Gyaml") orelse "")) |pot| try actor.put(a, "Gyaml", .{ .string = pot });
+            try markPotHoldingRandomItem(a, actor);
+        },
         .gs => {
             // a token-based pickup: floats like a token, is collected by touch, and sets the Skulltula's save flag when
             // collected (pickups.zig), consumables included
@@ -1212,6 +1285,49 @@ fn patchActor(
             try actor.put(a, "Gyaml", .{ .string = placed_actor });
         },
     }
+}
+
+/// How much bigger a pot holding a random item is than its plain neighbours (Potsanity's tell). Why a size and not
+/// the asked-for yellow tint: a pot placement has no colour parameter (its blackboard holds only its drop; the one
+/// colour parameter in the stage files, OverwriteColorType, is the horses'), its model has none either (ModelInfo
+/// names only the model; colour variants there are material animations inside the model file), and its texture
+/// (Tex/Rock_Pot_A_*_Alb) is in a compressed format this program can't write. A placement's Scale is a parameter of
+/// the placement alone, so only these pots change.
+pub const pot_with_item_scale: f32 = 1.15;
+
+/// Marks a pot holding a random item (pot_with_item_scale): its placement's Scale, in all three axes.
+fn markPotHoldingRandomItem(a: Allocator, actor: *byml.Dict) PatchError!void {
+    const scale = try byml.Array.create(a);
+    for (0..3) |_| try scale.append(a, .{ .float = pot_with_item_scale });
+    try actor.put(a, "Scale", .{ .array = scale });
+}
+
+/// Shuffle Dampe's Dig Spots: each dig spot check's item, as the tour's flow edit hands it over
+/// (qol.dampePrizeAtShieldGrave); none when the setting is off.
+/// Each spot's item also gets an actor in its model for Dampe to bring up out of the hole (pickups.digSpotPrize),
+/// listed among the actors he holds.
+fn dampeDigSpotGifts(a: Allocator, world: *World, plan: *fill.Plan, cloner: *pickups.PickupCloner, locs: []const world_mod.Location, placed: []const ?ItemId, progress: *Progress) PatchError![]const qol.DigSpotGift {
+    var gifts: std.ArrayList(qol.DigSpotGift) = .empty;
+    if (!plan.st.flag(.shuffle_dampe_dig_spots)) return gifts.items;
+    for (locs, 0..) |l, i| {
+        if (l.category != .dig) continue;
+        const spot = world_mod.dampeDigSpotNamed(l.name) orelse return progress.fail(error.NotAsExpected, "{s} is not one of Dampe's dig spots", .{l.name});
+        // every spot gives its item on the first dig, even its own Blue Rupee, so each one is a check the save marks
+        const item = placed[i] orelse plan.fixed[i] orelse l.vanilla;
+        const actor = try requireActor(a, world, item, .event, progress);
+        // the game's own map, compass and keys credit the dungeon Link is in (fill.ownDungeonItemFitsLocation keeps
+        // them off these spots, as off the tour's prize)
+        if (std.mem.startsWith(u8, actor, "Item_Dungeon_")) {
+            return progress.fail(error.NotAsExpected, "{s} can't give {s}: it only counts inside its dungeon", .{ l.name, actor });
+        }
+        const model_actor = try requireActor(a, world, item, .world, progress);
+        const shown = try cloner.digSpotPrize(spot.prize_actor, qol.dampe_dig_prize_actor, model_actor);
+        gifts.append(a, .{ .soil = spot.soil, .dug_flag = spot.dug_flag, .actor = actor, .prize_actor = if (shown) spot.prize_actor else null }) catch return error.OutOfMemory;
+    }
+    var prize_actors: std.ArrayList([]const u8) = .empty;
+    for (gifts.items) |g| if (g.prize_actor) |p| prize_actors.append(a, p) catch return error.OutOfMemory;
+    if (prize_actors.items.len > 0) try cloner.addHeldActors(qol.dampe_actor, try qol.dampeHeldPrizes(a, prize_actors.items), qol.dampe_brings_up_by_name);
+    return gifts.items;
 }
 
 /// A shuffled shop shelf links to its board (Shop_Board_Bundle_*, the "x 10" sign under it: a Links entry of the

@@ -1,5 +1,6 @@
 //! Writing PNG pictures (the Checklist tab's item icons, cached by Scan Game): 8-bit RGBA, not interlaced, every row
-//! with filter 0 (none), the pixels in one zlib stream (std's deflate) in one IDAT chunk.
+//! with filter 0 (none), the pixels in one zlib stream (std's deflate) in one IDAT chunk. Reading them back
+//! (`decodeRgba`, for the in-game overlay, which has no picture library): 8-bit RGBA, not interlaced, any row filter.
 //!
 //! The format (PNG specification): the 8-byte signature, then chunks of a big-endian length, a 4-byte type, the data
 //! and a CRC-32 of type and data: IHDR (width, height, bit depth 8, colour type 6 = RGBA, compression 0, filter 0,
@@ -74,6 +75,100 @@ fn appendChunk(allocator: Allocator, out: *std.ArrayList(u8), chunk_type: *const
     var crc_bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &crc_bytes, crc.final(), .big);
     try out.appendSlice(allocator, &crc_bytes);
+}
+
+pub const DecodeError = error{ OutOfMemory, NotPng, UnsupportedPng };
+
+/// An RGBA picture read from a PNG file: `pixels` holds `width` x `height` x 4 bytes, rows top to bottom.
+pub const DecodedPicture = struct {
+    width: u32,
+    height: u32,
+    pixels: []u8,
+};
+
+/// The pixels of PNG file `file`, which must be 8-bit RGBA and not interlaced (what `encodeRgba` writes; any row
+/// filter is undone). In `allocator`. NotPng: not a PNG or cut short; UnsupportedPng: another colour type or depth.
+pub fn decodeRgba(allocator: Allocator, file: []const u8) DecodeError!DecodedPicture {
+    if (file.len < signature.len or !std.mem.eql(u8, file[0..signature.len], signature)) return error.NotPng;
+    var width: u32 = 0;
+    var height: u32 = 0;
+    var compressed: std.ArrayList(u8) = .empty;
+    defer compressed.deinit(allocator);
+    var offset: usize = signature.len;
+    while (offset + 12 <= file.len) {
+        const length = std.mem.readInt(u32, file[offset..][0..4], .big);
+        const chunk_type = file[offset + 4 ..][0..4];
+        if (offset + 12 + @as(usize, length) > file.len) return error.NotPng;
+        const data = file[offset + 8 ..][0..length];
+        if (std.mem.eql(u8, chunk_type, "IHDR")) {
+            if (data.len < 13) return error.NotPng;
+            width = std.mem.readInt(u32, data[0..4], .big);
+            height = std.mem.readInt(u32, data[4..8], .big);
+            if (data[8] != 8 or data[9] != color_type_rgba or data[12] != 0) return error.UnsupportedPng;
+        } else if (std.mem.eql(u8, chunk_type, "IDAT")) {
+            try compressed.appendSlice(allocator, data);
+        } else if (std.mem.eql(u8, chunk_type, "IEND")) break;
+        offset += 12 + @as(usize, length);
+    }
+    // why a limit: the icons are small, and a broken header must not ask for gigabytes
+    if (width == 0 or height == 0 or width > 4096 or height > 4096) return error.NotPng;
+
+    const row_bytes = @as(usize, width) * bytes_per_pixel;
+    const filtered = try allocator.alloc(u8, (row_bytes + 1) * height);
+    defer allocator.free(filtered);
+    var input: std.Io.Reader = .fixed(compressed.items);
+    const window = try allocator.alloc(u8, flate.max_window_len);
+    defer allocator.free(window);
+    var decompressor: flate.Decompress = .init(&input, .zlib, window);
+    decompressor.reader.readSliceAll(filtered) catch return error.NotPng;
+
+    const pixels = try allocator.alloc(u8, row_bytes * height);
+    errdefer allocator.free(pixels);
+    for (0..height) |row| {
+        const filter = filtered[row * (row_bytes + 1)];
+        const source = filtered[row * (row_bytes + 1) + 1 ..][0..row_bytes];
+        const target = pixels[row * row_bytes ..][0..row_bytes];
+        const above: ?[]const u8 = if (row > 0) pixels[(row - 1) * row_bytes ..][0..row_bytes] else null;
+        for (0..row_bytes) |i| {
+            const left: u8 = if (i >= bytes_per_pixel) target[i - bytes_per_pixel] else 0;
+            const up: u8 = if (above) |previous| previous[i] else 0;
+            const up_left: u8 = if (above != null and i >= bytes_per_pixel) above.?[i - bytes_per_pixel] else 0;
+            const predicted: u8 = switch (filter) {
+                0 => 0,
+                1 => left,
+                2 => up,
+                3 => @intCast((@as(u16, left) + up) / 2),
+                4 => paethPredictor(left, up, up_left),
+                else => return error.UnsupportedPng,
+            };
+            target[i] = source[i] +% predicted;
+        }
+    }
+    return .{ .width = width, .height = height, .pixels = pixels };
+}
+
+/// PNG's Paeth filter: whichever of left, up and up-left is nearest to left + up - up-left.
+fn paethPredictor(left: u8, up: u8, up_left: u8) u8 {
+    const estimate: i16 = @as(i16, left) + up - up_left;
+    const left_distance = @abs(estimate - left);
+    const up_distance = @abs(estimate - up);
+    const up_left_distance = @abs(estimate - up_left);
+    if (left_distance <= up_distance and left_distance <= up_left_distance) return left;
+    if (up_distance <= up_left_distance) return up;
+    return up_left;
+}
+
+test "a PNG read back gives the pixels it was written with" {
+    const allocator = std.testing.allocator;
+    const pixels = [_]u8{ 255, 0, 0, 255, 0, 0, 255, 128, 1, 2, 3, 4, 250, 251, 252, 253 };
+    const file = try encodeRgba(allocator, &pixels, 2, 2);
+    defer allocator.free(file);
+    const picture = try decodeRgba(allocator, file);
+    defer allocator.free(picture.pixels);
+    try std.testing.expectEqual(@as(u32, 2), picture.width);
+    try std.testing.expectEqual(@as(u32, 2), picture.height);
+    try std.testing.expectEqualSlices(u8, &pixels, picture.pixels);
+    try std.testing.expectError(error.NotPng, decodeRgba(allocator, "not a png"));
 }
 
 test "a PNG has its signature, header and a zlib stream that unpacks to the rows" {

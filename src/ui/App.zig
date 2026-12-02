@@ -10,6 +10,9 @@ const engine = @import("engine");
 const layout = @import("layout.zig");
 const TestSeedsTab = @import("TestSeedsTab.zig");
 const ChecklistTab = @import("ChecklistTab.zig");
+pub const ModManagerTab = @import("ModManagerTab.zig");
+/// scripted UI tests (debug builds: GOGGLES_UI_SCRIPT)
+const UiScript = @import("UiScript.zig");
 const SearchPicker = @import("SearchPicker.zig");
 const ErrorBox = @import("ErrorBox.zig");
 const AutoDetectBox = @import("AutoDetectBox.zig");
@@ -203,6 +206,8 @@ item_names: [][]u8 = &.{},
 test_tab: if (debug_build) TestSeedsTab else void,
 /// the Checklist tab: the seed being played, its checks and the item tracker
 checklist_tab: ChecklistTab,
+/// the Mod Manager tab: installed mods, their conflicts and deploying them into the game (src/core/mod_manager)
+mod_manager_tab: ModManagerTab,
 /// Starting Inventory: copies per entry of settings/startinventory.zig (kept here, like the excluded locations, so
 /// the setting's list never points into a freed arena; currentSettings puts it back)
 start_counts: startinventory.Counts = @splat(0),
@@ -436,6 +441,7 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .gen_btn = try find(root, r.Widget, "generate"),
         .test_tab = if (debug_build) try TestSeedsTab.init(gpa, root) else {},
         .checklist_tab = try ChecklistTab.init(gpa, root),
+        .mod_manager_tab = try ModManagerTab.init(gpa, io, &env, root),
         .badge_styles = layout.badgeStyles(),
         .st = Settings.defaults(),
         .custom_presets = engine.custompresets.CustomPresetList.init(gpa),
@@ -461,6 +467,7 @@ fn deinit(self: *App) void {
     if (debug_build) self.test_tab.deinit();
     ChecklistTab.saveBeforeClosing(self);
     self.checklist_tab.deinit();
+    self.mod_manager_tab.deinit();
     self.freeItemNames();
     self.gpa.free(self.game_path);
     self.gpa.free(self.out_path);
@@ -598,6 +605,7 @@ fn bind(self: *App) AppError!void {
     self.applyWindowTheme();
     if (debug_build) TestSeedsTab.bindActions(self);
     ChecklistTab.bindActions(self, try find(self.root, r.TabView, "tabs"));
+    ModManagerTab.bindActions(self);
 
     for (&settings.specs) |*s| {
         if (s.kind == .list) continue;
@@ -636,6 +644,7 @@ fn bind(self: *App) AppError!void {
     }
     _ = self.verifyGame();
     self.fillSeeds();
+    if (debug_build) UiScript.start(self);
 }
 
 /// Shows a setting's value in its control.
@@ -826,7 +835,7 @@ fn onPresetPicked(context: *anyopaque) void {
 fn onSavePreset(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const name = std.mem.trim(u8, self.preset_name_in.getText(), " \t");
     engine.custompresets.validatePresetName(name) catch {
-        self.messageBox("Save preset", "Type a name for your preset first (up to 40 characters, without |). It can't be Custom or the name of a built-in preset (Beginner, Standard, Expert, Race).");
+        self.messageBox("Save preset", "Type a name for your preset first (up to 40 characters, without |). It can't be Custom or the name of a built-in preset (Beginner, Standard, Expert, Hell, Race).");
         return;
     };
     const a = self.frame.allocator();
@@ -1872,6 +1881,8 @@ fn onScan(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
     const paths = self.checkPaths(true) orelse return;
     if (!self.requireGame()) return;
+    // mods switched on in the Mod Manager that conflict stop the seed here (the resolver opens)
+    if (!ModManagerTab.allowsGeneration(self)) return;
     const a = self.frame.allocator();
     const st = self.currentSettings(a) catch return;
     // why: every Generate makes a new seed. A seed number that was already made (this session, or a seed folder in
@@ -1902,6 +1913,8 @@ fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 fn poll(self: *App, _: r.Timer) void {
     _ = self.frame.reset(.retain_capacity);
     ChecklistTab.update(self, .timer_ticked);
+    ModManagerTab.update(self, .timer_ticked);
+    if (debug_build) UiScript.tick(self);
     if (self.busy) {
         // a gentle back-and-forth "working" bar
         self.phase += 0.08;
@@ -1952,6 +1965,8 @@ fn poll(self: *App, _: r.Timer) void {
                 self.writeFmt("Seed {s} written to {s}", .{ seed, m.list[1] });
                 self.messageBox("Mod created", self.fmtZ("{s}\n\nSettings string:\n{s}", .{ m.list[1], m.list[2] }));
                 self.fillSeeds();
+                // the new seed joins the Mod Manager's list (merged with the mods switched on there)
+                ModManagerTab.adoptNewSeed(self, m.list[1]);
             },
             .failed => {
                 const context = (m.error_context orelse ErrorContext.make(error.GenerationFailed, "Seed generation", @src())).withDetail(m.text);
@@ -1972,8 +1987,10 @@ fn poll(self: *App, _: r.Timer) void {
 // --------------------------------------------------------------------------------------- seeds and saves
 
 fn fillSeeds(self: *App) void {
-    // the seed list changes when a seed is made, played or rebuilt: the Checklist follows the seed switched on
+    // the seed list changes when a seed is made, played or rebuilt: the Checklist follows the seed switched on, and
+    // the Mod Manager the seeds' folders (they are renamed when switched)
     defer ChecklistTab.update(self, .active_seed_may_have_changed);
+    defer ModManagerTab.seedsMayHaveChanged(self);
     self.seeds_list.clearItems();
     for (self.seed_rows.items) |s| self.gpa.free(s);
     self.seed_rows.clearRetainingCapacity();
@@ -2088,19 +2105,21 @@ fn onPlaySeed(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
 
 fn playSeed(self: *App, index: i32) void {
     if (self.busy or index < 0 or index >= self.seed_rows.items.len) return;
+    self.playSeedNamed(self.seed_rows.items[@intCast(index)]);
+}
+
+/// Play This Seed for seed `seed_name` (GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (the
+/// seed list's Play button, and a seed ticked on the Mod Manager tab).
+pub fn playSeedNamed(self: *App, seed_name: []const u8) void {
+    if (self.busy) return;
     var arena = std.heap.ArenaAllocator.init(self.gpa);
     defer arena.deinit();
     const a = arena.allocator();
     const target = (engine.saves.targetFor(a, &self.env, std.mem.trim(u8, self.out_path, " \t")) catch null) orelse return;
-    const name = a.dupe(u8, self.seed_rows.items[@intCast(index)]) catch return;
+    const name = a.dupe(u8, seed_name) catch return;
     var msg = engine.saves.Messages{ .allocator = a };
-    const result = if (self.st.flag(.per_seed_saves))
-        engine.saves.play(a, &self.env, target, name, &msg)
-    else blk: {
-        _ = engine.saves.switchOn(a, &self.env, target, name, &msg) catch |err| break :blk err;
-        msg.add("Per-Seed Saves is off: saves not changed", .{}) catch {};
-        break :blk {};
-    };
+    // every seed keeps its own save slots (Per-Seed Saves was a setting until 0.8.6)
+    const result = engine.saves.play(a, &self.env, target, name, &msg);
     result catch |err| {
         self.reportError("Play This Seed", ErrorContext.make(err, "Seed saves", @src()).withDetail(if (msg.failure.len > 0) msg.failure else "The seed couldn't be switched on."));
         self.fillSeeds();

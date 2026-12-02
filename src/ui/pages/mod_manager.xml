@@ -1,0 +1,54 @@
+<!--
+  The "Mod Manager" page of the randomizer window (Raven XML). src/ui/layout.zig puts it into main.xml's TabView at the
+  page marker of the same name. src/ui/ModManagerTab.zig (ELM: model, update, view) fills in:
+    mm_mod_rows        one row per installed mod, highest priority first (src/ui/pages/mod_row.xml: a checkbox with
+                       the mod's name, dragged up or down to change its priority); the rows are the only part made at
+                       run time, as they depend on what is installed. mm_no_mods_lab shows while there are none.
+    mm_conflict_list   one row per file two switched-on mods both change, and how it is settled
+    mm_conflict_detail the selected conflict down to the bytes: what each mod writes, where they overlap, and the
+                       game's, the first and the second mod's bytes there (hexadecimal)
+    mm_status_lab      what the Mod Manager is doing or last did
+    mm_target_lab      the mods folder the mods are put into (the output folder)
+  The conflict resolver is its own dialog: src/ui/pages/mod_conflict_resolver.xml.
+  The core (archives, diffs, merging, deploying) is src/core/mod_manager.
+-->
+<ScrollBox Name="mm_page" Orientation="Vertical" Slot.Title="Mod Manager">
+<VBox Spacing="12">
+	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,10,6,0">
+		<VBox Spacing="10">
+			<HBox Spacing="12">
+				<Label Text="Installed Mods" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				<StableBadge/>
+			</HBox>
+			<Label TextSize="13" Class="Muted" Wrap="true" Text="Install other mods for the game (texture packs, models, voices...) from their .zip. Mods higher in the list win when two change the same part of a file. When two mods change different parts of the same file, they are merged into one. Your mods are put into the output folder's game (the General Settings tab), next to your seeds. HSML and its code mods go into the game's own folder (Longshot and Triforce only)." Tooltip="Each mod is kept in the mods folder next to the randomizer (its archive and its files), so it can be switched off and on again or uninstalled at any time. In the game's mods folder the Mod Manager only adds folders named GogglesModManager_...; your own mods and your seeds there are never changed."/>
+			<HBox Spacing="10">
+				<Label Name="mm_target_lab" Text="" TextSize="13" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
+				<Button Name="mm_install_btn" Text="  Install Mod (.zip)  " Style="Primary" OnClicked="mm.install" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Choose a mod's .zip. It is unpacked, compared with your game (choose your game on the General Settings tab first) and switched on at the top of the list."/>
+				<Button Name="mm_reload_btn" Text="  Reload  " Style="Flat" OnClicked="mm.reload" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Read your mods again from disk: files you added, removed or changed by hand in a mod's folder (in the mods folder next to the randomizer) or in a seed's folder are picked up, compared with your game again, and put into the game."/>
+			</HBox>
+			<Border Name="mm_mod_rows_frame" CornerRadius="10" Padding="6,6,6,6" Slot.Auto="true" MinHeight="200" Tooltip="Tick a mod to put it into the game.&#10;Drag a mod, or use its arrows, to change its priority: higher mods win.&#10;Right-click a mod to rename it.">
+				<VBox Spacing="4">
+					<Label Name="mm_no_mods_lab" Text="No mods installed yet. Press Install Mod (.zip) to add one." TextSize="13" Class="Muted" Slot.Auto="true" Slot.Padding="8,8,8,8"/>
+					<VBox Name="mm_mod_rows" Spacing="4" Slot.Auto="true"/>
+				</VBox>
+			</Border>
+			<HBox Spacing="10">
+				<Label Text="" Slot.Fill="1"/>
+				<Button Name="mm_apply_btn" Text="  Apply to Game  " OnClicked="mm.apply" Slot.Auto="true" Tooltip="Put the switched-on mods into the game's mods folder again (done by itself after every change; use this after choosing another output folder)."/>
+			</HBox>
+		</VBox>
+	</Border>
+	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+		<VBox Spacing="10">
+			<HBox Spacing="12">
+				<Label Text="Shared Files" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				<Button Name="mm_resolve_btn" Text="  Resolve Conflicts  " OnClicked="mm.open_resolver" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Choose which mod wins for each file two switched-on mods change in the same place."/>
+			</HBox>
+			<Label Name="mm_status_lab" Text="" TextSize="13" Class="Muted" Wrap="true"/>
+			<ListView Name="mm_conflict_list" OnActivated="mm.open_resolver" Slot.Auto="true" MinHeight="120" Tooltip="Files two switched-on mods both change in the same place, and which one wins. Select one to see its bytes below; double-click to choose."/>
+			<Label Text="The bytes of the selected conflict (offsets in the unpacked file, values in hexadecimal)" TextSize="13" Class="Muted" Slot.Auto="true"/>
+			<TextEditor Name="mm_conflict_detail" Slot.Auto="true" MinHeight="180" Tooltip="What each mod writes into the file, where the two write the same bytes, and the game's, the first and the second mod's bytes there."/>
+		</VBox>
+	</Border>
+</VBox>
+</ScrollBox>

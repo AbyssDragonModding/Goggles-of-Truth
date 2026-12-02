@@ -63,6 +63,70 @@ const process_failed = PlainErrorMessage{
     .what_happened = "Another program couldn't be started.",
     .what_to_try = "Try again. If it keeps happening, restart your computer.",
 };
+// Install to game (the Checklist tab's in-game overlay, platform/overlayinstall.zig)
+const overlay_needs_longshot_or_triforce = PlainErrorMessage{
+    .what_happened = "The in-game overlay only works with Longshot or Triforce, and the output folder isn't one of their mods folders.",
+    .what_to_try = "Choose the Longshot or Triforce mods folder as the output folder (Auto Detect finds it), then press Install to game again.",
+};
+const overlay_game_not_found = PlainErrorMessage{
+    .what_happened = "The game program (longshot.exe or Triforce.exe) wasn't found for this mods folder.",
+    .what_to_try = "Build or start the game once in its launcher, then press Install to game again.",
+};
+const overlay_files_missing = PlainErrorMessage{
+    .what_happened = "This copy of the randomizer has no in-game overlay files (the overlay folder next to it).",
+    .what_to_try = "Download the randomizer again and keep every file of the zip together.",
+};
+const overlay_other_winmm = PlainErrorMessage{
+    .what_happened = "The game folder already has a winmm.dll from another mod, so the overlay wasn't installed. Nothing was changed.",
+    .what_to_try = "If you want the overlay, remove that mod's winmm.dll from the game folder first, then press Install to game again.",
+};
+const overlay_not_writable = PlainErrorMessage{
+    .what_happened = "The overlay's files couldn't be copied into the game folder.",
+    .what_to_try = "Close the game (a running game keeps them locked) and press Install to game again.",
+};
+const overlay_system_unsupported = PlainErrorMessage{
+    .what_happened = "The in-game overlay only works on Windows and Linux, with Longshot or Triforce.",
+    .what_to_try = "Use the Checklist tab in this window instead.",
+};
+
+// the Mod Manager (core/mod_manager)
+const mod_archive_unsupported = PlainErrorMessage{
+    .what_happened = "That file isn't a mod archive the Mod Manager can open.",
+    .what_to_try = "Choose the mod's .zip. If the mod came as another kind of archive, unpack it and zip its folder again.",
+};
+const mod_archive_damaged = PlainErrorMessage{
+    .what_happened = "The mod's archive is damaged or packed in a way that can't be read.",
+    .what_to_try = "Download the mod again. If it still fails, unpack it with another program and zip its folder again.",
+};
+const mod_has_no_romfs = PlainErrorMessage{
+    .what_happened = "The archive doesn't look like a mod for this game: there is no romfs folder in it.",
+    .what_to_try = "Check that the mod is for Ocarina of Time on Switch 2 (Longshot, Triforce). A mod's files are in a folder named romfs.",
+};
+const mod_has_variants = PlainErrorMessage{
+    .what_happened = "The archive holds several versions of the mod to choose from.",
+    .what_to_try = "Unpack it, zip only the version you want (the folder with its romfs inside) and install that zip.",
+};
+const mod_archive_unsafe = PlainErrorMessage{
+    .what_happened = "The archive has a file that would be written outside the mod's folder, so it wasn't installed.",
+    .what_to_try = "Only install mods from a source you trust. Download the mod again from where it was published.",
+};
+const mod_already_installed = PlainErrorMessage{
+    .what_happened = "This mod is installed already.",
+    .what_to_try = "It is in the Mod Manager's list: switch it on there. To install it again, uninstall it first.",
+};
+const mod_conflicts_unresolved = PlainErrorMessage{
+    .what_happened = "Two of your switched-on mods change the same part of a game file, and you haven't chosen which one wins yet.",
+    .what_to_try = "On the Mod Manager tab, press Resolve Conflicts and choose a mod for each file, or switch one of the mods off. Then try again.",
+};
+const mod_merge_needs_game = PlainErrorMessage{
+    .what_happened = "Some of your mods change the same files, and merging them needs your game's own files.",
+    .what_to_try = "Choose your game (.nup or romfs folder) on the General Settings tab, then press Apply to Game on the Mod Manager tab.",
+};
+const mod_target_invalid = PlainErrorMessage{
+    .what_happened = "The output folder can't hold your mods.",
+    .what_to_try = "Choose your game's mods folder as the output folder on the General Settings tab (Auto Detect finds it).",
+};
+
 const unknown_error = PlainErrorMessage{
     .what_happened = "Something went wrong.",
     .what_to_try = "Try again. If it keeps happening, report it (GitHub issue or Discord) with the details below and the error log.",
@@ -120,6 +184,24 @@ pub fn plainMessageFor(err: anyerror) PlainErrorMessage {
         error.LaunchFailed => launch_failed,
         error.SaveFailed => saves_failed,
         error.ProcessFdQuotaExceeded, error.SystemFdQuotaExceeded, error.InvalidExe => process_failed,
+
+        error.NotLongshotOrTriforce => overlay_needs_longshot_or_triforce,
+        error.GameProgramNotFound => overlay_game_not_found,
+        error.OverlayFilesMissing => overlay_files_missing,
+        error.OtherLoaderPresent => overlay_other_winmm,
+        error.GameFolderNotWritable => overlay_not_writable,
+        error.OverlaySystemUnsupported => overlay_system_unsupported,
+
+        error.UnsupportedArchive => mod_archive_unsupported,
+        error.ArchiveDamaged => mod_archive_damaged,
+        error.NoRomfsInArchive => mod_has_no_romfs,
+        error.SeveralModVariants => mod_has_variants,
+        error.UnsafeArchivePath => mod_archive_unsafe,
+        error.ModAlreadyInstalled => mod_already_installed,
+        error.UnresolvedModConflicts => mod_conflicts_unresolved,
+        error.GameNeededForMerge => mod_merge_needs_game,
+        error.InvalidModsFolder => mod_target_invalid,
+        error.GameNotOpened => game_files_unexpected,
 
         else => unknown_error,
     };

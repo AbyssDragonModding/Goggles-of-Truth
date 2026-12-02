@@ -1,0 +1,23 @@
+# 0.8.6 change: a new save no longer starts with the base Deku Seed bag and quiver; they come with the Slingshot
+# and the Bow instead (with 30 seeds / 30 arrows).
+# Start: child Link outside the Kokiri Shop, no Slingshot or Bow. The Fairy Slingshot is in Mido's house (Kokiri
+# Forest Chest 4), the Fairy Bow in Kokiri Forest Chest 5 (the other chest in Mido's house).
+# Check:
+# - pause menu at the start: no seed bag and no quiver in the equipment screen,
+# - open the Slingshot's chest: after its window the seed bag is in the equipment screen and the Slingshot has
+#   seeds (30) and fires,
+# - open the Bow's chest: the quiver shows up and there are 30 arrows (the Bow only fires as adult),
+# - nothing else changes: opening another chest afterwards gives no second bag or extra ammo.
+name = "FIX086BAGS"
+seed = "FIX086BAG1"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+
+[place]
+"Kokiri Forest Chest 4" = "Fairy Slingshot"
+"Kokiri Forest Chest 5" = "Fairy Bow"
+
+[start]
+age = "child"

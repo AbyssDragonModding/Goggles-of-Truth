@@ -1,0 +1,14 @@
+{
+    "file_format_version": "1.2.0",
+    "layer": {
+        "name": "VK_LAYER_GOGGLES_overlay",
+        "type": "GLOBAL",
+        "library_path": ".\\goggles_overlay.dll",
+        "api_version": "1.4.357",
+        "implementation_version": "1",
+        "description": "Goggles of Truth: the randomizer's checklist and item tracker drawn over the game",
+        "functions": {
+            "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion"
+        }
+    }
+}

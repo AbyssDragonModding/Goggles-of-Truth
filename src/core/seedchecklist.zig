@@ -14,7 +14,8 @@ const toml = @import("../formats/toml.zig");
 const hints = @import("../generator/hints.zig");
 const logic = @import("../logic/logic.zig");
 const gamesave = @import("../platform/gamesave.zig");
-const event_locations = @import("../game/event_locations.zig").event_locations;
+const event_locations_mod = @import("../game/event_locations.zig");
+const event_locations = event_locations_mod.event_locations;
 const Allocator = std.mem.Allocator;
 
 pub const spoiler_file_name = "spoiler.json";
@@ -25,7 +26,7 @@ pub const LocationAreas = std.StringHashMapUnmanaged([]const u8);
 
 pub const LoadError = error{
     OutOfMemory,
-    /// the seed folder has no spoiler.json (Create Spoiler Log was off) or it can't be read
+    /// the seed folder has no spoiler.json (made by an older version with Create Spoiler Log off) or it can't be read
     SpoilerMissing,
     /// spoiler.json isn't the JSON the randomizer writes (no "locations" object)
     SpoilerUnreadable,
@@ -463,8 +464,9 @@ pub const SeedChecklist = struct {
     tracker_is_key_ring: [tracker_entry_count]bool = @splat(false),
     /// the player's notes (hints, barren areas, what the Rainbow Bridge needs...), in the arena's child allocator
     notes: std.ArrayList(u8) = .empty,
-    /// Track save: the tab follows the game's save (kept in checklist.toml)
-    track_save: bool = false,
+    /// Track save: the tab follows the game's save (kept in checklist.toml). On for a new seed: the player turns it
+    /// off, and that choice is kept.
+    track_save: bool = true,
 
     pub fn deinit(self: *SeedChecklist) void {
         self.notes.deinit(self.arena.child_allocator);
@@ -847,11 +849,13 @@ pub fn chestOpenedFlagName(buffer: *[chest_opened_flag_buffer_len]u8, actor_hash
     return std.fmt.bufPrint(buffer, chest_opened_flag_prefix ++ "{d}", .{actor_hash}) catch unreachable;
 }
 
-/// The flags that show gift check `location_name` done (event_locations.zig), or none.
+/// The flags that show gift check `location_name` done (event_locations.zig), or none. A Dampe's dig spot check
+/// (Shuffle Dampe's Dig Spots) is done once its dug flag is set.
 fn eventDoneFlags(location_name: []const u8) []const []const u8 {
     for (event_locations) |event_location| {
         if (std.mem.eql(u8, event_location.name, location_name)) return event_location.done_flags;
     }
+    if (event_locations_mod.dampeDigSpotNamed(location_name)) |spot| return (&spot.dug_flag)[0..1];
     return &.{};
 }
 
@@ -1157,7 +1161,9 @@ test "Track save marks the checks and items the game's save holds" {
 test "Track save is kept in checklist.toml" {
     var checklist = try SeedChecklist.fromSpoilerText(std.testing.allocator, test_spoiler, "", null);
     defer checklist.deinit();
-    checklist.track_save = true;
+    // on for a new seed; switched off, it stays off
+    try std.testing.expect(checklist.track_save);
+    checklist.track_save = false;
     var text = try checklist.progressText(std.testing.allocator);
     defer text.deinit();
     var reloaded = try SeedChecklist.fromSpoilerText(std.testing.allocator, test_spoiler, "", null);
@@ -1165,7 +1171,7 @@ test "Track save is kept in checklist.toml" {
     var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer scratch.deinit();
     try reloaded.applySavedProgress(scratch.allocator(), text.slice());
-    try std.testing.expect(reloaded.track_save);
+    try std.testing.expect(!reloaded.track_save);
 }
 
 test "a chest's opened flag is named the way the game's flag table has it" {
@@ -1234,6 +1240,19 @@ test "Track save marks opened chests and given gifts, and counts the bottles the
     defer without_scan.deinit();
     try std.testing.expectEqual(@as(usize, 1), without_scan.applyGameSave(&save, null));
     try std.testing.expectEqual(@as(usize, 0), checklist.applyGameSave(&save, &object_keys));
+}
+
+test "Track save: a Dampe's dig spot by its dug flag, a pot by its own key" {
+    const allocator = std.testing.allocator;
+    const bytes = try gamesave.testSaveBytesWithFlags(allocator, &.{"Rando_DampeDig_Soil_C"});
+    defer allocator.free(bytes);
+    var save = try gamesave.GameSave.parse(allocator, bytes);
+    defer save.deinit(allocator);
+    try std.testing.expect(saveShowsCheckDone(&save, "Graveyard Dampe Dig Spot C", &.{}));
+    try std.testing.expect(!saveShowsCheckDone(&save, "Graveyard Dampe Dig Spot D", &.{}));
+    // the test save's removed objects hold 6618764049130440222: a broken pot holding an item (it stays broken)
+    try std.testing.expect(saveShowsCheckDone(&save, "Market Child Pot 3", &.{6618764049130440222}));
+    try std.testing.expect(!saveShowsCheckDone(&save, "Market Child Pot 4", &.{6618764049130440222 ^ 2}));
 }
 
 test "every song steps up its own button, by the spoiler log's name and by the save's flag" {

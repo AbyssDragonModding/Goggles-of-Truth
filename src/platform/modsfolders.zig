@@ -16,8 +16,9 @@
 //!   build's "name", such as "nightly-978-dae49479") and "game" (the .nup).
 //!     Windows: %LOCALAPPDATA%\Longshot\data                          (on disk; the game's own log says
 //!              "mods: none in %USERPROFILE%\AppData\Local\Longshot/data\profiles\default\mods")
-//!     Linux:   ${XDG_DATA_HOME:-~/.local/share}/longshot, no "data" folder in between  (docs: LongshotLauncher's
-//!              docs/paths.md)
+//!     Linux:   ${XDG_DATA_HOME:-~/.local/share}/longshot/launcher  (a player's report: saves in
+//!              longshot/launcher/profiles/default/saves/save/<account>); ${XDG_DATA_HOME:-~/.local/share}/longshot,
+//!              no "data" folder in between, is looked at too (docs: LongshotLauncher's docs/paths.md)
 //!     macOS:   ~/Library/Application Support/Longshot/data           (a guess: no doc names a macOS path)
 //!     anywhere: the folder in the launcher's launcher-settings.json "dataFolder" (Settings > folders; docs: the
 //!              launcher's src/preferences/folders.rs), when it is set
@@ -153,11 +154,15 @@ const nightly_profiles_folder = "profiles";
 const nightly_versions_folder = "versions";
 const nightly_profile_file = "profile.json";
 
-/// A Nightly profile folder: it has profile.json, and its parent is a "profiles" folder.
+/// A Nightly profile folder: its parent is a "profiles" folder, and it has profile.json or the profile's own save
+/// folder (saves/save). Why the save folder too: a Linux player's profile was found by its saves alone (report,
+/// 0.8.5), so a profile isn't missed for want of profile.json.
 fn isLongshotNightlyProfile(allocator: Allocator, env: *const Env, folder: []const u8) bool {
     if (!std.ascii.eqlIgnoreCase(fsmod.basename(fsmod.dirname(folder)), nightly_profiles_folder)) return false;
     const profile_file = fsmod.join(allocator, &.{ folder, nightly_profile_file }) catch return false;
-    return env.fs.isFile(profile_file);
+    if (env.fs.isFile(profile_file)) return true;
+    const profile_saves = fsmod.join(allocator, &.{ folder, "saves", "save" }) catch return false;
+    return env.fs.isDir(profile_saves);
 }
 
 /// The Nightly data folders to look in (see the top of this file), the launcher's own setting first.
@@ -176,11 +181,17 @@ fn longshotNightlyDataFolders(allocator: Allocator, env: *const Env) error{OutOf
     }
     switch (host.host_system) {
         .windows => try folders.append(allocator, try fsmod.join(allocator, &.{ try env.localAppData(allocator), "Longshot", "data" })),
+        // Linux: a player's saves were in ~/.local/share/longshot/launcher/profiles/default/saves/save/<account>
+        // (report, 0.8.5), so the data folder is longshot/launcher there; longshot itself (the docs) is kept too
         .macos => {
             try folders.append(allocator, try fsmod.join(allocator, &.{ env.home(), "Library", "Application Support", "Longshot", "data" }));
+            try folders.append(allocator, try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot", "launcher" }));
             try folders.append(allocator, try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot" }));
         },
-        .other_unix => try folders.append(allocator, try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot" })),
+        .other_unix => {
+            try folders.append(allocator, try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot", "launcher" }));
+            try folders.append(allocator, try fsmod.join(allocator, &.{ try env.xdgData(allocator), "longshot" }));
+        },
     }
     return folders.items;
 }
@@ -434,7 +445,7 @@ test "every launcher is found in its own folders, each Nightly profile on its ow
     else if (host.host_system == .macos)
         try fsmod.join(a, &.{ home, "Library", "Application Support", "Longshot", "data" })
     else
-        try fsmod.join(a, &.{ try fake.localData(a), "longshot" });
+        try fsmod.join(a, &.{ try fake.localData(a), "longshot", "launcher" });
     _ = try fake.write(a, &.{ nightly_data, "profiles", "default", "profile.json" }, "{\"name\":\"Default\",\"version\":\"abc123\",\"game\":\"\\\\\\\\?\\\\D:\\\\Game.nup\"}");
     _ = try fake.write(a, &.{ nightly_data, "profiles", "p-0a1b2c3d", "profile.json" }, "{\"version\":\"abc123\"}");
     _ = try fake.write(a, &.{ nightly_data, "versions", "abc123", "version.json" }, "{\"channel\":\"nightly\",\"name\":\"nightly-978-dae49479\"}");
@@ -491,6 +502,27 @@ test "every launcher is found in its own folders, each Nightly profile on its ow
     try std.testing.expect(switchesModsOffByRenaming(a, &fake.env, found[1].mods_folder));
     try std.testing.expect(switchesModsOffByRenaming(a, &fake.env, found[3].mods_folder));
     try std.testing.expect(!switchesModsOffByRenaming(a, &fake.env, found[4].mods_folder));
+}
+
+test "a Nightly profile is known by its save folder when it has no profile.json" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const fake = try FakeHome.init(a, &tmp);
+    // the Linux layout from a player's report: longshot/launcher/profiles/default/saves/save/<account>
+    const profile = try fsmod.join(a, &.{ fake.home, "longshot", "launcher", "profiles", "default" });
+    _ = try fake.write(a, &.{ profile, "saves", "save", "5a3c9e1f0b7d24680000000000000001", "option.sav" }, "o");
+    _ = try fake.write(a, &.{ profile, "mods", "keep.txt" }, "x");
+    const mods = try fsmod.join(a, &.{ profile, "mods" });
+    const owner = longshotNightlyProfileOf(a, &fake.env, mods) orelse return error.TestUnexpectedResult;
+    try std.testing.expect(fsmod.samePath(try fake.env.fs.absolute(a, profile), owner));
+    // a folder under "profiles" with neither is still not a profile
+    const leftover = try fsmod.join(a, &.{ fake.home, "longshot", "launcher", "profiles", "leftover" });
+    _ = try fake.write(a, &.{ leftover, "notes.txt" }, "x");
+    _ = try fake.write(a, &.{ leftover, "mods", "keep.txt" }, "x");
+    try std.testing.expect(longshotNightlyProfileOf(a, &fake.env, try fsmod.join(a, &.{ leftover, "mods" })) == null);
 }
 
 test "Triforce's build log: the newest build's folder first, spaces kept" {

@@ -13,9 +13,17 @@
 		<VBox Spacing="10">
 			<HBox Spacing="12">
 				<Label Text="Checklist" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
-				<TestingBadge/>
+				<StableBadge/>
 			</HBox>
 			<Label TextSize="13" Class="Muted" Wrap="true" Text="The seed you are playing (switched on in the output folder). Double-click a check when done: it turns green, shows its item and marks that item on the tracker. Saved to checklist.toml in the seed's folder. Needs the seed's spoiler log." Tooltip="Double-click a done check again to undo it (its item goes back down on the tracker too). Without a game scan, a check is sorted only by what its name says (Scan Game sorts every check into its area; the tab scans by itself the first time when it can)."/>
+			<!-- The in-game overlay (src/platform/overlayinstall.zig): this checklist drawn inside Longshot or Triforce -->
+			<HBox Spacing="10">
+				<VBox Spacing="2" Slot.Fill="1" Slot.VAlign="Center">
+					<Label TextSize="13" Wrap="true" Text="In-game overlay: this checklist and the item tracker inside the game. Only works with Longshot or Triforce (on Windows or Linux). Home shows and hides the trackers, Insert the bar and its Settings." Tooltip="Install to game puts the overlay into the game whose mods folder is the output folder (a Longshot, Longshot Nightly or Triforce game). In the game, Home shows or hides Checks and Items, Insert the Goggles of Truth bar and Settings (where the keys can be changed). Drag a window to an edge of the game or onto another window to dock it, and its tab or bar away to undock it. On Windows a window can also be dragged out of the game onto the desktop (Settings can turn that off). The game and this tab share checklist.toml, so a check marked in one shows in the other. On Linux the game must run under X11 or XWayland, not as a native Wayland window. To remove it on Windows, delete winmm.dll and the goggles_overlay folder from the game folder; on Linux, delete ~/.local/share/vulkan/implicit_layer.d/goggles_overlay.json."/>
+					<Label Name="cl_overlay_status_lab" TextSize="13" Class="Muted" Wrap="true" Text=""/>
+				</VBox>
+				<Button Text="Install to game" Style="Flat" OnClicked="cl.install_overlay" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Install the in-game overlay into the Longshot or Triforce game this output folder belongs to. Close the game first. Only works with Longshot or Triforce."/>
+			</HBox>
 			<HBox Spacing="10">
 				<Label Name="cl_seed_lab" Text="No seed loaded yet." TextSize="13" Wrap="true" Slot.Fill="1" Slot.VAlign="Center"/>
 				<Checkbox Name="cl_track_save" Style="Switch" Text="Track save" OnChanged="cl.track_save" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Follow the game's own save: each time the game saves, the checks it shows done (items picked up from the ground, Gold Skulltulas, chests, gifts from characters, minigame prizes, Business Scrub upgrades) are marked, and the tracker shows the items, trade items, songs, stones, medallions, keys, maps and compasses you own. Nothing you marked is ever unmarked. Checks the save can't show (shops, Bombchu Bowling, Horseback Archery, the Big Poe buyer, the frogs' bug game, Biggoron) stay yours to double-click. Ground items, Skulltulas and chests need a game scan; uses the newest save of this seed."/>

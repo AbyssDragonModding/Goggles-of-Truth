@@ -30,6 +30,8 @@ pub const Key = enum {
     shuffle_freestanding,
     shuffle_rupees,
     shuffle_heart_containers,
+    shuffle_pots,
+    shuffle_dampe_dig_spots,
     shuffle_npc,
     shuffle_quest,
     shuffle_scrubs,
@@ -75,8 +77,6 @@ pub const Key = enum {
     big_poe_one,
     excluded_locations,
     item_restrictions,
-    create_spoiler,
-    per_seed_saves,
     title_subtitle,
 };
 
@@ -133,6 +133,7 @@ pub const specs = [_]Spec{
             \\Closed Deku: the forest exit is open from the start; Mido still wants a sword and shield.
             \\Open: both are out of the way; you can go to the Deku Tree or leave the forest right away.
             \\Random: the seed picks one (the spoiler log says which).
+            \\A seed that starts as adult always has an Open forest.
         ,
     },
     .{
@@ -210,8 +211,8 @@ pub const specs = [_]Spec{
             \\Child: a new game starts as child Link outside the Kokiri Shop, as always.
             \\Adult: a new game starts as adult Link on the pedestal platform in the Temple of Time, with the
             \\Master Sword, as if he had just pulled it. Rauru's check (the Light Medallion spot) is given at
-            \\once, the Door of Time is open, and the Kokiri boy at the forest exit is gone, so child Link can
-            \\get back into the forest. Put the Master Sword back to become a child.
+            \\once, the Door of Time is open, and Kokiri Forest is Open (whatever its setting says), so child
+            \\Link can get back into the forest and to the Deku Tree. Put the Master Sword back to become a child.
             \\Random: child or adult, chosen by the seed (the spoiler log says which).
         ,
     },
@@ -445,6 +446,33 @@ pub const specs = [_]Spec{
         .kind = .boolean,
         .default = .{ .boolean = true },
         .tip = "The Heart Container each boss leaves behind becomes a random item.",
+    },
+    .{
+        .key = .shuffle_pots,
+        .tab = "Items",
+        .group = "Shuffled Locations",
+        .label = "Potsanity",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is a
+            \\little bigger than the others; break it and its item falls to the ground. It stays broken for good, so
+            \\each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko
+            \\and adult Zora's Domain are left out.
+        ,
+    },
+    .{
+        .key = .shuffle_dampe_dig_spots,
+        .tab = "Items",
+        .group = "Shuffled Locations",
+        .label = "Shuffle Dampe's Dig Spots",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\The ten other spots Dampe digs on his gravedigging tour (not the Piece of Heart spot in front of the
+            \\Hylian Shield grave) become checks: the first dig at each spot gives its item, later digs give rupees
+            \\as usual.
+        ,
     },
     .{
         .key = .shuffle_npc,
@@ -1192,33 +1220,6 @@ pub const specs = [_]Spec{
         ,
     },
     .{
-        .key = .create_spoiler,
-        .tab = "General Settings",
-        .group = "Output",
-        .label = "Create Spoiler Log",
-        .kind = .boolean,
-        .default = .{ .boolean = true },
-        .tip =
-            \\Writes spoiler.txt and spoiler.json next to the mod: where every item is, the hints and the
-            \\settings.
-        ,
-    },
-    .{
-        .key = .per_seed_saves,
-        .tab = "General Settings",
-        .group = "Output",
-        .label = "Per-Seed Saves",
-        .kind = .boolean,
-        .default = .{ .boolean = true },
-        .tip =
-            \\Each seed keeps its own save slots, in Longshot and in Switch emulators (Eden, Citron, Lichii and
-            \\other yuzu-family emulators: set the output folder to the emulator's load/0400486024DEC000 folder).
-            \\Generating a seed, or Play This Seed on the General Settings tab, stores the slots you have now with their
-            \\seed and brings in the new seed's (empty slots for a new one). Slots no seed owns are copied to
-            \\save_backups first. The game's options are shared. Close the game before switching.
-        ,
-    },
-    .{
         .key = .title_subtitle,
         .tab = "General Settings",
         .group = "Output",
@@ -1266,6 +1267,8 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_freestanding, .value = .{ .boolean = true } },
             .{ .key = .shuffle_rupees, .value = .{ .boolean = false } },
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = false } },
@@ -1316,7 +1319,7 @@ pub const presets = [_]Preset{
         .tip =
             \\The usual randomizer: the forest exit open (Mido still wants a sword and shield), the Door of Time open, Zora's Fountain and Death Mountain as in the game, child Zelda skipped, the stones and
             \\medallions shuffled among the dungeon bosses, the Kokiri Sword, Business Scrubs (game's prices), the dungeon Gold
-            \\Skulltulas and 2 items per shop shuffled, maps and compasses in their own dungeon, Balanced hints (Mask of
+            \\Skulltulas, Dampe's dig spots and 2 items per shop shuffled, maps and compasses in their own dungeon, Balanced hints (Mask of
             \\Truth needed), Ganon's trials skipped and one Big Poe for the Poe shop.
         ,
         .values = &.{
@@ -1342,6 +1345,8 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_freestanding, .value = .{ .boolean = true } },
             .{ .key = .shuffle_rupees, .value = .{ .boolean = false } },
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
@@ -1393,6 +1398,7 @@ pub const presets = [_]Preset{
             \\For experienced players: a random starting age (child or adult, the spoiler log says which), everything
             \\closed as in the game (child Zelda too), the bridge needs all six
             \\medallions, songs and the stones and medallions anywhere, both ocarinas, the Weird Egg, freestanding rupees,
+            \\pots, Dampe's dig spots,
             \\every Gold Skulltula, 4 items per shop and Business Scrubs shuffled at random prices up to 200 rupees, maps and
             \\compasses where they are in the game, Balanced hints (Mask of Truth needed), and the game's own rules: bombs need
             \\the Goron Bracelet, Gold Skulltulas keep their time and age, Saria needs Zelda's visit, Anju wants all her
@@ -1421,6 +1427,8 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_freestanding, .value = .{ .boolean = true } },
             .{ .key = .shuffle_rupees, .value = .{ .boolean = true } },
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_pots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
@@ -1449,6 +1457,84 @@ pub const presets = [_]Preset{
             .{ .key = .starting_inventory, .value = .{ .list = &.{} } },
             .{ .key = .random_start_items, .value = .{ .choice = "off" } },
             .{ .key = .hint_distribution, .value = .{ .choice = "balanced" } },
+            .{ .key = .gossip_stones, .value = .{ .choice = "mask" } },
+            .{ .key = .skip_cutscenes, .value = .{ .boolean = true } },
+            .{ .key = .skip_story_scenes, .value = .{ .boolean = false } },
+            .{ .key = .skip_npc_dialogs, .value = .{ .boolean = false } },
+            .{ .key = .skip_kaepora, .value = .{ .boolean = true } },
+            .{ .key = .skip_opening, .value = .{ .boolean = true } },
+            .{ .key = .skip_deku_talk, .value = .{ .boolean = true } },
+            .{ .key = .quick_chests, .value = .{ .boolean = true } },
+            .{ .key = .bag_bombs_no_bracelet, .value = .{ .boolean = false } },
+            .{ .key = .dodongo_bag_bombs, .value = .{ .boolean = false } },
+            .{ .key = .gs_any_time, .value = .{ .boolean = false } },
+            .{ .key = .skip_ganon_trials, .value = .{ .boolean = false } },
+            .{ .key = .saria_song_ocarina, .value = .{ .boolean = false } },
+            .{ .key = .anju_one_cucco, .value = .{ .boolean = false } },
+            .{ .key = .big_poe_one, .value = .{ .boolean = false } },
+        },
+    },
+    .{
+        .name = "Hell",
+        .tip =
+            \\Expert, made as hard as the tested options go: the bridge needs every Gold Skulltula token, medallion and
+            \\Spiritual Stone, maps and compasses are somewhere in their own dungeon, shops and Business Scrubs cost up
+            \\to 1000 rupees (the remake's Giant Wallet prices), and the hints are useless. Pots, Dampe's dig spots and
+            \\everything Expert shuffles are shuffled too. No experimental option is used.
+        ,
+        .values = &.{
+            .{ .key = .logic_rules, .value = .{ .choice = "glitchless" } },
+            .{ .key = .reachable_locations, .value = .{ .choice = "all" } },
+            .{ .key = .open_forest, .value = .{ .choice = "closed" } },
+            .{ .key = .open_door, .value = .{ .choice = "closed" } },
+            .{ .key = .open_zora, .value = .{ .choice = "closed" } },
+            .{ .key = .open_dmt, .value = .{ .choice = "closed" } },
+            .{ .key = .starting_age, .value = .{ .choice = "random" } },
+            .{ .key = .rainbow_bridge, .value = .{ .choice = "everything" } },
+            .{ .key = .bridge_medallions, .value = .{ .int = 6 } },
+            .{ .key = .bridge_medallions_random, .value = .{ .boolean = false } },
+            .{ .key = .bridge_tokens, .value = .{ .int = 100 } },
+            .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
+            .{ .key = .skip_child_zelda, .value = .{ .boolean = false } },
+            .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_songs, .value = .{ .choice = "anywhere" } },
+            .{ .key = .shuffle_rewards, .value = .{ .choice = "anywhere" } },
+            .{ .key = .shuffle_ocarinas, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_kokiri_sword, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_weird_egg, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_freestanding, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_rupees, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_pots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
+            .{ .key = .scrub_prices, .value = .{ .choice = "remake_giant" } },
+            .{ .key = .shuffle_fairies, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_house, .value = .{ .boolean = true } },
+            .{ .key = .tokensanity, .value = .{ .choice = "all" } },
+            .{ .key = .shopsanity, .value = .{ .choice = "4" } },
+            .{ .key = .shop_prices, .value = .{ .choice = "remake_giant" } },
+            .{ .key = .item_pool, .value = .{ .choice = "balanced" } },
+            .{ .key = .refill_needs_item, .value = .{ .boolean = true } },
+            .{ .key = .chest_size_matches, .value = .{ .boolean = false } },
+            .{ .key = .maps_compasses, .value = .{ .choice = "own" } },
+            .{ .key = .small_keys, .value = .{ .choice = "vanilla" } },
+            .{ .key = .key_rings, .value = .{ .choice = "all" } },
+            .{ .key = .key_ring_forest, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_fire, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_water, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_shadow, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_spirit, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_well, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_gtg, .value = .{ .boolean = true } },
+            .{ .key = .key_ring_ganon, .value = .{ .boolean = true } },
+            .{ .key = .boss_keys, .value = .{ .choice = "vanilla" } },
+            .{ .key = .barren_dungeons, .value = .{ .choice = "off" } },
+            .{ .key = .starting_inventory, .value = .{ .list = &.{} } },
+            .{ .key = .random_start_items, .value = .{ .choice = "off" } },
+            .{ .key = .hint_distribution, .value = .{ .choice = "useless" } },
             .{ .key = .gossip_stones, .value = .{ .choice = "mask" } },
             .{ .key = .skip_cutscenes, .value = .{ .boolean = true } },
             .{ .key = .skip_story_scenes, .value = .{ .boolean = false } },
@@ -1499,6 +1585,8 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_freestanding, .value = .{ .boolean = true } },
             .{ .key = .shuffle_rupees, .value = .{ .boolean = false } },
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = false } },

@@ -23,6 +23,14 @@
 //!   goggles_cli dump-plan <game> <settings> <out.txt> the shuffled locations and the item pool
 //!   goggles_cli selftest <game>                       read and write back every event flow (byte check)
 //!   goggles_cli crash-test [segfault]                 crash on purpose, to check the crash reports (crash_logs)
+//!   goggles_cli mods <action> [--game G] [--out O]    the Mod Manager (the same mods as the window's tab, in the mods
+//!                                                     folder next to the program): list, install <archive>,
+//!                                                     (--file <name in archive> ... --name <mod name>: only
+//!                                                     those files, as the window's install chooser),
+//!                                                     enable <id>, disable <id>, uninstall <id>, rescan, check,
+//!                                                     adopt-seed <seed folder>, rename <id> <name>,
+//!                                                     resolve <file> <winner id> <loser id>, deploy. The game and the
+//!                                                     mods folder default to user_settings.toml's.
 //!
 //! Without --settings, generate uses user_settings.toml next to the program with --from-user-settings, else the
 //! defaults. Compressed files are always cached in the cache folder next to the program, unless --no-cache is
@@ -47,6 +55,9 @@ const usage =
     \\  goggles_cli dump-plan <game> <settings string> <out.txt>
     \\  goggles_cli selftest <game>
     \\  goggles_cli crash-test [segfault]
+    \\  goggles_cli mods list | install <archive> | enable <id> | disable <id> | uninstall <id> | rescan | check
+    \\                  | resolve <file> <winner id> <loser id> | deploy     [--game G] [--out O]
+    \\                  install <archive> --file <name in archive> ... [--name <mod name>]   (chosen files only)
     \\
 ;
 
@@ -96,6 +107,8 @@ pub fn main(init: std.process.Init) !u8 {
         cmdSelftest(gpa, fs, rest)
     else if (std.mem.eql(u8, command, "crash-test"))
         cmdCrashTest(rest)
+    else if (std.mem.eql(u8, command, "mods"))
+        cmdMods(gpa, &env, rest)
     else
         error.BadArguments;
     result catch |err| switch (err) {
@@ -216,7 +229,7 @@ fn cmdGenerate(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u
     // --preset: a built-in preset's gameplay settings on top of the settings chosen so far
     if (preset_name) |chosen| {
         const preset = engine.settings.findPreset(chosen) orelse {
-            std.debug.print("error: no built-in preset named {s} (Beginner, Standard, Expert, Race)\n", .{chosen});
+            std.debug.print("error: no built-in preset named {s} (Beginner, Standard, Expert, Hell, Race)\n", .{chosen});
             return error.Failed;
         };
         st = engine.settings.applyPreset(st, preset);
@@ -503,4 +516,131 @@ fn cmdCrashTest(args: []const []const u8) CliError!void {
 /// Says where the crash report went (core/crashlog.zig; runs while crashing).
 fn printReportPath(report_path: []const u8) void {
     std.debug.print("\nThe randomizer crashed. A crash report was saved to:\n{s}\n\n", .{report_path});
+}
+
+/// `goggles_cli mods ...`: the Mod Manager without the window (src/core/mod_manager).
+fn cmdMods(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u8) !void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var positional: std.ArrayList([]const u8) = .empty;
+    const loaded = try engine.usersettings.load(a, env);
+    var game_path: []const u8 = loaded.paths.game;
+    var mods_folder: []const u8 = loaded.paths.output;
+    // install: only these files of the archive (as the window's install chooser), and the mod's name
+    var chosen_files: std.ArrayList([]const u8) = .empty;
+    var chosen_name: []const u8 = "";
+    var i: usize = 0;
+    while (i < args.len) : (i += 1) {
+        if (std.mem.eql(u8, args[i], "--file")) {
+            try chosen_files.append(a, try optionValue(args, &i));
+        } else if (std.mem.eql(u8, args[i], "--name")) {
+            chosen_name = try optionValue(args, &i);
+        } else if (std.mem.eql(u8, args[i], "--game")) {
+            game_path = try optionValue(args, &i);
+        } else if (std.mem.eql(u8, args[i], "--out")) {
+            mods_folder = try optionValue(args, &i);
+        } else try positional.append(a, args[i]);
+    }
+    if (positional.items.len == 0) return error.BadArguments;
+    const action = positional.items[0];
+    const operands = positional.items[1..];
+
+    var manager = try engine.mod_manager.ModManager.load(gpa, env.fs, env.app_dir);
+    defer manager.deinit();
+    var progress = engine.Progress.stderrPrinter();
+    var vanilla: ?*engine.mod_manager.VanillaBase = null;
+    defer if (vanilla) |base| base.deinit();
+    const needs_game = std.mem.eql(u8, action, "install") or std.mem.eql(u8, action, "rescan") or std.mem.eql(u8, action, "deploy") or std.mem.eql(u8, action, "adopt-seed");
+    if (needs_game and game_path.len > 0) {
+        vanilla = engine.mod_manager.VanillaBase.open(gpa, env.fs, game_path, &progress) catch |err| blk: {
+            if (!std.mem.eql(u8, action, "deploy")) {
+                std.debug.print("error: the game couldn't be opened: {s}\n", .{if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err)});
+                return error.Failed;
+            }
+            break :blk null;
+        };
+    }
+
+    const result: anyerror!void = blk: {
+        if (std.mem.eql(u8, action, "list")) break :blk {};
+        if (std.mem.eql(u8, action, "install") and operands.len == 1) {
+            // an HSML code mod needs no game (--game)
+            const mod_id = if (chosen_files.items.len > 0 or chosen_name.len > 0)
+                manager.installChosenArchiveFiles(operands[0], .{ .display_name = chosen_name, .chosen_names = chosen_files.items }, vanilla, &progress) catch |err| break :blk err
+            else
+                manager.installModArchive(operands[0], vanilla, &progress) catch |err| {
+                    if (err == error.SeveralModVariants or err == error.NoRomfsInArchive) std.debug.print("hint: choose its files with --file <name in archive> (repeat it) and --name <mod name>\n", .{});
+                    break :blk err;
+                };
+            std.debug.print("installed {s}\n", .{mod_id});
+            break :blk {};
+        }
+        if ((std.mem.eql(u8, action, "enable") or std.mem.eql(u8, action, "disable")) and operands.len == 1) {
+            break :blk manager.setModEnabled(operands[0], std.mem.eql(u8, action, "enable"));
+        }
+        if (std.mem.eql(u8, action, "uninstall") and operands.len == 1) break :blk manager.uninstallMod(operands[0]);
+        if (std.mem.eql(u8, action, "adopt-seed") and operands.len == 1) {
+            const base = vanilla orelse return error.BadArguments;
+            const seed_folder = std.mem.trimEnd(u8, operands[0], "/\\");
+            const seed_id = manager.registerSeed(engine.saves.seedName(std.fs.path.basename(seed_folder)), seed_folder, base, &progress) catch |err| break :blk err;
+            std.debug.print("adopted {s}\n", .{seed_id});
+            break :blk {};
+        }
+        if (std.mem.eql(u8, action, "rename") and operands.len == 2) break :blk manager.renameMod(operands[0], operands[1]);
+        if (std.mem.eql(u8, action, "rescan")) {
+            const base = vanilla orelse return error.BadArguments;
+            break :blk manager.evaluateAllModDiffs(base, &progress);
+        }
+        if (std.mem.eql(u8, action, "resolve") and operands.len == 3) break :blk manager.resolveConflict(operands[0], operands[1], operands[2]);
+        if (std.mem.eql(u8, action, "check")) {
+            const validation = try manager.validateActiveModConflicts(a);
+            std.debug.print("{d} unresolved conflicts\n", .{validation.unresolved_conflicts.len});
+            if (!validation.isClear()) break :blk error.UnresolvedModConflicts;
+            break :blk {};
+        }
+        if (std.mem.eql(u8, action, "deploy")) {
+            if (mods_folder.len == 0) return error.BadArguments;
+            const code_targets = try engine.mod_manager.manager.codeTargetsFor(a, env, mods_folder);
+            const report = manager.deployMergedModAssets(mods_folder, code_targets, vanilla, &progress) catch |err| break :blk err;
+            const manifests_written = engine.mod_manager.manager.writeLongshotModManifests(a, env, mods_folder) catch |err| break :blk err;
+            if (manifests_written > 0) std.debug.print("wrote mod.json for {d} mod folders (Longshot Nightly)\n", .{manifests_written});
+            std.debug.print("deployed to {s}: {d} copied, {d} merged ({d} from the cache), {d} unchanged, {d} removed\n", .{
+                mods_folder, report.files_copied, report.files_merged, report.merged_from_cache, report.files_unchanged, report.files_removed,
+            });
+            for (code_targets.port_folders) |port_folder| std.debug.print("HSML code mods (PC): {d} files copied into {s}, {d} left alone\n", .{ report.code_files_copied, port_folder, report.code_files_left_alone });
+            if (code_targets.emulator_mods_folder) |emulator_folder| std.debug.print("HSML code mods (Switch): {d} files copied into {s}, {d} left alone\n", .{ report.code_files_copied, emulator_folder, report.code_files_left_alone });
+            if (report.switch_mods_without_emulator) std.debug.print("HSML Switch mods skipped: the output folder isn't an emulator's mods folder\n", .{});
+            if (report.module_slot_clash) std.debug.print("warning: two Switch code mods use the same exefs slot\n", .{});
+            if (report.code_mods_without_port) std.debug.print("HSML code mods skipped: the output folder isn't a Longshot or Triforce mods folder\n", .{});
+            if (report.hsml_missing) std.debug.print("warning: HSML itself isn't in the game's folder: install its zip too\n", .{});
+            break :blk {};
+        }
+        return error.BadArguments;
+    };
+    result catch |err| {
+        std.debug.print("error: {s}{s}{s}\n", .{ @errorName(err), if (progress.failureMessage().len > 0) ": " else "", progress.failureMessage() });
+        return error.Failed;
+    };
+
+    for (manager.mods.items) |*mod| {
+        const state_text = switch (mod.state) {
+            .disabled => "off",
+            .enabled => "on",
+            .has_unresolved_conflict => "CONFL",
+        };
+        std.debug.print("{s:<6} p{d:<3} {s}  ({s}{s}, {d} files)\n", .{ state_text, mod.priority, mod.idText(), switch (mod.kind) {
+            .seed => "seed: ",
+            .code => "HSML: ",
+            .archive => "",
+        }, mod.shownName(), mod.diffs.items.len });
+        for (mod.diffs.items[0..@min(mod.diffs.items.len, 12)]) |*diff| {
+            std.debug.print("         {s}: {s}, {d} ranges\n", .{ diff.relative_path.slice(), @tagName(diff.kind), diff.mutated_ranges.items.len });
+        }
+        if (mod.diffs.items.len > 12) std.debug.print("         and {d} more\n", .{mod.diffs.items.len - 12});
+    }
+    const conflicts = try manager.evaluateFileMutationConflicts(a);
+    for (conflicts) |conflict| {
+        std.debug.print("conflict {s}: {s} / {s} ({s}) -> {s}\n", .{ conflict.relative_path, conflict.first_mod_id, conflict.second_mod_id, @tagName(conflict.reason), conflict.chosen_winner_id orelse "UNRESOLVED" });
+    }
 }

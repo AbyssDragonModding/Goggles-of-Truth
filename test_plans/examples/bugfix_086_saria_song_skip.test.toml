@@ -1,0 +1,24 @@
+# 0.8.6 fix: Saria's Song scene with Skip Cutscenes on (player report: the scene still played).
+# Start: child Link at the Sacred Forest Meadow entrance, with the Kokiri Sword and the Fairy Ocarina. The meadow's
+# Moblins and maze are in the way as in a normal game: walk up to Saria on her stump.
+# Check:
+# - the screen fades out, fades back in, and the Piece of Heart's window opens right away: no Saria's Song scene,
+#   no song lesson.
+# - Saria is sitting on her stump afterwards; walking back onto the trigger doesn't play it again.
+# - the pause menu shows the extra heart quarter. Saria's Song is NOT owned (it was moved off this spot).
+name = "FIX086SARIA"
+seed = "FIX086SAR1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+saria_song_ocarina = true
+
+[place]
+"Song from Saria" = "Piece of Heart"
+
+[start]
+age = "child"
+scene = "SacredForestMeadow"
+start_spot = "SacredForestMeadow_FrontOfLostWood"
+items = ["Kokiri Sword", "Fairy Ocarina"]

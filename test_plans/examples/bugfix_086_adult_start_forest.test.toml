@@ -1,0 +1,16 @@
+# 0.8.6 fix: a seed that starts as adult with Kokiri Forest Closed (or Closed Deku) had an invisible wall on the way
+# to the Deku Tree once Link became a child: an adult start begins past the forest's opening, which moves Mido aside,
+# but his invisible wall stayed (player report). Now an adult start always has an Open forest.
+# This is a normal seed: Starting Age Adult, Kokiri Forest set to Closed.
+# Check:
+# - the spoiler log's settings say Kokiri Forest is Closed, and its rolled settings list "Kokiri Forest: Open (adult
+#   start)",
+# - put the Master Sword back in the Temple of Time to become a child, then walk to Kokiri Forest: no Kokiri boy at
+#   the exit, Mido stands aside, and the path to the Deku Tree has no invisible wall.
+name = "FIX086FOREST"
+seed = "FIX086FOR1"
+
+[settings]
+random_start_items = "off"
+starting_age = "adult"
+open_forest = "closed"

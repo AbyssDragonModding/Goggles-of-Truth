@@ -86,7 +86,7 @@ pub const chains = [_]Chain{
         .{ .key = "BombBag_Medium", .pouch_actor = "Item_BombBag_Medium" },
         .{ .key = "BombBag_Large", .pouch_actor = "Item_BombBag_Large" },
     } },
-    // a new save already has the base seed bag and quiver (generator/faststart.zig base_bags_at_start): these lines
+    // the base seed bag and quiver come with the Slingshot and the Bow (generator/basebags.zig): these lines
     // are their upgrades
     .{ .key = "Progressive_BulletBag", .display_name = "Progressive Deku Seed Bag", .ground_pickup_item = "Item_Prog_BulletBag", .ground_pickup_model = "Item_BulletBag_Medium", .tiers = &.{
         .{ .key = "BulletBag_Medium", .pouch_actor = "Item_BulletBag_Medium" },

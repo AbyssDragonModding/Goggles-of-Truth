@@ -824,14 +824,208 @@ pub const dampe_tour_location = "Graveyard Dampe Gravedigging Tour";
 // Only Dampé's dig uses it (dump: no other pack or flow names it).
 pub const dampe_dig_prize_actor = "Obj_Heart_Piece_Digging_Hole";
 pub const dampe_flow_update = "Event/EventFlow/Npc_Hylia_Dampe_001.110.bfevfl.zs";
-const dampe_actor = "Npc_Hylia_Dampe_001";
+pub const dampe_actor = "Npc_Hylia_Dampe_001";
 const dampe_prize_spot_soil = "Soil_BigHit_B";
 const dampe_dig_lottery_event = "Event219";
 const dampe_dig_spot_switch_event = "Event433";
 const dampe_lottery_prize_results = [_]u32{ 6, 7 };
 const dampe_find_dug_spot_query = "EventQueryMiniGameDiggingHoleFindNearPoint";
 
-pub fn dampePrizeAtShieldGrave(allocator: Allocator, data: []const u8, progress: *Progress) PatchError![]u8 {
+// Shuffle Dampe's Dig Spots: each other spot (world.dampe_dig_spots) is a check of its own. The first dig at a spot
+// (its new saved flag, gamedata.apply, not set yet) plays the dig with no rupee (the lottery's "nothing" result: dig,
+// soil dug, wait), sets the flag and hands the spot's item over with a copy of the tour's own hand-over call (Event628,
+// Dm_SY_GetInEvent GetInEvent_NotTurn_NotNpc_Dampe), then ends the dig as a rupee dig does (the rupee display closed,
+// the tour marked played). Later digs there go to the lottery as before. Why checks and not random rewards: the tour's
+// rewards come out of a lottery per dig with no memory of the spot, and its prize actor can only be one Dampe holds
+// (the rupees, the rock, the Piece of Heart: dampe_dig_prize_actor), so a spot's own item can only be handed over.
+
+/// A dig spot's item: the soil it is buried under, its dug flag, the actor its hand-over names and the actor in its
+/// model Dampe brings up out of the hole first (pickups.digSpotPrize; null: none could be made, nothing comes up).
+pub const DigSpotGift = struct {
+    soil: []const u8,
+    dug_flag: []const u8,
+    actor: []const u8,
+    prize_actor: ?[]const u8 = null,
+};
+
+/// The entry of Dampe's held actors (his ActorHolderParam) for his Piece of Heart prize: the dig spots' prizes are
+/// listed as copies of it.
+pub const dampe_prize_hold_key = "HeartPiece";
+
+// How Dampé's dig brings an actor up (his AI, AI/Npc_Hylia_Dampe_001.event.root.ainb, read from the game files):
+// the command EventMiniGameDiggingHoleAdventActor sends its ActorName to a string selector with one case per actor
+// the tour uses (Obj_Rupee_Green .. Obj_Rupee_Gold, the rock, Obj_Heart_Piece); each case wakes his held actor under
+// a fixed entry ("RupeeGreen" .. "HeartPiece", OneShotActorHolderTryCancelSleepActor, its Key a constant), and any
+// other name does nothing. So the dig spots' own prizes, listed under entries of their own, never came up (test
+// report: DIAG086DIG, no model at any spot). The rupees' and the rock's cases also unlink the actor from Dampé
+// (OneShotActorHolderDisconnectActorLink), so Link can collect it; the Piece of Heart's case only wakes it, and
+// after the hand-over the command EventMiniGameDiggingHoleRequestDeleteHeartPiece removes it by its entry
+// (OneShotActorHolderRequestDelete, Key "HeartPiece"). A prize woken through an unlinking case stayed in the world,
+// turning, after it was handed over (test report, FEAT086DIG).
+// So the Piece of Heart's case is the one that brings up any actor: its wake and the removal both read the
+// command's ActorName (their Key inputs linked like the selector's own input, to the command's root node's first
+// output, which keeps the last name brought up), and the selector's "anything else" case leads to it. Each prize is
+// held under an entry named after it, and the Piece of Heart under "Obj_Heart_Piece" too (its "HeartPiece" entry
+// stays, in case the game names it elsewhere). Every change is in place: the file keeps its size.
+const dampe_ai_path = "AI/" ++ dampe_actor ++ ".event.root.ainb";
+const dampe_advent_command = "EventMiniGameDiggingHoleAdventActor";
+const dampe_heart_piece_actor = "Obj_Heart_Piece";
+/// the selector's case for any name it doesn't list ("other" in Japanese), which led to OneshotDoNothing
+const dampe_advent_other_case = "\u{305D}\u{306E}\u{4ED6}";
+const dampe_advent_other_node = "OneshotDoNothing";
+const dampe_advent_wake_node = "OneShotActorHolderTryCancelSleepActor";
+/// the selector reads the command's ActorName from its root node's first output
+const dampe_advent_name_output: u16 = 0;
+
+/// Dampé's held actors for Shuffle Dampe's Dig Spots: each of `prize_actors` under an entry of its own name, and his
+/// Piece of Heart prize under its name too (dampeBringsUpHeldActorByName says why).
+pub fn dampeHeldPrizes(allocator: Allocator, prize_actors: []const []const u8) error{OutOfMemory}![]const pickups.PickupCloner.HeldActor {
+    var held: std.ArrayList(pickups.PickupCloner.HeldActor) = .empty;
+    for (prize_actors) |actor| try held.append(allocator, .{ .key = actor, .actor = actor, .like = dampe_prize_hold_key });
+    try held.append(allocator, .{ .key = dampe_heart_piece_actor, .actor = dampe_dig_prize_actor, .like = dampe_prize_hold_key });
+    return held.toOwnedSlice(allocator);
+}
+
+/// The edit of Dampé's AI that lets his dig bring up, and later remove, any actor he holds under its own name (see
+/// above).
+pub const dampe_brings_up_by_name = pickups.PickupCloner.HolderPackEdit{ .path = dampe_ai_path, .edit = dampeBringsUpHeldActorByName };
+
+fn dampeBringsUpHeldActorByName(allocator: Allocator, data: []const u8, progress: *Progress) PatchError![]u8 {
+    const out = allocator.dupe(u8, data) catch return error.OutOfMemory;
+    const root = (ainb.commandRootNode(out, dampe_advent_command) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{})) orelse
+        return progress.fail(error.NotAsExpected, "Dampe's AI has no {s}", .{dampe_advent_command});
+    const heart_case = (ainb.uniqueSelectorCase(out, dampe_heart_piece_actor) catch return progress.fail(error.NotAsExpected, "Dampe's AI names {s} in more than one case", .{dampe_heart_piece_actor})) orelse
+        return progress.fail(error.NotAsExpected, "Dampe's AI has no case for {s}", .{dampe_heart_piece_actor});
+    const heart_node = ainb.nodeName(out, heart_case.target_node) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
+    if (!std.mem.eql(u8, heart_node, dampe_advent_wake_node)) return progress.fail(error.NotAsExpected, "Dampe's AI: {s} leads to {s}", .{ dampe_heart_piece_actor, heart_node });
+    // the "anything else" case: the selector's entry after the Piece of Heart's (its last case)
+    const other = heart_case.at + 16;
+    const other_condition = ainb.selectorCaseCondition(out, other) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
+    if (!std.mem.eql(u8, other_condition, dampe_advent_other_case)) return progress.fail(error.NotAsExpected, "Dampe's AI has no case for other names", .{});
+    const other_target = bytes.u32At(out, other) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
+    const other_node = ainb.nodeName(out, other_target) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
+    if (!std.mem.eql(u8, other_node, dampe_advent_other_node)) return progress.fail(error.NotAsExpected, "Dampe's AI: other names lead to {s}", .{other_node});
+    const linked = ainb.linkStringConstInputs(out, "Key", dampe_prize_hold_key, root, dampe_advent_name_output) catch
+        return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
+    // why 2: the Piece of Heart's wake and its removal after the hand-over
+    if (linked != 2) return progress.fail(error.NotAsExpected, "Dampe's AI has {d} Piece of Heart keys, not 2", .{linked});
+    ainb.setSelectorCaseTarget(out, other, heart_case.target_node);
+    return out;
+}
+
+const dampe_bring_up_event = "Event82";
+/// the tour's wait while its prize rises out of the hole (EventSystemActor EventWait, 210 frames, right after Event82)
+const dampe_prize_rise_wait_event = "Event45";
+const dampe_delete_prize_event = "Event301";
+const dampe_short_wait_event = "Event644";
+
+const dampe_hand_over_event = "Event628";
+const dampe_close_rupee_display_event = "Event68";
+/// the lottery's "nothing found" result: its dig animation chain is what a dig spot's first dig plays
+const dampe_lottery_nothing_result: u32 = 0;
+/// the step of dampe_nothing_dig_actions after which the soil is dug (ChangeSoilState)
+const dig_step_soil_dug = 2;
+const dampe_nothing_dig_actions = [_][]const u8{
+    "EventMiniGameDiggingHoleDigOut",
+    "EventMiniGameDiggingHoleWaitASTriggerDig",
+    "EventMiniGameDiggingHoleChangeSoilState",
+    "EventMiniGameDiggingHoleWaitASDig",
+};
+
+/// The events of a dig spot's first dig (DigSpotGift), returning the first one: a copy of the "nothing" dig
+/// animation with the spot's prize brought up out of the hole once the soil is dug (as a rupee is), the dug flag
+/// set, then the hand-over of `gift.actor` while, after a short wait, Dampe removes the prize (as for his Piece of
+/// Heart: Event628 beside Event644 and Event301), then `after` (the dig's end).
+fn addDigSpotGift(allocator: Allocator, fc: *evfl.Flowchart, lottery: u16, hand_over: u16, after: u16, gift: DigSpotGift, progress: *Progress) PatchError!u16 {
+    const set_bool = try flows.requireAction(fc, allocator, "GameDataActor", "EventTriggerSetGameDataBool", progress);
+    var given = try fc.events.items[hand_over].clone(allocator);
+    given.name = std.fmt.allocPrint(allocator, "RandoDampe_Give_{s}", .{gift.soil}) catch return error.OutOfMemory;
+    given.kind.sub_flow.next = after;
+    const given_params = given.kind.sub_flow.params orelse return progress.fail(error.NotAsExpected, "the tour's hand-over has no item", .{});
+    try given_params.put(allocator, "ActorName", .{ .string = gift.actor });
+    var give = try fc.addEvent(allocator, given);
+    if (gift.prize_actor != null) {
+        // the hand-over beside a short wait and the prize's removal, then the dig's end
+        const delete_at = fc.eventByName(dampe_delete_prize_event) orelse return progress.fail(error.NotAsExpected, "no removal of the tour's prize", .{});
+        if (!fc.isAction(&fc.events.items[delete_at], dampe_actor, "EventMiniGameDiggingHoleRequestDeleteHeartPiece")) return progress.fail(error.NotAsExpected, "the prize's removal is not as expected", .{});
+        const wait_at = fc.eventByName(dampe_short_wait_event) orelse return progress.fail(error.NotAsExpected, "no wait beside the tour's hand-over", .{});
+        if (fc.events.items[wait_at].kind != .action) return progress.fail(error.NotAsExpected, "the wait beside the tour's hand-over is not as expected", .{});
+        const join = try fc.addEvent(allocator, .{
+            .name = std.fmt.allocPrint(allocator, "RandoDampe_GiveEnd_{s}", .{gift.soil}) catch return error.OutOfMemory,
+            .kind = .{ .join = .{ .next = after } },
+        });
+        fc.events.items[give].kind.sub_flow.next = NONE;
+        var delete = try fc.events.items[delete_at].clone(allocator);
+        delete.name = std.fmt.allocPrint(allocator, "RandoDampe_Remove_{s}", .{gift.soil}) catch return error.OutOfMemory;
+        delete.kind.action.next = NONE;
+        const remove = try fc.addEvent(allocator, delete);
+        var short_wait = try fc.events.items[wait_at].clone(allocator);
+        short_wait.name = std.fmt.allocPrint(allocator, "RandoDampe_Wait_{s}", .{gift.soil}) catch return error.OutOfMemory;
+        short_wait.kind.action.next = remove;
+        const wait = try fc.addEvent(allocator, short_wait);
+        var forks: std.ArrayList(u16) = .empty;
+        forks.append(allocator, give) catch return error.OutOfMemory;
+        forks.append(allocator, wait) catch return error.OutOfMemory;
+        give = try fc.addEvent(allocator, .{
+            .name = std.fmt.allocPrint(allocator, "RandoDampe_GiveFork_{s}", .{gift.soil}) catch return error.OutOfMemory,
+            .kind = .{ .fork = .{ .join = join, .forks = forks } },
+        });
+    }
+    const mark = try fc.addEvent(allocator, evfl.makeAction(
+        std.fmt.allocPrint(allocator, "RandoDampe_Dug_{s}", .{gift.soil}) catch return error.OutOfMemory,
+        set_bool,
+        give,
+        try evfl.Container.from(allocator, &.{
+            .{ .name = "GameDataName", .value = .{ .string = gift.dug_flag } },
+            .{ .name = "Value", .value = .{ .bool = true } },
+            .{ .name = "Index", .value = .{ .int = -1 } },
+        }),
+    ));
+
+    // the "nothing" result's dig, step by step (DigOut, wait for the dig, soil dug, wait for the animation's end)
+    var chain: [dampe_nothing_dig_actions.len]u16 = undefined;
+    var at = caseTarget(fc.events.items[lottery].kind.switch_.cases.items, dampe_lottery_nothing_result) orelse
+        return progress.fail(error.NotAsExpected, "dig lottery has no result {d}", .{dampe_lottery_nothing_result});
+    for (dampe_nothing_dig_actions, 0..) |action, k| {
+        const e = &fc.events.items[at];
+        if (!fc.isAction(e, dampe_actor, action)) return progress.fail(error.NotAsExpected, "the dig's step {d} is not {s}", .{ k, action });
+        chain[k] = at;
+        if (k + 1 < dampe_nothing_dig_actions.len) at = e.next() orelse return progress.fail(error.NotAsExpected, "the dig ends after step {d}", .{k});
+    }
+    var following = mark;
+    var k: usize = chain.len;
+    while (k > 0) {
+        k -= 1;
+        // the prize comes up once the soil is dug (step 2), before the wait for the dig animation's end (step 3)
+        if (k == dig_step_soil_dug + 1) if (gift.prize_actor) |prize| {
+            const bring_up_at = fc.eventByName(dampe_bring_up_event) orelse return progress.fail(error.NotAsExpected, "no bringing up of the tour's prize", .{});
+            if (!fc.isAction(&fc.events.items[bring_up_at], dampe_actor, "EventMiniGameDiggingHoleAdventActor")) return progress.fail(error.NotAsExpected, "the prize's bringing up is not as expected", .{});
+            // then the tour's own wait after its prize comes up (Event45, 210 frames): the bringing up doesn't wait
+            // for the rise, so without it the item was handed over first and its model rose after Link's item get
+            // (test report, FEAT086DIG)
+            const rise_wait_at = fc.eventByName(dampe_prize_rise_wait_event) orelse return progress.fail(error.NotAsExpected, "no wait after the tour's prize comes up", .{});
+            if (!fc.isAction(&fc.events.items[rise_wait_at], "EventSystemActor", "EventWait")) return progress.fail(error.NotAsExpected, "the wait after the tour's prize comes up is not as expected", .{});
+            var rise_wait = try fc.events.items[rise_wait_at].clone(allocator);
+            rise_wait.name = std.fmt.allocPrint(allocator, "RandoDampe_RiseWait_{s}", .{gift.soil}) catch return error.OutOfMemory;
+            rise_wait.kind.action.next = following;
+            following = try fc.addEvent(allocator, rise_wait);
+            var bring_up = try fc.events.items[bring_up_at].clone(allocator);
+            bring_up.name = std.fmt.allocPrint(allocator, "RandoDampe_BringUp_{s}", .{gift.soil}) catch return error.OutOfMemory;
+            bring_up.kind.action.next = following;
+            const bring_up_params = bring_up.kind.action.params orelse return progress.fail(error.NotAsExpected, "the prize's bringing up names no actor", .{});
+            try bring_up_params.put(allocator, "ActorName", .{ .string = prize });
+            following = try fc.addEvent(allocator, bring_up);
+        };
+        var step = try fc.events.items[chain[k]].clone(allocator);
+        step.name = std.fmt.allocPrint(allocator, "RandoDampe_Dig{d}_{s}", .{ k, gift.soil }) catch return error.OutOfMemory;
+        step.kind.action.next = following;
+        following = try fc.addEvent(allocator, step);
+    }
+    return following;
+}
+
+/// `dig_spot_gifts`: Shuffle Dampe's Dig Spots' items (empty when it is off).
+pub fn dampePrizeAtShieldGrave(allocator: Allocator, data: []const u8, dig_spot_gifts: []const DigSpotGift, progress: *Progress) PatchError![]u8 {
     var doc = try flows.readFlow(allocator, data, dampe_actor, progress);
     const fc = doc.flowchart orelse return progress.fail(error.NotAsExpected, "no flowchart", .{});
     if (fc.eventByName("RandoDampe_PrizeSpot") != null) return progress.fail(error.NotAsExpected, "Dampé's tour already changed", .{});
@@ -876,13 +1070,51 @@ pub fn dampePrizeAtShieldGrave(allocator: Allocator, data: []const u8, progress:
     };
     if (leading != 1 or fc.events.items[before.?].kind != .action) return progress.fail(error.NotAsExpected, "dig lottery reached from {d} events", .{leading});
 
-    // a new switch on the dug spot: the prize spot goes to the prize check, every other spot to the lottery
+    // Shuffle Dampe's Dig Spots: where a dig ends (the rupee display closed, the tour marked played) and the tour's
+    // hand-over call, which each spot's first dig copies
+    var dig_end: u16 = NONE;
+    var hand_over: u16 = NONE;
+    if (dig_spot_gifts.len > 0) {
+        dig_end = fc.eventByName(dampe_close_rupee_display_event) orelse return progress.fail(error.NotAsExpected, "no end of the dig", .{});
+        if (!fc.isAction(&fc.events.items[dig_end], "UISystemActor", "EventCloseRupeeDisplay")) return progress.fail(error.NotAsExpected, "the dig's end is not as expected", .{});
+        hand_over = fc.eventByName(dampe_hand_over_event) orelse return progress.fail(error.NotAsExpected, "no hand-over of the tour's prize", .{});
+        const h = &fc.events.items[hand_over];
+        if (h.kind != .sub_flow or !std.mem.eql(u8, h.kind.sub_flow.flowchart, "Dm_SY_GetInEvent")) return progress.fail(error.NotAsExpected, "the tour's hand-over is not as expected", .{});
+    }
+    var gifts_given: usize = 0;
+
+    // a new switch on the dug spot: the prize spot goes to the prize check, a dig spot check to its first dig while
+    // it isn't dug yet, every other spot to the lottery
     const query = try flows.requireQuery(fc, allocator, dampe_actor, dampe_find_dug_spot_query, progress);
     var cases: std.ArrayList(evfl.Case) = .empty;
     for (spots.kind.switch_.cases.items) |c| {
-        const target = if (c.value == prize_spot_number) prize_check.? else lottery;
+        var target = if (c.value == prize_spot_number) prize_check.? else lottery;
+        const soil = soilOfDigCase(fc, c) orelse "";
+        for (dig_spot_gifts) |gift| {
+            if (c.value == prize_spot_number or !std.mem.eql(u8, gift.soil, soil)) continue;
+            const first_dig = try addDigSpotGift(allocator, fc, lottery, hand_over, dig_end, gift, progress);
+            const is_bool = try flows.requireQuery(fc, allocator, "GameDataActor", "EventQueryIsGameDataBool", progress);
+            // EventQueryIsGameDataBool: case 0 when the flag is set (dug before: the lottery), 1 when not
+            var flag_cases: std.ArrayList(evfl.Case) = .empty;
+            flag_cases.append(allocator, .{ .value = 0, .event = lottery }) catch return error.OutOfMemory;
+            flag_cases.append(allocator, .{ .value = 1, .event = first_dig }) catch return error.OutOfMemory;
+            target = try fc.addEvent(allocator, .{
+                .name = std.fmt.allocPrint(allocator, "RandoDampe_IsDug_{s}", .{gift.soil}) catch return error.OutOfMemory,
+                .kind = .{ .switch_ = .{
+                    .actor = is_bool[0],
+                    .query = is_bool[1],
+                    .cases = flag_cases,
+                    .params = try evfl.Container.from(allocator, &.{
+                        .{ .name = "GameDataName", .value = .{ .string = gift.dug_flag } },
+                        .{ .name = "Index", .value = .{ .int = -1 } },
+                    }),
+                } },
+            });
+            gifts_given += 1;
+        }
         cases.append(allocator, .{ .value = c.value, .event = target }) catch return error.OutOfMemory;
     }
+    if (gifts_given != dig_spot_gifts.len) return progress.fail(error.NotAsExpected, "{d} of {d} dig spots found", .{ gifts_given, dig_spot_gifts.len });
     const spot_check = try fc.addEvent(allocator, .{ .name = "RandoDampe_PrizeSpot", .kind = .{ .switch_ = .{ .actor = query[0], .query = query[1], .cases = cases } } });
     fc.events.items[before.?].kind.action.next = spot_check;
 
@@ -893,6 +1125,16 @@ pub fn dampePrizeAtShieldGrave(allocator: Allocator, data: []const u8, progress:
         }
     }
     return flows.writeBack(allocator, &doc, dampe_actor, progress);
+}
+
+/// The soil a case of the dig preparation's spot switch prepares (its sub-flow's SoilInstanceName), or null.
+fn soilOfDigCase(fc: *const evfl.Flowchart, c: evfl.Case) ?[]const u8 {
+    const e = &fc.events.items[c.event];
+    const p = switch (e.kind) {
+        .sub_flow => |sf| sf.params orelse return null,
+        else => return null,
+    };
+    return p.getString("SoilInstanceName");
 }
 
 // --- Lost Woods ocarina game: every reward in one round ------------------------------------------------------
@@ -1115,4 +1357,101 @@ pub fn bridgeQuestGuard(allocator: Allocator, data: []const u8, progress: *Progr
         .params = try Container.from(allocator, &.{.{ .name = "GameDataName", .value = .{ .string = gamedata.bridge_quest_exp } }}),
     } } };
     return flows.writeBack(allocator, &doc, "AllSage", progress);
+}
+
+// --- Adult Rolling Goron (Darunia Jr.): he can still be stopped after the Fire quest has moved on -----------------
+// 0.8.6 report: adult Link couldn't talk to the rolling Goron. He appears once the adult Goron City arrival scene
+// (SageOfFire_CityIn) sets SageOfFire_GenerateDaruniaJr, and his stop-and-talk exists only while the Fire quest
+// (Challenge SageOfFire) is at its steps StopDaruniaJr / TalkDaruniaJr, whose participant schedules point his talk at
+// SageOfFire:Step01_Npc_Goron_DaruniaJr_Adult_Talk (bomb him, talk, BombHit, the Goron Tunic). Reaching the crater or
+// the Fire Temple first (Bolero, the summit; easy in a randomizer) moves the quest to MeetSheik and beyond
+// (Logic/DeathMountainCrater_Adult_Prefab_a0e2 and _e63c, FireTemple_Level_Room_00_Prefab_1ae5); he then falls back
+// to his own schedule, which has no stop or talk, and keeps rolling for good. So:
+//  - his own schedule gets a last entry, while gamedata.rolling_goron_pending_exp holds (he exists, hasn't given
+//    the Goron Tunic yet, and the quest is already past his talk step), copied from the quest's StopDaruniaJr schedule: the
+//    same rolling and the same Near / Talk events;
+//  - his talk moves the quest forward only from where it belongs (BombHit's TalkDaruniaJr step only while the quest
+//    is not past StopDaruniaJr, AfterTalk's MoveStatue step only while it is not past TalkDaruniaJr), so a late talk
+//    never sets the quest back.
+// Normal play doesn't change: the new entry is off until the quest has skipped past him.
+pub const rolling_goron_schedule = "Component/AIScheduleParam/Npc_Goron_DaruniaJr_Adult.game__component__AIScheduleParam.bgyml";
+const quest_schedules_pack = "Pack/AIScheduleParam.pack.zs";
+const stop_rolling_goron_schedule = "Component/AIScheduleParam/SageOfFire_StopDaruniaJr_Npc_Goron_DaruniaJr_Adult.game__component__AIScheduleParam.bgyml";
+pub const fire_quest_flow = "Event/EventFlow/SageOfFire.bfevfl.zs";
+
+/// Adds the StopDaruniaJr rolling-and-talk entry to Darunia Jr.'s own schedule while gamedata.rolling_goron_pending_exp
+/// holds. Returns false (and logs) when the game's files are not as expected; the seed is still fine without it.
+pub fn patchRollingGoronSchedule(world: *World, patches: *PatchSet, progress: *Progress) PatchError!bool {
+    const a = patches.allocator;
+    if (!world.files.exists(rolling_goron_schedule) or !world.files.exists(quest_schedules_pack)) {
+        progress.log("warning: Rolling Goron: schedule files not found; he can't be stopped after the Fire quest moves on", .{});
+        return false;
+    }
+    const pack = try patches.read(quest_schedules_pack);
+    const stop_file = (sarc.find(a, pack.data, stop_rolling_goron_schedule) catch return error.InvalidData) orelse {
+        progress.log("warning: Rolling Goron: the quest's StopDaruniaJr schedule not found; left as it is", .{});
+        return false;
+    };
+    const stop_root = try byml.loadDict(a, stop_file.data);
+    const stop_default = stop_root.getDict("DefaultSchedule") orelse return progress.fail(error.NotAsExpected, "StopDaruniaJr schedule has no DefaultSchedule", .{});
+    const stop_actions = stop_default.getArray("ActionSchedule") orelse return progress.fail(error.NotAsExpected, "StopDaruniaJr schedule has no ActionSchedule", .{});
+    const stop_events = stop_default.getArray("EventEntry") orelse return progress.fail(error.NotAsExpected, "StopDaruniaJr schedule has no EventEntry", .{});
+
+    const orig = try patches.read(rolling_goron_schedule);
+    const root = try byml.loadDict(a, orig.data);
+    const conditions = root.getArray("ConditionalSchedule") orelse return progress.fail(error.NotAsExpected, "Darunia Jr.'s schedule has no ConditionalSchedule", .{});
+    const pending_entry = try byml.Dict.create(a);
+    try pending_entry.put(a, "ActionSchedule", try (byml.Value{ .array = stop_actions }).clone(a));
+    try pending_entry.put(a, "ConditionFlag", .{ .string = gamedata.rolling_goron_pending_exp });
+    try pending_entry.put(a, "EventEntry", try (byml.Value{ .array = stop_events }).clone(a));
+    try pending_entry.put(a, "IsReverseCondition", .{ .bool = false });
+    // last: of the entries whose condition holds, the last one is used. Why: his first vanilla entry ("not hit by a
+    // bomb", a flag that isn't saved) holds nearly always, yet his later entries (after the Fire Temple) do play. Put
+    // first, this entry lost to it (0.8.6 test seed FIX086GORON: he stood still and gave his after-the-tunic talk).
+    try conditions.append(a, .{ .dict = pending_entry });
+    try patches.emit(rolling_goron_schedule, orig.data, try byml.dumpDefault(a, .{ .dict = root }), null, false);
+    return true;
+}
+
+/// One Fire-quest step move of the Darunia Jr. talks, and the computed flag that says it's already behind the quest.
+const FireQuestStepGuard = struct {
+    step: []const u8,
+    already_past_exp: []const u8,
+};
+const fire_quest_step_guards = [_]FireQuestStepGuard{
+    .{ .step = "TalkDaruniaJr", .already_past_exp = gamedata.fire_quest_past_stop_exp },
+    .{ .step = "MoveStatue", .already_past_exp = gamedata.fire_quest_past_talk_exp },
+};
+
+/// SageOfFire with each Darunia Jr. step move run only while the quest isn't already past it (see above).
+pub fn rollingGoronQuestGuards(allocator: Allocator, data: []const u8, progress: *Progress) PatchError![]u8 {
+    var doc = try flows.readFlow(allocator, data, "SageOfFire", progress);
+    const fc = doc.flowchart orelse return progress.fail(error.NotAsExpected, "no flowchart", .{});
+    if (fc.findActor("GameDataActor") == null) return progress.fail(error.NotAsExpected, "SageOfFire has no GameDataActor", .{});
+    const exp_query = (try fc.queryIndex(allocator, "GameDataActor", "EventQueryIsGameDataBoolExp")).?;
+    for (fire_quest_step_guards) |guard| {
+        var hits: std.ArrayList(u16) = .empty;
+        for (fc.events.items, 0..) |*e, i| {
+            if (!fc.isAction(e, "ChallengeSystemActor", "EventExecuteProgressChallengeStep")) continue;
+            const p = e.kind.action.params orelse continue;
+            if (p.isString("ChallengeName", "SageOfFire") and p.isString("StepName", guard.step)) hits.append(allocator, @intCast(i)) catch return error.OutOfMemory;
+        }
+        if (hits.items.len != 1) return progress.fail(error.NotAsExpected, "expected 1 SageOfFire {s} step in SageOfFire, found {d}", .{ guard.step, hits.items.len });
+        const step_index = hits.items[0];
+        // the step moves to the end; the switch takes its place. A computed-flag query answers 0 when the flag is true
+        // (Npc_Goron_011_Shop_Adult Event1: case 0 is the after-the-Fire-Temple talk).
+        const step = fc.events.items[step_index];
+        const moved_step = try fc.addEvent(allocator, step);
+        var cases: std.ArrayList(evfl.Case) = .empty;
+        cases.append(allocator, .{ .value = 0, .event = step.kind.action.next }) catch return error.OutOfMemory; // already past: skip
+        cases.append(allocator, .{ .value = 1, .event = moved_step }) catch return error.OutOfMemory; // not yet: move on
+        const switch_name = std.fmt.allocPrint(allocator, "RandoRollingGoron_Guard_{s}", .{guard.step}) catch return error.OutOfMemory;
+        fc.events.items[step_index] = .{ .name = switch_name, .kind = .{ .switch_ = .{
+            .actor = exp_query[0],
+            .query = exp_query[1],
+            .cases = cases,
+            .params = try Container.from(allocator, &.{.{ .name = "GameDataName", .value = .{ .string = guard.already_past_exp } }}),
+        } } };
+    }
+    return flows.writeBack(allocator, &doc, "SageOfFire", progress);
 }

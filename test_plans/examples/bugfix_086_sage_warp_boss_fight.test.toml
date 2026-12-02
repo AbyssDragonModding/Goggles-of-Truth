@@ -1,0 +1,26 @@
+# 0.8.6 fix, Chamber of Sages fall (Skip Cutscenes): the whole trip, fighting Phantom Ganon first. Use it when
+# FIX086WARP (bugfix_086_sage_warp_after_boss) has no blue warp. Adult Link starts in the Forest Temple boss room
+# (StartPos_SageOfForest) with the Fairy Bow, the Hookshot and arrows, the Forest quest at the boss step.
+# Check: beat Phantom Ganon (shoot him in the paintings, then reflect his energy balls with the sword), walk into the
+# blue warp, then
+# - no fall in the Chamber of Sages: Link appears standing on the centre platform,
+# - no Saria awakening talk, the reward scene plays and hands over the reward,
+# - Link is sent to the Kokiri Forest (adult) warp pad.
+name = "FIX086WARPFIGHT"
+seed = "FIX086WAF1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+
+[start]
+age = "adult"
+scene = "ForestTemple"
+start_spot = "StartPos_SageOfForest"
+items = ["Fairy Bow", "Hookshot"]
+
+[quests]
+SageOfForest = "Step08"
+
+[flags]
+"PouchData.Item_Arrow_Normal.StockNum" = 30

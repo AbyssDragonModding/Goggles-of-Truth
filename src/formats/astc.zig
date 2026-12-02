@@ -669,7 +669,9 @@ fn decodeBlockOrNull(block: *const [block_size]u8, texels: *[texels_per_block]Rg
         const w11 = (fs * ft + 8) >> 4;
         const w10 = ft - w11;
         const w01 = fs - w11;
-        const w00 = 16 - fs - ft + w11;
+        // why w11 is added first: 16 - fs - ft alone goes below zero when fs + ft > 16 (a u32 overflow in debug
+        // builds); the sum is never negative, since w11 = round(fs * ft / 16)
+        const w00 = 16 + w11 - fs - ft;
         const at = js + jt * mode.grid_width;
         // a neighbour past the grid's edge has no share (its fraction is 0), so the texel's own grid point stands in
         const right = if (js + 1 < mode.grid_width) at + 1 else at;

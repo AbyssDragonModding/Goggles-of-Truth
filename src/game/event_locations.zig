@@ -7,6 +7,7 @@
 //! game decides by what the player owns (Bombchu Bowling, Horseback Archery, the Big Poe buyer, the frogs' bug game,
 //! Biggoron) set no flag of their own, so they have none.
 
+const std = @import("std");
 const world = @import("world.zig");
 const EventLocation = world.EventLocation;
 
@@ -674,3 +675,57 @@ pub const event_locations = [_]EventLocation{
         },
     },
 };
+
+/// One of Dampé's gravedigging tour dig spots other than the Piece of Heart's (Shuffle Dampe's Dig Spots).
+pub const DampeDigSpot = struct {
+    /// the check's name (spoiler log, exclusions, Checklist tab)
+    name: []const u8,
+    /// the soil's instance name in Dampé's flow (Npc_Hylia_Dampe_001, the dig's preparation: SoilInstanceName)
+    soil: []const u8,
+    /// the new saved Bool set by the first dig at this spot (generator/gamedata.zig adds it, generator/qol.zig sets
+    /// it); also what the Checklist tab's Track save reads
+    dug_flag: []const u8,
+    /// the actor Dampé brings up out of the hole at this spot's first dig: a copy of his Piece of Heart prize
+    /// (Obj_Heart_Piece_Digging_Hole) in the spot's item's model (generator/pickups.zig digSpotPrize). Short: the
+    /// game crashed on generated actor names over 25 characters (pickups.max_key_item_name).
+    prize_actor: []const u8,
+};
+
+/// Rupees a dig spot check adds to the item pool (the tour's usual prize there).
+pub const dampe_dig_spot_vanilla = "Rupee_Blue";
+
+/// The tour's dig spots (dump: Npc_Hylia_Dampe_001, the dig preparation's switch Event433 lists eight plain soils A-H
+/// and three "big hit" soils). Soil_BigHit_B in front of the Hylian Shield grave keeps the Piece of Heart check
+/// ("Graveyard Dampe Gravedigging Tour", qol.dampePrizeAtShieldGrave), so it isn't one of these.
+pub const dampe_dig_spots = [_]DampeDigSpot{
+    .{ .name = "Graveyard Dampe Dig Spot A", .soil = "Soil_A", .dug_flag = "Rando_DampeDig_Soil_A", .prize_actor = "Obj_RandoDig_A" },
+    .{ .name = "Graveyard Dampe Dig Spot B", .soil = "Soil_B", .dug_flag = "Rando_DampeDig_Soil_B", .prize_actor = "Obj_RandoDig_B" },
+    .{ .name = "Graveyard Dampe Dig Spot C", .soil = "Soil_C", .dug_flag = "Rando_DampeDig_Soil_C", .prize_actor = "Obj_RandoDig_C" },
+    .{ .name = "Graveyard Dampe Dig Spot D", .soil = "Soil_D", .dug_flag = "Rando_DampeDig_Soil_D", .prize_actor = "Obj_RandoDig_D" },
+    .{ .name = "Graveyard Dampe Dig Spot E", .soil = "Soil_E", .dug_flag = "Rando_DampeDig_Soil_E", .prize_actor = "Obj_RandoDig_E" },
+    .{ .name = "Graveyard Dampe Dig Spot F", .soil = "Soil_F", .dug_flag = "Rando_DampeDig_Soil_F", .prize_actor = "Obj_RandoDig_F" },
+    .{ .name = "Graveyard Dampe Dig Spot G", .soil = "Soil_G", .dug_flag = "Rando_DampeDig_Soil_G", .prize_actor = "Obj_RandoDig_G" },
+    .{ .name = "Graveyard Dampe Dig Spot H", .soil = "Soil_H", .dug_flag = "Rando_DampeDig_Soil_H", .prize_actor = "Obj_RandoDig_H" },
+    .{ .name = "Graveyard Dampe Big Dig Spot A", .soil = "Soil_BigHit_A", .dug_flag = "Rando_DampeDig_Soil_BigHit_A", .prize_actor = "Obj_RandoDig_BA" },
+    .{ .name = "Graveyard Dampe Big Dig Spot C", .soil = "Soil_BigHit_C", .dug_flag = "Rando_DampeDig_Soil_BigHit_C", .prize_actor = "Obj_RandoDig_BC" },
+};
+
+/// The dig spot check named `name`, or null.
+pub fn dampeDigSpotNamed(name: []const u8) ?*const DampeDigSpot {
+    for (&dampe_dig_spots) |*spot| {
+        if (std.mem.eql(u8, spot.name, name)) return spot;
+    }
+    return null;
+}
+
+test "Dampe's dig spots: ten, named apart, none the Piece of Heart spot" {
+    try std.testing.expectEqual(@as(usize, 10), dampe_dig_spots.len);
+    for (dampe_dig_spots, 0..) |spot, i| {
+        try std.testing.expect(!std.mem.eql(u8, spot.soil, "Soil_BigHit_B"));
+        try std.testing.expect(std.mem.endsWith(u8, spot.dug_flag, spot.soil));
+        try std.testing.expect(spot.prize_actor.len <= 25);
+        for (dampe_dig_spots[i + 1 ..]) |other| try std.testing.expect(!std.mem.eql(u8, spot.name, other.name));
+    }
+    try std.testing.expectEqualStrings("Soil_H", dampeDigSpotNamed("Graveyard Dampe Dig Spot H").?.soil);
+    try std.testing.expect(dampeDigSpotNamed("Graveyard Dampe Gravedigging Tour") == null);
+}

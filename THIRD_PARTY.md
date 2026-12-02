@@ -64,6 +64,11 @@ https://github.com/a55uka/nup — MIT License, Copyright (c) 2026 a55uka.
 - `vendor/zstd`: [Zstandard](https://github.com/facebook/zstd) 1.5.7, BSD License (`vendor/zstd/LICENSE`).
 - `vendor/Raven`: [Raven](https://github.com/oscar-soirey/Raven) 0.3, the GUI library, Apache License 2.0.
 - `vendor/string`: the string library used by the window, built by me since Zig doesnt have a string type.
+- `vendor/imgui`: [Dear ImGui](https://github.com/ocornut/imgui) 1.93.0, docking branch (tag v1.93.0-docking: the core and its Vulkan and Win32
+  backends), the in-game overlay's windows, MIT License (`vendor/imgui/LICENSE.txt`).
+- `vendor/Vulkan-Headers`: the [Vulkan headers](https://github.com/KhronosGroup/Vulkan-Headers) of
+  vulkan-sdk-1.4.357.0 (`vulkan/*.h`, `vk_video/*.h`), for the in-game overlay's Vulkan layer, Apache License 2.0
+  or MIT (`vendor/Vulkan-Headers/LICENSE.md`).
 
 ## Hylia Serif
 

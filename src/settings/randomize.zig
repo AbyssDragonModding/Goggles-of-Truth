@@ -210,7 +210,7 @@ test "the buttons leave Logic Rules, the lists and General Settings alone" {
     _ = randomizeSettings(&st, &rng, .all);
     try std.testing.expect(st.is(.logic_rules, settings.spec(.logic_rules).default.choice));
     try std.testing.expectEqual(@as(usize, 0), st.startingInventory().len);
-    try std.testing.expectEqual(settings.spec(.create_spoiler).default.boolean, st.flag(.create_spoiler));
+    try std.testing.expectEqual(settings.spec(.title_subtitle).default.boolean, st.flag(.title_subtitle));
     try std.testing.expect(hasRandomizable(.{ .tab = "Quality of Life" }));
     try std.testing.expect(!hasRandomizable(.{ .tab = "Exclusions" }));
 }

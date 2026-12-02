@@ -15,7 +15,7 @@
 
 pub const version = "0.8.6";
 /// The release whose placements this one makes (see above).
-pub const placement_version = "0.8.3";
+pub const placement_version = "0.8.6";
 /// an OoT (2026 remake) randomizer mod
 pub const name = "Goggles of Truth Randomizer";
 

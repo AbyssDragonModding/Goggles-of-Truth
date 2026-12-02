@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Mod Manager's install chooser (like Mod Organizer's "Install Mods" box): it opens when a mod's .zip isn't packed
+  the usual way, such as an all-in-one archive with several versions in their own folders, each with its own romfs
+  folder, or files with no romfs folder at all. The player names the mod and ticks the files it should have.
+
+  src/ui/ModInstallChooser.zig (ELM: model, update, view) makes it from this file each time (Raven shows it as a
+  dialog of the window and deletes it when it closes) and fills in:
+    mi_name_input   the mod's name (the archive's name to start with)
+    mi_rows         the archive's folders and files, one row each (src/ui/pages/mod_install_row.xml): the rows are the
+                    only part made at run time, as they depend on the archive
+    mi_summary      how many files are chosen, and what is wrong with the choice (two files that would become the same
+                    game file, or none chosen)
+    mi_ok           Install: only while the choice can be installed
+  The actions are bound by ModInstallChooser.bindActions: mi.choose_all / mi.choose_none tick or untick every file,
+  mi.ok installs the chosen files, mi.cancel closes the box.
+
+  The root is the dialog's content, not a <Window>.
+-->
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="760">
+	<VBox Spacing="10">
+		<Label Text="Choose the Mod's Files" TextSize="20" Class="Heading" Slot.Auto="true"/>
+		<Label Name="mi_description" Text="This mod is packed in a way the Mod Manager doesn't recognise by itself: it holds several versions, or its files aren't in a romfs folder. Tick the files the mod should have. Each one goes into the game by the folders below its romfs folder (or from the game's own folders, such as Model or Pack). Files you leave unticked stay in the archive." TextSize="13" Class="Muted" Wrap="true" Slot.Auto="true"/>
+		<HBox Spacing="12" Slot.Auto="true">
+			<Label Text="Name" Slot.Auto="true" Slot.VAlign="Center"/>
+			<TextInput Name="mi_name_input" Placeholder="The archive's name" Slot.Fill="1" Tooltip="The name the mod gets in the Mod Manager's list."/>
+		</HBox>
+		<Label Text="Content" Slot.Auto="true"/>
+		<Border CornerRadius="10" Padding="6,6,6,6" Slot.Size="380">
+			<ScrollBox Name="mi_rows_scroll" Orientation="Vertical">
+				<VBox Name="mi_rows" Spacing="0"/>
+			</ScrollBox>
+		</Border>
+		<Label Name="mi_summary" Text="" TextSize="13" Wrap="true" Slot.Auto="true"/>
+		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
+			<Button Text="  Tick All  " Style="Flat" OnClicked="mi.choose_all" Slot.Auto="true" Tooltip="Tick every file of the archive."/>
+			<Button Text="  Untick All  " Style="Flat" OnClicked="mi.choose_none" Slot.Auto="true" Tooltip="Untick every file, to tick only the ones you want."/>
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Cancel  " Style="Flat" OnClicked="mi.cancel" Slot.Auto="true"/>
+			<Button Name="mi_ok" Text="  Install  " Style="Primary" OnClicked="mi.ok" Slot.Auto="true" Tooltip="Install the ticked files as one mod."/>
+		</HBox>
+	</VBox>
+</Border>
