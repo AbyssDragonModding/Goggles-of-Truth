@@ -825,11 +825,11 @@ fn runJob(self: *ModManagerTab, job: *Job, progress: *engine.Progress, outcome: 
             defer port_arena_state.deinit();
             const code_targets = try mod_manager.manager.codeTargetsFor(port_arena_state.allocator(), env, job.mods_folder.slice());
             const report = try manager.deployMergedModAssets(job.mods_folder.slice(), code_targets, base, progress);
-            // a Longshot Nightly profile loads only mod folders with a mod.json
-            const manifests_written = mod_manager.manager.writeLongshotModManifests(self.gpa, env, job.mods_folder.slice()) catch |err| {
-                return progress.fail(err, "The mods were put into the game, but Longshot's mod.json couldn't be written next to them ({s}).", .{@errorName(err)});
+            // a Longshot Nightly profile loads only mod folders with a mod.toml (older builds: mod.json)
+            const manifests_written = mod_manager.manager.writeLongshotModManifests(self.gpa, env, job.mods_folder.slice(), try manager.deployedFolderNames(port_arena_state.allocator())) catch |err| {
+                return progress.fail(err, "The mods were put into the game, but Longshot's mod.toml couldn't be written next to them ({s}).", .{@errorName(err)});
             };
-            if (manifests_written > 0) progress.log("Mod Manager: wrote mod.json for {d} mod folders (Longshot Nightly needs one in each).", .{manifests_written});
+            if (manifests_written > 0) progress.log("Mod Manager: wrote mod.toml for {d} mod folders and switched them on (Longshot Nightly needs one in each).", .{manifests_written});
             try outcome.summary.appendFmt("Mods put into the game: {d} copied, {d} merged ({d} from the cache), {d} unchanged, {d} removed.", .{
                 report.files_copied + report.code_files_copied, report.files_merged, report.merged_from_cache, report.files_unchanged, report.files_removed,
             });
@@ -1191,15 +1191,28 @@ fn switchSeed(self: *ModManagerTab, app: *App, seed_id: []const u8, switch_on: b
 fn followSeedFolders(self: *ModManagerTab, app: *App) void {
     self.seed_refresh_wanted = false;
     const manager = if (self.manager) |*manager| manager else return;
-    var has_seed = false;
-    for (manager.mods.items) |*mod| has_seed = has_seed or mod.isSeed();
-    if (!has_seed) return;
     var arena_state = std.heap.ArenaAllocator.init(self.gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const mods_folder = std.mem.trim(u8, app.out_in.getText(), " \t");
     const target = (engine.saves.targetFor(arena, &app.env, mods_folder) catch null) orelse return;
     const found_seeds = engine.saves.seeds(arena, &app.env, target) catch return;
+    // a switched-on seed the list doesn't have yet (made by `goggles_cli test` or `generate`, or before the Mod
+    // Manager existed) joins it, as a seed Generate Mod makes does: its conflicts with the other mods can then be
+    // resolved. Switched-off seeds stay out, so a pile of old seeds doesn't fill the list.
+    for (found_seeds) |found| {
+        if (!found.on) continue;
+        const seed_id = mod_manager.manager.seedIdFor(arena, found.name) catch continue;
+        if (manager.findMod(seed_id.slice()) != null) continue;
+        var already_pending = false;
+        for (self.pending_seed_folders.items) |*pending| already_pending = already_pending or engine.fs.samePath(pending.slice(), found.folder);
+        if (already_pending) continue;
+        app.writeFmt("Mod Manager: adding the seed {s} found in the mods folder.", .{found.name});
+        update(app, .{ .new_seed_made = found.folder });
+    }
+    var has_seed = false;
+    for (manager.mods.items) |*mod| has_seed = has_seed or mod.isSeed();
+    if (!has_seed) return;
     const locations = arena.alloc(mod_manager.manager.ModManager.SeedLocation, found_seeds.len) catch return;
     for (found_seeds, locations) |found, *location| location.* = .{ .seed_name = found.name, .folder = found.folder, .is_switched_on = found.on };
     // what the seeds were, to tell whether anything changed

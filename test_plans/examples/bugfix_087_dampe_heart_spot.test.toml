@@ -1,0 +1,37 @@
+# 0.8.7 fix: with Shuffle Dampe's Dig Spots on, the Piece of Heart spot in front of the Hylian Shield grave is shuffled
+# too, even with Shuffle NPC Rewards off (before, it was only shuffled by NPC rewards), and Dampé is there (the dig
+# spots' own prize actors had kept him from appearing). Confirmed in-game with FIX087DH3.
+# Start: child Link at night in the Graveyard with a Giant's Wallet and 500 rupees. Talk to Dampé, pay for the tour
+# and have him dig in front of the Hylian Shield grave, then at a few other spots.
+# Check:
+# - the dig in front of the Hylian Shield grave brings up and gives the Hookshot (not a Piece of Heart),
+# - Dig Spot A gives the Megaton Hammer and Big Dig Spot C the Fairy Slingshot right after their first dig (nothing
+#   rises out of those holes; only the Piece of Heart spot shows its item coming up),
+# - the spoiler log lists "Graveyard Dampe Gravedigging Tour" with the Hookshot.
+name = "FIX087DAMPEHEART"
+seed = "FIX087DH3"
+
+[settings]
+random_start_items = "off"
+shuffle_npc = false
+shuffle_dampe_dig_spots = true
+# only Dampé's changes: no enemies changed in the Graveyard, no fountain fairy items, no game code patch
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+bunny_hood_speed_boost = "off"
+
+[place]
+"Graveyard Dampe Gravedigging Tour" = "Hookshot"
+"Graveyard Dampe Dig Spot A" = "Megaton Hammer"
+"Graveyard Dampe Big Dig Spot C" = "Fairy Slingshot"
+
+[start]
+age = "child"
+scene = "Graveyard"
+start_spot = "Front"
+time = 21
+items = ["Giant's Wallet"]
+
+[flags]
+"PlayerStatus.CurrentRupee" = 500

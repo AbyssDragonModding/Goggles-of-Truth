@@ -467,7 +467,7 @@ pub const event_locations = [_]EventLocation{
         .via = "MushiToriGame",
     },
     .{
-        .name = "Graveyard Dampe Gravedigging Tour",
+        .name = dampe_tour_location,
         .flows = &.{ "Npc_Hylia_Dampe_001" },
         .vanilla = "Obj_Heart_Piece",
         .category = .npc,
@@ -691,6 +691,11 @@ pub const DampeDigSpot = struct {
     prize_actor: []const u8,
 };
 
+/// The tour's Piece of Heart check: the spot in front of the Hylian Shield grave (Soil_BigHit_B). An NPC reward, also
+/// shuffled with Shuffle Dampe's Dig Spots on (generator/fill.zig isShuffledLocation), so turning on the dig spots
+/// shuffles every spot of the tour.
+pub const dampe_tour_location = "Graveyard Dampe Gravedigging Tour";
+
 /// Rupees a dig spot check adds to the item pool (the tour's usual prize there).
 pub const dampe_dig_spot_vanilla = "Rupee_Blue";
 
@@ -727,5 +732,5 @@ test "Dampe's dig spots: ten, named apart, none the Piece of Heart spot" {
         for (dampe_dig_spots[i + 1 ..]) |other| try std.testing.expect(!std.mem.eql(u8, spot.name, other.name));
     }
     try std.testing.expectEqualStrings("Soil_H", dampeDigSpotNamed("Graveyard Dampe Dig Spot H").?.soil);
-    try std.testing.expect(dampeDigSpotNamed("Graveyard Dampe Gravedigging Tour") == null);
+    try std.testing.expect(dampeDigSpotNamed(dampe_tour_location) == null);
 }

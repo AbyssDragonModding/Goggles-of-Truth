@@ -10,6 +10,7 @@ const logic = @import("../logic/logic.zig");
 const fill = @import("fill.zig");
 const hints = @import("hints.zig");
 const patches = @import("patches.zig");
+const bunny_hood_speed = @import("bunny_hood_speed.zig");
 const filecache = @import("filecache.zig");
 const fsmod = @import("../core/fs.zig");
 const hash = @import("../core/hash.zig");
@@ -362,6 +363,15 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         if ((c.misses > 0 or c.finished_stored > 0) and c.warning == null) c.trim(gpa);
     }
 
+    // Bunny Hood Speed Boost: a code patch, so it goes to the seed's exefs folder, not its romfs (bunny_hood_speed.zig)
+    if (bunny_hood_speed.BunnyHoodSpeedMultiplier.fromSettingValue(st.choice(.bunny_hood_speed_boost))) |speed_multiplier| {
+        const patch_path = bunny_hood_speed.writeBunnyHoodSpeedPatch(a, fs, mod_root, speed_multiplier) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => return progress.fail(error.GenerationFailed, "couldn't write the Bunny Hood Speed Boost patch to {s} ({s})", .{ mod_root, @errorName(err) }),
+        };
+        progress.log("Bunny Hood Speed Boost ({s}x): {s} written; Longshot applies it the next time it builds the game", .{ st.choice(.bunny_hood_speed_boost), patch_path });
+    }
+
     // every seed has its spoiler log (Create Spoiler Log was a setting until 0.8.6)
     writeSpoiler(a, world, plan, placed_filler, hint_list, seed, sstr, mod_root, fs) catch |err| return patchError(err, progress);
     const settings_txt = settingsText(a, seed, sstr, plan.test_placements_text) catch return error.OutOfMemory;
@@ -372,12 +382,26 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         fs.writeAll(fsmod.join(a, &.{ mod_root, testplan.file_name_in_seed_folder }) catch return error.OutOfMemory, text) catch |err|
             return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ testplan.file_name_in_seed_folder, @errorName(err) });
     }
-    // a Longshot Nightly profile only loads a mod folder with a mod.json (longshot.mod_manifest_file)
-    if (modsfolders.longshotNightlyProfileOf(a, env, request.out_dir) != null) {
+    // a Longshot Nightly profile only loads a mod folder with a manifest (longshot.mod_manifest_file), and only once
+    // the mod is switched on in its profile.json (a mod it hasn't seen starts off)
+    if (modsfolders.longshotNightlyProfileOf(a, env, request.out_dir)) |nightly_profile| {
         longshot.writeModManifestIfMissing(a, env, mod_root, name) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ longshot.mod_manifest_file, @errorName(err) }),
         };
+        const mod_id = longshot.modIdOf(a, name) catch return error.OutOfMemory;
+        const switched_on = longshot.switchModOnInProfile(a, env, nightly_profile, name, mod_id) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => false,
+        };
+        if (switched_on) {
+            progress.log("Longshot: {s} switched on in the profile's mod list", .{name});
+        } else {
+            progress.log("warning: Longshot's profile.json couldn't be updated: switch {s} on in Longshot's Mods tab", .{name});
+        }
+        if (env.fs.isDir(fsmod.join(a, &.{ mod_root, "exefs" }) catch return error.OutOfMemory)) {
+            progress.log("Longshot: this seed changes the game's code, so Longshot asks you to allow {s} once before it builds the game", .{name});
+        }
     }
 
     try switchOtherSeeds(a, env, request.out_dir, name, request.rebuild, progress);

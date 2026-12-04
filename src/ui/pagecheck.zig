@@ -9,10 +9,11 @@
 //!     <HBox Spacing="12">
 //!       <Label Text="<label>" ... Tooltip="<tip>"/>                     (not for a switch: its Text is the label)
 //!       <ComboBox Name="set_<key>" OnChanged="set.<key>" ... Items="<option labels>" Tooltip="<tip>"/>
+//!       [<ExeFsBadge/>]                                                 (a setting that changes the game's code)
 //!       <StableBadge Name="badge_<key>" LabelName="badgelab_<key>"/>    (the badge of the setting's status)
 //!     </HBox>
 //!
-//! Labels and option labels are the table's without their status notes ("(experimental)", "(0.8.0 feature)"): the
+//! Labels and option labels are the table's without their status notes ("(experimental)", "(testing)"): the
 //! badge shows the status instead. A choice's badge is that of its default option (the window recolours it).
 
 const std = @import("std");
@@ -123,10 +124,30 @@ test "every setting's row in src/ui/pages matches src/settings/table.zig" {
             try expectInRow(row, key, "options", try std.fmt.allocPrint(a, "Items=\"{s}\"", .{items.items}));
         }
         const status = if (s.kind == .choice) settings.settingStatus(s.key, s.default.choice) else split.status;
-        try expectInRow(row, key, "status badge", try std.fmt.allocPrint(a, "<{s} Name=\"badge_{s}\" LabelName=\"badgelab_{s}\"/>", .{
-            settings.badgeWidgetName(status), key, key,
-        }));
+        const badge_name = try std.fmt.allocPrint(a, "Name=\"badge_{s}\"", .{key});
+        if (s.has_own_status_badge) {
+            try expectInRow(row, key, "status badge", try std.fmt.allocPrint(a, "<{s} {s} LabelName=\"badgelab_{s}\"/>", .{
+                settings.badgeWidgetName(status), badge_name, key,
+            }));
+        } else if (std.mem.indexOf(u8, row, badge_name) != null) {
+            std.debug.print("src/ui/pages: the row of setting {s} has a status badge, but src/settings/table.zig says has_own_status_badge = false\n", .{key});
+            return error.PageMismatch;
+        }
+        // the "exeFS change" badge: on exactly the rows of the settings that change the game's code
+        const exefs_badge = "<" ++ settings.exefs_badge_widget ++ "/>";
+        const row_has_exefs_badge = std.mem.indexOf(u8, row, exefs_badge) != null;
+        if (row_has_exefs_badge != s.changes_game_code) {
+            std.debug.print("src/ui/pages: the row of setting {s} {s} {s}, but src/settings/table.zig says changes_game_code = {}\n", .{
+                key, if (row_has_exefs_badge) "has" else "lacks", exefs_badge, s.changes_game_code,
+            });
+            return error.PageMismatch;
+        }
     }
+}
+
+test "the exeFS change badge is declared in src/ui/widgets.xml" {
+    const widgets_xml = @embedFile("widgets.xml");
+    try std.testing.expect(std.mem.indexOf(u8, widgets_xml, "<Widget Name=\"" ++ settings.exefs_badge_widget ++ "\"") != null);
 }
 
 test "no page still has a generated-part marker" {

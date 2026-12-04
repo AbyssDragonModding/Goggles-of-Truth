@@ -4,7 +4,8 @@
 //! seed switched on in the game's mods folder, saved to and read from the same checklist.toml in that seed's folder.
 //! - The window and the overlay stay in sync through checklist.toml: whichever changes something writes the file,
 //!   and each reads it again when the other has written it (its modification time changed).
-//! - Track save follows the game's newest save of the seed, exactly as the window does (applyGameSave).
+//! - Track save follows the seed's saves exactly as the window does (gamesave.SaveWatcher, applyGameSave). It never
+//!   switches itself off: what can't be read or written now is tried again, and failures go to overlay_log.txt.
 //! - Each check's area and placed objects come from the window's last game scan, which it writes to
 //!   checklist_locations.tsv in its folder (the overlay can't scan the game itself).
 //!
@@ -73,9 +74,14 @@ check_object_keys: ?seedchecklist.CheckObjectKeys = null,
 locations_arena: std.heap.ArenaAllocator,
 locations_mtime: ?i96 = null,
 
-/// Track save: the save last read and when the game wrote it
-followed_save_path: String,
-followed_save_mtime: ?i96 = null,
+/// Track save: which of the game's saves were read and when they were written
+save_watcher: engine.gamesave.SaveWatcher,
+/// Track save was switched on in the view: every save is read again (the watcher is the background thread's alone)
+save_watcher_reset_wanted: bool = false,
+/// checklist.toml couldn't be written (said once in the log until a write works again)
+progress_write_failed: bool = false,
+/// checklist.toml (written by the window) couldn't be read at this modification time (said once in the log)
+unreadable_progress_mtime: ?i96 = null,
 
 settings: OverlaySettings = .{},
 settings_unsaved: bool = false,
@@ -94,7 +100,7 @@ pub fn init(gpa: Allocator, io: std.Io, env: engine.Env, overlay_folder: []const
         .overlay_folder = try gpa.dupe(u8, overlay_folder),
         .status_text = try String.from(gpa, "Goggles of Truth: looking for the seed..."),
         .save_status_text = String.init(gpa),
-        .followed_save_path = String.init(gpa),
+        .save_watcher = engine.gamesave.SaveWatcher.init(gpa),
         .locations_arena = std.heap.ArenaAllocator.init(gpa),
         .view_arena = std.heap.ArenaAllocator.init(gpa),
     };
@@ -179,7 +185,7 @@ pub fn update(self: *OverlayModel, message: Message) void {
         .expand_all => checklist.setAllAreasCollapsed(false),
         .set_track_save => |on| {
             checklist.track_save = on;
-            self.followed_save_mtime = null;
+            self.save_watcher_reset_wanted = true;
             self.save_status_text.clear();
         },
         .reload => return,
@@ -241,7 +247,14 @@ pub fn followFilesForever(self: *OverlayModel) void {
             self.followSeedAndProgress();
             self.followGameSave();
         }
-        self.io.sleep(.fromMilliseconds(follow_interval_ms), .awake) catch return;
+        self.io.sleep(.fromMilliseconds(follow_interval_ms), .awake) catch |err| {
+            // only a cancelled thread gets here (nothing cancels it): said, so tracking never stops unexplained
+            self.log("the overlay stopped following the files ({s}): restart the game to track again", .{@errorName(err)});
+            self.lock();
+            defer self.unlock();
+            self.setStatus("Goggles of Truth: stopped following the seed's files. Restart the game.", .{}) catch {};
+            return;
+        };
     }
 }
 
@@ -284,17 +297,28 @@ fn writeUnsavedFiles(self: *OverlayModel) void {
         }
     }
     if (progress_path) |path| if (progress_text) |text| {
-        self.env.fs.writeAtomic(s, path, text.slice()) catch |err| {
-            self.log("{s} couldn't be written ({s}): the checklist changes since the last save are kept in the game until it closes", .{ path, @errorName(err) });
+        // its own temporary file: the window may be writing checklist.toml at the same moment
+        self.env.fs.writeAtomicThrough(s, path, text.slice(), seedchecklist.ProgressWriter.overlay.temporarySuffix()) catch |err| {
             self.lock();
             defer self.unlock();
-            self.setStatus("Goggles of Truth: checklist.toml couldn't be saved ({s}).", .{@errorName(err)}) catch {};
+            // written again at the next quarter second (the window or a virus scanner may have it open for a moment)
+            self.progress_unsaved = true;
+            if (!self.progress_write_failed) {
+                self.progress_write_failed = true;
+                self.log("{s} couldn't be written ({s}): trying again until it can be", .{ path, @errorName(err) });
+                self.setStatus("Goggles of Truth: checklist.toml couldn't be saved ({s}); trying again.", .{@errorName(err)}) catch {};
+            }
             return;
         };
         const written_mtime = self.env.fs.mtime(path);
         self.lock();
         defer self.unlock();
         self.known_progress_mtime = written_mtime;
+        if (self.progress_write_failed) {
+            self.progress_write_failed = false;
+            self.log("{s} is written again", .{path});
+            self.refreshStatus();
+        }
     };
     if (settings_text) |text| if (self.app_folder.len > 0) {
         const path = fsmod.join(s, &.{ self.app_folder, overlayinstall.settings_file_name }) catch return;
@@ -414,21 +438,33 @@ fn followSeedAndProgress(self: *OverlayModel) void {
         };
     };
     const progress_read = new_checklist.loadProgress(self.env.fs) catch false;
-    if (!progress_read) self.log("{s} couldn't be read; the checklist starts over (the file is replaced on the next change)", .{progress_path});
 
     self.lock();
     defer self.unlock();
+    if (!progress_read) {
+        const same_seed_shown = if (self.checklist) |shown| fsmod.samePath(shown.seed_folder, seed_folder) else false;
+        if (same_seed_shown) {
+            // the window may be replacing it right now: the checklist shown stays and the next look reads it again
+            new_checklist.deinit();
+            if (!std.meta.eql(progress_mtime, self.unreadable_progress_mtime)) {
+                self.unreadable_progress_mtime = progress_mtime;
+                self.log("{s} couldn't be read; the checklist shown stays and it is read again when it changes", .{progress_path});
+            }
+            return;
+        }
+        self.log("{s} couldn't be read; the checklist starts over (the file is replaced on the next change)", .{progress_path});
+    }
     // the view may have changed the old checklist meanwhile: its change wins only if it's the same seed and unsaved
     if (self.progress_unsaved) {
         new_checklist.deinit();
         return;
     }
-    if (self.checklist) |*old| {
-        if (!fsmod.samePath(old.seed_folder, seed_folder)) self.followed_save_mtime = null;
-        old.deinit();
-    }
+    if (self.checklist) |*old| old.deinit();
     self.checklist = new_checklist;
     self.known_progress_mtime = progress_mtime;
+    self.unreadable_progress_mtime = null;
+    // the window's file may lack what the overlay took from the game's saves meanwhile: they are applied again
+    self.save_watcher.forget();
     self.refreshStatus();
 }
 
@@ -440,8 +476,8 @@ fn activeSeedFolder(allocator: Allocator, env: *const engine.Env, mods_folder: [
     return null;
 }
 
-/// Track save: when it is on and the game wrote its newest save of the seed since the last look, reads it and marks
-/// what it holds (the same as the window's Checklist tab).
+/// Track save: when it is on, reads every save of the seed the game finished writing since the last look and marks
+/// what they hold (the same as the window's Checklist tab).
 fn followGameSave(self: *OverlayModel) void {
     var scratch = std.heap.ArenaAllocator.init(self.gpa);
     defer scratch.deinit();
@@ -454,42 +490,42 @@ fn followGameSave(self: *OverlayModel) void {
         break :blk s.dupe(u8, fsmod.basename(checklist.seed_folder)) catch return;
     };
     const target = (engine.saves.targetFor(s, &self.env, self.mods_folder) catch null) orelse return;
-    const save_file = (engine.gamesave.newestProgressFile(s, &self.env, target, seed_name) catch null) orelse {
-        self.lock();
-        defer self.unlock();
-        self.setSaveStatus("Track save: no save of this seed yet", .{});
-        return;
-    };
+    const now = std.Io.Timestamp.now(self.io, .real).nanoseconds;
     {
         self.lock();
         defer self.unlock();
-        if (std.mem.eql(u8, save_file.path, self.followed_save_path.slice()) and self.followed_save_mtime == save_file.mtime) return;
+        if (self.save_watcher_reset_wanted) self.save_watcher.forget();
+        self.save_watcher_reset_wanted = false;
     }
-    // the game may be writing it right now: the next look tries again
-    const bytes = self.env.fs.readAll(s, save_file.path) catch return;
-    const slot_name = fsmod.basename(fsmod.dirname(save_file.path));
-    var save = engine.gamesave.GameSave.parse(s, bytes) catch {
-        self.lock();
-        defer self.unlock();
-        self.setSaveStatus("Track save: {s} couldn't be read", .{slot_name});
+    // read outside the lock (the view never waits for a file): only this thread uses the watcher
+    const found = self.save_watcher.look(s, &self.env, target, seed_name, now) catch |err| {
+        self.log("Track save: the saves couldn't be looked at ({s}); trying again", .{@errorName(err)});
         return;
     };
-    defer save.deinit(s);
-
     self.lock();
     defer self.unlock();
+    const slot_name = found.newest_slot_name orelse {
+        self.setSaveStatus("Track save: no save of this seed yet", .{});
+        return;
+    };
+    if (found.unreadable_path) |path| self.log("Track save: {s} isn't a save it can read; it is read again when the game writes it again", .{path});
     const checklist = if (self.checklist) |*loaded| loaded else return;
-    self.followed_save_path.clear();
-    self.followed_save_path.append(save_file.path) catch {};
-    self.followed_save_mtime = save_file.mtime;
+    // the seed may have changed while looking: these saves are another seed's
+    if (!std.mem.eql(u8, fsmod.basename(checklist.seed_folder), seed_name)) {
+        self.save_watcher.forget();
+        return;
+    }
     const keys: ?*const seedchecklist.CheckObjectKeys = if (self.check_object_keys) |*known| known else null;
     const levels_before = checklist.tracker_levels;
-    const newly_done = checklist.applyGameSave(&save, keys);
+    var newly_done: usize = 0;
+    for (found.written_saves) |*written| newly_done += checklist.applyGameSave(&written.save, keys);
     if (newly_done > 0 or !std.mem.eql(u8, &levels_before, &checklist.tracker_levels)) {
         self.progress_unsaved = true;
         self.refreshStatus();
     }
-    if (keys == null) {
+    if (found.unreadable_path != null) {
+        self.setSaveStatus("Track save: following {s} (a save couldn't be read, see overlay_log.txt; it's read again when the game saves)", .{slot_name});
+    } else if (keys == null) {
         self.setSaveStatus("Track save: following {s} (scan the game in the randomizer to mark ground items, Skulltulas and chests too)", .{slot_name});
     } else {
         self.setSaveStatus("Track save: following {s}", .{slot_name});

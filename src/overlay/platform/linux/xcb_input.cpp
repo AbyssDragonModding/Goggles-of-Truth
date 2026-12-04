@@ -439,6 +439,10 @@ std::string overlay_platform_overlay_folder() {
     // the game folders the overlay may be installed in: next to an AppImage (Triforce on Linux; the program itself is
     // then inside the mounted image), next to the program, or one folder up (Longshot's program is bin/longshot)
     std::vector<std::string> candidates;
+    // the start script Install to game writes (play_with_goggles_overlay.sh) names the folder itself
+    if (const char* named = std::getenv("GOGGLES_OVERLAY_FOLDER")) {
+        if (named[0] != '\0' && isFile(std::string(named) + "/overlay_config.toml")) return named;
+    }
     if (const char* appimage = std::getenv("APPIMAGE")) candidates.push_back(folderOf(appimage));
     char program[PATH_MAX];
     ssize_t length = readlink("/proc/self/exe", program, sizeof(program) - 1);

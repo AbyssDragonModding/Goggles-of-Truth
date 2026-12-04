@@ -220,10 +220,9 @@ fn isDungeonArea(area: []const u8) bool {
     return flows.contains(&dungeon_areas, area);
 }
 
-/// Child Link can get the Mask of Truth: the Happy Mask Shop (Zelda's Letter shown at the Kakariko gate), the Skull
-/// Kid (Saria's Song) and the Graveyard. An approximation: the logic doesn't model the mask quest itself.
+/// Child Link can get the Mask of Truth from the Happy Mask Shop (logic.maskShopLendsMaskOfTruth).
 fn maskOfTruth(s: *logic.State) bool {
-    return s.is(.hf_child) and logic.maskShop(s) and logic.song(s, .Melody_SariaSong);
+    return logic.maskShopLendsMaskOfTruth(s);
 }
 
 // ------------------------------------------------------------------------------------------------- stones

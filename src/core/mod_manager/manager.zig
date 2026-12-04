@@ -6,15 +6,17 @@
 //!
 //! Deploying into the mods folder (the output folder the window already resolves: Longshot, a Longshot Nightly
 //! profile, Triforce or an emulator's load folder; platform/modsfolders.zig):
-//!   - a file only one switched-on mod has goes to that mod's own folder, GogglesModManager_<id>/romfs/<path>, as the
-//!     mod made it (byte for byte);
+//!   - a file only one switched-on mod has goes to that mod's own folder, <mod's name>/romfs/<path>, as the mod made
+//!     it (byte for byte). The folder is named after the mod when it was installed (the name typed in the install
+//!     chooser, or the archive's: ModManifest.deploy_folder, `deployFolderNameFor`); when the player has a folder of
+//!     that name the manager didn't make, "<name> (Mod Manager)" is used instead, so it is never written into;
 //!   - a file several switched-on mods change goes, merged, to GogglesModManager_Merged/romfs/<path>, and to none of
 //!     the mods' own folders.
 //! So no file is ever in two deployed folders: the merged file always wins (it is the only copy), whatever order
 //! the game loads mod folders in. That is how merged files "take top priority" (the design's 3.2.4): Longshot and
 //! Triforce keep one copy of a file that two mod folders have, and which one isn't something to rely on.
-//! The folders start with neither "-" nor "_" (switched off) nor "GogglesOfTruth_" (a randomizer seed, which the
-//! generator switches off when it makes a new one).
+//! The folders start with neither "-", "_" nor "." (switched off) nor "GogglesOfTruth_" (a randomizer seed, which
+//! the generator switches off when it makes a new one).
 //!
 //! The randomizer's own seeds (GogglesOfTruth_<seed> in the same mods folder) are not managed here: the generator
 //! makes, rebuilds and switches them, and a seed is built from the vanilla game, so merging a mod into it would make
@@ -212,6 +214,12 @@ pub const ModManager = struct {
         }
         manager.sortByPriority();
         manager.applyCachedDiffsWithoutGame();
+        // mods installed before their folders were named after them get a name now (kept in their manifest.json)
+        for (manager.mods.items) |*mod| {
+            if (mod.isSeed() or mod.isCodeMod() or mod.deploy_folder.length() > 0) continue;
+            try manager.assignDeployFolder(mod);
+            manager.saveModManifest(mod) catch {};
+        }
         try manager.refreshModStates();
         return manager;
     }
@@ -440,6 +448,7 @@ pub const ModManager = struct {
     /// The end of an install: the new mod (`mod_index`, appended) is recorded, switched on, and its id returned.
     fn finishInstall(manager: *ModManager, mod_index: usize) ManagerError![]const u8 {
         const gpa = manager.gpa;
+        try manager.assignDeployFolder(&manager.mods.items[mod_index]);
         try manager.saveModManifest(&manager.mods.items[mod_index]);
         var id_text = try String.from(gpa, manager.mods.items[mod_index].idText());
         defer id_text.deinit();
@@ -516,6 +525,45 @@ pub const ModManager = struct {
             errdefer path_text.deinit();
             try mod.diffs.append(gpa, .{ .relative_path = path_text, .content_digest = hash.blake3(bytes), .kind = .new_asset, .mutated_ranges = .empty, .is_evaluated = true });
         }
+    }
+
+    /// Gives `mod` its folder in the mods folder: from its name (`deployFolderNameFor`), with " (2)", " (3)"... when
+    /// another mod has that folder already (names compared ignoring case, as Windows does).
+    fn assignDeployFolder(manager: *ModManager, mod: *ModManifest) Allocator.Error!void {
+        const gpa = manager.gpa;
+        const base_name = try deployFolderNameFor(gpa, mod.display_name.slice(), mod.idText());
+        defer gpa.free(base_name);
+        var candidate = try String.from(gpa, base_name);
+        defer candidate.deinit();
+        var number: u32 = 2;
+        while (manager.deployFolderTaken(mod, candidate.slice())) : (number += 1) {
+            candidate.clear();
+            try candidate.appendFmt("{s} ({d})", .{ base_name, number });
+        }
+        mod.deploy_folder.clear();
+        try mod.deploy_folder.append(candidate.slice());
+    }
+
+    fn deployFolderTaken(manager: *const ModManager, mod: *const ModManifest, name: []const u8) bool {
+        if (std.ascii.eqlIgnoreCase(name, merged_deployed_folder)) return true;
+        for (manager.mods.items) |*other| {
+            if (other == mod) continue;
+            if (std.ascii.eqlIgnoreCase(other.deploy_folder.slice(), name)) return true;
+        }
+        return false;
+    }
+
+    /// The folders of the mods folder the last deploy wrote mods' files into (for Longshot's mod.json). In
+    /// `allocator`.
+    pub fn deployedFolderNames(manager: *const ModManager, allocator: Allocator) Allocator.Error![]const []const u8 {
+        var names: std.ArrayList([]const u8) = .empty;
+        for (manager.system.deployment.files.items) |*file| {
+            const top = deployedTopFolderOf(file.path_in_mods_folder.slice()) orelse continue;
+            for (names.items) |known| {
+                if (std.mem.eql(u8, known, top)) break;
+            } else try names.append(allocator, try allocator.dupe(u8, top));
+        }
+        return names.items;
     }
 
     fn highestPriority(manager: *const ModManager) u32 {
@@ -1172,7 +1220,7 @@ pub const ModManager = struct {
         var arena_state = std.heap.ArenaAllocator.init(gpa);
         defer arena_state.deinit();
         const arena = arena_state.allocator();
-        const jobs = try manager.planDeployJobs(arena, mods_folder_absolute);
+        const jobs = try manager.planDeployJobs(arena, mods_folder_absolute, try manager.ownedDeployFolders(arena, mods_folder_absolute));
 
         // what the last deploy left there, by path: unchanged files stay
         const same_mods_folder = fsmod.samePath(manager.system.deployment.mods_folder.slice(), mods_folder_absolute);
@@ -1207,6 +1255,13 @@ pub const ModManager = struct {
         const old_mods_folder = manager.system.deployment.mods_folder.slice();
         var wanted_paths: std.StringHashMapUnmanaged(void) = .empty;
         for (jobs) |*job| try wanted_paths.put(arena, job.path_in_mods_folder, {});
+        var old_top_folders: std.ArrayList([]const u8) = .empty;
+        for (manager.system.deployment.files.items) |*file| {
+            const top = deployedTopFolderOf(file.path_in_mods_folder.slice()) orelse continue;
+            for (old_top_folders.items) |known| {
+                if (std.mem.eql(u8, known, top)) break;
+            } else try old_top_folders.append(arena, top);
+        }
         for (manager.system.deployment.files.items) |*file| {
             const path_in_folder = file.path_in_mods_folder.slice();
             if (isSeedOverlayPath(path_in_folder)) {
@@ -1215,12 +1270,13 @@ pub const ModManager = struct {
                 continue;
             }
             if (same_mods_folder and wanted_paths.contains(path_in_folder)) continue;
-            if (!std.mem.startsWith(u8, path_in_folder, deployed_folder_prefix)) continue; // never anything else
+            // a code mod's file is the code deploy's (`deployCodeMods`); every other record is a file the manager wrote
+            if (std.mem.startsWith(u8, path_in_folder, manifest.port_file_prefix)) continue;
             const stale_path = try fsmod.join(arena, &.{ old_mods_folder, path_in_folder });
             manager.fs.deleteFile(stale_path) catch continue;
             report.files_removed += 1;
         }
-        try removeEmptyDeployedFolders(manager.fs, arena, old_mods_folder);
+        try removeEmptyDeployedFolders(manager.fs, arena, old_mods_folder, old_top_folders.items);
 
         var pool = DeployPool{ .gpa = gpa, .manager = manager, .vanilla = vanilla, .jobs = jobs };
         archive.runOnWorkerThreads(gpa, &pool, DeployPool.work, jobs.len);
@@ -1467,7 +1523,28 @@ pub const ModManager = struct {
     };
 
     /// Every file the switched-on mods put into the mods folder. Allocated in `arena`.
-    fn planDeployJobs(manager: *ModManager, arena: Allocator, mods_folder: []const u8) Allocator.Error![]DeployJob {
+    /// The folders of `mods_folder` the last deploy wrote files into (the manager's own, by its record).
+    fn ownedDeployFolders(manager: *const ModManager, arena: Allocator, mods_folder: []const u8) Allocator.Error!std.StringHashMapUnmanaged(void) {
+        var owned: std.StringHashMapUnmanaged(void) = .empty;
+        if (!fsmod.samePath(manager.system.deployment.mods_folder.slice(), mods_folder)) return owned;
+        for (manager.system.deployment.files.items) |*file| {
+            const top = deployedTopFolderOf(file.path_in_mods_folder.slice()) orelse continue;
+            try owned.put(arena, top, {});
+        }
+        return owned;
+    }
+
+    /// The folder `mod`'s own files go into in `mods_folder`: its deploy folder, or "<it> (Mod Manager)" when the
+    /// player has a folder of that name the manager didn't write (`owned`: the folders it did).
+    fn deployFolderIn(manager: *const ModManager, arena: Allocator, mod: *const ModManifest, mods_folder: []const u8, owned: *const std.StringHashMapUnmanaged(void)) Allocator.Error![]const u8 {
+        const name = if (mod.deploy_folder.length() > 0) mod.deploy_folder.slice() else try deployFolderNameFor(arena, mod.display_name.slice(), mod.idText());
+        if (owned.contains(name)) return name;
+        const folder = try fsmod.join(arena, &.{ mods_folder, name });
+        if (!manager.fs.exists(folder)) return name;
+        return std.fmt.allocPrint(arena, "{s} (Mod Manager)", .{name});
+    }
+
+    fn planDeployJobs(manager: *ModManager, arena: Allocator, mods_folder: []const u8, owned_folders: std.StringHashMapUnmanaged(void)) Allocator.Error![]DeployJob {
         var jobs: std.ArrayList(DeployJob) = .empty;
         var paths = try manager.layersByPath(arena);
         var iterator = paths.iterator();
@@ -1496,7 +1573,8 @@ pub const ModManager = struct {
             if (layer_refs.items.len == 1) {
                 const layer_ref = layer_refs.items[0];
                 const mod = &manager.mods.items[layer_ref.mod_index];
-                const path_in_folder = try std.fmt.allocPrint(arena, "{s}{s}/{s}/{s}", .{ deployed_folder_prefix, mod.idText(), manifest.romfs_folder_name, relative_path });
+                const mod_folder_name = try manager.deployFolderIn(arena, mod, mods_folder, &owned_folders);
+                const path_in_folder = try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ mod_folder_name, manifest.romfs_folder_name, relative_path });
                 try jobs.append(arena, .{
                     .path_in_mods_folder = path_in_folder,
                     .target_path = try fsmod.join(arena, &.{ mods_folder, path_in_folder }),
@@ -1864,16 +1942,45 @@ pub fn codeTargetOf(mod: *const ModManifest) archive.CodeModTarget {
     return .pc_port;
 }
 
-fn removeEmptyDeployedFolders(fs: Fs, arena: Allocator, mods_folder: []const u8) Allocator.Error!void {
+/// A mod's folder name in the game's mods folder, from its name (`display_name`): the characters a folder name can't
+/// have become spaces, and a leading "_", "-" or "." (a switched-off folder) and trailing dots and spaces go. A name
+/// a randomizer seed or the merged folder has gets "Mod " in front; an empty one is the mod's id. In `allocator`.
+pub fn deployFolderNameFor(allocator: Allocator, display_name: []const u8, mod_id: []const u8) Allocator.Error![]u8 {
+    var cleaned: std.ArrayList(u8) = .empty;
+    defer cleaned.deinit(allocator);
+    for (display_name) |character| {
+        const is_forbidden = character < 0x20 or std.mem.indexOfScalar(u8, "<>:\"/\\|?*", character) != null;
+        try cleaned.append(allocator, if (is_forbidden) ' ' else character);
+    }
+    var name: []const u8 = std.mem.trim(u8, cleaned.items, " ");
+    name = std.mem.trimStart(u8, name, "_-. ");
+    name = std.mem.trimEnd(u8, name, ". ");
+    if (name.len == 0) return allocator.dupe(u8, mod_id);
+    for ([_][]const u8{ "GogglesOfTruth_", "OoTR_Remake_", deployed_folder_prefix }) |taken_prefix| {
+        if (std.ascii.startsWithIgnoreCase(name, taken_prefix)) return std.fmt.allocPrint(allocator, "Mod {s}", .{name});
+    }
+    return allocator.dupe(u8, name);
+}
+
+/// The first folder of a deployment record's path ("Fierce Deity" for "Fierce Deity/romfs/Model/x.zs"), or null for a
+/// seed overlay or a code mod's file (those aren't in the mods folder's own folders).
+fn deployedTopFolderOf(path_in_record: []const u8) ?[]const u8 {
+    if (isSeedOverlayPath(path_in_record) or std.mem.startsWith(u8, path_in_record, manifest.port_file_prefix)) return null;
+    return path_in_record[0 .. std.mem.indexOfScalar(u8, path_in_record, '/') orelse return null];
+}
+
+/// After stale files were removed: each folder in `folder_names` (of the mods folder) the deploy record had files in,
+/// when nothing but empty folders (and Longshot's mod.json) is left inside.
+fn removeEmptyDeployedFolders(fs: Fs, arena: Allocator, mods_folder: []const u8, folder_names: []const []const u8) Allocator.Error!void {
     if (mods_folder.len == 0) return;
-    const names = fs.listDir(arena, mods_folder) catch return;
-    for (names) |name| {
-        if (!std.mem.startsWith(u8, name, deployed_folder_prefix)) continue;
+    for (folder_names) |name| {
         const folder = try fsmod.join(arena, &.{ mods_folder, name });
-        // the mod.json a Longshot Nightly profile needs (`writeLongshotModManifests`) doesn't keep an emptied folder:
+        // the manifests a Longshot Nightly profile needs (`writeLongshotModManifests`) don't keep an emptied folder:
         // Longshot would load an empty mod
-        const mod_manifest_path = try fsmod.join(arena, &.{ folder, longshot.mod_manifest_file });
-        if (fs.isFile(mod_manifest_path) and try holdsNoFileBut(fs, arena, folder, longshot.mod_manifest_file)) {
+        const has_manifest = for (longshot.mod_manifest_files) |manifest_name| {
+            if (fs.isFile(try fsmod.join(arena, &.{ folder, manifest_name }))) break true;
+        } else false;
+        if (has_manifest and try holdsNoFileBut(fs, arena, folder, &longshot.mod_manifest_files)) {
             fs.deleteTree(folder) catch {};
             continue;
         }
@@ -1881,8 +1988,8 @@ fn removeEmptyDeployedFolders(fs: Fs, arena: Allocator, mods_folder: []const u8)
     }
 }
 
-/// True when the only file anywhere inside `folder` is its own `kept_name` (empty folders don't count).
-fn holdsNoFileBut(fs: Fs, arena: Allocator, folder: []const u8, kept_name: []const u8) Allocator.Error!bool {
+/// True when the only files anywhere inside `folder` are its own `kept_names` (empty folders don't count).
+fn holdsNoFileBut(fs: Fs, arena: Allocator, folder: []const u8, kept_names: []const []const u8) Allocator.Error!bool {
     const names = fs.listDir(arena, folder) catch return false;
     for (names) |name| {
         const child = try fsmod.join(arena, &.{ folder, name });
@@ -1890,33 +1997,39 @@ fn holdsNoFileBut(fs: Fs, arena: Allocator, folder: []const u8, kept_name: []con
             var files: std.ArrayList([]const u8) = .empty;
             try collectFilesBelow(fs, arena, child, "", &files);
             if (files.items.len > 0) return false;
-        } else if (!std.mem.eql(u8, name, kept_name)) {
-            return false;
+        } else {
+            const is_kept = for (kept_names) |kept_name| {
+                if (std.mem.eql(u8, name, kept_name)) break true;
+            } else false;
+            if (!is_kept) return false;
         }
     }
     return true;
 }
 
-/// A Longshot Nightly profile only loads a mod folder that has a mod.json (newer Nightly builds call a bare romfs
+/// A Longshot Nightly profile only loads a mod folder that has a manifest (newer Nightly builds call a bare romfs
 /// folder "an emulator's layout" and ask for `Longshot.exe mod import` first). When `mods_folder` is such a profile's,
-/// every GogglesModManager_* folder in it gets the mod.json Longshot's own import writes (longshot.zig), unless it
-/// has one. Returns how many were written. Call it after `deployMergedModAssets`. Seeds get theirs from the generator.
-pub fn writeLongshotModManifests(allocator: Allocator, env: *const Env, mods_folder: []const u8) !usize {
+/// every folder the deploy wrote mods into (`deployed_folders`: ModManager.deployedFolderNames) gets the mod.toml and
+/// mod.json Longshot's own import writes (longshot.zig), unless it has them. Returns how many were written. Call it after
+/// `deployMergedModAssets`. Seeds get theirs from the generator.
+pub fn writeLongshotModManifests(allocator: Allocator, env: *const Env, mods_folder: []const u8, deployed_folders: []const []const u8) !usize {
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    if (modsfolders.longshotNightlyProfileOf(arena, env, mods_folder) == null) return 0;
-    const names = env.fs.listDir(arena, mods_folder) catch return 0;
+    const nightly_profile = modsfolders.longshotNightlyProfileOf(arena, env, mods_folder) orelse return 0;
     var written_count: usize = 0;
-    for (names) |folder_name| {
-        // the name Longshot sees: without a switched-off "_"
-        const mod_name = std.mem.trimStart(u8, folder_name, "_");
-        if (!std.mem.startsWith(u8, mod_name, deployed_folder_prefix)) continue;
+    for (deployed_folders) |folder_name| {
+        const mod_name = folder_name;
         const folder = try fsmod.join(arena, &.{ mods_folder, folder_name });
         if (!env.fs.isDir(folder)) continue;
-        const manifest_path = try fsmod.join(arena, &.{ folder, longshot.mod_manifest_file });
-        if (env.fs.exists(manifest_path)) continue;
+        const has_every_manifest = for (longshot.mod_manifest_files) |manifest_name| {
+            if (!env.fs.exists(try fsmod.join(arena, &.{ folder, manifest_name }))) break false;
+        } else true;
+        if (has_every_manifest) continue;
         try longshot.writeModManifestIfMissing(arena, env, folder, mod_name);
+        // first time Longshot sees it: switched on in the profile (a mod it hasn't seen starts off). Later deploys
+        // leave the switch to the player.
+        _ = try longshot.switchModOnInProfile(arena, env, nightly_profile, folder_name, try longshot.modIdOf(arena, mod_name));
         written_count += 1;
     }
     return written_count;
@@ -2030,7 +2143,7 @@ test "uninstall cleanup: backups, diffs and deployed files go, the player's own 
     var progress = Progress.silent();
     const first = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
     try testing.expectEqual(@as(usize, 2), first.files_copied);
-    const deployed_sky = try fsmod.join(a, &.{ mods_folder, "GogglesModManager_textures-11111111", "romfs", "Model", "Sky.bfres.zs" });
+    const deployed_sky = try fsmod.join(a, &.{ mods_folder, "textures-11111111", "romfs", "Model", "Sky.bfres.zs" });
     try testing.expect(fs.isFile(deployed_sky));
     // a second deploy keeps what is there
     const second = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
@@ -2038,17 +2151,17 @@ test "uninstall cleanup: backups, diffs and deployed files go, the player's own 
 
     try manager.uninstallMod("textures-11111111");
     _ = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
-    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_textures-11111111" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "textures-11111111" })));
     try testing.expect(!fs.exists(try fsmod.join(a, &.{ app_dir, "mods", "backups", "textures-11111111" })));
     try testing.expect(manager.diff_index.lookupAnyVanilla("textures-11111111", "Model/Sky.bfres.zs", hash.blake3("sky")) == null);
-    try testing.expect(fs.isFile(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_voices-22222222", "romfs", "Sound", "Link.bwav" })));
+    try testing.expect(fs.isFile(try fsmod.join(a, &.{ mods_folder, "voices-22222222", "romfs", "Sound", "Link.bwav" })));
     try testing.expect(fs.isFile(own_mod_file));
 
     // switched off: its deployed files leave the mods folder, its backup stays
     try manager.setModEnabled("voices-22222222", false);
     const third = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
     try testing.expectEqual(@as(usize, 1), third.files_removed);
-    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_voices-22222222" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "voices-22222222" })));
     try testing.expect(fs.exists(try fsmod.join(a, &.{ app_dir, "mods", "backups", "voices-22222222" })));
 
     // the records read back the same
@@ -2179,7 +2292,7 @@ test "a seed is merged with a mod in its own folder, and gets its own file back"
     try testing.expectEqual(@as(usize, 1), merged.files_merged);
     try testing.expectEqualStrings("SSSS......MMMM..................", try fs.readAll(a, seed_file));
     // the mod's own copy isn't deployed beside the seed
-    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_tweak-11111111" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "tweak-11111111" })));
 
     // the mod switched off: the seed's own file comes back
     try manager.setModEnabled("tweak-11111111", false);
@@ -2192,7 +2305,7 @@ test "a seed is merged with a mod in its own folder, and gets its own file back"
     try testing.expectEqualStrings("GogglesOfTruth_TEST", manager.findMod("seed-test").?.display_name.slice());
 }
 
-test "deployed mods get the mod.json a Longshot Nightly profile needs, and an emptied folder still goes" {
+test "deployed mods get the manifests a Longshot Nightly profile needs, and an emptied folder still goes" {
     const gpa = testing.allocator;
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
@@ -2214,21 +2327,27 @@ test "deployed mods get the mod.json a Longshot Nightly profile needs, and an em
     try installTestMod(&manager, "voices-22222222", 1, &.{.{ "Sound/Link.bwav", "voice" }});
     var progress = Progress.silent();
     _ = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
-    try testing.expectEqual(@as(usize, 1), try writeLongshotModManifests(gpa, &env, mods_folder));
-    const mod_json = try fs.readAll(a, try fsmod.join(a, &.{ mods_folder, "GogglesModManager_voices-22222222", "mod.json" }));
-    try testing.expect(std.mem.indexOf(u8, mod_json, "\"id\": \"local/gogglesmodmanager_voices-22222222\"") != null);
+    try testing.expectEqual(@as(usize, 1), try writeLongshotModManifests(gpa, &env, mods_folder, try manager.deployedFolderNames(a)));
+    const mod_json = try fs.readAll(a, try fsmod.join(a, &.{ mods_folder, "voices-22222222", "mod.json" }));
+    try testing.expect(std.mem.indexOf(u8, mod_json, "\"id\": \"local/voices-22222222\"") != null);
+    const mod_toml = try fs.readAll(a, try fsmod.join(a, &.{ mods_folder, "voices-22222222", "mod.toml" }));
+    try testing.expect(std.mem.indexOf(u8, mod_toml, "id = \"local/voices-22222222\"") != null);
+    // switched on in the profile's list, as Longshot.exe mod enable does
+    const profile_json = try fs.readAll(a, try fsmod.join(a, &.{ profile, "profile.json" }));
+    try testing.expect(std.mem.indexOf(u8, profile_json, "\"path\": \"mods/voices-22222222\"") != null);
+    try testing.expect(std.mem.indexOf(u8, profile_json, "\"name\": \"Default\"") != null);
     // one is there already: left as it is
-    try testing.expectEqual(@as(usize, 0), try writeLongshotModManifests(gpa, &env, mods_folder));
+    try testing.expectEqual(@as(usize, 0), try writeLongshotModManifests(gpa, &env, mods_folder, try manager.deployedFolderNames(a)));
 
-    // switched off: the folder goes, mod.json and all
+    // switched off: the folder goes, manifests and all
     try manager.setModEnabled("voices-22222222", false);
     _ = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
-    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_voices-22222222" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "voices-22222222" })));
 
     // not a Nightly profile's mods folder: nothing is written
     const other_folder = try fsmod.join(a, &.{ root, "other_mods" });
-    try fs.makePath(try fsmod.join(a, &.{ other_folder, "GogglesModManager_x" }));
-    try testing.expectEqual(@as(usize, 0), try writeLongshotModManifests(gpa, &env, other_folder));
+    try fs.makePath(try fsmod.join(a, &.{ other_folder, "x" }));
+    try testing.expectEqual(@as(usize, 0), try writeLongshotModManifests(gpa, &env, other_folder, &.{"x"}));
 }
 
 test "mod ids are readable and tell archives apart" {
@@ -2292,7 +2411,7 @@ test "HSML code mods go into the port's folder, and only what the manager put th
     const camera_dll = try fsmod.join(a, &.{ port_folder, "mods", "Immersive Camera", "hsml", "camera.dll" });
     try testing.expectEqualStrings("camera", try fs.readAll(a, camera_dll));
     try testing.expectEqualStrings("proxy", try fs.readAll(a, try fsmod.join(a, &.{ port_folder, "bin", "mfplat.dll" })));
-    try testing.expect(fs.isFile(try fsmod.join(a, &.{ mods_folder, "GogglesModManager_voices-33333333", "romfs", "Sound", "Link.bwav" })));
+    try testing.expect(fs.isFile(try fsmod.join(a, &.{ mods_folder, "voices-33333333", "romfs", "Sound", "Link.bwav" })));
 
     // nothing changed: nothing is written again
     const second = try manager.deployMergedModAssets(mods_folder, .{ .port_folders = &.{port_folder} }, null, &progress);
@@ -2487,4 +2606,56 @@ test "HSML's Switch build goes into the emulator's mods folder, and a slot two m
     const on_pc = try manager.deployMergedModAssets(try fsmod.join(a, &.{ root, "Longshot", "mods" }), port_targets, null, &progress);
     try testing.expect(on_pc.switch_mods_without_emulator);
     try testing.expect(!fs.exists(try fsmod.join(a, &.{ load_folder, "immersive-camera" })));
+}
+
+test "a mod's folder is named after it, safely, and never written over the player's own folder" {
+    const gpa = testing.allocator;
+    const named = try deployFolderNameFor(gpa, "  _Fierce Deity: All*In?One.  ", "fierce-1");
+    defer gpa.free(named);
+    try testing.expectEqualStrings("Fierce Deity  All In One", named);
+    const seed_like = try deployFolderNameFor(gpa, "GogglesOfTruth_ABC", "x-1");
+    defer gpa.free(seed_like);
+    try testing.expectEqualStrings("Mod GogglesOfTruth_ABC", seed_like);
+    const empty = try deployFolderNameFor(gpa, "___", "empty-1");
+    defer gpa.free(empty);
+    try testing.expectEqualStrings("empty-1", empty);
+
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    var path_arena = std.heap.ArenaAllocator.init(gpa);
+    defer path_arena.deinit();
+    const a = path_arena.allocator();
+    const fs = Fs.init(testing.io);
+    const root = try fs.absolute(a, try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path }));
+    const mods_folder = try fsmod.join(a, &.{ root, "game_mods" });
+    // the player's own folder of the same name
+    const own_file = try fsmod.join(a, &.{ mods_folder, "Fierce Deity", "romfs", "Model", "Mine.zs" });
+    try fs.makePath(fsmod.dirname(own_file));
+    try fs.writeAll(own_file, "mine");
+
+    var manager = try ModManager.load(gpa, fs, try fsmod.join(a, &.{ root, "app" }));
+    defer manager.deinit();
+    try installTestMod(&manager, "fierce-11111111", 2, &.{.{ "Model/Armor.zs", "armor" }});
+    try installTestMod(&manager, "fierce-22222222", 1, &.{.{ "Model/Sword.zs", "sword" }});
+    for (manager.mods.items) |*mod| {
+        mod.display_name.clear();
+        try mod.display_name.append("Fierce Deity");
+        try manager.assignDeployFolder(mod);
+    }
+    try testing.expectEqualStrings("Fierce Deity", manager.findMod("fierce-11111111").?.deploy_folder.slice());
+    try testing.expectEqualStrings("Fierce Deity (2)", manager.findMod("fierce-22222222").?.deploy_folder.slice());
+
+    var progress = Progress.silent();
+    _ = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
+    try testing.expectEqualStrings("armor", try fs.readAll(a, try fsmod.join(a, &.{ mods_folder, "Fierce Deity (Mod Manager)", "romfs", "Model", "Armor.zs" })));
+    try testing.expectEqualStrings("sword", try fs.readAll(a, try fsmod.join(a, &.{ mods_folder, "Fierce Deity (2)", "romfs", "Model", "Sword.zs" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "Fierce Deity", "romfs", "Model", "Armor.zs" })));
+
+    // switched off: its folder goes, the player's stays
+    try manager.setModEnabled("fierce-11111111", false);
+    try manager.setModEnabled("fierce-22222222", false);
+    _ = try manager.deployMergedModAssets(mods_folder, .{}, null, &progress);
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "Fierce Deity (Mod Manager)" })));
+    try testing.expect(!fs.exists(try fsmod.join(a, &.{ mods_folder, "Fierce Deity (2)" })));
+    try testing.expectEqualStrings("mine", try fs.readAll(a, own_file));
 }

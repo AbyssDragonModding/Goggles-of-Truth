@@ -603,8 +603,8 @@ fn cmdMods(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u8) !
             if (mods_folder.len == 0) return error.BadArguments;
             const code_targets = try engine.mod_manager.manager.codeTargetsFor(a, env, mods_folder);
             const report = manager.deployMergedModAssets(mods_folder, code_targets, vanilla, &progress) catch |err| break :blk err;
-            const manifests_written = engine.mod_manager.manager.writeLongshotModManifests(a, env, mods_folder) catch |err| break :blk err;
-            if (manifests_written > 0) std.debug.print("wrote mod.json for {d} mod folders (Longshot Nightly)\n", .{manifests_written});
+            const manifests_written = engine.mod_manager.manager.writeLongshotModManifests(a, env, mods_folder, try manager.deployedFolderNames(a)) catch |err| break :blk err;
+            if (manifests_written > 0) std.debug.print("wrote mod.toml and mod.json for {d} mod folders (Longshot Nightly)\n", .{manifests_written});
             std.debug.print("deployed to {s}: {d} copied, {d} merged ({d} from the cache), {d} unchanged, {d} removed\n", .{
                 mods_folder, report.files_copied, report.files_merged, report.merged_from_cache, report.files_unchanged, report.files_removed,
             });

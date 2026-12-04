@@ -1,0 +1,34 @@
+# 0.8.7 fix, Sheik's song scenes (Skip Cutscenes), one spot: "Sheik in Ice Cavern" (Serenade of Water).
+# The scene starts when Link opens the chest at the end of the Ice Cavern (the Iron Boots chest in the original
+# game, "Ice Cavern Chest 4 (room 10)"); no quest is needed. The chest only appears once the room's White Wolfos is
+# beaten, the Wolfos only comes out when Link walks in through the door, and that door is sealed by red ice that only
+# blue fire melts. This seed starts adult Link (Biggoron Sword, Hylian Shield, an Empty Bottle) by position (the
+# cavern has no start spot there) next to the blue fire in the hall just before that room, so the blue fire puzzles
+# can be skipped. Earlier versions put Link inside the room on the Wolfos' spot (no fight, no chest), then outside the
+# door with no blue fire.
+# Check:
+# - scoop the blue fire into the bottle (it is right in front of Link), go to the red-ice door at the hall's end
+#   (northwest, about 35 m), melt it, walk in, beat the White Wolfos and open the chest that appears: its item comes
+#   out as usual, then the screen fades and the Piece of Heart's window opens; no Sheik scene, no song lesson, no
+#   Navi talk,
+# - the Serenade of Water isn't owned (pause menu, Checklist tracker), and you can leave the cavern as usual.
+# If Link appears facing away from the fire or a little off, just turn around: the facing is a best guess.
+name = "FIX087SERE"
+seed = "FIX087SER1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+logic_rules = "none"
+shuffle_songs = "anywhere"
+
+[place]
+"Sheik in Ice Cavern" = "Piece of Heart"
+
+[start]
+age = "adult"
+scene = "IceCavern"
+position = [-26.5, 108.4, -0.2]
+facing = 90
+time = 10
+items = ["Ocarina of Time", "Biggoron Sword", "Hylian Shield", "Empty Bottle"]

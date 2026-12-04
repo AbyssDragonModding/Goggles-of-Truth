@@ -43,38 +43,40 @@
 					<Label Text="Key Ring Dungeons" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 					<Button Text="  Randomize  " Style="Flat" OnClicked="rando.randomize.group.Dungeon Items/Key Ring Dungeons" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Random values for the settings in this card (Stable and In Testing options only)."/>
 				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_forest" Style="Switch" Text="Forest Temple" OnChanged="set.key_ring_forest" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Forest Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_forest" LabelName="badgelab_key_ring_forest"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_fire" Style="Switch" Text="Fire Temple" OnChanged="set.key_ring_fire" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Fire Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_fire" LabelName="badgelab_key_ring_fire"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_water" Style="Switch" Text="Water Temple" OnChanged="set.key_ring_water" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Water Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_water" LabelName="badgelab_key_ring_water"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_shadow" Style="Switch" Text="Shadow Temple" OnChanged="set.key_ring_shadow" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Shadow Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_shadow" LabelName="badgelab_key_ring_shadow"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_spirit" Style="Switch" Text="Spirit Temple" OnChanged="set.key_ring_spirit" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Spirit Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_spirit" LabelName="badgelab_key_ring_spirit"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_well" Style="Switch" Text="Bottom of the Well" OnChanged="set.key_ring_well" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Bottom of the Well gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_well" LabelName="badgelab_key_ring_well"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_gtg" Style="Switch" Text="Gerudo Training Ground" OnChanged="set.key_ring_gtg" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Gerudo Training Ground gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_gtg" LabelName="badgelab_key_ring_gtg"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_key_ring_ganon" Style="Switch" Text="Ganon's Castle" OnChanged="set.key_ring_ganon" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Ganon's Castle gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
-					<StableBadge Name="badge_key_ring_ganon" LabelName="badgelab_key_ring_ganon"/>
-				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_water" Style="Switch" Text="Water Temple" OnChanged="set.key_ring_water" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Water Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_water" LabelName="badgelab_key_ring_water"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_fire" Style="Switch" Text="Fire Temple" OnChanged="set.key_ring_fire" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Fire Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_fire" LabelName="badgelab_key_ring_fire"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_forest" Style="Switch" Text="Forest Temple" OnChanged="set.key_ring_forest" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Forest Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_forest" LabelName="badgelab_key_ring_forest"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_shadow" Style="Switch" Text="Shadow Temple" OnChanged="set.key_ring_shadow" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Shadow Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_shadow" LabelName="badgelab_key_ring_shadow"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_spirit" Style="Switch" Text="Spirit Temple" OnChanged="set.key_ring_spirit" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Spirit Temple gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_spirit" LabelName="badgelab_key_ring_spirit"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_well" Style="Switch" Text="Bottom of the Well" OnChanged="set.key_ring_well" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Bottom of the Well gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_well" LabelName="badgelab_key_ring_well"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_gtg" Style="Switch" Text="Gerudo Training Ground" OnChanged="set.key_ring_gtg" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Gerudo Training Ground gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_gtg" LabelName="badgelab_key_ring_gtg"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_key_ring_ganon" Style="Switch" Text="Ganon's Castle" OnChanged="set.key_ring_ganon" Slot.Fill="1" Tooltip="With Key Ring Dungeons: Chosen Dungeons, whether the Ganon's Castle gets a key ring. Without one its small&#10;keys stay where they are in the original."/>
+						<StableBadge Name="badge_key_ring_ganon" LabelName="badgelab_key_ring_ganon"/>
+					</HBox>
+				</UniformGrid>
 			</VBox>
 		</Border>
 		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">

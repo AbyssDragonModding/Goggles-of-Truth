@@ -1,0 +1,33 @@
+# 0.8.7 fix, Sheik's song scenes (Skip Cutscenes), one spot: "Sheik in Kakariko" (Nocturne of Shadow).
+# The game starts this scene only when adult Link walks INTO Kakariko from Hyrule Field, the Death Mountain Trail or
+# the graveyard while the Forest, Fire and Water sage quests are complete (owning the medallions isn't enough).
+# Starting inside Kakariko never plays it. This seed marks the three quests complete and starts adult Link in Hyrule
+# Field at the Kakariko gate.
+# Check:
+# - walk up the stairs into Kakariko: the screen fades and the Piece of Heart's window opens; no burning village,
+#   no Sheik, no song lesson, no Navi talk,
+# - leaving and coming back doesn't play it again,
+# - the Nocturne of Shadow isn't owned (pause menu, Checklist tracker).
+name = "FIX087NOCT"
+seed = "FIX087NOC1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+logic_rules = "none"
+shuffle_songs = "anywhere"
+
+[place]
+"Sheik in Kakariko" = "Piece of Heart"
+
+[start]
+age = "adult"
+scene = "HyruleField"
+start_spot = "HyruleField_FrontOfKakarikoVillage"
+time = 10
+items = ["Ocarina of Time"]
+
+[quests]
+SageOfForest = "Complete"
+SageOfFire = "Complete"
+SageOfWater = "Complete"

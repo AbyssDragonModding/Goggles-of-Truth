@@ -281,29 +281,141 @@ pub fn newerBuild(allocator: Allocator, env: *const Env, out: []const u8) error{
 /// The manifest file of a Longshot Nightly mod (a "manifest mod"). Nightly builds from December 2026 no longer load a
 /// mod folder without one: a bare romfs folder is "an emulator's layout" that must be imported first
 /// (`Longshot.exe mod import <folder>`), and the game warns at each start, naming the folder (test report: a switched
-/// off test seed that was never played was named). Import leaves the folder where it is and only adds this file.
-pub const mod_manifest_file = "mod.json";
+/// off test seed that was never played was named). Nightly builds from 2026-12-01 read mod.toml only and call a
+/// folder with just a mod.json "an older mod format" (its id unread, the mod off); a folder with both loads in either.
+pub const mod_manifest_file = "mod.toml";
+/// The manifest of the Nightly builds before 2026-12-01, still written beside mod.toml for players on them.
+pub const legacy_mod_manifest_file = "mod.json";
+/// Both manifests a mod folder of ours may hold (a folder holding nothing else is empty: mod_manager removes it).
+pub const mod_manifest_files = [_][]const u8{ mod_manifest_file, legacy_mod_manifest_file };
 
-/// The mod.json Longshot's own import writes, field for field (read from mods it imported: Longshot's docs don't
-/// describe the file): "id" is "local/" and the folder's name in lower case, "name" the folder's name, "version"
-/// 1.0.0.
-pub fn modManifestText(allocator: Allocator, mod_name: []const u8) error{OutOfMemory}![]u8 {
-    const id = try std.fmt.allocPrint(allocator, "local/{s}", .{mod_name});
-    defer allocator.free(id);
-    const lowercase_id = try std.ascii.allocLowerString(allocator, id);
-    defer allocator.free(lowercase_id);
-    return std.json.Stringify.valueAlloc(allocator, .{ .id = lowercase_id, .name = mod_name, .version = "1.0.0" }, .{ .whitespace = .indent_2 });
+/// The longest half of a mod id (owner/name) Longshot accepts (`Longshot.exe mod schema`: "id").
+const max_mod_id_half_len = 64;
+
+/// The mod id Longshot's own import gives the folder `mod_name`: "local/" and the name in lower case. Longshot's
+/// schema allows only a-z, 0-9 and single ".", "_" or "-" between them in each half, so any other character (a
+/// space, the brackets of "<name> (Mod Manager)") becomes "-", runs of them become one, and none starts or ends it.
+pub fn modIdOf(allocator: Allocator, mod_name: []const u8) error{OutOfMemory}![]u8 {
+    var id_name: std.ArrayList(u8) = .empty;
+    defer id_name.deinit(allocator);
+    for (mod_name) |c| {
+        const lower = std.ascii.toLower(c);
+        const is_name_char = std.ascii.isAlphanumeric(lower);
+        const is_separator = lower == '.' or lower == '_' or lower == '-';
+        if (is_name_char) {
+            if (id_name.items.len == max_mod_id_half_len) break;
+            try id_name.append(allocator, lower);
+            continue;
+        }
+        // a separator (or a character Longshot doesn't allow, as "-") only between two name characters
+        const last_is_separator = id_name.items.len == 0 or !std.ascii.isAlphanumeric(id_name.items[id_name.items.len - 1]);
+        if (last_is_separator or id_name.items.len + 1 >= max_mod_id_half_len) continue;
+        try id_name.append(allocator, if (is_separator) lower else '-');
+    }
+    while (id_name.items.len > 0 and !std.ascii.isAlphanumeric(id_name.items[id_name.items.len - 1])) _ = id_name.pop();
+    if (id_name.items.len == 0) try id_name.appendSlice(allocator, "mod");
+    return std.fmt.allocPrint(allocator, "local/{s}", .{id_name.items});
 }
 
-/// Writes mod.json into mod folder `mod_folder` (named `mod_name`, without a switched-off "_") unless it has one
-/// already: one Longshot wrote is left as it is.
+/// The mod.toml Longshot's own import writes, line for line (read from the strings of Longshot.exe, Nightly
+/// 2026-12-01): its schema line, "id" (modIdOf), "name" the folder's name, "version" 1.0.0, and, for a mod with an
+/// exefs folder (`patches_game_code`: a game code patch, as Bunny Hood Speed Multiplier's), permissions = ["exefs"],
+/// which the player accepts once in Longshot's window.
+pub fn modManifestToml(allocator: Allocator, mod_name: []const u8, patches_game_code: bool) error{OutOfMemory}![]u8 {
+    const id = try modIdOf(allocator, mod_name);
+    defer allocator.free(id);
+    var text: std.ArrayList(u8) = .empty;
+    errdefer text.deinit(allocator);
+    try text.appendSlice(allocator, "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json\n");
+    try text.print(allocator, "id = {f}\n", .{std.json.fmt(id, .{})});
+    try text.print(allocator, "name = {f}\n", .{std.json.fmt(mod_name, .{})});
+    try text.appendSlice(allocator, "version = \"1.0.0\"\n");
+    if (patches_game_code) try text.appendSlice(allocator, "permissions = [\"exefs\"]\n");
+    return text.toOwnedSlice(allocator);
+}
+
+/// The mod.json of the Nightly builds before 2026-12-01, as their import wrote it: the same id, name and version.
+pub fn legacyModManifestText(allocator: Allocator, mod_name: []const u8) error{OutOfMemory}![]u8 {
+    const id = try modIdOf(allocator, mod_name);
+    defer allocator.free(id);
+    return std.json.Stringify.valueAlloc(allocator, .{ .id = id, .name = mod_name, .version = "1.0.0" }, .{ .whitespace = .indent_2 });
+}
+
+/// Writes mod.toml and mod.json into mod folder `mod_folder` (named `mod_name`, without a switched-off "_"), each
+/// unless it has one already: one Longshot wrote is left as it is. Call it after the mod's files are written: an exefs
+/// folder in it makes the manifest ask for the exefs permission.
 pub fn writeModManifestIfMissing(allocator: Allocator, env: *const Env, mod_folder: []const u8, mod_name: []const u8) !void {
-    const manifest_path = try fsmod.join(allocator, &.{ mod_folder, mod_manifest_file });
-    defer allocator.free(manifest_path);
-    if (env.fs.exists(manifest_path)) return;
-    const text = try modManifestText(allocator, mod_name);
-    defer allocator.free(text);
-    try env.fs.writeAll(manifest_path, text);
+    const exefs_folder = try fsmod.join(allocator, &.{ mod_folder, "exefs" });
+    defer allocator.free(exefs_folder);
+    const patches_game_code = env.fs.isDir(exefs_folder);
+
+    const toml_path = try fsmod.join(allocator, &.{ mod_folder, mod_manifest_file });
+    defer allocator.free(toml_path);
+    if (!env.fs.exists(toml_path)) {
+        const toml_text = try modManifestToml(allocator, mod_name, patches_game_code);
+        defer allocator.free(toml_text);
+        try env.fs.writeAll(toml_path, toml_text);
+    }
+    const json_path = try fsmod.join(allocator, &.{ mod_folder, legacy_mod_manifest_file });
+    defer allocator.free(json_path);
+    if (!env.fs.exists(json_path)) {
+        const json_text = try legacyModManifestText(allocator, mod_name);
+        defer allocator.free(json_text);
+        try env.fs.writeAll(json_path, json_text);
+    }
+}
+
+/// The list of a Nightly profile's mods and their switches (Longshot.exe mod: "enable <id> | disable <id>: a mod of
+/// the profile switched on or off (profile.json, in place)").
+const nightly_profile_file = "profile.json";
+
+/// Switches mod folder `mod_folder_name` (in `profile_folder`'s mods folder, with the id `mod_id`) on in the Nightly
+/// profile's profile.json, as `Longshot.exe mod enable` does: its entry in "mods" ({"id", "path": "mods/<folder>",
+/// "on"}) gets "on": true, or is added. Why: Nightly builds from 2026-12-01 keep the switches there, and a mod they
+/// haven't seen starts off, so a new seed would not load (checked with Longshot.exe mod installed). Every other field
+/// of the file is kept. False when the file can't be read as a profile (nothing is written then).
+pub fn switchModOnInProfile(allocator: Allocator, env: *const Env, profile_folder: []const u8, mod_folder_name: []const u8, mod_id: []const u8) !bool {
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const profile_path = try fsmod.join(arena, &.{ profile_folder, nightly_profile_file });
+    var root = readJson(arena, env, profile_path) orelse return false;
+    if (root != .object) return false;
+    const mod_path = try std.fmt.allocPrint(arena, "mods/{s}", .{mod_folder_name});
+
+    if (root.object.get("mods") == null) {
+        try root.object.put(arena, "mods", .{ .array = std.json.Array.init(arena) });
+    }
+    const mods_value = root.object.getPtr("mods").?;
+    if (mods_value.* != .array) return false;
+
+    var entry_found = false;
+    for (mods_value.array.items) |*entry| {
+        if (entry.* != .object) continue;
+        const entry_path = jsonString(entry.object, "path") orelse "";
+        const entry_id = jsonString(entry.object, "id") orelse "";
+        const is_this_mod = std.mem.eql(u8, entry_path, mod_path) or std.ascii.eqlIgnoreCase(entry_id, mod_id);
+        if (!is_this_mod) continue;
+        if (entry_found) {
+            // a second entry of the same mod (an older id spelling Longshot kept): off, so only one counts
+            try entry.object.put(arena, "on", .{ .bool = false });
+            continue;
+        }
+        entry_found = true;
+        try entry.object.put(arena, "id", .{ .string = mod_id });
+        try entry.object.put(arena, "path", .{ .string = mod_path });
+        try entry.object.put(arena, "on", .{ .bool = true });
+    }
+    if (!entry_found) {
+        var new_entry: std.json.ObjectMap = .empty;
+        try new_entry.put(arena, "id", .{ .string = mod_id });
+        try new_entry.put(arena, "path", .{ .string = mod_path });
+        try new_entry.put(arena, "on", .{ .bool = true });
+        try mods_value.array.append(.{ .object = new_entry });
+    }
+    const text = try std.json.Stringify.valueAlloc(arena, root, .{ .whitespace = .indent_2 });
+    try env.fs.writeAll(profile_path, text);
+    return true;
 }
 
 pub const Renamed = struct { old: []const u8, new: []const u8 };
@@ -474,14 +586,81 @@ test "Longshot builds are found the way the launcher lays them out" {
     try std.testing.expect(isModsFolder(a, &env, try fsmod.join(a, &.{ scanned, "mods" })));
 }
 
-test "mod.json is what Longshot's own import writes" {
-    const text = try modManifestText(std.testing.allocator, "GogglesOfTruth_FIX086FOREST");
-    defer std.testing.allocator.free(text);
+test "mod.toml and mod.json are what Longshot's own import writes" {
+    const allocator = std.testing.allocator;
+    const toml_text = try modManifestToml(allocator, "GogglesOfTruth_FIX086FOREST", false);
+    defer allocator.free(toml_text);
+    try std.testing.expectEqualStrings(
+        "#:schema https://longshot.magicbean.dev/schemas/mod.schema.json\n" ++
+            "id = \"local/gogglesoftruth_fix086forest\"\n" ++
+            "name = \"GogglesOfTruth_FIX086FOREST\"\n" ++
+            "version = \"1.0.0\"\n",
+        toml_text,
+    );
+    // a seed with a game code patch asks for the exefs permission
+    const exefs_toml_text = try modManifestToml(allocator, "GogglesOfTruth_FEAT087BUNNY", true);
+    defer allocator.free(exefs_toml_text);
+    try std.testing.expect(std.mem.endsWith(u8, exefs_toml_text, "permissions = [\"exefs\"]\n"));
+
+    const json_text = try legacyModManifestText(allocator, "GogglesOfTruth_FIX086FOREST");
+    defer allocator.free(json_text);
     const expected_manifest =
         "{\n" ++
         "  \"id\": \"local/gogglesoftruth_fix086forest\",\n" ++
         "  \"name\": \"GogglesOfTruth_FIX086FOREST\",\n" ++
         "  \"version\": \"1.0.0\"\n" ++
         "}";
-    try std.testing.expectEqualStrings(expected_manifest, text);
+    try std.testing.expectEqualStrings(expected_manifest, json_text);
+}
+
+test "a mod id keeps to Longshot's characters" {
+    const allocator = std.testing.allocator;
+    const cases = [_]struct { folder: []const u8, id: []const u8 }{
+        .{ .folder = "GogglesModManager_linkleconversion-1c786-96360eea", .id = "local/gogglesmodmanager_linkleconversion-1c786-96360eea" },
+        .{ .folder = "Better Voices (Mod Manager)", .id = "local/better-voices-mod-manager" },
+        .{ .folder = "__weird..name--", .id = "local/weird.name" },
+        .{ .folder = "()", .id = "local/mod" },
+    };
+    for (cases) |case| {
+        const id = try modIdOf(allocator, case.folder);
+        defer allocator.free(id);
+        try std.testing.expectEqualStrings(case.id, id);
+    }
+}
+
+test "a seed is switched on in a Nightly profile's mod list, the rest of the file kept" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const profile = try std.fs.path.resolve(a, &.{try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path })});
+    var environ = std.process.Environ.Map.init(a);
+    const env = Env{ .environ = &environ, .fs = fsmod.Fs.init(std.testing.io), .app_dir = profile };
+    const profile_path = try fsmod.join(a, &.{ profile, "profile.json" });
+    // as Longshot left it: the seed known under an id of the older spelling and off, another mod on, other fields
+    try env.fs.writeAll(profile_path,
+        \\{"version": "d3973e4050f69b67", "mods": [
+        \\  {"id": "local/GogglesOfTruth_TEST1", "path": "mods/GogglesOfTruth_TEST1", "on": false},
+        \\  {"id": "local/other", "path": "mods/Other", "on": true}
+        \\], "v": 1}
+    );
+    try std.testing.expect(try switchModOnInProfile(a, &env, profile, "GogglesOfTruth_TEST1", "local/gogglesoftruth_test1"));
+    try std.testing.expect(try switchModOnInProfile(a, &env, profile, "GogglesOfTruth_TEST2", "local/gogglesoftruth_test2"));
+
+    const profile_json = readJson(a, &env, profile_path).?;
+    try std.testing.expectEqualStrings("d3973e4050f69b67", jsonString(profile_json.object, "version").?);
+    const mods = profile_json.object.get("mods").?.array.items;
+    try std.testing.expectEqual(@as(usize, 3), mods.len);
+    // the known one: its id in Longshot's spelling, on
+    try std.testing.expectEqualStrings("local/gogglesoftruth_test1", jsonString(mods[0].object, "id").?);
+    try std.testing.expect(mods[0].object.get("on").?.bool);
+    // the other mod untouched, the new seed added on
+    try std.testing.expect(mods[1].object.get("on").?.bool);
+    try std.testing.expectEqualStrings("mods/GogglesOfTruth_TEST2", jsonString(mods[2].object, "path").?);
+    try std.testing.expect(mods[2].object.get("on").?.bool);
+
+    // not a profile: nothing written
+    try env.fs.writeAll(profile_path, "[1, 2]");
+    try std.testing.expect(!try switchModOnInProfile(a, &env, profile, "GogglesOfTruth_TEST3", "local/gogglesoftruth_test3"));
 }

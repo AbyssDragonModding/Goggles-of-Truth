@@ -1,0 +1,28 @@
+# 0.8.7 feature: Skip Mask Shop Quest (stable: confirmed in-game with FEAT087MQ1). A new save starts with the Happy Mask Shop's quest complete: the Keaton Mask,
+# Skull Mask, Spooky Mask and Bunny Hood count as sold and paid for, and the shop lends its masks from the start.
+# Child Link starts in the Market by the path to Hyrule Castle (the Happy Mask Shop is next to it), at noon, with
+# Open Death Mountain off and Skip Child Zelda off, so the Kakariko gate is still shut.
+# Check (start a NEW game):
+# - talk to the Happy Mask Shop owner: no first-visit talk and no request to pay for a mask,
+# - the shelf lends the Skull Mask, Spooky Mask, Bunny Hood, Mask of Truth, Goron, Zora and Gerudo Masks,
+# - the Keaton Mask is not on the shelf yet (it waits for Zelda's Letter at the Kakariko gate, as in the game),
+# - borrow one, put it back, borrow another: the shop keeps lending,
+# - the running man in Hyrule Field talks as after buying the Bunny Hood,
+# - the Lost Woods Skull Kid still gives his Piece of Heart for Saria's Song.
+name = "FEAT087MASKQUEST"
+seed = "FEAT087MQ1"
+
+[settings]
+skip_mask_quest = true
+skip_child_zelda = false
+open_dmt = "closed"
+# only this feature: no enemy changes, no game code patch
+randomize_enemies = false
+randomize_enemy_size = false
+bunny_hood_speed_boost = "off"
+
+[start]
+age = "child"
+scene = "Market_Child"
+start_spot = "Market_FrontOfHyruleCastle"
+time = 12

@@ -1,0 +1,31 @@
+# 0.8.7 feature: Randomize Enemies and Randomize Enemy Size (both experimental).
+# Enemies standing around on their own become other enemies of the same kind (walkers stay walkers, flyers stay
+# flyers, ceiling Skulltulas may become flyers), every one beatable with a sword, and get a random size: half to twice
+# as big outside, half to 1.5x (and never taller than a doorway) in dungeons, closer to normal on walls, ceilings and
+# in water. Enemies that open a door or a chest when beaten, bosses, mini-bosses, Gold Skulltulas, Deku Scrubs and
+# Deku Babas are left as they are. Items are where they would be without these settings.
+# Start: adult Link (Master Sword) with the Hookshot, Fairy Bow and a Bomb Bag, by day in Hyrule Field.
+#
+# Check (the generator's log says how many enemies changed):
+# 1. Hyrule Field, Kakariko, Death Mountain Trail, Lost Woods, Gerudo Valley: the enemies look different from usual
+#    and come in different sizes. None crashes the game when its area loads (the most important check).
+# 2. Dodongo's Cavern, Forest Temple, Fire Temple, Bottom of the Well: rooms with Keese, Skulltulas, Bubbles or Baby
+#    Dodongos have other enemies. Rooms whose door opens once every enemy is beaten still work (those enemies are
+#    unchanged). No enemy is stuck in a doorway or too big to fight.
+# 3. Beat a few changed enemies with the sword: they die and drop things as usual.
+# 4. Gold Skulltulas, Deku Scrubs and Deku Babas are where they always are.
+# 5. Market (adult): every ReDead is a different enemy now, each standing where a ReDead stood; no ReDead is left and
+#    no extra enemy appears.
+# 6. Boss rooms (Gohma, King Dodongo, Phantom Ganon, Volvagia...): the boss and its room are as usual.
+name = "FEAT087ENEMY"
+seed = "FEAT087EN1"
+
+[settings]
+randomize_enemies = true
+randomize_enemy_size = true
+
+[start]
+age = "adult"
+scene = "HyruleField"
+time = 12
+items = ["Hookshot", "Fairy Bow", "Bomb Bag"]

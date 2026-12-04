@@ -30,6 +30,9 @@ wait_idle
 expect_log UI script
 # and for the list to be drawn again after the last deploy (a row remade under the mouse misses its first click)
 wait 10
+# the window's first injected click is sometimes lost: a harmless one on the status line first
+click mm_status_lab
+wait 3
 click mm_row_down row 0
 wait_idle
 wait 3

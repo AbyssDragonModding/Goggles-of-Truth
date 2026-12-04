@@ -650,7 +650,7 @@ pub const SeedChecklist = struct {
         for (self.checks, 0..) |check, check_index| {
             if (check.done) continue;
             const object_keys: []const u64 = if (check_object_keys) |known| known.get(check.location_name) orelse &.{} else &.{};
-            if (!saveShowsCheckDone(save, check.location_name, object_keys)) continue;
+            if (!saveShowsCheckDone(save, check.location_name, object_keys) and !self.saveOwnsPotItemThereIsOneOf(save, check)) continue;
             self.toggleCheck(check_index);
             newly_done += 1;
             self.stepTrackerForCheckMarkedBySave(check.item_name);
@@ -661,6 +661,28 @@ pub const SeedChecklist = struct {
             level.* = @max(level.*, @min(save_level, self.tracker_max[entry_index]));
         }
         return newly_done;
+    }
+
+    /// Potsanity: is pot check `check` done because the save owns its item, there being one of it in the seed? Why: a
+    /// pot holding such an item comes back on entering its area again (generator gamedata.changePotKeyResets), so its
+    /// own save key, cleared then, may never show it in a save (any other pot's item lies in its place, saved for good
+    /// under the pot's key, which saveShowsCheckDone reads). Only an item of one tier with an IsGet flag (the
+    /// generator's rule for the pots that wait for their item is stricter: patches.potOwnedOnceFlag).
+    fn saveOwnsPotItemThereIsOneOf(self: *const SeedChecklist, save: *const gamesave.GameSave, check: Check) bool {
+        if (!isPotLocationName(check.location_name)) return false;
+        const entry_index = trackerEntryForItem(check.item_name) orelse return false;
+        const entry = tracker_entries[entry_index];
+        const is_single_tier = switch (entry.kind) {
+            .tiers => |tier_names| tier_names.len == 1,
+            .count => false,
+        };
+        if (!is_single_tier or entry.save_count_flag != null) return false;
+        var copies_in_seed: usize = 0;
+        for (self.checks) |other_check| {
+            if (std.mem.eql(u8, other_check.item_name, check.item_name)) copies_in_seed += 1;
+        }
+        if (copies_in_seed != 1) return false;
+        return saveLevelOf(entry, save, false) >= 1;
     }
 
     /// A check Track save just marked done: its item's tracker entry one up, when that can't count wrong. Why only
@@ -808,14 +830,29 @@ pub const SeedChecklist = struct {
         return true;
     }
 
-    /// Writes `seed_folder`/checklist.toml. The file system's error when it couldn't be written.
-    pub fn saveProgress(self: *const SeedChecklist, fs: fsmod.Fs) (fsmod.FsError || error{OutOfMemory})!void {
+    /// Writes `seed_folder`/checklist.toml as `writer`. The file system's error when it couldn't be written.
+    pub fn saveProgress(self: *const SeedChecklist, fs: fsmod.Fs, writer: ProgressWriter) (fsmod.FsError || error{OutOfMemory})!void {
         var scratch = std.heap.ArenaAllocator.init(self.arena.child_allocator);
         defer scratch.deinit();
         const s = scratch.allocator();
         var text = try self.progressText(s);
         const path = try fsmod.join(s, &.{ self.seed_folder, progress_file_name });
-        try fs.writeAtomic(s, path, text.slice());
+        try fs.writeAtomicThrough(s, path, text.slice(), writer.temporarySuffix());
+    }
+};
+
+/// Who writes checklist.toml: the window's Checklist tab or the in-game overlay, often at the same moment (both
+/// follow the same game save). Each writes through its own temporary file, so neither can move the other's
+/// half-written file into place (a half file read back started the checklist over).
+pub const ProgressWriter = enum {
+    window,
+    overlay,
+
+    pub fn temporarySuffix(self: ProgressWriter) []const u8 {
+        return switch (self) {
+            .window => ".window.tmp",
+            .overlay => ".overlay.tmp",
+        };
     }
 };
 
@@ -833,6 +870,20 @@ pub fn saveShowsCheckDone(save: *const gamesave.GameSave, location_name: []const
     }
     for (eventDoneFlags(location_name)) |flag_name| {
         if (save.flag(flag_name)) return true;
+    }
+    return false;
+}
+
+/// Is `location_name` a pot's check (Potsanity)? The game scan names them "<area> Pot <n>", "<area> Child Pot <n>"
+/// and "<area> Adult Pot <n>" (game/world.zig potLabel), or without the number when the area has one.
+fn isPotLocationName(location_name: []const u8) bool {
+    var words = std.mem.tokenizeScalar(u8, location_name, ' ');
+    while (words.next()) |word| {
+        if (std.mem.eql(u8, word, "Pot")) {
+            const rest = words.rest();
+            const number_follows = rest.len > 0 and std.ascii.isDigit(rest[0]) and std.mem.indexOfScalar(u8, rest, ' ') == null;
+            if (rest.len == 0 or number_follows) return true;
+        }
     }
     return false;
 }
@@ -1250,7 +1301,7 @@ test "Track save: a Dampe's dig spot by its dug flag, a pot by its own key" {
     defer save.deinit(allocator);
     try std.testing.expect(saveShowsCheckDone(&save, "Graveyard Dampe Dig Spot C", &.{}));
     try std.testing.expect(!saveShowsCheckDone(&save, "Graveyard Dampe Dig Spot D", &.{}));
-    // the test save's removed objects hold 6618764049130440222: a broken pot holding an item (it stays broken)
+    // the test save's removed objects hold 6618764049130440222: a broken pot holding an item
     try std.testing.expect(saveShowsCheckDone(&save, "Market Child Pot 3", &.{6618764049130440222}));
     try std.testing.expect(!saveShowsCheckDone(&save, "Market Child Pot 4", &.{6618764049130440222 ^ 2}));
 }
@@ -1335,4 +1386,101 @@ test "the Piece of Heart icon fills a heart a quarter at a time, up to the seed'
         if (std.mem.eql(u8, check.location_name, "Kokiri Forest Chest 3")) _ = checklist.toggleCheckAndTrackItem(check_index);
     }
     try std.testing.expectEqual(@as(u8, 1), checklist.tracker_levels[hearts]);
+}
+
+test "Track save: a pot holding an item there is one of is done once the item is owned" {
+    const allocator = std.testing.allocator;
+    const spoiler =
+        \\{"seed": "POTS", "locations": {
+        \\  "Market Child Pot 3": "Hover Boots",
+        \\  "Market Child Pot 4": "Mirror Shield",
+        \\  "Market Child Pot 5": "Fire Arrow",
+        \\  "Kokiri Forest Chest 4": "Fire Arrow",
+        \\  "LLR Talons Chickens": "Iron Boots"
+        \\}}
+    ;
+    // owned: the Hover Boots (in one pot), the Fire Arrows (in a pot and a chest), the Iron Boots (not in a pot)
+    const bytes = try gamesave.testSaveBytesWithFlags(allocator, &.{ "IsGet.Armor_Adult_HoverBoot", "IsGet.Item_Arrow_Fire", "IsGet.Armor_Adult_HeavyBoot" });
+    defer allocator.free(bytes);
+    var save = try gamesave.GameSave.parse(allocator, bytes);
+    defer save.deinit(allocator);
+
+    var checklist = try SeedChecklist.fromSpoilerText(allocator, spoiler, "", null);
+    defer checklist.deinit();
+    try std.testing.expectEqual(@as(usize, 1), checklist.applyGameSave(&save, null));
+    for (checklist.checks) |check| {
+        try std.testing.expectEqual(std.mem.eql(u8, check.location_name, "Market Child Pot 3"), check.done);
+    }
+}
+
+test "pot check names" {
+    try std.testing.expect(isPotLocationName("Market Child Pot 3"));
+    try std.testing.expect(isPotLocationName("Kak Adult Pot 12"));
+    try std.testing.expect(isPotLocationName("Deku Tree Pot"));
+    try std.testing.expect(!isPotLocationName("Kak Potion Shop Item 1"));
+    try std.testing.expect(!isPotLocationName("Market Pot House Chest"));
+}
+
+/// One writer of the test below: writes checklist.toml `rounds` times as `writer`.
+fn writeProgressRepeatedly(checklist: *const SeedChecklist, fs: fsmod.Fs, writer: ProgressWriter, rounds: usize, failed_writes: *std.atomic.Value(usize)) void {
+    for (0..rounds) |_| {
+        checklist.saveProgress(fs, writer) catch {
+            _ = failed_writes.fetchAdd(1, .monotonic);
+        };
+    }
+}
+
+test "checklist.toml written by the window and the overlay at the same moment is never read half-written" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const a = arena_state.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const seed_folder = try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    const fs = fsmod.Fs.init(std.testing.io);
+    const spoiler =
+        \\{"seed": "BOTH", "locations": {"KF Midos Top Left Chest": "Hover Boots", "Song from Saria": "Bow",
+        \\ "Market Child Pot 3": "Mirror Shield", "LLR Talons Chickens": "Iron Boots"}}
+    ;
+    // the page allocator: both writers' scratch arenas come from it at once
+    var window_checklist = try SeedChecklist.fromSpoilerText(std.heap.page_allocator, spoiler, seed_folder, null);
+    defer window_checklist.deinit();
+    var overlay_checklist = try SeedChecklist.fromSpoilerText(std.heap.page_allocator, spoiler, seed_folder, null);
+    defer overlay_checklist.deinit();
+    _ = window_checklist.toggleCheckAndTrackItem(0);
+    _ = overlay_checklist.toggleCheckAndTrackItem(1);
+    var long_note: std.ArrayList(u8) = .empty;
+    for (0..200) |_| try long_note.appendSlice(a, "a long note so the file is written in more than one piece\n");
+    try overlay_checklist.setNotes(long_note.items);
+
+    const rounds = 150;
+    var failed_writes = std.atomic.Value(usize).init(0);
+    const window_thread = try std.Thread.spawn(.{}, writeProgressRepeatedly, .{ &window_checklist, fs, ProgressWriter.window, rounds, &failed_writes });
+    const overlay_thread = try std.Thread.spawn(.{}, writeProgressRepeatedly, .{ &overlay_checklist, fs, ProgressWriter.overlay, rounds, &failed_writes });
+    const path = try fsmod.join(a, &.{ seed_folder, progress_file_name });
+    var whole_reads: usize = 0;
+    var half_reads: usize = 0;
+    for (0..400) |_| {
+        var scratch = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer scratch.deinit();
+        // the file may be in the middle of being replaced: a failed open is tried again (as the window and overlay do)
+        const text = fs.readAll(scratch.allocator(), path) catch continue;
+        var reader = SeedChecklist.fromSpoilerText(std.heap.page_allocator, spoiler, seed_folder, null) catch continue;
+        defer reader.deinit();
+        // every read is one writer's whole file: its own check, and (the overlay's) the whole note or none of it
+        const parsed = if (reader.applySavedProgress(scratch.allocator(), text)) |_| true else |_| false;
+        const whole = parsed and reader.doneCount() == 1 and
+            (reader.notes.items.len == 0 or std.mem.count(u8, reader.notes.items, "one piece") == 200);
+        if (whole) whole_reads += 1 else half_reads += 1;
+    }
+    // the writers finish before anything is checked (a failed check returns, and their checklists go with it)
+    window_thread.join();
+    overlay_thread.join();
+    try std.testing.expectEqual(@as(usize, 0), half_reads);
+    try std.testing.expect(whole_reads > 0);
+    // most writes land (a rename can fail while the other writer's rename holds the file; the real writers retry)
+    try std.testing.expect(failed_writes.load(.monotonic) < rounds);
+    // neither writer leaves its temporary file behind
+    try std.testing.expect(!fs.exists(try std.fmt.allocPrint(a, "{s}{s}", .{ path, ProgressWriter.window.temporarySuffix() })));
+    try std.testing.expect(!fs.exists(try std.fmt.allocPrint(a, "{s}{s}", .{ path, ProgressWriter.overlay.temporarySuffix() })));
 }

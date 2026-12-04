@@ -29,6 +29,7 @@ const Env = @import("Env.zig");
 const host = @import("host.zig");
 const longshot = @import("longshot.zig");
 const saves = @import("saves.zig");
+const overlayinstall = @import("overlayinstall.zig");
 const Allocator = std.mem.Allocator;
 
 /// Where the programs are, as set in the window (user_settings.toml [paths]); "" = find it from the output folder.
@@ -314,10 +315,24 @@ fn planTriforce(allocator: Allocator, env: *const Env, game_folder: []const u8) 
 pub const LaunchError = error{LaunchFailed};
 
 /// Starts the plan's program, detached (its output isn't read). The error name says why it failed.
+/// Linux: when the in-game overlay is installed for this user, the program gets GOGGLES_OVERLAY=1, which is what
+/// switches the overlay's Vulkan layer on (platform/overlayinstall.zig says why); in a game without the overlay
+/// installed the layer only passes calls on.
 pub fn launch(env: *const Env, plan: LaunchPlan) LaunchError!void {
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer scratch.deinit();
+    const environ_with_overlay: ?*const std.process.Environ.Map = blk: {
+        if (host.host_system != .other_unix) break :blk null;
+        if (!overlayinstall.linuxLayerInstalled(scratch.allocator(), env)) break :blk null;
+        const copy = scratch.allocator().create(std.process.Environ.Map) catch break :blk null;
+        copy.* = env.environ.clone(scratch.allocator()) catch break :blk null;
+        copy.put(overlayinstall.linux_enable_variable, "1") catch break :blk null;
+        break :blk copy;
+    };
     _ = std.process.spawn(env.fs.io, .{
         .argv = plan.argv,
         .cwd = .{ .path = plan.working_dir },
+        .environ_map = environ_with_overlay,
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,

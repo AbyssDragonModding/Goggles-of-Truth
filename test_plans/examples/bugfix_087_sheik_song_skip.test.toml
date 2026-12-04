@@ -1,0 +1,41 @@
+# 0.8.7 fix: Sheik's song scenes with Skip Cutscenes on (as the 0.8.6 fix for Saria's Song): they played in full.
+# Start: adult Link by day in Kakariko, at the gate to Death Mountain, with the Ocarina of Time, the Hookshot and both
+# pairs of boots. Every Sheik spot holds a Piece of Heart (the spoiler log lists them as "Sheik in ..." / "at ...").
+# Where (Sheik shows up as in a normal game):
+# - "Sheik in Crater" (Bolero of Fire): Death Mountain Crater, entering from the trail; quickest from this start,
+# - "Sheik in Forest" (Minuet of Forest): Sacred Forest Meadow, at the top of the maze,
+# - "Sheik in Ice Cavern" (Serenade of Water): end of the Ice Cavern, after the Iron Boots chest,
+# - "Sheik in Kakariko" (Nocturne of Shadow): entering Kakariko as adult once you have the Forest, Fire and Water
+#   Medallions; check it in a normal seed if this one doesn't get that far,
+# - "Sheik at Colossus" (Requiem of Spirit): Desert Colossus as CHILD (play the Song of Time or a normal seed),
+# - "Sheik at Temple" (Prelude of Light): the Temple of Time after the Forest Medallion; normal seed if needed.
+# Check at each:
+# - the screen fades and the Piece of Heart's window opens right away: no Sheik scene, no song lesson, no Navi talk,
+# - walking back to the spot doesn't play it again, and the quest goes on as usual afterwards (Bolero: the Fire
+#   Temple's entrance as normal; Serenade: leaving the Ice Cavern; Requiem: the Spirit Temple),
+# - the pause menu shows the heart quarters, and none of Sheik's songs is owned, including the Bolero of Fire; the
+#   Checklist tab's tracker doesn't show the Bolero either.
+name = "FIX087SHEIK"
+seed = "FIX087SHK1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+# No logic: six Sheik spots hold Pieces of Heart, so his songs go elsewhere; only these spots matter here.
+logic_rules = "none"
+shuffle_songs = "anywhere"
+
+[place]
+"Sheik in Forest" = "Piece of Heart"
+"Sheik in Crater" = "Piece of Heart"
+"Sheik in Ice Cavern" = "Piece of Heart"
+"Sheik in Kakariko" = "Piece of Heart"
+"Sheik at Colossus" = "Piece of Heart"
+"Sheik at Temple" = "Piece of Heart"
+
+[start]
+age = "adult"
+scene = "KakarikoVillage"
+start_spot = "Kakariko_MountainTrailSide"
+time = 10
+items = ["Ocarina of Time", "Hookshot", "Iron Boots", "Hover Boots"]

@@ -20,10 +20,10 @@
 <Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="760">
 	<VBox Spacing="10">
 		<Label Text="Choose the Mod's Files" TextSize="20" Class="Heading" Slot.Auto="true"/>
-		<Label Name="mi_description" Text="This mod is packed in a way the Mod Manager doesn't recognise by itself: it holds several versions, or its files aren't in a romfs folder. Tick the files the mod should have. Each one goes into the game by the folders below its romfs folder (or from the game's own folders, such as Model or Pack). Files you leave unticked stay in the archive." TextSize="13" Class="Muted" Wrap="true" Slot.Auto="true"/>
+		<Label Name="mi_description" Text="This mod is packed in a way the Mod Manager doesn't recognise by itself: it holds several versions, or its files aren't in a romfs folder. Tick the folders and files the mod should have: they go into a mod folder with the name above, each by the folders below its romfs folder (or from the game's own folders, such as Model or Pack). Files you leave unticked stay in the archive." TextSize="13" Class="Muted" Wrap="true" Slot.Auto="true"/>
 		<HBox Spacing="12" Slot.Auto="true">
 			<Label Text="Name" Slot.Auto="true" Slot.VAlign="Center"/>
-			<TextInput Name="mi_name_input" Placeholder="The archive's name" Slot.Fill="1" Tooltip="The name the mod gets in the Mod Manager's list."/>
+			<TextInput Name="mi_name_input" Placeholder="The archive's name" Slot.Fill="1" Tooltip="The mod's name in the Mod Manager's list, and the name of its folder in the game's mods folder."/>
 		</HBox>
 		<Label Text="Content" Slot.Auto="true"/>
 		<Border CornerRadius="10" Padding="6,6,6,6" Slot.Size="380">

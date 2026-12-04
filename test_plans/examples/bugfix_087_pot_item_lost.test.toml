@@ -1,0 +1,39 @@
+# 0.8.7 fix: a Potsanity pot thrown off a cliff, into water or lava took its item with it for good (player report).
+# Now an item there is only one of (here the Hover Boots, the Iron Boots) stays in its pot, which comes back each time
+# its area is entered again until that item is owned. Any other item (here a Piece of Heart, a token) lies in the pot's
+# place instead of the pot, and stays gone once picked up.
+# Start: child Link with the Kokiri Sword, by day in Kakariko, at the gate to Death Mountain.
+# Placed (the spoiler log lists every pot):
+# - "Kakariko Village Child Pot 7" and "8": the spot about 28 m south of the start where two pots stood side by side
+#   (a Piece of Heart lying there, and the Iron Boots pot, a little bigger than plain pots),
+# - "Kakariko Village Child Pot 9" and "10": the spot further down, near the well (the Hover Boots pot, and a token
+#   lying there).
+# Check:
+# - the Piece of Heart and the token lie on the ground (not in the air, not sunk in the floor) where their pots were,
+#   and there is no pot there,
+# - pick them up (the Piece of Heart may need A), leave Kakariko (Death Mountain Trail or Hyrule Field) and come back,
+#   also after saving and loading: they stay gone,
+# - throw the Iron Boots pot into the well without picking up the boots, leave and come back: the pot is back and drops
+#   the Iron Boots. Pick them up, leave and come back: the pot is gone for good,
+# - the Hover Boots pot: break it, pick up the boots, leave and come back: it is gone,
+# - the Checklist tab's Track save marks all four checks done once their items are picked up, and the tracker counts
+#   the Piece of Heart and the token.
+name = "FIX087POTLOST"
+seed = "FIX087POT4"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+
+[place]
+"Kakariko Village Child Pot 7" = "Piece of Heart"
+"Kakariko Village Child Pot 8" = "Iron Boots"
+"Kakariko Village Child Pot 9" = "Hover Boots"
+"Kakariko Village Child Pot 10" = "Token"
+
+[start]
+age = "child"
+scene = "KakarikoVillage"
+start_spot = "Kakariko_MountainTrailSide"
+time = 10
+items = ["Kokiri Sword"]
