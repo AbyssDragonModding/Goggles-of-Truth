@@ -55,6 +55,9 @@ pub const LaunchPlan = struct {
     program: []const u8,
     /// a note for the log ("" for none)
     note: []const u8 = "",
+    /// Longshot Nightly: the profile folder played (its goggles_overlay folder, when installed, is handed to the game:
+    /// `overlayEnvironment`); "" for the others
+    profile_folder: []const u8 = "",
 };
 
 pub const PlanResult = union(enum) {
@@ -264,6 +267,7 @@ fn planLongshotNightly(allocator: Allocator, env: *const Env, profile_folder: []
         .argv = argv.items,
         .working_dir = fsmod.dirname(launcher_program),
         .program = launcher_program,
+        .profile_folder = profile_folder,
     } };
 }
 
@@ -315,20 +319,12 @@ fn planTriforce(allocator: Allocator, env: *const Env, game_folder: []const u8) 
 pub const LaunchError = error{LaunchFailed};
 
 /// Starts the plan's program, detached (its output isn't read). The error name says why it failed.
-/// Linux: when the in-game overlay is installed for this user, the program gets GOGGLES_OVERLAY=1, which is what
-/// switches the overlay's Vulkan layer on (platform/overlayinstall.zig says why); in a game without the overlay
-/// installed the layer only passes calls on.
+/// The in-game overlay's environment goes with it (`overlayEnvironment`).
 pub fn launch(env: *const Env, plan: LaunchPlan) LaunchError!void {
     var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer scratch.deinit();
-    const environ_with_overlay: ?*const std.process.Environ.Map = blk: {
-        if (host.host_system != .other_unix) break :blk null;
-        if (!overlayinstall.linuxLayerInstalled(scratch.allocator(), env)) break :blk null;
-        const copy = scratch.allocator().create(std.process.Environ.Map) catch break :blk null;
-        copy.* = env.environ.clone(scratch.allocator()) catch break :blk null;
-        copy.put(overlayinstall.linux_enable_variable, "1") catch break :blk null;
-        break :blk copy;
-    };
+    // why carry on without it: the game still plays, only without the overlay
+    const environ_with_overlay = overlayEnvironment(scratch.allocator(), env, plan) catch null;
     _ = std.process.spawn(env.fs.io, .{
         .argv = plan.argv,
         .cwd = .{ .path = plan.working_dir },
@@ -337,6 +333,49 @@ pub fn launch(env: *const Env, plan: LaunchPlan) LaunchError!void {
         .stdout = .ignore,
         .stderr = .ignore,
     }) catch return error.LaunchFailed;
+}
+
+/// The environment the plan's program gets for the in-game overlay (platform/overlayinstall.zig says why), or null
+/// for the randomizer's own environment unchanged:
+///   - Longshot Nightly with the overlay installed for the profile (its goggles_overlay folder): Windows,
+///     VK_ADD_LAYER_PATH (that folder) and VK_INSTANCE_LAYERS (the layer), each added to what is there already, so
+///     every build of the profile loads the overlay, even one the launcher makes at this very start; Linux,
+///     GOGGLES_OVERLAY_FOLDER (that folder), which the layer reads its overlay_config.toml from.
+///   - Linux, when the overlay's layer is installed for this user: GOGGLES_OVERLAY=1, which is what switches the layer
+///     on; in a game without the overlay installed the layer only passes calls on.
+/// In `allocator` (an arena).
+pub fn overlayEnvironment(allocator: Allocator, env: *const Env, plan: LaunchPlan) error{OutOfMemory}!?*const std.process.Environ.Map {
+    const linux_layer_installed = host.host_system == .other_unix and overlayinstall.linuxLayerInstalled(allocator, env);
+    const profile_overlay_folder: ?[]const u8 = if (plan.kind == .longshot_nightly and plan.profile_folder.len > 0)
+        try overlayinstall.installedProfileOverlayFolder(allocator, env, plan.profile_folder)
+    else
+        null;
+    if (!linux_layer_installed and profile_overlay_folder == null) return null;
+
+    const environ_copy = try allocator.create(std.process.Environ.Map);
+    environ_copy.* = try env.environ.clone(allocator);
+    if (linux_layer_installed) try environ_copy.put(overlayinstall.linux_enable_variable, "1");
+    if (profile_overlay_folder) |overlay_folder| switch (host.host_system) {
+        .windows => {
+            try putAddedToList(allocator, environ_copy, "VK_ADD_LAYER_PATH", overlay_folder);
+            try putAddedToList(allocator, environ_copy, "VK_INSTANCE_LAYERS", overlayinstall.layer_name);
+        },
+        .other_unix => try environ_copy.put(overlayinstall.linux_overlay_folder_variable, overlay_folder),
+        .macos => {},
+    };
+    return environ_copy;
+}
+
+/// Sets variable `name` of `environ_map` to `entry` after what it holds already (";" between them, as Windows'
+/// Vulkan loader reads lists); an entry already listed isn't added twice.
+fn putAddedToList(allocator: Allocator, environ_map: *std.process.Environ.Map, name: []const u8, entry: []const u8) error{OutOfMemory}!void {
+    const existing = environ_map.get(name) orelse "";
+    var listed_entries = std.mem.splitScalar(u8, existing, ';');
+    while (listed_entries.next()) |listed| {
+        if (std.ascii.eqlIgnoreCase(std.mem.trim(u8, listed, " "), entry)) return;
+    }
+    const value = if (existing.len == 0) entry else try std.fmt.allocPrint(allocator, "{s};{s}", .{ existing, entry });
+    try environ_map.put(name, value);
 }
 
 test "the output folder picks the program" {
@@ -391,6 +430,24 @@ test "the output folder picks the program" {
     try std.testing.expectEqualStrings(longshot_launcher_programs[0], fsmod.basename(nightly_plan.program));
     try std.testing.expectEqualStrings("--profile", nightly_plan.argv[nightly_plan.argv.len - 2]);
     try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, profile), nightly_plan.argv[nightly_plan.argv.len - 1]));
+    // the overlay installed for the profile: Launch Game hands the game its folder (every build loads it)
+    try std.testing.expect(try overlayEnvironment(a, &env, nightly_plan) == null or host.host_system == .other_unix);
+    const profile_overlay = try fsmod.join(a, &.{ profile, overlayinstall.installed_overlay_folder_name });
+    try env.fs.makePath(profile_overlay);
+    try env.fs.writeAll(try fsmod.join(a, &.{ profile_overlay, overlayinstall.layer_manifest_file_name }), "{}");
+    try env.fs.writeAll(try fsmod.join(a, &.{ profile_overlay, overlayinstall.config_file_name }), "");
+    try environ.put("VK_INSTANCE_LAYERS", "VK_LAYER_other");
+    const overlay_environ = (try overlayEnvironment(a, &env, nightly_plan)).?;
+    switch (host.host_system) {
+        .windows => {
+            try std.testing.expectEqualStrings("VK_LAYER_other;" ++ overlayinstall.layer_name, overlay_environ.get("VK_INSTANCE_LAYERS").?);
+            try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, profile_overlay), overlay_environ.get("VK_ADD_LAYER_PATH").?));
+        },
+        .other_unix => try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, profile_overlay), overlay_environ.get(overlayinstall.linux_overlay_folder_variable).?)),
+        .macos => {},
+    }
+    // the randomizer's own environment is left as it was
+    try std.testing.expectEqualStrings("VK_LAYER_other", environ.get("VK_INSTANCE_LAYERS").?);
     // no launcher found (nothing installed in this test's empty environment): a plain explanation, not a guess
     try std.testing.expect((try planLaunch(a, &env, profile_mods, .{})) == .problem);
 

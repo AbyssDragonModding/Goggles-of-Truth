@@ -9,7 +9,7 @@
 //                       and keys by dungeon, and the Notes box
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
-// Two keys: one (Home unless changed) shows and hides Checks and Items, the other (Insert unless changed) the bar and
+// Two keys: one (Home unless changed) shows and hides Checks and Items, the other (F9 unless changed; never Insert or Esc, which open Longshot's menu) the bar and
 // Settings, so the trackers can stay on screen without the bar.
 //
 // The windows can be docked into each other and to the game's edges (ImGui's docking: drag a window's title onto

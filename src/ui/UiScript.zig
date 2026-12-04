@@ -23,6 +23,11 @@
 //!   write_file <path> <text>                    writes a file (its folders made), relative to the program's folder
 //!   adopt_seed <seed folder>                    a seed made into that folder joins the list, as after Generate Mod
 //!   auto_confirm on|off                         the Mod Manager's yes/no questions answer yes by themselves
+//!   choose <combo box> <item text>              picks that item of a drop-down (ComboBox) as a player would: it is
+//!                                               selected and the drop-down's OnChanged action fires
+//!   fire <action>                               fires a button's action (OnClicked) as its click would, for buttons
+//!                                               without a Name (Install to game: cl.install_overlay)
+//!   expect_text <label> <text>                  the label's text holds this text
 //!   wait <ticks>                                does nothing for that many timer ticks (0.1 s each)
 //!   wait_idle                                   waits until the Mod Manager and the window's worker are done
 //!   expect_rows <name> | <name> | ...           the Mod Manager list shows exactly these mods, in this order
@@ -191,6 +196,34 @@ fn runStep(app: *App, runner: *Runner, line: []const u8) StepError!void {
         r.actionFire(item.getAction(), item);
         runner.wait_ticks = 3;
         return record(runner, true, "{s}  (no position: its action {s} fired)", .{ line, item.getAction() });
+    }
+    if (std.mem.eql(u8, command, "choose")) {
+        const combo_name = words.next() orelse return error.BadStep;
+        const item_text = std.mem.trim(u8, words.rest(), " ");
+        const widget = try findWidget(app, combo_name, .window);
+        const combo = widget.as(r.ComboBox) orelse return error.WidgetNotFound;
+        var item_index: i32 = 0;
+        while (item_index < combo.getItemCount()) : (item_index += 1) {
+            if (std.mem.eql(u8, combo.getItemText(item_index), item_text)) break;
+        } else return error.BadStep;
+        combo.setSelected(item_index);
+        r.actionFire(widget.getAction(), widget);
+        runner.wait_ticks = 2;
+        return record(runner, true, "{s}  (item {d}, action {s})", .{ line, item_index, widget.getAction() });
+    }
+    if (std.mem.eql(u8, command, "fire")) {
+        const action_z = try runner.gpa.dupeSentinel(u8, rest, 0);
+        defer runner.gpa.free(action_z);
+        r.actionFire(action_z, null);
+        runner.wait_ticks = 2;
+        return record(runner, true, "{s}", .{line});
+    }
+    if (std.mem.eql(u8, command, "expect_text")) {
+        const label_name = words.next() orelse return error.BadStep;
+        const wanted_text = std.mem.trim(u8, words.rest(), " ");
+        const label = (try findWidget(app, label_name, .window)).as(r.Label) orelse return error.WidgetNotFound;
+        const shown = label.getText();
+        return record(runner, std.mem.indexOf(u8, shown, wanted_text) != null, "{s}  (shows: {s})", .{ line, shown });
     }
     if (std.mem.eql(u8, command, "drag")) {
         // drag row N to row M

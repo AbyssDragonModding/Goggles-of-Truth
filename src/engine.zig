@@ -65,6 +65,8 @@ pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
 pub const gamesave = @import("platform/gamesave.zig");
 pub const overlayinstall = @import("platform/overlayinstall.zig");
+/// the in-game overlay's settings (overlay_settings.toml): read by the overlay, its keys also set in the window
+pub const OverlaySettings = @import("platform/OverlaySettings.zig");
 pub const launcher = @import("platform/launcher.zig");
 pub const updater = @import("platform/updater.zig");
 
@@ -82,6 +84,7 @@ test {
     _ = mod_manager;
     _ = gamesave;
     _ = overlayinstall;
+    _ = OverlaySettings;
     _ = testseed;
     _ = host;
     _ = hash;

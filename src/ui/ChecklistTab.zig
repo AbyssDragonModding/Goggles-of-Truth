@@ -21,6 +21,10 @@
 //!   src/overlay). The game and the tab share checklist.toml: the timer reads it again when the overlay wrote it
 //!   (its modification time changed), and each scan writes checklist_locations.tsv next to the program for the
 //!   overlay (each check's area and placed objects).
+//! - Overlay keys: the two key pickers set the overlay's keys in overlay_settings.toml (engine.OverlaySettings, shared
+//!   with the overlay, which reads the file again while the game runs). Insert and Esc are never offered: they open
+//!   Longshot's own menu. A refused choice goes to the error box (core/error_context.zig) and the picker goes back;
+//!   a key Longshot also uses is taken with a warning beside the pickers.
 
 const std = @import("std");
 const r = @import("raven");
@@ -32,6 +36,7 @@ const seedchecklist = engine.seedchecklist;
 const SeedChecklist = seedchecklist.SeedChecklist;
 const tracker_entries = seedchecklist.tracker_entries;
 const tracker_entry_count = seedchecklist.tracker_entry_count;
+const OverlaySettings = engine.OverlaySettings;
 
 const ChecklistTab = @This();
 
@@ -71,6 +76,8 @@ pub const Message = union(enum) {
     track_save_switched: bool,
     /// Install to game: put the in-game overlay into the game of the output folder
     install_overlay_requested,
+    /// an overlay key picker chose a key (index into its items, OverlaySettings.hotkey_names; -1 for none)
+    overlay_key_chosen: struct { slot: OverlaySettings.HotkeySlot, item_index: i32 },
 };
 
 /// The Icon size slider's range and start (checklist.xml has the same).
@@ -92,6 +99,9 @@ tracker_icons: [tracker_entry_count]r.Custom,
 icon_size_slider: r.Slider,
 icon_size_label: r.Label,
 overlay_status_label: r.Label,
+overlay_trackers_key_picker: r.ComboBox,
+overlay_menu_key_picker: r.ComboBox,
+overlay_keys_label: r.Label,
 
 // the model
 /// the seed's checklist (null: no seed switched on, or it couldn't be read; `problem` says why)
@@ -138,6 +148,12 @@ save_status_buffer: [256]u8 = undefined,
 known_progress_mtime: ?i96 = null,
 /// how big the tracker's icons are drawn (pixels)
 icon_size: f32 = default_icon_size,
+/// the in-game overlay's settings as overlay_settings.toml held them when last read or written here (the pickers
+/// show its two keys)
+overlay_settings: OverlaySettings = .{},
+/// what the Overlay keys line says (a warning, or why a key was changed): a literal, or text in `overlay_keys_buffer`
+overlay_keys_notice: []const u8 = "",
+overlay_keys_buffer: [256]u8 = undefined,
 /// the item icons' textures by file name ("Item_Hookshot.png", "Item_Hookshot_gray.png"); null: the file couldn't be
 /// loaded (looked for again after the next scan). Keys owned (gpa).
 icon_textures: std.StringHashMapUnmanaged(?r.Texture) = .empty,
@@ -168,6 +184,9 @@ pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
         .icon_size_slider = try App.find(root, r.Slider, "cl_icon_size"),
         .icon_size_label = try App.find(root, r.Label, "cl_icon_size_lab"),
         .overlay_status_label = try App.find(root, r.Label, "cl_overlay_status_lab"),
+        .overlay_trackers_key_picker = try App.find(root, r.ComboBox, "cl_overlay_trackers_key"),
+        .overlay_menu_key_picker = try App.find(root, r.ComboBox, "cl_overlay_menu_key"),
+        .overlay_keys_label = try App.find(root, r.Label, "cl_overlay_keys_lab"),
         .location_area_arena = std.heap.ArenaAllocator.init(gpa),
         .save_watcher = engine.gamesave.SaveWatcher.init(gpa),
     };
@@ -210,6 +229,8 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     r.actionBind("cl.track_save", app, onTrackSaveSwitched);
     r.actionBind("cl.icon_size", app, onIconSizeChanged);
     r.actionBind("cl.install_overlay", app, onInstallOverlay);
+    r.actionBind("cl.overlay_trackers_key", app, onOverlayTrackersKeyChosen);
+    r.actionBind("cl.overlay_menu_key", app, onOverlayMenuKeyChosen);
     const self = &app.checklist_tab;
     // the filter follows every key typed (its OnChanged action only fires once the text is committed)
     self.area_filter_input.setChangedCallback(app, onAreaFilterTyped);
@@ -226,6 +247,7 @@ pub fn bindActions(app: *App, tabs: r.TabView) void {
     self.notes_editor.setPlaceholder("Hints, barren areas, Rainbow Bridge requirements...");
     self.notes_editor.setChangedCallback(app, onNotesEdited);
     tabs.setChangedCallback(app, onTabChanged);
+    self.loadOverlaySettings(app);
     update(app, .active_seed_may_have_changed);
 }
 
@@ -303,6 +325,8 @@ pub fn update(app: *App, message: Message) void {
             self.showAll(app);
         },
         .active_seed_may_have_changed => {
+            // the overlay's Settings window may have changed its keys since
+            self.loadOverlaySettings(app);
             const folder = activeSeedFolder(app, app.frameAllocator());
             const same_seed = if (self.checklist) |checklist| (folder != null and engine.fs.samePath(checklist.seed_folder, folder.?)) else false;
             if (same_seed) return;
@@ -336,6 +360,7 @@ pub fn update(app: *App, message: Message) void {
             self.showCheckList(app);
         },
         .install_overlay_requested => self.installOverlay(app),
+        .overlay_key_chosen => |choice| self.chooseOverlayKey(app, choice.slot, choice.item_index),
         .location_areas_changed => {
             // a scan may have just taken the icons from the game: look for the files that were missing again
             self.forgetIconTextures();
@@ -409,21 +434,91 @@ fn installOverlay(self: *ChecklistTab, app: *App) void {
         app.reportError("Couldn't install the in-game overlay (it only works with Longshot or Triforce)", context);
         return;
     };
-    const game_folder = if (report.game_folders.len > 0) report.game_folders[0] else "";
+    // a Longshot Nightly profile never played has no build yet: its own folder is where the overlay went
+    const game_folder = if (report.game_folders.len > 0) report.game_folders[0] else report.profile_overlay_folder;
     const more_folders: []const u8 = if (report.game_folders.len > 1) app.fmtZ(" (and {d} more builds of this version)", .{report.game_folders.len - 1}) else "";
-    // Linux: the game only gets the overlay when it's started a certain way (overlayinstall.zig says why)
-    const how_to_start: []const u8 = if (engine.host.host_system != .other_unix)
-        "Start the game and press Home."
+    const trackers_key = self.overlay_settings.hotkeyName(.trackers);
+    // Linux: the game only gets the overlay when it's started a certain way (overlayinstall.zig says why). Longshot
+    // Nightly: a new seed is played from a new build, which only Launch Game hands the overlay.
+    const how_to_start: []const u8 = if (engine.host.host_system != .other_unix and report.kind == .longshot_nightly)
+        app.fmtZ("Start the game with Launch Game here and press {s} (Launch Game gives every new build of the profile the overlay; Longshot's own Play button only the builds there are now).", .{trackers_key})
+    else if (engine.host.host_system != .other_unix)
+        app.fmtZ("Start the game and press {s}.", .{trackers_key})
     else if (report.start_script.len > 0)
-        app.fmtZ("Start the game with Launch Game here, with \"{s} with the Goggles of Truth overlay\" in your apps menu, or with {s}. Then press Home. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %command%", .{ report.kind.displayName(), report.start_script })
+        app.fmtZ("Start the game with Launch Game here, with \"{s} with the Goggles of Truth overlay\" in your apps menu, or with {s}. Then press {s}. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %command%", .{ report.kind.displayName(), report.start_script, trackers_key })
     else
-        "Start the game with Launch Game here, or with GOGGLES_OVERLAY=1 in front of its command. Then press Home.";
+        app.fmtZ("Start the game with Launch Game here, or with GOGGLES_OVERLAY=1 in front of its command. Then press {s}.", .{trackers_key});
     self.overlay_status_label.setText(app.fmtZ("Installed for {s} in {s}{s}. {s} Only works with Longshot or Triforce.", .{
         report.kind.displayName(), game_folder, more_folders, how_to_start,
     }));
     app.writeFmt("Checklist: the in-game overlay was installed for {s} in {s}{s}. {s} (Longshot and Triforce only)", .{ report.kind.displayName(), game_folder, more_folders, how_to_start });
     // the overlay sorts the checks by the scan's areas: scanned once now if it never was
     self.scanOnceForAreas(app);
+}
+
+/// Reads overlay_settings.toml (next to the program) into the model and shows its keys. A file naming Insert or Esc
+/// (Insert was the bar's key before Longshot's menu took it) is read with that key's default, and the line beside the
+/// pickers says so. A missing file is the defaults.
+fn loadOverlaySettings(self: *ChecklistTab, app: *App) void {
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const path = engine.fs.join(s, &.{ app.env.app_dir, engine.overlayinstall.settings_file_name }) catch return;
+    const text = app.env.fs.readAll(s, path) catch "";
+    self.overlay_settings = OverlaySettings.fromText(s, text);
+    if (OverlaySettings.namesLongshotMenuKey(s, text)) {
+        self.setOverlayKeysNotice("Insert and Esc open Longshot's own menu, so the overlay uses {s} and {s} now.", .{ self.overlay_settings.hotkeyName(.trackers), self.overlay_settings.hotkeyName(.menu) });
+    }
+    self.showOverlayKeys(app);
+}
+
+/// A key picker chose item `item_index`: the key is checked (OverlaySettings.withHotkey) and saved to
+/// overlay_settings.toml, the rest of the file as it is on disk now (the overlay may have changed it). A refused key
+/// or a file that can't be written goes to the error box and the pickers show the keys kept.
+fn chooseOverlayKey(self: *ChecklistTab, app: *App, slot: OverlaySettings.HotkeySlot, item_index: i32) void {
+    if (item_index < 0 or item_index >= OverlaySettings.hotkey_names.len) return;
+    const chosen_name = OverlaySettings.hotkey_names[@intCast(item_index)];
+    // setSelected (showOverlayKeys) may report the key already shown: nothing to do then
+    if (std.mem.eql(u8, chosen_name, self.overlay_settings.hotkeyName(slot))) return;
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const path = engine.fs.join(s, &.{ app.env.app_dir, engine.overlayinstall.settings_file_name }) catch return;
+    const on_disk = OverlaySettings.fromText(s, app.env.fs.readAll(s, path) catch "");
+    const changed = on_disk.withHotkey(slot, chosen_name) catch |refusal| {
+        self.setOverlayKeysNotice("{s} wasn't set: {s}", .{ chosen_name, engine.error_messages.plainMessageFor(refusal).what_happened });
+        self.showOverlayKeys(app);
+        const context = engine.ErrorContext.make(refusal, "Checklist overlay keys", @src()).withDetail(app.fmtZ("Key chosen: {s}", .{chosen_name}));
+        app.reportError("Couldn't use that key for the in-game overlay", context);
+        return;
+    };
+    var text = changed.settings.toText(s) catch return;
+    // its own temporary file: the overlay may be writing overlay_settings.toml at the same moment
+    app.env.fs.writeAtomicThrough(s, path, text.slice(), ".window.tmp") catch |err| {
+        self.showOverlayKeys(app);
+        const context = engine.ErrorContext.make(err, "Checklist overlay keys", @src()).withDetail(path);
+        app.reportError("Couldn't save the in-game overlay's keys", context);
+        return;
+    };
+    self.overlay_settings = changed.settings;
+    if (changed.warning.len > 0) {
+        self.setOverlayKeysNotice("Saved. {s}", .{changed.warning});
+    } else {
+        self.setOverlayKeysNotice("Saved: {s} shows Checks and Items, {s} the bar and Settings.", .{ changed.settings.hotkeyName(.trackers), changed.settings.hotkeyName(.menu) });
+    }
+    app.writeFmt("Checklist: the in-game overlay's keys are now {s} (Checks and Items) and {s} (bar and Settings)", .{ changed.settings.hotkeyName(.trackers), changed.settings.hotkeyName(.menu) });
+    self.showOverlayKeys(app);
+}
+
+fn setOverlayKeysNotice(self: *ChecklistTab, comptime format: []const u8, args: anytype) void {
+    self.overlay_keys_notice = std.fmt.bufPrint(&self.overlay_keys_buffer, format, args) catch "";
+}
+
+/// The pickers show the model's two keys, and the line beside them its notice.
+fn showOverlayKeys(self: *ChecklistTab, app: *App) void {
+    self.overlay_trackers_key_picker.setSelected(@intCast(self.overlay_settings.hotkey_index));
+    self.overlay_menu_key_picker.setSelected(@intCast(self.overlay_settings.menu_hotkey_index));
+    self.overlay_keys_label.setText(app.fmtZ("{s}", .{self.overlay_keys_notice}));
 }
 
 /// When checklist.toml was written by someone else since the tab last read or wrote it (the in-game overlay), the
@@ -926,6 +1021,16 @@ fn onTrackerIconEvent(app: *App, widget: r.Widget, event: r.Event) bool {
 
 fn onInstallOverlay(app: *App, _: ?r.Widget, _: [:0]const u8) void {
     update(app, .install_overlay_requested);
+}
+
+fn onOverlayTrackersKeyChosen(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const picker = (sender orelse return).as(r.ComboBox) orelse return;
+    update(app, .{ .overlay_key_chosen = .{ .slot = .trackers, .item_index = picker.getSelected() } });
+}
+
+fn onOverlayMenuKeyChosen(app: *App, sender: ?r.Widget, _: [:0]const u8) void {
+    const picker = (sender orelse return).as(r.ComboBox) orelse return;
+    update(app, .{ .overlay_key_chosen = .{ .slot = .menu, .item_index = picker.getSelected() } });
 }
 
 fn onIconSizeChanged(app: *App, sender: ?r.Widget, _: [:0]const u8) void {

@@ -1,4 +1,4 @@
-//! winmm.dll, the overlay's loader: put next to longshot.exe or Triforce.exe by "Install to game". Why a winmm.dll
+//! winmm.dll, the overlay's loader: put next to longshot.exe, longshot-game.exe or Triforce.exe by "Install to game". Why a winmm.dll
 //! and why the overlay is a Vulkan layer: the comment block at the top of src/platform/overlayinstall.zig.
 //!
 //! What it does, as Windows loads the game:
@@ -145,7 +145,10 @@ fn loadWindowsFunctions() bool {
 
 /// When <folder of this DLL>\goggles_overlay\goggles_overlay_layer.json exists: adds that folder to
 /// VK_ADD_LAYER_PATH and the overlay's layer to VK_INSTANCE_LAYERS (each kept with what was already there).
+/// Not when VK_INSTANCE_LAYERS names the layer already: the randomizer's Launch Game asked for it with a Longshot
+/// Nightly profile's own copy (overlayinstall.zig says why), and the layer must be loaded once.
 fn enableOverlayLayer(this_library: HMODULE) void {
+    if (environmentListHolds(std.unicode.utf8ToUtf16LeStringLiteral("VK_INSTANCE_LAYERS"), layer_name)) return;
     var overlay_folder: [max_path_units]WCHAR = undefined;
     const module_length = GetModuleFileNameW(this_library, &overlay_folder, max_path_units);
     if (module_length == 0 or module_length >= max_path_units) return;
@@ -166,6 +169,18 @@ fn enableOverlayLayer(this_library: HMODULE) void {
     // Windows separates several entries of both variables with ';'
     addToEnvironmentList(std.unicode.utf8ToUtf16LeStringLiteral("VK_ADD_LAYER_PATH"), overlay_folder[0..overlay_folder_length]);
     addToEnvironmentList(std.unicode.utf8ToUtf16LeStringLiteral("VK_INSTANCE_LAYERS"), layer_name);
+}
+
+/// True when environment variable `name`, a list with ";" between its entries, has `entry` (exactly, case kept).
+fn environmentListHolds(name: [*:0]const WCHAR, entry: []const WCHAR) bool {
+    var value: [max_path_units]WCHAR = undefined;
+    const value_length: usize = GetEnvironmentVariableW(name, &value, max_path_units);
+    if (value_length == 0 or value_length >= max_path_units) return false;
+    var listed_entries = std.mem.splitScalar(WCHAR, value[0..value_length], ';');
+    while (listed_entries.next()) |listed| {
+        if (std.mem.eql(WCHAR, listed, entry)) return true;
+    }
+    return false;
 }
 
 /// Sets environment variable `name` to `entry`, after what it held already (";" between them).

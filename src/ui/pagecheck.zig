@@ -19,6 +19,7 @@
 const std = @import("std");
 const settings = @import("../settings/settings.zig");
 const seedchecklist = @import("../core/seedchecklist.zig");
+const OverlaySettings = @import("../platform/OverlaySettings.zig");
 
 /// Every page file, as layout.zig builds them into the window.
 const pages = [_]struct { file: []const u8, xml: []const u8 }{
@@ -193,4 +194,31 @@ test "the Auto Detect box and button have the names and actions the window binds
         }
     }
     _ = try findOnce("OnClicked=\"rando.auto_detect\"");
+}
+
+test "the overlay key pickers in src/ui/pages/checklist.xml list OverlaySettings.hotkey_names, never Insert or Esc" {
+    // src/ui/ChecklistTab.zig takes a picker's item number as the index into OverlaySettings.hotkey_names
+    var expected_items: std.ArrayList(u8) = .empty;
+    defer expected_items.deinit(std.testing.allocator);
+    for (OverlaySettings.hotkey_names, 0..) |name, index| {
+        if (index > 0) try expected_items.append(std.testing.allocator, '|');
+        try expected_items.appendSlice(std.testing.allocator, name);
+    }
+    const items_attribute = try std.fmt.allocPrint(std.testing.allocator, "Items=\"{s}\"", .{expected_items.items});
+    defer std.testing.allocator.free(items_attribute);
+    for ([_][]const u8{ "trackers", "menu" }) |slot_name| {
+        var name_buffer: [64]u8 = undefined;
+        const found = try findOnce(try std.fmt.bufPrint(&name_buffer, "<ComboBox Name=\"cl_overlay_{s}_key\"", .{slot_name}));
+        const element_end = std.mem.indexOfScalarPos(u8, found.page, found.at, '>') orelse return error.PageMismatch;
+        const element = found.page[found.at..element_end];
+        if (std.mem.indexOf(u8, element, items_attribute) == null) {
+            std.debug.print("src/ui/pages/checklist.xml: cl_overlay_{s}_key needs {s}\n", .{ slot_name, items_attribute });
+            return error.PageMismatch;
+        }
+        var action_buffer: [64]u8 = undefined;
+        if (std.mem.indexOf(u8, element, try std.fmt.bufPrint(&action_buffer, "OnChanged=\"cl.overlay_{s}_key\"", .{slot_name})) == null) return error.PageMismatch;
+    }
+    try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Insert") == null);
+    try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Esc") == null);
+    _ = try findOnce("Name=\"cl_overlay_keys_lab\"");
 }

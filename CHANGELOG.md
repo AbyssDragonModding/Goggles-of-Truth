@@ -22,6 +22,19 @@ Same placement version as 0.8.7: you can rebuild a 0.8.7 seed with this version 
 - **Shuffle Fountain Fairies:** taking one flying item in a fairy fountain made all the other items fly away, and
   they only came back much later. Now the other items stay and keep flying about until you take them. Rebuild the
   seed with this version.
+- **In-game overlay with Longshot Nightly:** the newest Longshot Nightly builds (nightly-1103) stopped showing the
+  overlay. Press Install to game again on the Checklist tab, then start the game with Launch Game: the overlay now
+  also shows after a new seed, when Longshot builds the game again. Starting from Longshot's own launcher still works
+  for the builds you already have; after a new seed, press Install to game again first. Older Longshot versions and
+  Triforce work as before.
+
+### New
+- **Overlay keys on the Checklist tab:** choose the two keys of the in-game overlay right in the randomizer window
+  (one shows the Checks and Items windows, the other the overlay's bar and Settings). A key you change there also
+  works in a game that is already running.
+- Longshot's new in-game menu opens with Insert or Esc, so the overlay no longer uses Insert: its bar and Settings
+  now open with F9 by default (Home still shows Checks and Items). Insert and Esc can't be chosen, and you are warned
+  when you pick a key Longshot also uses (F1, F8, F11). If you had Insert before, it changes to F9 by itself.
 
 ## 0.8.7 - 2026-12-02
 
