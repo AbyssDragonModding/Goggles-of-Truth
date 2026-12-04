@@ -16,10 +16,12 @@
 // another, or to an edge), and undocked again by dragging their tab or bar away. On Windows a window dragged past the
 // game window's edge becomes a desktop window of its own (ImGui's viewports; the Settings window can switch that off).
 // Where they are and how they are docked is kept in goggles_overlay/overlay_layout.ini next to the overlay.
+// Linux / Wayland-specific overlay_view.cpp for Goggles of Truth
 
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -32,18 +34,18 @@
 #include "overlay_platform.h"
 #include "overlay_view.h"
 
-// the same layout as the Zig side (overlay_library.zig checks it too)
 static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySettings, menu_hotkey_index) == 16 &&
-                  offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3,
+offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3,
               "GogglesOverlaySettings must match overlay_library.zig's Settings");
 static_assert(sizeof(GogglesOverlayTrackerEntry) == 88 && offsetof(GogglesOverlayTrackerEntry, group) == 52 &&
-                  offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 80,
+offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 80,
               "GogglesOverlayTrackerEntry must match overlay_library.zig's TrackerEntry");
 
 namespace {
 
 bool context_made = false;
 bool model_ready = false;
+bool logged_linux_dims = false;
 // the Checks and Items windows (the trackers' key)
 bool trackers_visible = false;
 // the Goggles of Truth bar and the Settings window (the menu's key)
@@ -53,13 +55,9 @@ float font_size_made_for = 0.0f;
 char area_filter[128] = "";
 std::string notes_being_typed;
 bool notes_box_active = false;
-// item icons by "<name>|<gray>", made once (the texture data lives as long as the game)
 std::unordered_map<std::string, ImTextureData*> icon_textures;
-// goggles_overlay/overlay_layout.ini: ImGui keeps the pointer, so the text lives as long as the game
 std::string layout_file_path;
-// windows of their own were allowed in the last frame (ImGui's viewports)
 bool own_windows_were_enabled = false;
-// the dark style's colors before the Settings window's opacity is applied
 ImVec4 base_colors[ImGuiCol_COUNT];
 
 const ImVec4 heading_color(0.93f, 0.78f, 0.36f, 1.0f);
@@ -91,19 +89,14 @@ void logViewLine(const std::string& line) {
     goggles_overlay_log(line.data(), line.size());
 }
 
-// The first time: ImGui's context, its look, docking, and the system's fonts (Segoe UI, with Segoe UI Symbol for
-// ✓ ▸ ▾ →).
 void makeContext(const std::string& overlay_folder) {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
-    // where the windows are and how they are docked, kept next to the overlay (not in the game's own folder)
-    // "/" works on Windows as well
     layout_file_path = overlay_folder.empty() ? std::string() : overlay_folder + "/overlay_layout.ini";
     io.IniFilename = layout_file_path.empty() ? nullptr : layout_file_path.c_str();
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    // the game may hide its pointer: ImGui draws its own while the overlay shows, and leaves the system's alone
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
@@ -125,20 +118,17 @@ void makeContext(const std::string& overlay_folder) {
     context_made = true;
 }
 
-// The Settings window's opacity on the windows' backgrounds and title bars (the text stays solid).
 void applyWindowOpacity(float opacity) {
     ImGuiStyle& style = ImGui::GetStyle();
     const ImGuiCol see_through[] = {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_TitleBg, ImGuiCol_TitleBgActive, ImGuiCol_TitleBgCollapsed,
-                                    ImGuiCol_MenuBarBg, ImGuiCol_DockingEmptyBg, ImGuiCol_Header};
-    for (ImGuiCol color : see_through) {
-        style.Colors[color] = base_colors[color];
-        style.Colors[color].w = base_colors[color].w * opacity;
-    }
-    // the dark style's window background is a little see-through to begin with: 100% means solid
-    style.Colors[ImGuiCol_WindowBg].w = opacity;
+        ImGuiCol_MenuBarBg, ImGuiCol_DockingEmptyBg, ImGuiCol_Header};
+        for (ImGuiCol color : see_through) {
+            style.Colors[color] = base_colors[color];
+            style.Colors[color].w = base_colors[color].w * opacity;
+        }
+        style.Colors[ImGuiCol_WindowBg].w = opacity;
 }
 
-// The texture of item icon `name` (gray copy or not), or null when the randomizer has no such file.
 ImTextureData* iconTexture(GogglesOverlayText name, bool gray) {
     if (name.length == 0) return nullptr;
     std::string key = stringOf(name) + (gray ? "|gray" : "|color");
@@ -152,47 +142,33 @@ ImTextureData* iconTexture(GogglesOverlayText name, bool gray) {
         texture = IM_NEW(ImTextureData)();
         texture->Create(ImTextureFormat_RGBA32, static_cast<int>(width), static_cast<int>(height));
         std::memcpy(texture->GetPixels(), pixels, static_cast<size_t>(width) * height * 4);
-        // the Vulkan backend makes it on the next frame it renders
         ImGui::RegisterUserTexture(texture);
     }
     icon_textures[key] = texture;
     return texture;
 }
 
-// A key's name for texts ("Home").
 std::string hotkeyName(size_t hotkey_index) {
     return stringOf(goggles_overlay_hotkey_name(hotkey_index));
 }
 
-// Where a window first shows, `offset` from the game window's top-left. With windows of their own on, ImGui places
-// windows in desktop coordinates, so the game window's own place is added.
 ImVec2 inGameWindow(ImVec2 offset) {
     ImVec2 game_window_corner = ImGui::GetMainViewport()->Pos;
     return ImVec2(game_window_corner.x + offset.x, game_window_corner.y + offset.y);
 }
 
-// Closes the overlay's desktop windows (ImGui makes them again when they are needed). Not ImGui's
-// DestroyPlatformWindows: that also drops the game window's own entry (the main viewport's), and the next frame with
-// windows of their own crashed reading it (hiding and showing the overlay crashed the game).
 void closeOwnDesktopWindows() {
     ImGuiContext& context = *ImGui::GetCurrentContext();
     for (int index = 1; index < context.Viewports.Size; index += 1) ImGui::DestroyPlatformWindow(context.Viewports[index]);
 }
 
-// ImGui undocks a window docked to the game's edge only when its tab is dragged: a drag on the empty rest of its bar
-// (where a floating window has its title) tries to move the whole game-sized dock space, which can't move, so nothing
-// happened. Here that drag undocks the window's dock node as the tab would. Called right after Begin.
 void undockWhenBarIsDragged() {
     ImGuiContext& context = *ImGui::GetCurrentContext();
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     ImGuiDockNode* node = window->DockNode;
     if (!window->DockIsActive || node == nullptr || node->HostWindow == nullptr || node->VisibleWindow != window) return;
-    // only a node of the game-sized dock space: windows docked together while floating already move by their bar
     if (!ImGui::DockNodeGetRootNode(node)->IsDockSpace()) return;
-    // the same id ImGui gives the bar (DockNodeUpdateTabBar: "#TITLEBAR" under the node's own id)
     ImGuiID bar_id = ImHashStr("#TITLEBAR", 0, node->ID);
-    // (ImGui hands a held bar on as the window's move: either id. A dragged tab undocks by itself: then a request is
-    // already waiting, or a drag-and-drop runs, and nothing is added.)
     bool bar_held = (context.ActiveId == bar_id || context.ActiveId == window->MoveId) && !context.DragDropActive && context.DockContext.Requests.Size == 0;
     if (bar_held && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) ImGui::DockContextQueueUndockNode(&context, node);
 }
@@ -219,7 +195,7 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip("Follow the game's own save: each time the game saves, the checks it shows done are marked\n"
-                          "and the tracker shows what you own. Nothing you marked is ever unmarked.");
+        "and the tracker shows what you own. Nothing you marked is ever unmarked.");
     }
     ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Checks", &settings.show_checks_window);
@@ -236,7 +212,6 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::End();
 }
 
-// One row of the Checks list: an area's heading or one of its checks.
 struct CheckListRow {
     bool is_heading;
     size_t index;
@@ -262,7 +237,6 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         ImGui::End();
         return;
     }
-    // the seed and how far it is: "GogglesOfTruth_ABC123   12 / 544 checks done"
     GogglesOverlayText seed_name = goggles_overlay_seed_name();
     size_t check_count = goggles_overlay_check_count();
     size_t done_count = goggles_overlay_done_count();
@@ -280,7 +254,6 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
     std::string menu_key = hotkeyName(settings.menu_hotkey_index);
     ImGui::TextColored(muted_color, "Double-click a check when done, a heading to collapse it. %s: the bar and Settings.", menu_key.c_str());
 
-    // the rows shown: each area the filter lets through, and its checks unless it is collapsed
     std::vector<CheckListRow> rows;
     std::vector<GogglesOverlayArea> areas(goggles_overlay_area_count());
     for (size_t area_index = 0; area_index < areas.size(); area_index += 1) {
@@ -304,7 +277,7 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
                 const GogglesOverlayArea& area = areas[row.index];
                 bool all_done = area.done_count == area.check_count;
                 std::snprintf(label, sizeof(label), "%s %s%.*s   %zu / %zu", area.collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE", all_done ? "\xE2\x9C\x93 " : "",
-                              static_cast<int>(area.name.length), area.name.bytes, area.done_count, area.check_count);
+                                static_cast<int>(area.name.length), area.name.bytes, area.done_count, area.check_count);
                 ImGui::PushStyleColor(ImGuiCol_Text, all_done ? done_color : heading_color);
                 if (ImGui::Selectable(label, false, ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                     goggles_overlay_send(GOGGLES_MESSAGE_TOGGLE_AREA, row.index, false);
@@ -315,10 +288,9 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
                 goggles_overlay_check(row.index, &check);
                 if (check.done) {
                     std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %.*s   \xE2\x86\x92   %.*s", static_cast<int>(check.location_name.length), check.location_name.bytes,
-                                  static_cast<int>(check.item_name.length), check.item_name.bytes);
+                                    static_cast<int>(check.item_name.length), check.item_name.bytes);
                     ImGui::PushStyleColor(ImGuiCol_Text, done_color);
                 } else {
-                    // the item stays hidden until the check is done
                     std::snprintf(label, sizeof(label), "            %.*s", static_cast<int>(check.location_name.length), check.location_name.bytes);
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
                 }
@@ -334,7 +306,6 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
     ImGui::End();
 }
 
-// One tracker button: the game's icon (gray while not found), or the entry's name; a count in its corner.
 void drawTrackerButton(size_t entry_index, const GogglesOverlayTrackerEntry& entry, float icon_size) {
     ImGui::PushID(static_cast<int>(entry_index));
     ImVec2 size(icon_size, icon_size);
@@ -345,7 +316,6 @@ void drawTrackerButton(size_t entry_index, const GogglesOverlayTrackerEntry& ent
         ImGui::InvisibleButton("tracker", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
         ImGui::GetWindowDrawList()->AddImage(texture->GetTexRef(), corner, ImVec2(corner.x + size.x, corner.y + size.y), ImVec2(0, 0), ImVec2(1, 1), ImGui::GetColorU32(tint));
     } else {
-        // no icon file (the game wasn't scanned in the randomizer): the name in a box, filled once found
         ImGui::PushStyleColor(ImGuiCol_Button, entry.level > 0 ? ImVec4(0.26f, 0.55f, 0.30f, 1.0f) : ImGui::GetStyleColorVec4(ImGuiCol_FrameBg));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(2, 2));
         std::string name = stringOf(entry.label);
@@ -358,10 +328,10 @@ void drawTrackerButton(size_t entry_index, const GogglesOverlayTrackerEntry& ent
     if (ImGui::IsItemHovered()) {
         if (entry.dungeon_name.length > 0) {
             ImGui::SetTooltip("%.*s, %.*s: %.*s\n(left-click: one up, right-click: one back)", static_cast<int>(entry.dungeon_name.length), entry.dungeon_name.bytes,
-                              static_cast<int>(entry.label.length), entry.label.bytes, static_cast<int>(entry.state_text.length), entry.state_text.bytes);
+                                static_cast<int>(entry.label.length), entry.label.bytes, static_cast<int>(entry.state_text.length), entry.state_text.bytes);
         } else {
             ImGui::SetTooltip("%.*s: %.*s\n(left-click: one up, right-click: one back)", static_cast<int>(entry.label.length), entry.label.bytes,
-                              static_cast<int>(entry.state_text.length), entry.state_text.bytes);
+                                static_cast<int>(entry.state_text.length), entry.state_text.bytes);
         }
     }
     if (entry.corner_count > 0) {
@@ -377,12 +347,10 @@ void drawTrackerButton(size_t entry_index, const GogglesOverlayTrackerEntry& ent
     ImGui::PopID();
 }
 
-// The entries of one tracker section, wrapped onto as many lines as the window needs.
 void drawWrappedTrackerButtons(const std::vector<size_t>& entry_indices, const std::vector<GogglesOverlayTrackerEntry>& entries, float icon_size) {
     float row_right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     bool first_in_row = true;
     for (size_t entry_index : entry_indices) {
-        // wrap: the next button goes on the line when there is room for it
         if (!first_in_row) {
             ImGui::SameLine();
             if (ImGui::GetCursorScreenPos().x + icon_size > row_right) ImGui::NewLine();
@@ -392,8 +360,6 @@ void drawWrappedTrackerButtons(const std::vector<size_t>& entry_indices, const s
     }
 }
 
-// Maps, compasses and keys: one row per dungeon, in the game's order (its name, then its map, compass, keys and
-// boss key).
 void drawDungeonItems(const std::vector<GogglesOverlayTrackerEntry>& entries, float icon_size) {
     std::vector<int> dungeon_ranks;
     for (const GogglesOverlayTrackerEntry& entry : entries) {
@@ -407,7 +373,6 @@ void drawDungeonItems(const std::vector<GogglesOverlayTrackerEntry>& entries, fl
     for (int rank : dungeon_ranks) {
         std::vector<size_t> dungeon_entries;
         GogglesOverlayText dungeon_name = {"", 0};
-        // maps and compasses come after the keys in the tracker's list: shown first, as in the window
         for (int pass = 0; pass < 2; pass += 1) {
             for (size_t entry_index = 0; entry_index < entries.size(); entry_index += 1) {
                 const GogglesOverlayTrackerEntry& entry = entries[entry_index];
@@ -420,7 +385,6 @@ void drawDungeonItems(const std::vector<GogglesOverlayTrackerEntry>& entries, fl
         }
         ImGui::TableNextRow();
         ImGui::TableSetColumnIndex(0);
-        // the name in the middle of the icons' height
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (icon_size - ImGui::GetTextLineHeight()) * 0.5f));
         ImGui::TextColored(heading_color, "%.*s", static_cast<int>(dungeon_name.length), dungeon_name.bytes);
         ImGui::TableSetColumnIndex(1);
@@ -475,7 +439,6 @@ void drawItemsWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::EndDisabled();
 
     if (goggles_overlay_has_checklist() && ImGui::CollapsingHeader("Notes", ImGuiTreeNodeFlags_DefaultOpen)) {
-        // the model's notes, unless they are being typed in now (then the box keeps what is typed)
         if (!notes_box_active) notes_being_typed = stringOf(goggles_overlay_notes());
         std::vector<char> buffer(notes_being_typed.begin(), notes_being_typed.end());
         buffer.resize(notes_being_typed.size() + 4096, '\0');
@@ -489,7 +452,6 @@ void drawItemsWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::End();
 }
 
-// A drop-down of the keys; `other_key_index` (the other key's) isn't offered, so the two keys stay apart.
 bool hotkeyCombo(const char* label, size_t& hotkey_index, size_t other_key_index) {
     bool changed = false;
     std::string current_name = hotkeyName(hotkey_index);
@@ -537,8 +499,8 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
         ImGui::SetTooltip(own_windows_supported ? "A window dragged past the game window's edge becomes a window of its own on the desktop\n"
-                                                  "(on another screen too). Drag it back over the game to put it inside again."
-                                                : "Only on Windows for now: here the windows stay inside the game window.");
+        "(on another screen too). Drag it back over the game to put it inside again."
+        : "Only on Windows for now: here the windows stay inside the game window.");
     }
     ImGui::TextColored(muted_color, "Drag a window's title to an edge of the game or onto another window to dock it.");
     ImGui::TextColored(muted_color, "Drag its tab or bar away to undock it.");
@@ -549,7 +511,6 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
 } // namespace
 
 void goggles_overlay_imgui_check_failed(const char* expression, const char* file, int line) {
-    // each failed check once: one in a frame loop would fill the log
     static std::vector<std::string> already_logged;
     std::string where = std::string(file) + ":" + std::to_string(line);
     if (std::find(already_logged.begin(), already_logged.end(), where) != already_logged.end()) return;
@@ -578,7 +539,6 @@ bool overlay_view_prepare(void* native_window) {
     GogglesOverlaySettings settings = {};
     goggles_overlay_settings(&settings);
     goggles_overlay_view_end();
-    // the key names are the model's constant texts: they stay valid after view_end
     GogglesOverlayText trackers_key = goggles_overlay_hotkey_name(settings.hotkey_index);
     GogglesOverlayText menu_key = goggles_overlay_hotkey_name(settings.menu_hotkey_index);
     bool was_visible = trackers_visible || menu_visible;
@@ -591,10 +551,7 @@ bool overlay_view_prepare(void* native_window) {
         logViewLine(stringOf(menu_key) + " pressed: the bar and Settings are " + (menu_visible ? "shown" : "hidden"));
     }
     bool visible = trackers_visible || menu_visible;
-    // keys held while it was hidden must not count as pressed now
     if (visible && !was_visible) ImGui::GetIO().ClearInputKeys();
-    // hidden, no frames are made: windows of their own on the desktop would stay up, frozen. ImGui makes them again
-    // when they show.
     if (!visible && was_visible) closeOwnDesktopWindows();
     overlay_platform_set_overlay_visible(visible);
     return visible;
@@ -603,33 +560,39 @@ bool overlay_view_prepare(void* native_window) {
 ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_t height) {
     ImGuiIO& io = ImGui::GetIO();
     overlay_platform_new_frame();
-    // the picture may be another size than the window (the game renders at its own resolution): ImGui works in the
-    // window's coordinates (where the mouse is), drawn scaled to the picture
+
     float window_width = 0.0f;
     float window_height = 0.0f;
     overlay_platform_window_size(native_window, &window_width, &window_height);
-    if (window_width <= 0.0f || window_height <= 0.0f) {
+    if (width > 0 && height > 0) {
         window_width = static_cast<float>(width);
         window_height = static_cast<float>(height);
+    } else if (window_width <= 0.0f || window_height <= 0.0f) {
+        window_width = 1280.0f;
+        window_height = 720.0f;
     }
+
     io.DisplaySize = ImVec2(window_width, window_height);
-    io.DisplayFramebufferScale = ImVec2(static_cast<float>(width) / window_width, static_cast<float>(height) / window_height);
-    // windows of their own (the Settings switch), where the system can make them
+    io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+
+    if (!logged_linux_dims) {
+        logged_linux_dims = true;
+        char buf[256];
+        std::snprintf(buf, sizeof(buf), "Linux overlay_view dims: swapchain=%ux%u -> DisplaySize=%.1fx%.1f",
+                      width, height, io.DisplaySize.x, io.DisplaySize.y);
+        logViewLine(buf);
+    }
+
     goggles_overlay_view_begin();
     GogglesOverlaySettings switches = {};
     goggles_overlay_settings(&switches);
     goggles_overlay_view_end();
     bool own_windows_wanted = switches.windows_leave_game && overlay_platform_supports_own_windows();
-    if (own_windows_wanted) {
-        io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
-    } else {
-        io.ConfigFlags &= ~ImGuiConfigFlags_ViewportsEnable;
-        // switched off: their desktop windows go, and the windows come back inside the game's
-        if (own_windows_were_enabled) closeOwnDesktopWindows();
+    if (!own_windows_wanted && own_windows_were_enabled) {
+        closeOwnDesktopWindows();
     }
     own_windows_were_enabled = own_windows_wanted;
-    // The game may hide the system's pointer: over the game ImGui draws its own and leaves the system's alone. Over a
-    // window of the overlay's own the system's pointer shows, and ImGui sets its shape (resize arrows...).
+
     ImGuiViewport* pointer_viewport = ImGui::GetCurrentContext()->MouseViewport;
     bool pointer_over_own_window = own_windows_wanted && pointer_viewport != nullptr && pointer_viewport != ImGui::GetMainViewport();
     io.MouseDrawCursor = !pointer_over_own_window;
@@ -638,7 +601,7 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     } else {
         io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
     }
-    // text grows with the window: 18 px at 1080 lines
+
     float font_size = std::max(14.0f, std::min(30.0f, 18.0f * window_height / 1080.0f));
     if (font_size != font_size_made_for) {
         ImGui::GetStyle().FontSizeBase = font_size;
@@ -650,8 +613,6 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     goggles_overlay_settings(&settings);
     applyWindowOpacity(settings.window_opacity);
     ImGui::NewFrame();
-    // The whole picture is a dockspace: a window dragged to an edge of the game docks there (and to another window,
-    // as a tab). Its middle stays empty and see-through, and clicks there go to the game.
     ImGui::DockSpaceOverViewport(0, nullptr, ImGuiDockNodeFlags_PassthruCentralNode);
     bool settings_changed = false;
     if (menu_visible) drawControlBar(settings, settings_changed);
@@ -665,8 +626,6 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
 }
 
 void overlay_view_draw_own_windows() {
-    // ImGui's windows of their own on the desktop: made, moved and drawn by the backends (imgui_impl_win32 and
-    // imgui_impl_vulkan, which presents each on the game's queue)
     if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) return;
     ImGui::UpdatePlatformWindows();
     ImGui::RenderPlatformWindowsDefault();
