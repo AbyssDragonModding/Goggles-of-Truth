@@ -1,0 +1,78 @@
+# 0.8.7 fix, in depth: how each kind of item in a Potsanity pot behaves, in Kakariko, Kokiri Forest and the Market
+# (all child pots, so one child run covers them).
+# Three kinds, by item:
+# - ONE OF A KIND (boots, Hammer, Lens, Mirror Shield, Boomerang, Bow, Din's Fire): stays in its pot. The pot comes back each time its
+#   area is entered again until the item is owned, then is gone for good (throwing it into water or off a ledge loses
+#   nothing).
+# - JUNK (rupees, bombs, a heart): stays in its pot, which comes back with it on every visit, as a plain pot does.
+# - ANYTHING ELSE (Piece of Heart, token, Heart Container, Bottle, a progressive item): lies on the
+#   ground where the pot was, with no pot there, and stays gone once picked up.
+# Start: child Link with the Kokiri Sword and a Bomb Bag, by day in Kakariko, at the gate to Death Mountain.
+#
+# KAKARIKO (spoiler log lists every pot):
+# - Pot 1, the pot by the gate about 15 m west of the start ......... Megaton Hammer  (one of a kind)
+# - Pot 2 ........................................................... Token           (lies there)
+# - Pots 3, 4, 5, 6, the row of four ................................ Piece of Heart (lies there), Red Rupee (junk),
+#                                                                     Bottle (lies there), Lens of Truth (one of a kind)
+# - Pots 7 and 8, side by side about 28 m south of the start ........ Heart Container (lies there), Iron Boots (one of a kind)
+# - Pots 9 and 10, side by side near the well ....................... Hover Boots (one of a kind), Mirror Shield (one of a kind)
+# KOKIRI FOREST (child):
+# - Pots 1 and 2, side by side ...................................... Boomerang (one of a kind), Bombs (junk)
+# - Pots 3 and 4, side by side ...................................... Piece of Heart (lies there), Progressive Hookshot (lies there)
+# MARKET (child, by day):
+# - Pot 1 ........................................................... Fairy Bow (one of a kind)
+# - Pots 2 and 3, side by side ...................................... Token (lies there), Recovery Heart (junk)
+# - Pot 5 (the one on the moving-objects side) ....................... Din's Fire (one of a kind)
+# - Pots 7 and 11, in the big crowd of pots (the alley) ............. Piece of Heart (lies there), Purple Rupee (junk)
+#
+# Check, in each area:
+# 1. Looks: the one-of-a-kind and junk pots are a little bigger than plain pots. Where an item lies instead of a pot,
+#    there is no pot, and the item rests on the ground (not floating, not sunk in the floor).
+# 2. One of a kind, LOST: throw one such pot into water (Kakariko well) or off a ledge, or break it and walk away
+#    without the item. Leave the area (another area, not just a door) and come back: the pot is back and drops the
+#    item again.
+# 3. One of a kind, TAKEN: break the pot, pick up the item, leave and come back: the pot is gone for good, also after
+#    saving and loading.
+# 4. Junk: break the pot and take the junk, leave and come back: the pot is back with the same junk (that is fine).
+# 5. Lying items: pick them up (a Piece of Heart or Heart Container may need A), leave and come back, also after saving
+#    and loading: they stay gone. The token counts as a token, the hearts count toward hearts.
+# 6. Plain pots nearby still break and come back as usual.
+# 7. The Checklist tab's Track save (or the overlay) marks each check done once its item is picked up, both the
+#    one-of-a-kind pots and the lying items, and the tracker counts the Pieces of Heart, tokens and Heart Container.
+#    Junk pots may stay unmarked until broken once; note what they show.
+# 8. Losing a one-of-a-kind pot (step 2) does not mark its check done before the item is owned.
+name = "FIX087POTDEEP"
+seed = "FIX087DEEP1"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+
+[place]
+"Kakariko Village Child Pot 1" = "Megaton Hammer"
+"Kakariko Village Child Pot 2" = "Token"
+"Kakariko Village Child Pot 3" = "Piece of Heart"
+"Kakariko Village Child Pot 4" = "Rupee_Red"
+"Kakariko Village Child Pot 5" = "Bottle"
+"Kakariko Village Child Pot 6" = "Lenses of Truth"
+"Kakariko Village Child Pot 7" = "Heart Container"
+"Kakariko Village Child Pot 8" = "Iron Boots"
+"Kakariko Village Child Pot 9" = "Hover Boots"
+"Kakariko Village Child Pot 10" = "Mirror Shield"
+"Kokiri Forest Child Pot 1" = "Boomerang"
+"Kokiri Forest Child Pot 2" = "BombBundle_Small"
+"Kokiri Forest Child Pot 3" = "Piece of Heart"
+"Kokiri Forest Child Pot 4" = "Progressive Hookshot"
+"Hyrule Castle Town Child Pot 1" = "Fairy Bow"
+"Hyrule Castle Town Child Pot 2" = "Token"
+"Hyrule Castle Town Child Pot 3" = "Heart"
+"Hyrule Castle Town Child Pot 5" = "Din's Fire"
+"Hyrule Castle Town Child Pot 7" = "Piece of Heart"
+"Hyrule Castle Town Child Pot 11" = "Rupee_Purple"
+
+[start]
+age = "child"
+scene = "KakarikoVillage"
+start_spot = "Kakariko_MountainTrailSide"
+time = 10
+items = ["Kokiri Sword", "Bomb Bag"]

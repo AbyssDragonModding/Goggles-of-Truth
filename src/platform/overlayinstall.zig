@@ -25,17 +25,33 @@
 //!     software to antivirus programs), and not hooking vkQueuePresentKHR by patching code (breaks whenever the
 //!     game's renderer changes): the layer sits in Vulkan's own call chain.
 //!
-//! Linux (written from the Vulkan loader's and the games' documentation; not tried on a Linux computer yet): there is
-//! no winmm.dll trick (a Linux program finds its libraries through the system, and the launchers start the game with
-//! their own environment, so LD_PRELOAD or VK_INSTANCE_LAYERS can't be set for it). The layer is therefore a user-wide
-//! implicit layer, the way MangoHud and Steam's overlay are installed: its manifest in
-//! $XDG_DATA_HOME/vulkan/implicit_layer.d (~/.local/share/vulkan/implicit_layer.d), its library in
-//! $XDG_DATA_HOME/goggles_overlay. The Vulkan loader then loads it into every Vulkan program of the user, so the
-//! layer checks first whether the program is a game with the overlay installed (goggles_overlay/overlay_config.toml
-//! next to the program, one folder up for Longshot's bin/longshot, or next to Triforce's AppImage); in any other
-//! program it only passes every call on. GOGGLES_OVERLAY_DISABLE=1 switches it off (the manifest's
-//! disable_environment, which the loader requires of implicit layers). Its input works with X11 and XWayland, not
-//! with a native Wayland window (overlay/platform/linux/xcb_input.cpp says why).
+//! Linux: there is no winmm.dll trick (a Linux program finds its libraries through the system). The ways in, and
+//! why this one:
+//!   - LD_PRELOAD of the overlay library: it would have to replace vkGetInstanceProcAddr, but the games (and the
+//!     Vulkan loader inside an AppImage) open libvulkan with dlopen and look the functions up with dlsym on that
+//!     handle, which LD_PRELOAD never sees, so it would also have to replace dlsym itself. It would also go into
+//!     every program the game's launcher starts (the AppImage runtime, shell scripts, helpers), and glibc drops it
+//!     for some programs. Fragile, and not the loader's way.
+//!   - A Vulkan layer the loader finds by itself (what this does): the same layer as on Windows, in Vulkan's own call
+//!     chain. Its manifest is a user-wide "implicit" layer ($XDG_DATA_HOME/vulkan/implicit_layer.d, the way MangoHud
+//!     is installed) with an `enable_environment` (GOGGLES_OVERLAY=1): the loader loads it ONLY into programs
+//!     started with that variable, so no other Vulkan program or game of the user ever sees it. Every Vulkan loader
+//!     since 2016 honours enable_environment, including one bundled inside an AppImage (it still reads the user's
+//!     implicit_layer.d). An environment variable also passes from a launcher to the game it starts (the Longshot
+//!     launcher hands the game its own environment plus HOS_MODS...). VK_INSTANCE_LAYERS would pass on too, but needs
+//!     the layer's folder in VK_ADD_LAYER_PATH as well (only loaders from 2022 on).
+//! So Install to game writes, besides the layer: a start script (play_with_goggles_overlay.sh, next to the mods folder:
+//! the game folder, or a Nightly profile's folder) that sets the variable and starts the game the way Launch Game
+//! does (Longshot: its `longshot` program; Longshot Nightly: `LongshotLauncher.AppImage --play --profile <profile>`;
+//! Triforce: its AppImage), and a menu entry for it ($XDG_DATA_HOME/applications). Launch Game in the randomizer sets
+//! the variable too. Steam: the launch option `GOGGLES_OVERLAY=1 %command%`. Inside the game the layer still checks
+//! that this game has the overlay installed (goggles_overlay/overlay_config.toml: GOGGLES_OVERLAY_FOLDER from the
+//! script, else next to the program, one folder up for bin/longshot, or next to $APPIMAGE); elsewhere it only passes
+//! calls on. GOGGLES_OVERLAY_DISABLE=1 switches it off (`disable_environment`, required of implicit layers).
+//!   - Flatpak: a Flatpak sandbox sees neither the user's implicit_layer.d nor the library, and doesn't pass the
+//!     user's environment in, so a game installed as a Flatpak is refused with a notice (neither game is known to
+//!     ship one). Input works with X11 and XWayland, not with a native Wayland window (overlay/platform/linux/
+//!     xcb_input.cpp says why). Not run on a Linux computer yet: built and checked by cross-compiling only.
 //!
 //! Files, Windows (in the game folder, the folder holding longshot.exe or Triforce.exe):
 //!   winmm.dll                                  the loader (overlay/platform/windows/winmm_proxy.zig)
@@ -44,8 +60,10 @@
 //!   goggles_overlay/overlay_config.toml         where the randomizer is and which mods folders the game plays
 //! Files, Linux:
 //!   $XDG_DATA_HOME/goggles_overlay/libgoggles_overlay.so          the layer and the overlay (one for every game)
-//!   $XDG_DATA_HOME/vulkan/implicit_layer.d/goggles_overlay.json   the layer's manifest
+//!   $XDG_DATA_HOME/vulkan/implicit_layer.d/goggles_overlay.json   the layer's manifest (only with GOGGLES_OVERLAY=1)
 //!   <game folder>/goggles_overlay/overlay_config.toml             this game has the overlay
+//!   <mods folder>/../play_with_goggles_overlay.sh                  starts the game with the overlay
+//!   $XDG_DATA_HOME/applications/goggles-overlay-<id>.desktop      the same, in the desktop's menu
 //! A Longshot Nightly build folder (<data>/versions/<id>/builds/<name>) is shared by every profile playing that
 //! version, so its overlay_config.toml lists every profile's mods folder installed for; the overlay picks the one
 //! the launcher handed the game (HOS_MODS / LONGSHOT_PROFILE).
@@ -62,6 +80,7 @@ const Env = @import("Env.zig");
 const host = @import("host.zig");
 const saves = @import("saves.zig");
 const longshot = @import("longshot.zig");
+const launcher = @import("launcher.zig");
 const Allocator = std.mem.Allocator;
 
 /// The folder next to the randomizer that holds the built overlay files (build.zig installs them there).
@@ -76,6 +95,12 @@ pub const linux_library_file_name = "libgoggles_overlay.so";
 pub const linux_manifest_file_name = "goggles_overlay.json";
 /// Linux: the variable that switches the implicit layer off (=1)
 pub const linux_disable_variable = "GOGGLES_OVERLAY_DISABLE";
+/// Linux: the variable that switches the layer on for one program (=1): the loader loads it only then
+pub const linux_enable_variable = "GOGGLES_OVERLAY";
+/// Linux: the game's goggles_overlay folder, set by the start script (the layer looks there first)
+pub const linux_overlay_folder_variable = "GOGGLES_OVERLAY_FOLDER";
+/// Linux: the start script, next to the mods folder
+pub const linux_start_script_name = "play_with_goggles_overlay.sh";
 pub const config_file_name = "overlay_config.toml";
 /// The overlay's own settings (which windows show, the hotkey), in the randomizer's folder next to user_settings.toml.
 pub const settings_file_name = "overlay_settings.toml";
@@ -115,6 +140,8 @@ pub const InstallError = error{
     OtherLoaderPresent,
     /// a file couldn't be written into the game folder (the game is running, or no permission)
     GameFolderNotWritable,
+    /// Linux: the game is a Flatpak, whose sandbox can't see the overlay (see the top of this file)
+    OverlayFlatpakUnsupported,
 };
 
 /// Where the overlay goes for one mods folder.
@@ -130,6 +157,11 @@ pub const OverlayTarget = struct {
 pub const InstallReport = struct {
     kind: OverlayGameKind,
     game_folders: []const []const u8,
+    /// Linux: the script that starts the game with the overlay ("" on Windows, where the game always has it, and when
+    /// the game's program wasn't found to write one)
+    start_script: []const u8 = "",
+    /// Linux: the desktop menu entry for the script ("" when none could be written)
+    menu_entry: []const u8 = "",
 };
 
 /// The game program's names per kind, on this system (paths inside the game folder). Linux: Longshot's game is
@@ -198,19 +230,44 @@ fn hasGameProgram(allocator: Allocator, env: *const Env, folder: []const u8, kin
 }
 
 /// Installs the overlay for mods folder `mods_folder` from `<app_dir>/overlay` into each of its game folders.
-/// `allocator` should be an arena: the report and the scratch work live in it.
-pub fn install(allocator: Allocator, env: *const Env, mods_folder: []const u8) InstallError!InstallReport {
+/// `launch_paths`: where the programs are, as set in the window (Linux: the start script starts the game the way
+/// Launch Game does). `allocator` should be an arena: the report and the scratch work live in it.
+pub fn install(allocator: Allocator, env: *const Env, mods_folder: []const u8, launch_paths: launcher.LaunchPaths) InstallError!InstallReport {
     return switch (host.host_system) {
         .windows => installWindows(allocator, env, mods_folder),
-        .other_unix => installLinux(allocator, env, mods_folder),
+        .other_unix => installLinux(allocator, env, mods_folder, launch_paths),
         .macos => error.OverlaySystemUnsupported,
     };
 }
 
-/// Linux (see the top of this file): the library and the implicit-layer manifest once for the user, and
-/// overlay_config.toml in each game folder.
-fn installLinux(allocator: Allocator, env: *const Env, mods_folder: []const u8) InstallError!InstallReport {
+/// Linux: is the overlay's layer installed for this user (its manifest)? Launch Game then sets GOGGLES_OVERLAY=1.
+pub fn linuxLayerInstalled(allocator: Allocator, env: *const Env) bool {
+    const data_folder = env.xdgData(allocator) catch return false;
+    const manifest_path = fsmod.join(allocator, &.{ data_folder, "vulkan", "implicit_layer.d", linux_manifest_file_name }) catch return false;
+    return env.fs.isFile(manifest_path);
+}
+
+/// Is `path` inside a Flatpak's folders (an installed app, or an app's own data)?
+pub fn isFlatpakPath(path: []const u8) bool {
+    const markers = [_][]const u8{ "/.var/app/", "/flatpak/app/", "/flatpak/runtime/" };
+    for (markers) |marker| if (std.mem.indexOf(u8, path, marker) != null) return true;
+    return false;
+}
+
+/// Linux (see the top of this file): the library and the implicit-layer manifest once for the user,
+/// overlay_config.toml in each game folder, and the start script and its menu entry.
+fn installLinux(allocator: Allocator, env: *const Env, mods_folder: []const u8, launch_paths: launcher.LaunchPaths) InstallError!InstallReport {
     const target = try targetFor(allocator, env, mods_folder);
+    if (isFlatpakPath(target.mods_folder)) return error.OverlayFlatpakUnsupported;
+    for (target.game_folders) |game_folder| if (isFlatpakPath(game_folder)) return error.OverlayFlatpakUnsupported;
+    const plan: ?launcher.LaunchPlan = switch (try launcher.planLaunch(allocator, env, target.mods_folder, launch_paths)) {
+        .ready => |ready| ready,
+        // the game folder was found, so only the program that starts it is missing (a Nightly profile's launcher):
+        // the overlay is still installed, and the game must be started with GOGGLES_OVERLAY=1 some other way
+        .problem => null,
+    };
+    if (plan) |ready| if (isFlatpakPath(ready.program)) return error.OverlayFlatpakUnsupported;
+
     const built_library = try fsmod.join(allocator, &.{ env.app_dir, built_overlay_folder_name, linux_library_file_name });
     if (!env.fs.isFile(built_library)) return error.OverlayFilesMissing;
     const data_folder = try env.xdgData(allocator);
@@ -225,11 +282,101 @@ fn installLinux(allocator: Allocator, env: *const Env, mods_folder: []const u8) 
     // game still running with the old library keeps it whole
     const library_bytes = env.fs.readAll(allocator, built_library) catch return error.OverlayFilesMissing;
     env.fs.writeAtomic(allocator, library_path, library_bytes) catch return error.GameFolderNotWritable;
-    // the manifest last: without it nothing is loaded, so a half-done install does nothing
+    // the manifest after the library: without it nothing is loaded, so a half-done install does nothing
     var manifest = try linuxLayerManifestText(allocator, library_path);
     defer manifest.deinit();
     env.fs.writeAtomic(allocator, manifest_path, manifest.slice()) catch return error.GameFolderNotWritable;
-    return .{ .kind = target.kind, .game_folders = target.game_folders };
+
+    var report = InstallReport{ .kind = target.kind, .game_folders = target.game_folders };
+    const ready = plan orelse return report;
+    // one game folder: the script names its goggles_overlay folder (each of a Nightly version's builds is found by
+    // the layer itself, next to the program)
+    const overlay_folder: []const u8 = if (target.game_folders.len == 1)
+        try fsmod.join(allocator, &.{ target.game_folders[0], installed_overlay_folder_name })
+    else
+        "";
+    const script_path = try fsmod.join(allocator, &.{ fsmod.dirname(target.mods_folder), linux_start_script_name });
+    var script = try linuxStartScriptText(allocator, target.kind, ready, overlay_folder);
+    defer script.deinit();
+    env.fs.writeExecutable(script_path, script.slice()) catch return error.GameFolderNotWritable;
+    report.start_script = script_path;
+
+    // the menu entry is a convenience: the script works without it
+    const applications_folder = try fsmod.join(allocator, &.{ data_folder, "applications" });
+    const entry_name = try std.fmt.allocPrint(allocator, "goggles-overlay-{x:0>16}.desktop", .{std.hash.Wyhash.hash(0, target.mods_folder)});
+    const entry_path = try fsmod.join(allocator, &.{ applications_folder, entry_name });
+    var entry = try linuxMenuEntryText(allocator, target.kind, script_path, ready.working_dir);
+    defer entry.deinit();
+    if (env.fs.makePath(applications_folder)) |_| {
+        if (env.fs.writeAll(entry_path, entry.slice())) |_| {
+            report.menu_entry = entry_path;
+        } else |_| {}
+    } else |_| {}
+    return report;
+}
+
+/// The start script: sets GOGGLES_OVERLAY=1 (and the game's overlay folder, when there is one) and starts the game as
+/// `plan` does, passing on any arguments. In `allocator`.
+pub fn linuxStartScriptText(allocator: Allocator, kind: OverlayGameKind, plan: launcher.LaunchPlan, overlay_folder: []const u8) error{OutOfMemory}!String {
+    var text = String.init(allocator);
+    errdefer text.deinit();
+    try text.append("#!/bin/sh\n");
+    try text.appendFmt("# Starts {s} with the Goggles of Truth checklist overlay (Home shows and hides it in the game).\n", .{kind.displayName()});
+    try text.append("# Written by the randomizer's Install to game button; pressing it again writes it again.\n");
+    try text.appendFmt("export {s}=1\n", .{linux_enable_variable});
+    if (overlay_folder.len > 0) {
+        try text.appendFmt("export {s}=", .{linux_overlay_folder_variable});
+        try appendShellQuoted(&text, overlay_folder);
+        try text.append("\n");
+    }
+    try text.append("cd ");
+    try appendShellQuoted(&text, plan.working_dir);
+    try text.append(" || exit 1\nexec");
+    for (plan.argv) |argument| {
+        try text.appendChar(' ');
+        try appendShellQuoted(&text, argument);
+    }
+    try text.append(" \"$@\"\n");
+    return text;
+}
+
+/// The desktop menu entry that runs the start script. In `allocator`.
+pub fn linuxMenuEntryText(allocator: Allocator, kind: OverlayGameKind, script_path: []const u8, working_dir: []const u8) error{OutOfMemory}!String {
+    var text = String.init(allocator);
+    errdefer text.deinit();
+    try text.append("[Desktop Entry]\nType=Application\n");
+    try text.appendFmt("Name=Ocarina of Time ({s}) with the Goggles of Truth overlay\n", .{kind.displayName()});
+    try text.append("Comment=Starts the game with the randomizer's checklist overlay (Home shows and hides it)\n");
+    try text.append("Exec=");
+    try appendDesktopExecQuoted(&text, script_path);
+    try text.append("\nPath=");
+    try text.append(working_dir);
+    try text.append("\nTerminal=false\nCategories=Game;\n");
+    return text;
+}
+
+/// `value` in single quotes for /bin/sh (a ' inside becomes '\'').
+fn appendShellQuoted(text: *String, value: []const u8) error{OutOfMemory}!void {
+    try text.appendChar('\'');
+    for (value) |c| {
+        if (c == '\'') try text.append("'\\''") else try text.appendChar(c);
+    }
+    try text.appendChar('\'');
+}
+
+/// `value` as one argument of a .desktop file's Exec key: in double quotes, with ", `, $ and \ escaped by a
+/// backslash (written as two in the file, the key's own escaping), and % doubled.
+fn appendDesktopExecQuoted(text: *String, value: []const u8) error{OutOfMemory}!void {
+    try text.appendChar('"');
+    for (value) |c| switch (c) {
+        '"', '`', '$', '\\' => {
+            try text.append("\\\\");
+            try text.appendChar(c);
+        },
+        '%' => try text.append("%%"),
+        else => try text.appendChar(c),
+    };
+    try text.appendChar('"');
 }
 
 /// <game folder>/goggles_overlay/overlay_config.toml, keeping the mods folders it listed already.
@@ -254,6 +401,8 @@ pub fn linuxLayerManifestText(allocator: Allocator, library_path: []const u8) er
     try text.append(",\n        \"api_version\": \"1.4.357\",\n        \"implementation_version\": \"1\",\n");
     try text.append("        \"description\": \"Goggles of Truth: the randomizer's checklist and item tracker over Longshot and Triforce (does nothing in other programs)\",\n");
     try text.append("        \"functions\": { \"vkNegotiateLoaderLayerInterfaceVersion\": \"vkNegotiateLoaderLayerInterfaceVersion\" },\n");
+    // loaded only into a program started with GOGGLES_OVERLAY=1 (the start script, Launch Game, Steam's launch option)
+    try text.appendFmt("        \"enable_environment\": {{ \"{s}\": \"1\" }},\n", .{linux_enable_variable});
     try text.appendFmt("        \"disable_environment\": {{ \"{s}\": \"1\" }}\n    }}\n}}\n", .{linux_disable_variable});
     return text;
 }
@@ -410,6 +559,34 @@ test "the Linux layer's manifest is JSON naming the library and the switch-off v
     try std.testing.expectEqualStrings(layer_name, layer.get("name").?.string);
     try std.testing.expectEqualStrings("/home/player/.local/share/goggles_overlay/libgoggles_overlay.so", layer.get("library_path").?.string);
     try std.testing.expectEqualStrings("1", layer.get("disable_environment").?.object.get(linux_disable_variable).?.string);
+    // only programs started with the variable get it
+    try std.testing.expectEqualStrings("1", layer.get("enable_environment").?.object.get(linux_enable_variable).?.string);
+}
+
+test "the Linux start script sets the switch and starts the game as Launch Game does" {
+    const a = std.testing.allocator;
+    const plan = launcher.LaunchPlan{
+        .kind = .longshot_nightly,
+        .argv = &.{ "/home/pat/.local/share/longshot/LongshotLauncher.AppImage", "--play", "--profile", "/home/pat/it's here/p-1" },
+        .working_dir = "/home/pat/.local/share/longshot",
+        .program = "/home/pat/.local/share/longshot/LongshotLauncher.AppImage",
+    };
+    var script = try linuxStartScriptText(a, .longshot_nightly, plan, "");
+    defer script.deinit();
+    try std.testing.expect(std.mem.startsWith(u8, script.slice(), "#!/bin/sh\n"));
+    try std.testing.expect(std.mem.indexOf(u8, script.slice(), "export GOGGLES_OVERLAY=1\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script.slice(), "GOGGLES_OVERLAY_FOLDER") == null);
+    try std.testing.expect(std.mem.indexOf(u8, script.slice(), "exec '/home/pat/.local/share/longshot/LongshotLauncher.AppImage' '--play' '--profile' '/home/pat/it'\\''s here/p-1' \"$@\"\n") != null);
+
+    var with_folder = try linuxStartScriptText(a, .triforce, plan, "/games/Triforce/goggles_overlay");
+    defer with_folder.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, with_folder.slice(), "export GOGGLES_OVERLAY_FOLDER='/games/Triforce/goggles_overlay'\n") != null);
+
+    var entry = try linuxMenuEntryText(a, .triforce, "/games/My \"Tri\" $force/play_with_goggles_overlay.sh", "/games");
+    defer entry.deinit();
+    try std.testing.expect(std.mem.indexOf(u8, entry.slice(), "Exec=\"/games/My \\\\\"Tri\\\\\" \\\\$force/play_with_goggles_overlay.sh\"\n") != null);
+    try std.testing.expect(isFlatpakPath("/home/pat/.var/app/org.example.Game/data/mods"));
+    try std.testing.expect(!isFlatpakPath("/home/pat/.local/share/longshot/profiles/p-1/mods"));
 }
 
 test "the overlay goes into a Nightly profile's builds and a Triforce game, never over another mod's winmm.dll" {
@@ -439,7 +616,7 @@ test "the overlay goes into a Nightly profile's builds and a Triforce game, neve
     try env.fs.writeAll(try fsmod.join(a, &.{ build_folder, "longshot.exe" }), "");
     try env.fs.makePath(try fsmod.join(a, &.{ root, "data", "versions", "v1", "builds", "unfinished" }));
 
-    const nightly = try install(a, &env, profile_mods);
+    const nightly = try install(a, &env, profile_mods, .{});
     try std.testing.expectEqual(OverlayGameKind.longshot_nightly, nightly.kind);
     try std.testing.expectEqual(@as(usize, 1), nightly.game_folders.len);
     try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, build_folder), nightly.game_folders[0]));
@@ -448,7 +625,7 @@ test "the overlay goes into a Nightly profile's builds and a Triforce game, neve
     const config = try env.fs.readAll(a, try fsmod.join(a, &.{ build_folder, installed_overlay_folder_name, config_file_name }));
     try std.testing.expect(std.mem.indexOf(u8, config, "p-1") != null);
     // installing again replaces our own loader
-    _ = try install(a, &env, profile_mods);
+    _ = try install(a, &env, profile_mods, .{});
 
     // Triforce: the game next to its mods folder; another mod's winmm.dll there is left alone
     const triforce = try fsmod.join(a, &.{ root, "Triforce" });
@@ -457,10 +634,59 @@ test "the overlay goes into a Nightly profile's builds and a Triforce game, neve
     try env.fs.writeAll(try fsmod.join(a, &.{ triforce, "triforce_version.txt" }), "version=v0.9.0\n");
     try env.fs.writeAll(try fsmod.join(a, &.{ triforce, "Triforce.exe" }), "");
     try env.fs.writeAll(try fsmod.join(a, &.{ triforce, loader_file_name }), "MZ another mod");
-    try std.testing.expectError(error.OtherLoaderPresent, install(a, &env, triforce_mods));
+    try std.testing.expectError(error.OtherLoaderPresent, install(a, &env, triforce_mods, .{}));
     try std.testing.expect(!env.fs.isDir(try fsmod.join(a, &.{ triforce, installed_overlay_folder_name })));
 
     // anything else is refused with the Longshot-or-Triforce notice
-    try std.testing.expectError(error.NotLongshotOrTriforce, install(a, &env, root));
-    try std.testing.expectError(error.NotLongshotOrTriforce, install(a, &env, ""));
+    try std.testing.expectError(error.NotLongshotOrTriforce, install(a, &env, root, .{}));
+    try std.testing.expectError(error.NotLongshotOrTriforce, install(a, &env, "", .{}));
+}
+
+test "Linux: Install to game puts in the layer, switched on only by GOGGLES_OVERLAY, and a start script and menu entry" {
+    if (host.host_system != .other_unix) return error.SkipZigTest;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try fsmod.join(a, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    const absolute_root = try fsmod.Fs.init(std.testing.io).absolute(a, root);
+    var environ = std.process.Environ.Map.init(a);
+    // the layer goes into the user's data folder: a test one here
+    try environ.put("XDG_DATA_HOME", try fsmod.join(a, &.{ absolute_root, "data" }));
+    const app_dir = try fsmod.join(a, &.{ absolute_root, "Goggles" });
+    const env = Env{ .environ = &environ, .fs = fsmod.Fs.init(std.testing.io), .app_dir = app_dir };
+    try env.fs.makePath(try fsmod.join(a, &.{ app_dir, built_overlay_folder_name }));
+    try env.fs.writeAll(try fsmod.join(a, &.{ app_dir, built_overlay_folder_name, linux_library_file_name }), "\x7fELF built");
+
+    // a Triforce game (an AppImage) next to its mods folder
+    const triforce = try fsmod.join(a, &.{ absolute_root, "Triforce" });
+    const triforce_mods = try fsmod.join(a, &.{ triforce, "mods" });
+    try env.fs.makePath(triforce_mods);
+    try env.fs.writeAll(try fsmod.join(a, &.{ triforce, "triforce_version.txt" }), "version=v0.9.0\n");
+    try env.fs.writeExecutable(try fsmod.join(a, &.{ triforce, "Triforce.AppImage" }), "#!/bin/sh\n");
+
+    try std.testing.expect(!linuxLayerInstalled(a, &env));
+    const report = try install(a, &env, triforce_mods, .{});
+    try std.testing.expectEqual(OverlayGameKind.triforce, report.kind);
+    try std.testing.expect(linuxLayerInstalled(a, &env));
+    const data = try fsmod.join(a, &.{ absolute_root, "data" });
+    try std.testing.expectEqualStrings("\x7fELF built", try env.fs.readAll(a, try fsmod.join(a, &.{ data, installed_overlay_folder_name, linux_library_file_name })));
+    const manifest = try env.fs.readAll(a, try fsmod.join(a, &.{ data, "vulkan", "implicit_layer.d", linux_manifest_file_name }));
+    try std.testing.expect(std.mem.indexOf(u8, manifest, "\"enable_environment\": { \"GOGGLES_OVERLAY\": \"1\" }") != null);
+    try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ triforce, installed_overlay_folder_name, config_file_name })));
+
+    // the start script, next to the mods folder, runnable, starting the AppImage with the switch on
+    try std.testing.expectEqualStrings(try fsmod.join(a, &.{ triforce, linux_start_script_name }), report.start_script);
+    const script = try env.fs.readAll(a, report.start_script);
+    try std.testing.expect(std.mem.indexOf(u8, script, "export GOGGLES_OVERLAY=1\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, script, "Triforce.AppImage' \"$@\"\n") != null);
+    const script_file = try std.Io.Dir.cwd().openFile(std.testing.io, report.start_script, .{});
+    defer script_file.close(std.testing.io);
+    const script_stat = try script_file.stat(std.testing.io);
+    try std.testing.expect(@backingInt(script_stat.permissions) & 0o111 == 0o111);
+    // and its menu entry
+    try std.testing.expect(std.mem.startsWith(u8, report.menu_entry, try fsmod.join(a, &.{ data, "applications" })));
+    const entry = try env.fs.readAll(a, report.menu_entry);
+    try std.testing.expect(std.mem.indexOf(u8, entry, linux_start_script_name) != null);
 }

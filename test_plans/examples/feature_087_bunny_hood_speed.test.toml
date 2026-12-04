@@ -1,0 +1,26 @@
+# 0.8.7 feature: Bunny Hood Speed Boost (Quality of Life; every speed stable). The seed folder gets
+# exefs/E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348.ips, the shared Bunny Hood Speed Boost IPS patch rebuilt by the
+# randomizer: child Link runs faster while he wears the Bunny Hood. 1.5x (the shared patch as it is) was confirmed
+# in-game with the first build of this plan; this second build tests the strongest choice, 3.0x, which only
+# changes the one instruction that loads the multiplier.
+# Start: child Link with the Kokiri Sword and the Bunny Hood, by day in Hyrule Field (lots of room to run).
+#
+# Check:
+# 1. The seed folder has exefs\E0F3CCFAF50065AE4EA01EB5AEB13B1A45DA3348.ips next to romfs, and mod.json.
+# 2. Build the game again in the Longshot launcher (ExeFS patches are compiled in only when the game is built).
+#    The Mods tab of Longshot's Insert menu should say the patch is built into the game, not "not in the game yet".
+# 3. Start a new game. Run across Hyrule Field without the hood, then put the Bunny Hood on (assign it to a button)
+#    and run again: with the hood, Link is clearly faster (about 3 times the hood's normal speed, twice what 1.5x gave).
+# 4. Take the hood off: normal speed again. Try rolling, jumping off ledges and walking on slopes: no crash.
+# 5. Other masks (if you get one) don't speed Link up.
+name = "FEAT087BUNNY"
+seed = "FEAT087BH1"
+
+[settings]
+bunny_hood_speed_boost = "3.0"
+
+[start]
+age = "child"
+scene = "HyruleField"
+time = 12
+items = ["Kokiri Sword", "Mask_Bunny"]

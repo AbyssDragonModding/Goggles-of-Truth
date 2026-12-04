@@ -1,0 +1,41 @@
+# 0.8.7 feature: Shuffle Fountain Fairies (experimental). The small fairies of the fairy fountains are checks.
+# Each fairy's item flies about as the fairy did (a copy of the fairy showing the item's model) and is taken by
+# touching it. Every one stays gone once taken, and Track save marks its check.
+# Second build (after the first in-game test): the items now fly, and the grotto items are saved too.
+# Start: child Link with the Kokiri Sword, a Bomb Bag, the Fairy Ocarina and the Song of Storms, by day in Hyrule Field.
+#
+# Placed:
+# - Hyrule Field Child Fountain Fairy 1 ........... Hover Boots
+# - Hyrule Field Child Fountain Fairy 2 ........... Red Rupee
+# - Hyrule Field Child Fountain Fairy 3 ........... Piece of Heart
+# - Graveyard Child Fountain Fairy 1 .............. Piece of Heart
+# - Evil Desert Colossus Child Fountain Fairy 1 ... Megaton Hammer (needs the Song of Storms at the oasis)
+#
+# Check:
+# 1. Bomb the Hyrule Field fairy fountain grotto (near Lake Hylia's fence). The fairies are the items, flying about
+#    like fairies (the item's model, maybe not flapping). No crash on entering.
+# 2. Touch the Hover Boots: you get the boots (item window), not healing. The same for the rupee and the Piece of
+#    Heart.
+# 3. Leave the grotto and come back, also after saving and loading: the taken items stay gone; the ones you left
+#    are still there.
+# 4. With Track save on, the Checklist tab marks each taken check (after the game saves).
+# 5. Graveyard (Shield grave, the cracked wall inside) and the Colossus oasis (play the Song of Storms): the same.
+# 6. Try catching a flying item in a bottle and note what happens.
+name = "FEAT087FAIRY"
+seed = "FEAT087FF1"
+
+[settings]
+shuffle_fountain_fairies = true
+
+[place]
+"Hyrule Field Child Fountain Fairy 1" = "Hover Boots"
+"Hyrule Field Child Fountain Fairy 2" = "Red Rupee"
+"Hyrule Field Child Fountain Fairy 3" = "Piece of Heart"
+"Graveyard Child Fountain Fairy 1" = "Piece of Heart"
+"Evil Desert Colossus Child Fountain Fairy 1" = "Megaton Hammer"
+
+[start]
+age = "child"
+scene = "HyruleField"
+time = 12
+items = ["Kokiri Sword", "Bomb Bag", "Fairy Ocarina", "Song of Storms"]

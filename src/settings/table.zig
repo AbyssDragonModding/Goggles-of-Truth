@@ -22,6 +22,9 @@ pub const Key = enum {
     bridge_tokens_random,
     skip_child_zelda,
     skip_epona_race,
+    skip_mask_quest,
+    randomize_enemies,
+    randomize_enemy_size,
     shuffle_songs,
     shuffle_rewards,
     shuffle_ocarinas,
@@ -32,6 +35,7 @@ pub const Key = enum {
     shuffle_heart_containers,
     shuffle_pots,
     shuffle_dampe_dig_spots,
+    shuffle_fountain_fairies,
     shuffle_npc,
     shuffle_quest,
     shuffle_scrubs,
@@ -73,6 +77,7 @@ pub const Key = enum {
     gs_any_time,
     skip_ganon_trials,
     saria_song_ocarina,
+    bunny_hood_speed_boost,
     anju_one_cucco,
     big_poe_one,
     excluded_locations,
@@ -272,6 +277,8 @@ pub const specs = [_]Spec{
         .group = "Rainbow Bridge",
         .label = "Random Medallion Count (needs further testing)",
         .kind = .boolean,
+        // a part of its count's row in the World tab, which shows that row's badge only
+        .has_own_status_badge = false,
         .default = .{ .boolean = false },
         .tip =
             \\The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log
@@ -298,6 +305,8 @@ pub const specs = [_]Spec{
         .group = "Rainbow Bridge",
         .label = "Random Token Count (needs further testing)",
         .kind = .boolean,
+        // a part of its count's row in the World tab, which shows that row's badge only
+        .has_own_status_badge = false,
         .default = .{ .boolean = false },
         .tip =
             \\The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens
@@ -316,7 +325,8 @@ pub const specs = [_]Spec{
             \\the items from Zelda (HC Zeldas Letter), Malon (HC Malon Egg) and Impa (Song from Impa), Malon and
             \\Talon are at Lon Lon Ranch, and Hyrule Field has day and night from the start. Those three checks
             \\can hold any item. Most come with the new save; bags, ammo, rupees, hearts, medallions and the
-            \\like are handed over, with their item window, the moment a new game starts.
+            \\like are handed over, with their item window, the moment a new game starts. The Weird Egg is
+            \\left out (Talon is already awake), and a Red Rupee takes its place.
         ,
     },
     .{
@@ -330,6 +340,49 @@ pub const specs = [_]Spec{
             \\Epona comes to you with just Epona's Song: play it as adult anywhere you can ride (Hyrule Field,
             \\Lon Lon Ranch, Gerudo Valley...). You don't need to race Ingo, or to have Malon's check at the
             \\ranch as a child first. Lon Lon Ranch and its race are left as they are. Needs a new save.
+        ,
+    },
+    .{
+        .key = .skip_mask_quest,
+        .tab = "World",
+        .group = "Story Skips",
+        .label = "Skip Mask Shop Quest",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\A new save starts with the Happy Mask Shop's quest already done: the Keaton Mask, Skull Mask,
+            \\Spooky Mask and Bunny Hood count as sold and paid for. Child Link can borrow any mask from the
+            \\shop right away, the Mask of Truth and the Goron, Zora and Gerudo Masks included. The Keaton Mask
+            \\still waits for the Kakariko gate to open (Zelda's Letter shown, or Open Death Mountain), as in
+            \\the game. Needs a new save.
+        ,
+    },
+    .{
+        .key = .randomize_enemies,
+        .tab = "World",
+        .group = "Enemies",
+        .label = "Randomize Enemies (experimental)",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\Enemies standing around in the world and the dungeons become other enemies of the same kind: walkers
+            \\stay walkers, flyers stay flyers, ceiling Skulltulas may become flyers. Every new enemy can be beaten
+            \\with a sword. Bosses, mini-bosses, Gold Skulltulas, Deku Scrubs, Deku Babas, and any enemy you must
+            \\beat to open a door or a chest, or that takes part in a cutscene, are left as they are. Doesn't
+            \\change where items are.
+        ,
+    },
+    .{
+        .key = .randomize_enemy_size,
+        .tab = "World",
+        .group = "Enemies",
+        .label = "Randomize Enemy Size (experimental)",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\With Randomize Enemies: each of those enemies also gets a random size, from half to twice as big.
+            \\Enemies in dungeons, on walls and ceilings, and in water stay closer to their normal size, so they
+            \\still fit through doorways and where they live.
         ,
     },
     .{
@@ -469,9 +522,24 @@ pub const specs = [_]Spec{
         .kind = .boolean,
         .default = .{ .boolean = false },
         .tip =
-            \\The ten other spots Dampe digs on his gravedigging tour (not the Piece of Heart spot in front of the
-            \\Hylian Shield grave) become checks: the first dig at each spot gives its item, later digs give rupees
-            \\as usual.
+            \\The ten other spots Dampe digs on his gravedigging tour become checks: the first dig at each spot gives
+            \\its item, later digs give rupees as usual. The Piece of Heart spot in front of the Hylian Shield grave is
+            \\shuffled too (with this off, it is shuffled with Shuffle NPC Rewards).
+        ,
+    },
+    .{
+        .key = .shuffle_fountain_fairies,
+        .tab = "Items",
+        .group = "Shuffled Locations",
+        .label = "Shuffle Fountain Fairies (experimental)",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\The small fairies of the fairy fountains become checks, each one an item that flies about like a
+            \\fairy; touch it to take it. The grottos in Hyrule Field, Sacred Forest Meadow and Zora's River, the
+            \\fountain in the Graveyard's Shield grave, the Desert Colossus oasis (play the Song of Storms there)
+            \\and the one in Ganon's Castle. An item stays gone once taken. The Great Fairies' gifts are Shuffle
+            \\Great Fairy Rewards.
         ,
     },
     .{
@@ -1167,6 +1235,32 @@ pub const specs = [_]Spec{
         ,
     },
     .{
+        .key = .bunny_hood_speed_boost,
+        .tab = "Quality of Life",
+        .group = "Gameplay",
+        .label = "Bunny Hood Speed Mult.",
+        .kind = .choice,
+        .options = &.{
+            .{ .value = "off", .label = "Off" },
+            .{ .value = "1.5", .label = "1.5x" },
+            .{ .value = "2.0", .label = "2.0x" },
+            .{ .value = "2.5", .label = "2.5x" },
+            .{ .value = "3.0", .label = "3.0x" },
+        },
+        .default = .{ .choice = "off" },
+        // it was an on/off switch (1.5x) before: an older settings string with it on still reads
+        .from_boolean = .{ "off", "1.5" },
+        // a patch to the game's code (exefs/main): the window shows the "exeFS change" badge beside its status badge
+        .changes_game_code = true,
+        .tip =
+            \\Child Link runs faster while he wears the Bunny Hood: the speed it gives is multiplied by the
+            \\chosen amount (1.5x to 3.0x). This changes the game's code, so Longshot adds it only when it
+            \\builds the game: after making a seed with this on (or with another speed), build the game again
+            \\in the Longshot launcher before you play (Longshot Nightly). Emulators use it at once. It stays
+            \\in a Longshot game until the game is built again.
+        ,
+    },
+    .{
         .key = .anju_one_cucco,
         .tab = "Quality of Life",
         .group = "Minigames & NPCs",
@@ -1259,6 +1353,9 @@ pub const presets = [_]Preset{
             .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
             .{ .key = .skip_child_zelda, .value = .{ .boolean = true } },
             .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .skip_mask_quest, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemies, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemy_size, .value = .{ .boolean = false } },
             .{ .key = .shuffle_songs, .value = .{ .choice = "song" } },
             .{ .key = .shuffle_rewards, .value = .{ .choice = "vanilla" } },
             .{ .key = .shuffle_ocarinas, .value = .{ .boolean = false } },
@@ -1269,6 +1366,7 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
             .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
             .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_fountain_fairies, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = false } },
@@ -1310,6 +1408,7 @@ pub const presets = [_]Preset{
             .{ .key = .gs_any_time, .value = .{ .boolean = true } },
             .{ .key = .skip_ganon_trials, .value = .{ .boolean = true } },
             .{ .key = .saria_song_ocarina, .value = .{ .boolean = true } },
+            .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
         },
@@ -1337,6 +1436,9 @@ pub const presets = [_]Preset{
             .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
             .{ .key = .skip_child_zelda, .value = .{ .boolean = true } },
             .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .skip_mask_quest, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemies, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemy_size, .value = .{ .boolean = false } },
             .{ .key = .shuffle_songs, .value = .{ .choice = "song" } },
             .{ .key = .shuffle_rewards, .value = .{ .choice = "reward" } },
             .{ .key = .shuffle_ocarinas, .value = .{ .boolean = false } },
@@ -1347,6 +1449,7 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
             .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
             .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_fountain_fairies, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
@@ -1388,6 +1491,7 @@ pub const presets = [_]Preset{
             .{ .key = .gs_any_time, .value = .{ .boolean = true } },
             .{ .key = .skip_ganon_trials, .value = .{ .boolean = true } },
             .{ .key = .saria_song_ocarina, .value = .{ .boolean = true } },
+            .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
         },
@@ -1419,6 +1523,9 @@ pub const presets = [_]Preset{
             .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
             .{ .key = .skip_child_zelda, .value = .{ .boolean = false } },
             .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .skip_mask_quest, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemies, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemy_size, .value = .{ .boolean = false } },
             .{ .key = .shuffle_songs, .value = .{ .choice = "anywhere" } },
             .{ .key = .shuffle_rewards, .value = .{ .choice = "anywhere" } },
             .{ .key = .shuffle_ocarinas, .value = .{ .boolean = true } },
@@ -1429,6 +1536,7 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
             .{ .key = .shuffle_pots, .value = .{ .boolean = true } },
             .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_fountain_fairies, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
@@ -1470,6 +1578,7 @@ pub const presets = [_]Preset{
             .{ .key = .gs_any_time, .value = .{ .boolean = false } },
             .{ .key = .skip_ganon_trials, .value = .{ .boolean = false } },
             .{ .key = .saria_song_ocarina, .value = .{ .boolean = false } },
+            .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = false } },
             .{ .key = .big_poe_one, .value = .{ .boolean = false } },
         },
@@ -1497,6 +1606,9 @@ pub const presets = [_]Preset{
             .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
             .{ .key = .skip_child_zelda, .value = .{ .boolean = false } },
             .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .skip_mask_quest, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemies, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemy_size, .value = .{ .boolean = false } },
             .{ .key = .shuffle_songs, .value = .{ .choice = "anywhere" } },
             .{ .key = .shuffle_rewards, .value = .{ .choice = "anywhere" } },
             .{ .key = .shuffle_ocarinas, .value = .{ .boolean = true } },
@@ -1507,6 +1619,7 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
             .{ .key = .shuffle_pots, .value = .{ .boolean = true } },
             .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = true } },
+            .{ .key = .shuffle_fountain_fairies, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = true } },
@@ -1548,6 +1661,7 @@ pub const presets = [_]Preset{
             .{ .key = .gs_any_time, .value = .{ .boolean = false } },
             .{ .key = .skip_ganon_trials, .value = .{ .boolean = false } },
             .{ .key = .saria_song_ocarina, .value = .{ .boolean = false } },
+            .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = false } },
             .{ .key = .big_poe_one, .value = .{ .boolean = false } },
         },
@@ -1577,6 +1691,9 @@ pub const presets = [_]Preset{
             .{ .key = .bridge_tokens_random, .value = .{ .boolean = false } },
             .{ .key = .skip_child_zelda, .value = .{ .boolean = true } },
             .{ .key = .skip_epona_race, .value = .{ .boolean = false } },
+            .{ .key = .skip_mask_quest, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemies, .value = .{ .boolean = false } },
+            .{ .key = .randomize_enemy_size, .value = .{ .boolean = false } },
             .{ .key = .shuffle_songs, .value = .{ .choice = "song" } },
             .{ .key = .shuffle_rewards, .value = .{ .choice = "reward" } },
             .{ .key = .shuffle_ocarinas, .value = .{ .boolean = false } },
@@ -1587,6 +1704,7 @@ pub const presets = [_]Preset{
             .{ .key = .shuffle_heart_containers, .value = .{ .boolean = true } },
             .{ .key = .shuffle_pots, .value = .{ .boolean = false } },
             .{ .key = .shuffle_dampe_dig_spots, .value = .{ .boolean = false } },
+            .{ .key = .shuffle_fountain_fairies, .value = .{ .boolean = false } },
             .{ .key = .shuffle_npc, .value = .{ .boolean = true } },
             .{ .key = .shuffle_quest, .value = .{ .boolean = true } },
             .{ .key = .shuffle_scrubs, .value = .{ .boolean = false } },
@@ -1628,6 +1746,7 @@ pub const presets = [_]Preset{
             .{ .key = .gs_any_time, .value = .{ .boolean = true } },
             .{ .key = .skip_ganon_trials, .value = .{ .boolean = true } },
             .{ .key = .saria_song_ocarina, .value = .{ .boolean = true } },
+            .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
         },

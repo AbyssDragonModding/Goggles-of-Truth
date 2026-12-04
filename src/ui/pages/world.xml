@@ -33,26 +33,28 @@
 					<Label Text="Open Areas" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 					<Button Text="  Randomize  " Style="Flat" OnClicked="rando.randomize.group.World/Open Areas" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Random values for the settings in this card (Stable and In Testing options only)."/>
 				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Kokiri Forest" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Closed: as in the original. Mido blocks the Deku Tree until you have a sword and shield, and the&#10;Kokiri boy blocks the forest exit until the Deku Tree is beaten.&#10;Closed Deku: the forest exit is open from the start; Mido still wants a sword and shield.&#10;Open: both are out of the way; you can go to the Deku Tree or leave the forest right away.&#10;Random: the seed picks one (the spoiler log says which).&#10;A seed that starts as adult always has an Open forest."/>
-					<ComboBox Name="set_open_forest" OnChanged="set.open_forest" Slot.Fill="0.9" Items="Closed|Closed Deku|Open|Random" Tooltip="Closed: as in the original. Mido blocks the Deku Tree until you have a sword and shield, and the&#10;Kokiri boy blocks the forest exit until the Deku Tree is beaten.&#10;Closed Deku: the forest exit is open from the start; Mido still wants a sword and shield.&#10;Open: both are out of the way; you can go to the Deku Tree or leave the forest right away.&#10;Random: the seed picks one (the spoiler log says which).&#10;A seed that starts as adult always has an Open forest."/>
-					<StableBadge Name="badge_open_forest" LabelName="badgelab_open_forest"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Door of Time" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: the Door of Time in the Temple of Time is already open, so you can walk in and pull the&#10;Master Sword without the three Spiritual Stones, an ocarina or the Song of Time.&#10;Random: the seed picks one (the spoiler log says which)."/>
-					<ComboBox Name="set_open_door" OnChanged="set.open_door" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: the Door of Time in the Temple of Time is already open, so you can walk in and pull the&#10;Master Sword without the three Spiritual Stones, an ocarina or the Song of Time.&#10;Random: the seed picks one (the spoiler log says which)."/>
-					<StableBadge Name="badge_open_door" LabelName="badgelab_open_door"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Zora's Fountain" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: King Zora has already moved aside and stays aside, so Zora's Fountain and Jabu-Jabu can be&#10;reached without Ruto's Letter. Ruto still gives her reward in Jabu-Jabu. The quest log's Zora entry&#10;stays empty. Ruto's Letter would be useless, so it is replaced by an empty Bottle (wherever it&#10;lands, or at Lake Hylia if freestanding items aren't shuffled).&#10;Random: the seed picks one (the spoiler log says which)."/>
-					<ComboBox Name="set_open_zora" OnChanged="set.open_zora" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: King Zora has already moved aside and stays aside, so Zora's Fountain and Jabu-Jabu can be&#10;reached without Ruto's Letter. Ruto still gives her reward in Jabu-Jabu. The quest log's Zora entry&#10;stays empty. Ruto's Letter would be useless, so it is replaced by an empty Bottle (wherever it&#10;lands, or at Lake Hylia if freestanding items aren't shuffled).&#10;Random: the seed picks one (the spoiler log says which)."/>
-					<StableBadge Name="badge_open_zora" LabelName="badgelab_open_zora"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Death Mountain" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: the gate from Kakariko to Death Mountain is open for child Link from the start, so you don't&#10;need to show Zelda's Letter to the soldier. The Happy Mask Shop opens too, and the soldier's mask&#10;trade is ready. Zelda's Letter has no use then, so it isn't in the seed: a Red Rupee takes its&#10;place in the item pool, and Zelda gives a random item, also when quest rewards aren't shuffled.&#10;Random: the seed picks Closed or Open (the spoiler log says which)."/>
-					<ComboBox Name="set_open_dmt" OnChanged="set.open_dmt" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: the gate from Kakariko to Death Mountain is open for child Link from the start, so you don't&#10;need to show Zelda's Letter to the soldier. The Happy Mask Shop opens too, and the soldier's mask&#10;trade is ready. Zelda's Letter has no use then, so it isn't in the seed: a Red Rupee takes its&#10;place in the item pool, and Zelda gives a random item, also when quest rewards aren't shuffled.&#10;Random: the seed picks Closed or Open (the spoiler log says which)."/>
-					<StableBadge Name="badge_open_dmt" LabelName="badgelab_open_dmt"/>
-				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Label Text="Kokiri Forest" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Closed: as in the original. Mido blocks the Deku Tree until you have a sword and shield, and the&#10;Kokiri boy blocks the forest exit until the Deku Tree is beaten.&#10;Closed Deku: the forest exit is open from the start; Mido still wants a sword and shield.&#10;Open: both are out of the way; you can go to the Deku Tree or leave the forest right away.&#10;Random: the seed picks one (the spoiler log says which).&#10;A seed that starts as adult always has an Open forest."/>
+						<ComboBox Name="set_open_forest" OnChanged="set.open_forest" Slot.Fill="0.9" Items="Closed|Closed Deku|Open|Random" Tooltip="Closed: as in the original. Mido blocks the Deku Tree until you have a sword and shield, and the&#10;Kokiri boy blocks the forest exit until the Deku Tree is beaten.&#10;Closed Deku: the forest exit is open from the start; Mido still wants a sword and shield.&#10;Open: both are out of the way; you can go to the Deku Tree or leave the forest right away.&#10;Random: the seed picks one (the spoiler log says which).&#10;A seed that starts as adult always has an Open forest."/>
+						<StableBadge Name="badge_open_forest" LabelName="badgelab_open_forest"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Label Text="Door of Time" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: the Door of Time in the Temple of Time is already open, so you can walk in and pull the&#10;Master Sword without the three Spiritual Stones, an ocarina or the Song of Time.&#10;Random: the seed picks one (the spoiler log says which)."/>
+						<ComboBox Name="set_open_door" OnChanged="set.open_door" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: the Door of Time in the Temple of Time is already open, so you can walk in and pull the&#10;Master Sword without the three Spiritual Stones, an ocarina or the Song of Time.&#10;Random: the seed picks one (the spoiler log says which)."/>
+						<StableBadge Name="badge_open_door" LabelName="badgelab_open_door"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Label Text="Zora's Fountain" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: King Zora has already moved aside and stays aside, so Zora's Fountain and Jabu-Jabu can be&#10;reached without Ruto's Letter. Ruto still gives her reward in Jabu-Jabu. The quest log's Zora entry&#10;stays empty. Ruto's Letter would be useless, so it is replaced by an empty Bottle (wherever it&#10;lands, or at Lake Hylia if freestanding items aren't shuffled).&#10;Random: the seed picks one (the spoiler log says which)."/>
+						<ComboBox Name="set_open_zora" OnChanged="set.open_zora" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: King Zora has already moved aside and stays aside, so Zora's Fountain and Jabu-Jabu can be&#10;reached without Ruto's Letter. Ruto still gives her reward in Jabu-Jabu. The quest log's Zora entry&#10;stays empty. Ruto's Letter would be useless, so it is replaced by an empty Bottle (wherever it&#10;lands, or at Lake Hylia if freestanding items aren't shuffled).&#10;Random: the seed picks one (the spoiler log says which)."/>
+						<StableBadge Name="badge_open_zora" LabelName="badgelab_open_zora"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Label Text="Death Mountain" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Open: the gate from Kakariko to Death Mountain is open for child Link from the start, so you don't&#10;need to show Zelda's Letter to the soldier. The Happy Mask Shop opens too, and the soldier's mask&#10;trade is ready. Zelda's Letter has no use then, so it isn't in the seed: a Red Rupee takes its&#10;place in the item pool, and Zelda gives a random item, also when quest rewards aren't shuffled.&#10;Random: the seed picks Closed or Open (the spoiler log says which)."/>
+						<ComboBox Name="set_open_dmt" OnChanged="set.open_dmt" Slot.Fill="0.9" Items="Closed|Open|Random" Tooltip="Open: the gate from Kakariko to Death Mountain is open for child Link from the start, so you don't&#10;need to show Zelda's Letter to the soldier. The Happy Mask Shop opens too, and the soldier's mask&#10;trade is ready. Zelda's Letter has no use then, so it isn't in the seed: a Red Rupee takes its&#10;place in the item pool, and Zelda gives a random item, also when quest rewards aren't shuffled.&#10;Random: the seed picks Closed or Open (the spoiler log says which)."/>
+						<StableBadge Name="badge_open_dmt" LabelName="badgelab_open_dmt"/>
+					</HBox>
+				</UniformGrid>
 			</VBox>
 		</Border>
 		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
@@ -81,21 +83,15 @@
 				</HBox>
 				<HBox Spacing="12">
 					<Label Text="Medallions Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
+					<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Medallion Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
 					<SpinBox Name="set_bridge_medallions" OnChanged="set.bridge_medallions" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
 					<StableBadge Name="badge_bridge_medallions" LabelName="badgelab_bridge_medallions"/>
 				</HBox>
 				<HBox Spacing="12">
-					<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Medallion Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
-					<TestingBadge Name="badge_bridge_medallions_random" LabelName="badgelab_bridge_medallions_random"/>
-				</HBox>
-				<HBox Spacing="12">
 					<Label Text="Gold Skulltula Tokens Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
+					<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Token Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
 					<SpinBox Name="set_bridge_tokens" OnChanged="set.bridge_tokens" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
 					<StableBadge Name="badge_bridge_tokens" LabelName="badgelab_bridge_tokens"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Token Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
-					<TestingBadge Name="badge_bridge_tokens_random" LabelName="badgelab_bridge_tokens_random"/>
 				</HBox>
 			</VBox>
 		</Border>
@@ -105,14 +101,37 @@
 					<Label Text="Story Skips" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 					<Button Text="  Randomize  " Style="Flat" OnClicked="rando.randomize.group.World/Story Skips" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Random values for the settings in this card (Stable and In Testing options only)."/>
 				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Checkbox Name="set_skip_child_zelda" Style="Switch" Text="Skip Child Zelda" OnChanged="set.skip_child_zelda" Slot.Fill="1" Tooltip="A new save starts as if you had already been through Hyrule Castle as a child. You already own&#10;the items from Zelda (HC Zeldas Letter), Malon (HC Malon Egg) and Impa (Song from Impa), Malon and&#10;Talon are at Lon Lon Ranch, and Hyrule Field has day and night from the start. Those three checks&#10;can hold any item. Most come with the new save; bags, ammo, rupees, hearts, medallions and the&#10;like are handed over, with their item window, the moment a new game starts. The Weird Egg is&#10;left out (Talon is already awake), and a Red Rupee takes its place."/>
+						<StableBadge Name="badge_skip_child_zelda" LabelName="badgelab_skip_child_zelda"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_skip_epona_race" Style="Switch" Text="Skip Epona Race" OnChanged="set.skip_epona_race" Slot.Fill="1" Tooltip="Epona comes to you with just Epona's Song: play it as adult anywhere you can ride (Hyrule Field,&#10;Lon Lon Ranch, Gerudo Valley...). You don't need to race Ingo, or to have Malon's check at the&#10;ranch as a child first. Lon Lon Ranch and its race are left as they are. Needs a new save."/>
+						<StableBadge Name="badge_skip_epona_race" LabelName="badgelab_skip_epona_race"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_skip_mask_quest" Style="Switch" Text="Skip Mask Shop Quest" OnChanged="set.skip_mask_quest" Slot.Fill="1" Tooltip="A new save starts with the Happy Mask Shop's quest already done: the Keaton Mask, Skull Mask,&#10;Spooky Mask and Bunny Hood count as sold and paid for. Child Link can borrow any mask from the&#10;shop right away, the Mask of Truth and the Goron, Zora and Gerudo Masks included. The Keaton Mask&#10;still waits for the Kakariko gate to open (Zelda's Letter shown, or Open Death Mountain), as in&#10;the game. Needs a new save."/>
+						<StableBadge Name="badge_skip_mask_quest" LabelName="badgelab_skip_mask_quest"/>
+					</HBox>
+				</UniformGrid>
+			</VBox>
+		</Border>
+		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<VBox Spacing="10">
 				<HBox Spacing="12">
-					<Checkbox Name="set_skip_child_zelda" Style="Switch" Text="Skip Child Zelda" OnChanged="set.skip_child_zelda" Slot.Fill="1" Tooltip="A new save starts as if you had already been through Hyrule Castle as a child. You already own&#10;the items from Zelda (HC Zeldas Letter), Malon (HC Malon Egg) and Impa (Song from Impa), Malon and&#10;Talon are at Lon Lon Ranch, and Hyrule Field has day and night from the start. Those three checks&#10;can hold any item. Most come with the new save; bags, ammo, rupees, hearts, medallions and the&#10;like are handed over, with their item window, the moment a new game starts."/>
-					<StableBadge Name="badge_skip_child_zelda" LabelName="badgelab_skip_child_zelda"/>
+					<Label Text="Enemies" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 				</HBox>
-				<HBox Spacing="12">
-					<Checkbox Name="set_skip_epona_race" Style="Switch" Text="Skip Epona Race" OnChanged="set.skip_epona_race" Slot.Fill="1" Tooltip="Epona comes to you with just Epona's Song: play it as adult anywhere you can ride (Hyrule Field,&#10;Lon Lon Ranch, Gerudo Valley...). You don't need to race Ingo, or to have Malon's check at the&#10;ranch as a child first. Lon Lon Ranch and its race are left as they are. Needs a new save."/>
-					<StableBadge Name="badge_skip_epona_race" LabelName="badgelab_skip_epona_race"/>
-				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Checkbox Name="set_randomize_enemies" Style="Switch" Text="Randomize Enemies" OnChanged="set.randomize_enemies" Slot.Fill="1" Tooltip="Enemies standing around in the world and the dungeons become other enemies of the same kind: walkers&#10;stay walkers, flyers stay flyers, ceiling Skulltulas may become flyers. Every new enemy can be beaten&#10;with a sword. Bosses, mini-bosses, Gold Skulltulas, Deku Scrubs, Deku Babas, and any enemy you must&#10;beat to open a door or a chest, or that takes part in a cutscene, are left as they are. Doesn't&#10;change where items are."/>
+						<ExperimentalBadge Name="badge_randomize_enemies" LabelName="badgelab_randomize_enemies"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_randomize_enemy_size" Style="Switch" Text="Randomize Enemy Size" OnChanged="set.randomize_enemy_size" Slot.Fill="1" Tooltip="With Randomize Enemies: each of those enemies also gets a random size, from half to twice as big.&#10;Enemies in dungeons, on walls and ceilings, and in water stay closer to their normal size, so they&#10;still fit through doorways and where they live."/>
+						<ExperimentalBadge Name="badge_randomize_enemy_size" LabelName="badgelab_randomize_enemy_size"/>
+					</HBox>
+				</UniformGrid>
 			</VBox>
 		</Border>
 	</VBox>

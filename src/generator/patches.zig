@@ -34,6 +34,7 @@ const keyitems = @import("keyitems.zig");
 const progressive_pickups = @import("progressive_pickups.zig");
 const basebags = @import("basebags.zig");
 const longshot_vines = @import("longshot_vines.zig");
+const enemies = @import("enemies.zig");
 const progressive = @import("../logic/progressive.zig");
 const progressive_flows = @import("progressive_flows.zig");
 const zstd = @import("../formats/zstd.zig");
@@ -224,7 +225,9 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         const item = maybe orelse continue;
         const loc = &locs[i];
         const needs = if (refills and world_mod.chestCanCheckOwned(loc, st.flag(.chest_size_matches))) fill.refillContainer(items.name(item)) else null;
-        if (item == loc.vanilla and !loc.conditional and needs == null and !quick_vanilla[i]) continue;
+        // a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
+        // heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked)
+        if (item == loc.vanilla and !loc.conditional and needs == null and !quick_vanilla[i] and loc.kind != .fairy) continue;
         if (loc.kind == .shop and items.isJunk(item)) continue; // junk on a shelf: the shelf keeps its normal goods
         for (loc.stage_refs) |r| try appendTo(StageEdit, &stage_edits, a, r.rel, .{ .hash = r.hash, .loc = i, .item = item });
         if (loc.stage_refs.len > 0) stage_edited[i] = true;
@@ -295,6 +298,8 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     // Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
     // area (matchKeepAwayAreasToChests)
     var chest_spots: std.ArrayList(ChestSpot) = .empty;
+    // Potsanity: the save keys of the pots holding a random item (patchActor's .pot case)
+    var pot_keys = PotSaveKeys{};
     for (try sortedKeys(std.ArrayList(StageEdit), a, &stage_edits)) |rel| {
         const edits = stage_edits.get(rel).?.items;
         // one stage file at a time: its tree (often tens of MB) is freed before the next one is parsed
@@ -309,7 +314,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
                 for (edits) |edit| {
                     if (edit.hash != h) continue;
                     hits += 1;
-                    try patchActor(s, a, world, plan, &cloner, &shop_presences, &stand_in_needs, actor, edit, quick_vanilla[edit.loc], refills, progress);
+                    try patchActor(s, a, world, plan, &cloner, &shop_presences, &stand_in_needs, &pot_keys, actor, edit, quick_vanilla[edit.loc], refills, progress);
                     if (st.flag(.chest_size_matches) and world.locations.items[edit.loc].kind == .chest) try matchChestOpeningToSize(s, actor);
                 }
             }
@@ -320,19 +325,18 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         try patches.emitZs(rel, orig, try byml.dumpDefault(s, .{ .dict = root }));
         patches.endStep();
     }
-    // Potsanity: the pots holding a random item keep their save key for good once broken, as a rupee's
-    // (pickups.oneTimePot says why)
-    {
-        var pot_keys: std.ArrayList(u64) = .empty;
-        var edit_lists = stage_edits.valueIterator();
-        while (edit_lists.next()) |list| for (list.items) |edit| {
-            if (world.locations.items[edit.loc].kind == .pot and !edit.resize_only) pot_keys.append(a, edit.hash) catch return error.OutOfMemory;
-        };
-        if (pot_keys.items.len > 0) {
-            const made = try gamedata.makeObjectKeysPermanent(world, &patches, pot_keys.items, progress);
-            progress.log("Potsanity: {d} pots with an item stay broken once broken", .{made});
-            patches.endStep();
-        }
+    // Potsanity: the pots holding items come back each time their area is entered again; the pickups lying in a pot's
+    // place stay gone for good once taken (gamedata.changePotKeyResets says why)
+    if (pot_keys.coming_back.items.len > 0 or pot_keys.replaced_by_item.items.len > 0) {
+        const changed = try gamedata.changePotKeyResets(world, &patches, pot_keys.replaced_by_item.items, pot_keys.coming_back.items, progress);
+        progress.log("Potsanity: {d} pots come back on every visit ({d} of them only until their item is owned), {d} items lie in a pot's place", .{ changed.made_area_entry, pot_keys.until_owned, changed.made_permanent });
+        patches.endStep();
+    }
+    // Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
+    if (pot_keys.fountain_fairies.items.len > 0) {
+        const fairy_keys = try gamedata.fountainFairyKeysKeptForGood(world, &patches, pot_keys.fountain_fairies.items, progress);
+        progress.log("Fountain fairies: {d} flying items, stay gone once taken ({d} save keys kept for good, {d} added)", .{ pot_keys.fountain_fairies.items.len, fairy_keys.made_permanent, fairy_keys.added });
+        patches.endStep();
     }
     if (chest_spots.items.len > 0) {
         const moved = try matchKeepAwayAreasToChests(a, &patches, world, chest_spots.items);
@@ -371,6 +375,12 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     // (after the item and Skulltula edits of the same stage files)
     if (try longshot_vines.patch(world, &patches, progress) > 0) progress.log("Lake Hylia tree: the vines take the Longshot once it is owned", .{});
     patches.endStep();
+    // Randomize Enemies (and Enemy Size): after every other edit of the stage files, so it reads their latest versions.
+    // Its own random streams: no item moves (enemies.zig's comment has the safety rules).
+    if (st.flag(.randomize_enemies)) {
+        const enemy_totals = try enemies.patch(world, &patches, plan.seed_key, true, st.flag(.randomize_enemy_size), progress);
+        progress.log("Enemies: {d} of {d} free-standing enemies changed, {d} resized, in {d} stage files", .{ enemy_totals.swapped, enemy_totals.free_standing, enemy_totals.resized, enemy_totals.stage_files });
+    }
     if (st.is(.maps_compasses, "own") or st.is(.boss_keys, "own")) {
         // a map, compass or boss key can end up in a small chest, whose opening didn't credit the dungeon
         _ = try qol.patchSmallChestDungeonItems(&patches, progress);
@@ -488,7 +498,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     if (st.flag(.skip_deku_talk) and !st.is(.open_forest, "open")) flow_edits.append(a, .{ .what = "Skip the Great Deku Tree's Talk", .rel = faststart.mido_flow, .kind = .deku_meeting }) catch return error.OutOfMemory;
     if (st.flag(.quick_chests)) flow_edits.append(a, .{ .what = "Chests Without Cutscene", .rel = faststart.chest_flow, .kind = .quick_chest }) catch return error.OutOfMemory;
     if (st.flag(.skip_epona_race)) flow_edits.append(a, .{ .what = "Skip Epona Race", .rel = faststart.epona_song_flow, .kind = .epona }) catch return error.OutOfMemory;
-    const dig_spot_gifts = try dampeDigSpotGifts(a, world, plan, &cloner, locs, placed, progress);
+    const dig_spot_gifts = try dampeDigSpotGifts(a, world, plan, locs, placed, progress);
     patches.endStep();
     if (dig_spot_gifts.len > 0) progress.log("Shuffle Dampe's Dig Spots: {d} dig spots give their items on the first dig", .{dig_spot_gifts.len});
     for (flow_edits.items) |fe| {
@@ -563,6 +573,9 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     if (st.flag(.skip_story_scenes)) {
         // after the item edits: a skipped scene's item (read from the patched scene) is the randomized one
         try storyskip.patchStoryScenes(world, &patches, progress, &storyskip.skips, "Skip Cutscenes", false);
+        patches.endStep();
+        // the song scenes a stage trigger starts itself (Sheik's Requiem of Spirit)
+        try storyskip.patchStandaloneSongScenes(world, &patches, progress);
         patches.endStep();
         // after the DoorOfTime skips: the first pull no longer stops in the Chamber of Sages as child
         try storyskip.patchFirstTripToAdult(world, &patches, progress);
@@ -1133,6 +1146,8 @@ fn patchActor(
     shop_presences: *std.ArrayList(gamedata.ShopPresence),
     /// the stand-in items of the progressive copies on shelves (progressive_pickups.zig)
     stand_in_needs: *const progressive_pickups.Needs,
+    /// Potsanity: the save keys of the pots holding items, changed after the stage files
+    pot_keys: *PotSaveKeys,
     actor: *byml.Dict,
     edit: StageEdit,
     quick_vanilla: bool,
@@ -1255,17 +1270,59 @@ fn patchActor(
             try actor.put(a, "Presence", .{ .dict = presence });
         },
         .pot => {
-            // Potsanity: the pot that doesn't come back once broken (pickups.oneTimePot says why), dropping
-            // the item as a world pickup, which falls to the ground like a rupee and is collected by walking into it
-            // (pickups.potDropActor, which also rests its model on the floor; a token-based pickup floated where the
-            // pot broke, test report FEAT086POTK). The
-            // pot's drop table goes: it would drop its hearts or rupees next to the item.
+            // Potsanity, by item (0.8.7, the player's choice after a pot thrown into water, lava or off the map took
+            // its item with it): an item there is one of stays in its pot, which comes back until the item is owned;
+            // junk stays in its pot, which comes back on every visit as a plain pot does; any other item (a Piece of
+            // Heart, a token, a key, a bottle) lies in the pot's place instead of the pot. Why not those in a pot:
+            // what a pot drops keeps no save flag of its own, and owning a Piece of Heart, a token or a key doesn't say
+            // which copy was picked up, so a pot that came back would hand those out again on every visit.
             const dyn = try actor.ensureDict(a, "Dynamic");
             const world_actor = if (fill.progressiveChainOf(plan, item)) |line| line.ground_pickup_item else try requireActor(a, world, item, .world, progress);
-            try dyn.put(a, "Drop__DropActor", .{ .string = try cloner.potDropActor(world_actor) });
+            // the pot's drop table goes: it would drop its hearts or rupees next to the item
             _ = dyn.remove("Drop__DropTable");
-            if (try cloner.oneTimePot(actor.getString("Gyaml") orelse "")) |pot| try actor.put(a, "Gyaml", .{ .string = pot });
-            try markPotHoldingRandomItem(a, actor);
+            const owned_flag = try potOwnedOnceFlag(a, plan, actor, item);
+            if (owned_flag != null or plan.isJunk(item)) {
+                // The pot drops the item as a world pickup, which falls to the ground like a rupee and is collected by
+                // walking into it (pickups.potDropActor, which also rests its model on the floor; a token-based pickup
+                // floated where the pot broke, test report FEAT086POTK). The pot stays the game's own and comes back
+                // each time its area is entered again (its save key resets as an enemy's,
+                // gamedata.changePotKeyResets), dropping its item again; one holding an item there is one of is gone
+                // once the item is owned (its Presence), so it can't be had twice.
+                try dyn.put(a, "Drop__DropActor", .{ .string = try cloner.potDropActor(world_actor) });
+                if (owned_flag) |flag| {
+                    const presence = try byml.Dict.create(a);
+                    try presence.put(a, "FlagName", .{ .string = flag });
+                    try presence.put(a, "IsCheckLazy", .{ .bool = false });
+                    try presence.put(a, "IsNegation", .{ .bool = true });
+                    try actor.put(a, "Presence", .{ .dict = presence });
+                    pot_keys.until_owned += 1;
+                }
+                try markPotHoldingRandomItem(a, actor);
+                pot_keys.coming_back.append(keep, edit.hash) catch return error.OutOfMemory;
+            } else {
+                // The item lies in the pot's place, as a freestanding item does: a walk-over pickup (pickups.worldActor)
+                // resting on the floor where the pot's bottom was, saved under the pot's own save key, made permanent
+                // (gamedata.changePotKeyResets), so it stays gone once taken. The Checklist tab follows that key as it
+                // did the pot's.
+                _ = dyn.remove("Drop__DropActor");
+                const placed_actor = try cloner.worldActor(world_actor, true);
+                try restOnOriginalModelBottom(a, cloner, actor, placed_actor, 1.0, null);
+                try actor.put(a, "Gyaml", .{ .string = placed_actor });
+                pot_keys.replaced_by_item.append(keep, edit.hash) catch return error.OutOfMemory;
+            }
+        },
+        .fairy => {
+            // Shuffle Fountain Fairies: the fairy becomes its item flying about as the fairy did (pickups.fairyActor:
+            // a copy of the fairy that shows the item and gives it when touched), where the fairy was. The fountain's
+            // logic module creates and deletes its fairies by placement (ActorLogicSimpleActor Logic_Create /
+            // Logic_Delete), whatever actor the placement holds, so the item appears when the fairies would (the
+            // Colossus oasis after the Song of Storms, a grotto on entering it). A progressive item is its line's own
+            // pickup item, whose item get hands over the next tier (progressive_pickups.zig). Not tested in-game yet.
+            const event_actor = if (fill.progressiveChainOf(plan, item)) |line| line.ground_pickup_item else try requireActor(a, world, item, .event, progress);
+            try actor.put(a, "Gyaml", .{ .string = try cloner.fairyActor(event_actor) });
+            // its save key, kept for good once set (or added: the grottos' fairies had none), so the item stays gone
+            // once taken and the save shows it taken (gamedata.fountainFairyKeysKeptForGood)
+            pot_keys.fountain_fairies.append(keep, edit.hash) catch return error.OutOfMemory;
         },
         .gs => {
             // a token-based pickup: floats like a token, is collected by touch, and sets the Skulltula's save flag when
@@ -1287,6 +1344,34 @@ fn patchActor(
     }
 }
 
+/// Potsanity: the save keys (placement hashes) of the pots holding a random item.
+const PotSaveKeys = struct {
+    /// pots that come back on entering their area again (junk on every visit, an item there is one of until owned)
+    coming_back: std.ArrayList(u64) = .empty,
+    /// how many of those are gone once their item is owned (potOwnedOnceFlag)
+    until_owned: usize = 0,
+    /// pots replaced by their item, which stays gone for good once taken
+    replaced_by_item: std.ArrayList(u64) = .empty,
+    /// Shuffle Fountain Fairies (the same kind of save key edit): every fairy replaced by its item, whose save key
+    /// is kept for good (or added, for the fairies that had none)
+    fountain_fairies: std.ArrayList(u64) = .empty,
+};
+
+/// Potsanity: the flag ("IsGet.<actor>") that hides a pot holding `item` once the item is owned (Plan.ownedOnceActor);
+/// null for any other item. A pot shown under a story condition of its own (its placement's Presence; two in the game)
+/// keeps that condition.
+fn potOwnedOnceFlag(a: Allocator, plan: *fill.Plan, actor: *const byml.Dict, item: ItemId) PatchError!?[]const u8 {
+    if (actor.get("Presence") != null) return null;
+    const owned_once_actor = plan.ownedOnceActor(item) catch |err| switch (err) {
+        // why: ownedOnceActor only reads the finished plan, which places nothing, so a failed placement can't come
+        // from it; reported as unexpected should that ever change
+        error.PlacementFailed => return error.NotAsExpected,
+        else => |other| return other,
+    };
+    const owned_actor = owned_once_actor orelse return null;
+    return std.fmt.allocPrint(a, "IsGet.{s}", .{owned_actor}) catch return error.OutOfMemory;
+}
+
 /// How much bigger a pot holding a random item is than its plain neighbours (Potsanity's tell). Why a size and not
 /// the asked-for yellow tint: a pot placement has no colour parameter (its blackboard holds only its drop; the one
 /// colour parameter in the stage files, OverwriteColorType, is the horses'), its model has none either (ModelInfo
@@ -1304,9 +1389,13 @@ fn markPotHoldingRandomItem(a: Allocator, actor: *byml.Dict) PatchError!void {
 
 /// Shuffle Dampe's Dig Spots: each dig spot check's item, as the tour's flow edit hands it over
 /// (qol.dampePrizeAtShieldGrave); none when the setting is off.
-/// Each spot's item also gets an actor in its model for Dampe to bring up out of the hole (pickups.digSpotPrize),
-/// listed among the actors he holds.
-fn dampeDigSpotGifts(a: Allocator, world: *World, plan: *fill.Plan, cloner: *pickups.PickupCloner, locs: []const world_mod.Location, placed: []const ?ItemId, progress: *Progress) PatchError![]const qol.DigSpotGift {
+/// The spots bring nothing up out of the hole: the dig is the game's "nothing found" dig, then the item is handed over.
+/// Why: giving Dampe an actor in each spot's item's model to bring up (pickups.digSpotPrize, listed among the actors he
+/// holds by qol.dampeHeldPrizes) kept Dampe himself from appearing in the Graveyard at all, even with his AI left as
+/// the game's (test reports 0.8.7: FIX087DAMPEHEART and DIAG087DAMPENOAI without him, FIX087DAMPEPOH with his held
+/// actors unchanged and him there). The Piece of Heart spot's prize still rises in its item's model (its own actor,
+/// dressed in place: writePatches).
+fn dampeDigSpotGifts(a: Allocator, world: *World, plan: *fill.Plan, locs: []const world_mod.Location, placed: []const ?ItemId, progress: *Progress) PatchError![]const qol.DigSpotGift {
     var gifts: std.ArrayList(qol.DigSpotGift) = .empty;
     if (!plan.st.flag(.shuffle_dampe_dig_spots)) return gifts.items;
     for (locs, 0..) |l, i| {
@@ -1320,13 +1409,8 @@ fn dampeDigSpotGifts(a: Allocator, world: *World, plan: *fill.Plan, cloner: *pic
         if (std.mem.startsWith(u8, actor, "Item_Dungeon_")) {
             return progress.fail(error.NotAsExpected, "{s} can't give {s}: it only counts inside its dungeon", .{ l.name, actor });
         }
-        const model_actor = try requireActor(a, world, item, .world, progress);
-        const shown = try cloner.digSpotPrize(spot.prize_actor, qol.dampe_dig_prize_actor, model_actor);
-        gifts.append(a, .{ .soil = spot.soil, .dug_flag = spot.dug_flag, .actor = actor, .prize_actor = if (shown) spot.prize_actor else null }) catch return error.OutOfMemory;
+        gifts.append(a, .{ .soil = spot.soil, .dug_flag = spot.dug_flag, .actor = actor, .prize_actor = null }) catch return error.OutOfMemory;
     }
-    var prize_actors: std.ArrayList([]const u8) = .empty;
-    for (gifts.items) |g| if (g.prize_actor) |p| prize_actors.append(a, p) catch return error.OutOfMemory;
-    if (prize_actors.items.len > 0) try cloner.addHeldActors(qol.dampe_actor, try qol.dampeHeldPrizes(a, prize_actors.items), qol.dampe_brings_up_by_name);
     return gifts.items;
 }
 

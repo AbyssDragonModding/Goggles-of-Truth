@@ -1,0 +1,31 @@
+# 0.8.7 fix, Sheik's song scenes (Skip Cutscenes), one spot: "Sheik at Temple" (Prelude of Light).
+# The game starts this scene when adult Link walks into the hall before the Master Sword's room in the Temple of Time
+# while the Forest sage quest is complete (owning the Forest Medallion isn't enough). This seed marks that quest
+# complete (and the first trip to adult made) and starts adult Link in that hall, a few steps from the trigger.
+# Check:
+# - walk toward the Master Sword's room: the screen fades (to white, as the scene does) and the Piece of Heart's
+#   window opens; no Sheik scene, no song lesson,
+# - Sheik is gone from the temple afterwards, and walking back through the hall doesn't play it again,
+# - the Prelude of Light isn't owned (pause menu, Checklist tracker).
+name = "FIX087PREL"
+seed = "FIX087PRE1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+logic_rules = "none"
+shuffle_songs = "anywhere"
+
+[place]
+"Sheik at Temple" = "Piece of Heart"
+
+[start]
+age = "adult"
+scene = "Market_Adult"
+start_spot = "LightPrelude"
+time = 10
+items = ["Ocarina of Time"]
+
+[quests]
+AllSage = "Step01"
+SageOfForest = "Complete"

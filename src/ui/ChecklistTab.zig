@@ -7,9 +7,10 @@
 //! - Update: `update` takes a `Message` (a check double-clicked, a tracker button clicked, the notes edited, a
 //!   reload, the tab opened, a new scan), changes the model and saves it to checklist.toml in the seed's folder.
 //!   The notes are saved once typing has paused for a second (the timer), not on every key.
-//! - Track save: with the switch on, the timer looks at the game's newest save of the seed once a second; when the
-//!   game has written it again, it is read (platform/gamesave.zig) and what it holds is marked
-//!   (SeedChecklist.applyGameSave).
+//! - Track save: with the switch on, the timer looks at the seed's saves once a second (gamesave.SaveWatcher: every
+//!   slot, each read once the game has finished writing it) and marks what they hold (SeedChecklist.applyGameSave).
+//!   It never switches itself off: a save or checklist.toml that can't be read now is read again at the next look,
+//!   and a failure goes to the error log (core/error_context.zig) and the seed line.
 //! - View: `showAll` writes the model into the page's widgets: one list row per area heading and per check (the
 //!   rows are the only part made at run time), the seed line, the notes and each tracker icon.
 //! - Tracker icons: each entry is a Custom widget of checklist.xml that draws the game's icon of its tier (gray while
@@ -114,12 +115,21 @@ notes_unsaved: bool = false,
 notes_quiet_ticks: u32 = 0,
 /// the check list shows only the areas whose name holds this text (any case); empty shows all. Owned.
 area_filter: std.ArrayList(u8) = .empty,
-/// Track save: the save last read (its path in `save_path_buffer`) and when the game wrote it; timer ticks since the
-/// last look
-save_path_buffer: [1024]u8 = undefined,
-save_path_len: usize = 0,
-save_mtime: ?i96 = null,
+/// Track save: which of the game's saves were read and when they were written; timer ticks since the last look
+save_watcher: engine.gamesave.SaveWatcher,
 save_ticks: u32 = 0,
+/// looks since the tab was made (for the retry of a seed that couldn't be loaded)
+save_looks: u32 = 0,
+/// a save couldn't be read: the seed line says so until a save is read again
+save_unreadable: bool = false,
+/// checklist.toml couldn't be written: written again at the next look
+progress_write_failed: bool = false,
+/// checklist.toml (written by the overlay) couldn't be read at this modification time: written down once, read
+/// again when it changes
+unreadable_progress_mtime: ?i96 = null,
+/// the last failure to load a seed written to the error log (hash of its folder and error), so a retry every few
+/// seconds doesn't write it again
+logged_load_failure: u64 = 0,
 /// what the seed line says about Track save: a literal, or text in `save_status_buffer`
 save_status: []const u8 = "",
 save_status_buffer: [256]u8 = undefined,
@@ -134,6 +144,9 @@ icon_textures: std.StringHashMapUnmanaged(?r.Texture) = .empty,
 
 /// Timer ticks (0.1 s each) between two looks at the game's save.
 const save_check_interval_ticks = 10;
+
+/// Looks (of `save_check_interval_ticks`) between two tries at loading the seed when it couldn't be loaded.
+const looks_per_seed_load_retry = 5;
 
 /// Timer ticks (0.1 s each) of no typing before edited notes are saved.
 const notes_save_delay_ticks = 10;
@@ -156,6 +169,7 @@ pub fn init(gpa: Allocator, root: r.Widget) App.AppError!ChecklistTab {
         .icon_size_label = try App.find(root, r.Label, "cl_icon_size_lab"),
         .overlay_status_label = try App.find(root, r.Label, "cl_overlay_status_lab"),
         .location_area_arena = std.heap.ArenaAllocator.init(gpa),
+        .save_watcher = engine.gamesave.SaveWatcher.init(gpa),
     };
 }
 
@@ -171,6 +185,7 @@ pub fn deinit(self: *ChecklistTab) void {
     self.rows.deinit(self.gpa);
     self.area_filter.deinit(self.gpa);
     self.location_area_arena.deinit();
+    self.save_watcher.deinit();
     self.forgetIconTextures();
     self.icon_textures.deinit(self.gpa);
 }
@@ -271,6 +286,9 @@ pub fn update(app: *App, message: Message) void {
             self.save_ticks += 1;
             if (self.save_ticks >= save_check_interval_ticks) {
                 self.save_ticks = 0;
+                self.save_looks +%= 1;
+                if (self.checklist == null and self.save_looks % looks_per_seed_load_retry == 0) self.retryLoadingSeed(app);
+                if (self.progress_write_failed) self.saveProgress(app);
                 self.followProgressWrittenByOverlay(app);
                 self.followGameSave(app, false);
             }
@@ -303,7 +321,7 @@ pub fn update(app: *App, message: Message) void {
             };
             checklist.track_save = on;
             self.saveProgress(app);
-            self.save_mtime = null;
+            self.save_watcher.forget();
             self.save_status = "";
             if (on) {
                 self.scanOnceForAreas(app);
@@ -380,7 +398,12 @@ fn installOverlay(self: *ChecklistTab, app: *App) void {
     var scratch = std.heap.ArenaAllocator.init(self.gpa);
     defer scratch.deinit();
     const s = scratch.allocator();
-    const report = engine.overlayinstall.install(s, &app.env, app.out_path) catch |err| {
+    const launch_paths = engine.launcher.LaunchPaths{
+        .longshot = app.longshot_path,
+        .emulator = app.emulator_path,
+        .emulator_game = app.emulator_game_path,
+    };
+    const report = engine.overlayinstall.install(s, &app.env, app.out_path, launch_paths) catch |err| {
         self.overlay_status_label.setText(app.fmtZ("Not installed: {s}", .{engine.error_messages.plainMessageFor(err).what_happened}));
         const context = engine.ErrorContext.make(err, "Checklist overlay", @src()).withDetail(app.fmtZ("Output folder: {s}", .{app.out_path}));
         app.reportError("Couldn't install the in-game overlay (it only works with Longshot or Triforce)", context);
@@ -388,26 +411,68 @@ fn installOverlay(self: *ChecklistTab, app: *App) void {
     };
     const game_folder = if (report.game_folders.len > 0) report.game_folders[0] else "";
     const more_folders: []const u8 = if (report.game_folders.len > 1) app.fmtZ(" (and {d} more builds of this version)", .{report.game_folders.len - 1}) else "";
-    self.overlay_status_label.setText(app.fmtZ("Installed for {s} in {s}{s}. Start the game and press Home. Only works with Longshot or Triforce.", .{
-        report.kind.displayName(), game_folder, more_folders,
+    // Linux: the game only gets the overlay when it's started a certain way (overlayinstall.zig says why)
+    const how_to_start: []const u8 = if (engine.host.host_system != .other_unix)
+        "Start the game and press Home."
+    else if (report.start_script.len > 0)
+        app.fmtZ("Start the game with Launch Game here, with \"{s} with the Goggles of Truth overlay\" in your apps menu, or with {s}. Then press Home. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %command%", .{ report.kind.displayName(), report.start_script })
+    else
+        "Start the game with Launch Game here, or with GOGGLES_OVERLAY=1 in front of its command. Then press Home.";
+    self.overlay_status_label.setText(app.fmtZ("Installed for {s} in {s}{s}. {s} Only works with Longshot or Triforce.", .{
+        report.kind.displayName(), game_folder, more_folders, how_to_start,
     }));
-    app.writeFmt("Checklist: the in-game overlay was installed for {s} in {s}{s}. In the game, Home shows and hides it (Longshot and Triforce only).", .{ report.kind.displayName(), game_folder, more_folders });
+    app.writeFmt("Checklist: the in-game overlay was installed for {s} in {s}{s}. {s} (Longshot and Triforce only)", .{ report.kind.displayName(), game_folder, more_folders, how_to_start });
     // the overlay sorts the checks by the scan's areas: scanned once now if it never was
     self.scanOnceForAreas(app);
 }
 
 /// When checklist.toml was written by someone else since the tab last read or wrote it (the in-game overlay), the
-/// seed is read again, so both show the same. Not while notes typed here are waiting to be saved.
+/// seed is read again, so both show the same. Not while notes typed here are waiting to be saved, nor while this
+/// tab's own write is waiting to be tried again. When the file can't be read right now, the checklist shown stays
+/// (it is never started over here) and the next look tries again.
 fn followProgressWrittenByOverlay(self: *ChecklistTab, app: *App) void {
-    if (self.notes_unsaved) return;
-    const checklist = self.checklist orelse return;
+    if (self.notes_unsaved or self.progress_write_failed) return;
+    const checklist = self.activeChecklist() orelse return;
     var buffer: [2048]u8 = undefined;
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
     const path = engine.fs.join(fixed.allocator(), &.{ checklist.seed_folder, seedchecklist.progress_file_name }) catch return;
     const mtime = app.env.fs.mtime(path);
     if (std.meta.eql(mtime, self.known_progress_mtime)) return;
-    self.loadActiveSeed(app);
+
+    const areas: ?*const seedchecklist.LocationAreas = if (self.location_areas) |*known| known else null;
+    var reloaded = SeedChecklist.loadFromSeedFolder(self.gpa, app.env.fs, checklist.seed_folder, areas) catch |err| {
+        self.noteUnreadableProgress(app, mtime, err, checklist.seed_folder);
+        return;
+    };
+    const progress_read = reloaded.loadProgress(app.env.fs) catch false;
+    if (!progress_read) {
+        reloaded.deinit();
+        self.noteUnreadableProgress(app, mtime, error.ChecklistProgressUnreadable, path);
+        return;
+    }
+    checklist.deinit();
+    self.checklist = reloaded;
+    self.known_progress_mtime = mtime;
+    self.unreadable_progress_mtime = null;
+    // the overlay's file may lack what this tab took from the game's saves meanwhile: they are applied again
+    self.save_watcher.forget();
     self.showAll(app);
+}
+
+/// checklist.toml (or the seed) couldn't be read again after the overlay wrote it: written to the error log once per
+/// change of the file; the tab keeps what it shows and tries again at the next look.
+fn noteUnreadableProgress(self: *ChecklistTab, app: *App, mtime: ?i96, err: anyerror, detail: []const u8) void {
+    if (std.meta.eql(mtime, self.unreadable_progress_mtime)) return;
+    self.unreadable_progress_mtime = mtime;
+    app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(app.fmtZ("{s}: the in-game overlay changed it and it can't be read right now; the tab keeps what it shows and reads it again when it changes", .{detail})));
+}
+
+/// The seed couldn't be loaded (or none was switched on): tried again every few seconds, so a file the game or the
+/// overlay had open for a moment doesn't leave the tab without a checklist (and Track save stopped) for good.
+fn retryLoadingSeed(self: *ChecklistTab, app: *App) void {
+    if (activeSeedFolder(app, app.frameAllocator()) == null) return;
+    self.loadActiveSeed(app);
+    if (self.checklist != null) self.showAll(app);
 }
 
 /// Remembers checklist.toml's time now (after the tab read or wrote it).
@@ -419,12 +484,13 @@ fn rememberProgressTime(self: *ChecklistTab, app: *App) void {
     self.known_progress_mtime = app.env.fs.mtime(path);
 }
 
-/// Track save: when the switch is on and the game has written its newest save of the seed since the last look
-/// (or `force`), reads it and marks what it holds; saves and shows what changed. Says on the seed line what it
-/// follows.
+/// Track save: when the switch is on, reads every save of the seed the game finished writing since the last look
+/// (`force`: all of them again) and marks what they hold; saves and shows what changed. Says on the seed line what
+/// it follows. Nothing here switches Track save off: what fails is tried again at the next look.
 fn followGameSave(self: *ChecklistTab, app: *App, force: bool) void {
     const checklist = self.activeChecklist() orelse return;
     if (!checklist.track_save) return;
+    if (force) self.save_watcher.forget();
     var scratch = std.heap.ArenaAllocator.init(self.gpa);
     defer scratch.deinit();
     const s = scratch.allocator();
@@ -433,34 +499,30 @@ fn followGameSave(self: *ChecklistTab, app: *App, force: bool) void {
         self.setSaveStatus(app, "Track save: the output folder isn't a Longshot or emulator mods folder", .{});
         return;
     };
-    const save_file = (engine.gamesave.newestProgressFile(s, &app.env, target, engine.fs.basename(checklist.seed_folder)) catch null) orelse {
+    const now = std.Io.Timestamp.now(app.env.fs.io, .real).nanoseconds;
+    const found = self.save_watcher.look(s, &app.env, target, engine.fs.basename(checklist.seed_folder), now) catch |err| {
+        app.logError(engine.ErrorContext.make(err, "Checklist Track save", @src()).withDetail(checklist.seed_folder));
+        return;
+    };
+    const slot_name = found.newest_slot_name orelse {
         self.setSaveStatus(app, "Track save: no save of this seed yet", .{});
         return;
     };
-    const same_file = std.mem.eql(u8, save_file.path, self.save_path_buffer[0..self.save_path_len]);
-    if (!force and same_file and self.save_mtime == save_file.mtime) return;
-
-    const bytes = app.env.fs.readAll(s, save_file.path) catch {
-        // the game may be writing it right now: the next look tries again
-        return;
-    };
-    var save = engine.gamesave.GameSave.parse(s, bytes) catch {
-        self.setSaveStatus(app, "Track save: {s} couldn't be read", .{engine.fs.basename(engine.fs.dirname(save_file.path))});
-        return;
-    };
-    defer save.deinit(s);
-    if (save_file.path.len <= self.save_path_buffer.len) {
-        @memcpy(self.save_path_buffer[0..save_file.path.len], save_file.path);
-        self.save_path_len = save_file.path.len;
+    if (found.unreadable_path) |path| {
+        self.save_unreadable = true;
+        app.logError(engine.ErrorContext.make(error.NotAGameSave, "Checklist Track save", @src()).withDetail(app.fmtZ("{s} isn't a save Track save can read; it is read again when the game writes it again", .{path})));
+    } else if (found.written_saves.len > 0) {
+        self.save_unreadable = false;
     }
-    self.save_mtime = save_file.mtime;
 
     const keys: ?*const seedchecklist.CheckObjectKeys = if (self.check_object_keys) |*known| known else null;
     const levels_before = checklist.tracker_levels;
-    const newly_done = checklist.applyGameSave(&save, keys);
+    var newly_done: usize = 0;
+    for (found.written_saves) |*written| newly_done += checklist.applyGameSave(&written.save, keys);
     const tracker_changed = !std.mem.eql(u8, &levels_before, &checklist.tracker_levels);
-    const slot_name = engine.fs.basename(engine.fs.dirname(save_file.path));
-    if (keys == null) {
+    if (self.save_unreadable) {
+        self.setSaveStatus(app, "Track save: following {s} (a save couldn't be read, see the error log; it's read again when the game saves)", .{slot_name});
+    } else if (keys == null) {
         self.setSaveStatus(app, "Track save: following {s} (scan the game to mark ground items, Skulltulas and chests too)", .{slot_name});
     } else {
         self.setSaveStatus(app, "Track save: following {s}", .{slot_name});
@@ -497,8 +559,13 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
     const areas: ?*const seedchecklist.LocationAreas = if (self.location_areas) |*known| known else null;
     var checklist = SeedChecklist.loadFromSeedFolder(self.gpa, app.env.fs, folder, areas) catch |err| {
         const seed_name = engine.fs.basename(folder);
-        // a seed made without a spoiler log is no error (the tab says what to do); the others are written down
-        if (err != error.SpoilerMissing) app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(folder));
+        // a seed made without a spoiler log is no error (the tab says what to do); the others are written down, once
+        // per seed and error (the timer tries again every few seconds)
+        const failure = std.hash.Wyhash.hash(@intFromError(err), folder);
+        if (err != error.SpoilerMissing and failure != self.logged_load_failure) {
+            self.logged_load_failure = failure;
+            app.logError(engine.ErrorContext.make(err, "Checklist", @src()).withDetail(folder));
+        }
         // the seed line keeps the text, so it goes in the tab's own buffer (a seed name too long for it is cut)
         self.problem = switch (err) {
             error.SpoilerMissing => std.fmt.bufPrint(&self.problem_buffer, "{s} has no spoiler log (spoiler.json): make the seed again (Rebuild Seed) to use the checklist.", .{seed_name}) catch "This seed has no spoiler log (spoiler.json).",
@@ -514,7 +581,10 @@ fn loadActiveSeed(self: *ChecklistTab, app: *App) void {
     if (!progress_read) app.writeFmt("Checklist: {s} couldn't be read; starting this seed's checklist over (the file is replaced on the next change).", .{seedchecklist.progress_file_name});
     self.checklist = checklist;
     self.problem = "";
-    self.save_mtime = null;
+    self.logged_load_failure = 0;
+    self.unreadable_progress_mtime = null;
+    self.save_watcher.forget();
+    self.save_unreadable = false;
     self.save_status = "";
     self.rememberProgressTime(app);
     self.scanOnceForAreas(app);
@@ -528,10 +598,14 @@ fn scanOnceForAreas(self: *ChecklistTab, app: *App) void {
     if (app.startQuietScan()) app.write("Checklist: scanning the game to sort the checks into their areas...");
 }
 
+/// Writes checklist.toml. When it can't be written (the overlay or a virus scanner has it open for a moment), the
+/// timer writes it again at the next look, so nothing marked is lost.
 fn saveProgress(self: *ChecklistTab, app: *App) void {
     const checklist = self.activeChecklist() orelse return;
     defer self.rememberProgressTime(app);
-    checklist.saveProgress(app.env.fs) catch |err| {
+    self.progress_write_failed = false;
+    checklist.saveProgress(app.env.fs, .window) catch |err| {
+        self.progress_write_failed = true;
         const context = engine.ErrorContext.make(err, "Checklist", @src()).withDetail(app.fmtZ("{s} couldn't be saved in {s}: your checklist progress since the last save will be lost.", .{ seedchecklist.progress_file_name, checklist.seed_folder }));
         // saved after every change: the box comes once per seed, the log gets every time
         if (self.save_warned) return app.logError(context);

@@ -815,7 +815,7 @@ fn lessString(_: void, x: []const u8, y: []const u8) bool {
 // is always at that one spot. The spot is read from the dig's own preparation switch (Event433,
 // EventQueryMiniGameDiggingHoleFindNearPoint), whose case for Soil_BigHit_B is the dug spot's number.
 pub const dampe_flow = "Event/EventFlow/Npc_Hylia_Dampe_001.bfevfl.zs";
-pub const dampe_tour_location = "Graveyard Dampe Gravedigging Tour";
+pub const dampe_tour_location = world_mod.dampe_tour_location;
 // The prize the dig brings up out of the hole (EventMiniGameDiggingHoleAdventActor, asked for as Obj_Heart_Piece) can
 // only be an actor Dampé holds (his ActorHolderParam: the rupees, a rock and this one), and it plays its own rise out
 // of the hole (ASInfo AutoPlayASName Act_Dig). Two tries with the placed item's own actors there showed nothing until

@@ -1,0 +1,32 @@
+# 0.8.7 check: Dampé's tour with Shuffle Dampe's Dig Spots OFF. Only the Piece of Heart spot in front of the Hylian
+# Shield grave holds a random item (here the Hookshot); every other spot digs up rupees as in the game. The control for
+# bugfix_087_dampe_heart_spot (Dig Spots on, where Dampé didn't show up in-game).
+# Start: child Link at night in the Graveyard with a Giant's Wallet and 500 rupees.
+# Check:
+# - Dampé is standing in the Graveyard and offers the tour,
+# - his dig in front of the Hylian Shield grave brings up and gives the Hookshot.
+name = "FIX087DAMPEPOH"
+seed = "FIX087DP1"
+
+[settings]
+random_start_items = "off"
+shuffle_npc = true
+shuffle_dampe_dig_spots = false
+# only Dampé's changes: no enemies changed in the Graveyard, no fountain fairy items, no game code patch
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+bunny_hood_speed_boost = "off"
+
+[place]
+"Graveyard Dampe Gravedigging Tour" = "Hookshot"
+
+[start]
+age = "child"
+scene = "Graveyard"
+start_spot = "Front"
+time = 21
+items = ["Giant's Wallet"]
+
+[flags]
+"PlayerStatus.CurrentRupee" = 500

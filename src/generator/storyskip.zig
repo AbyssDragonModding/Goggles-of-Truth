@@ -66,10 +66,16 @@ pub const skips = [_]SkipList{
     // leaving Kokiri Forest after the Deku Tree: Saria's goodbye on the bridge and her Fairy Ocarina
     .{ .flow = "Goto_HyruleCastle", .scenes = &.{ "Dm_Kokiri_0150", "Dm_Kokiri_0155" } },
     // adult Temple of Time: Sheik's first talk, the sages' talks, Zelda's reveal and the Light Arrows
-    .{ .flow = "AllSage", .scenes = &.{
-        "Dm_TimeTemple_0050", "Dm_TimeTemple_0055", "Dm_SageRoom_0010", "Dm_TimeTemple_0090", "Dm_TimeTemple_0095",
-        "Dm_TimeTemple_0110", "Dm_TimeTemple_0115", "Dm_TimeTemple_0125", "Dm_TimeTemple_0130", "Dm_TimeTemple_0135",
-    } },
+    // and Sheik's Prelude of Light (Dm_MelodyGet_Shine, see sheik_song_scenes)
+    .{
+        .flow = "AllSage",
+        .scenes = &.{
+            "Dm_TimeTemple_0050", "Dm_TimeTemple_0055", "Dm_SageRoom_0010", "Dm_TimeTemple_0090", "Dm_TimeTemple_0095",
+            "Dm_TimeTemple_0110", "Dm_TimeTemple_0115", "Dm_TimeTemple_0125", "Dm_TimeTemple_0130", "Dm_TimeTemple_0135",
+            "Dm_MelodyGet_Shine",
+        },
+        .song_lessons = true,
+    },
     // after a boss: the sage's awakening talk (Dm_Awake_<sage>); the Deku Tree, Darunia and Ruto hand over the
     // stones; and the rest of each post-boss chain (each one a timeline or a talk-only flowchart).
     // The sage's reward scene (Dm_Awake_<sage>_Get) keeps playing: the boss's blue warp drops Link at the Chamber of
@@ -87,10 +93,11 @@ pub const skips = [_]SkipList{
         "Dm_Graveyard_0030",      "Dm_Kakariko_0025",       "Dm_SpiritTemple_0040",   "Dm_DesertColossus_0040",
     } },
     // before each adult temple: Sheik, Mido, Ruto and Nabooru (the Forest Temple elevator and the Shadow Temple boat,
-    // which move the dungeon itself, keep playing)
-    .{ .flow = "SageOfForest", .scenes = &.{ "Dm_LostWood_0021", "Dm_LostWood_0025" } },
-    .{ .flow = "SageOfFire", .scenes = &.{"Dm_FireTemple_0000"} },
-    .{ .flow = "SageOfWater", .scenes = &.{ "Dm_WaterTemple_0010", "Dm_WaterTemple_0015" } },
+    // which move the dungeon itself, keep playing); and Sheik's Minuet of Forest, Bolero of Fire and Serenade of
+    // Water (Dm_MelodyGet_Forest / _Fire / _Water, see sheik_song_scenes)
+    .{ .flow = "SageOfForest", .scenes = &.{ "Dm_LostWood_0021", "Dm_LostWood_0025", "Dm_MelodyGet_Forest" }, .song_lessons = true },
+    .{ .flow = "SageOfFire", .scenes = &.{ "Dm_FireTemple_0000", "Dm_MelodyGet_Fire" }, .song_lessons = true },
+    .{ .flow = "SageOfWater", .scenes = &.{ "Dm_WaterTemple_0010", "Dm_WaterTemple_0015", "Dm_MelodyGet_Water" }, .song_lessons = true },
     .{ .flow = "SageOfSpirit", .scenes = &.{
         "Dm_DesertColossus_0020", "Dm_DesertColossus_0025", "Dm_DesertColossus_0030", "Dm_SpiritTemple_0010",
         "Dm_SpiritTemple_0020",   "Dm_SpiritTemple_0030",   "Dm_TimeTemple_0086",     "Dm_TimeTemple_0087",
@@ -138,7 +145,14 @@ pub const area_skips = [_]SkipList{
         "Goto_IceCave", // Ice Cavern (SageOfWater Step03)
         "Goto_ShadowTemple", // Shadow Temple entrance (SageOfShadow MeetBoss)
         "Goto_GerudoTrainingGround", // Gerudo Training Ground (SubEvent_GetIceArrow)
-    } },
+        // not intros: the arrival in adult Kakariko once the Forest, Fire and Water sages are done
+        // (KakarikoVillage_Arrive, then the boot events KakarikoVillage_FlashbackScenes and
+        // KakarikoVillage_MelodyGet_Shadow): the burning village, the flashback, then Sheik's Nocturne of Shadow. Only
+        // the Nocturne was listed at first, so the village and the flashback still played (0.8.7 test FIX087NOCT).
+        "Dm_Kakariko_0030",
+        "Dm_Kakariko_0040",
+        "Dm_MelodyGet_Shadow",
+    }, .song_lessons = true },
     // Lon Lon Ranch: the entry also sets Malon's whereabouts flags
     .{ .flow = "Entry_LonLonRanch", .scenes = &.{"Dm_LonLon_0010"} },
     // inside Ganon's Castle, the first visit (the castle's LocationArea only exists once it has played)
@@ -169,6 +183,12 @@ const presentation_words = [_][]const u8{
     "InstrumentPlayer",
     // a rendering setting while the scene plays (PostProcessingActor in Dm_MelodyGet_Saria)
     "DynamicResolution",
+    // Link putting his sword and shield away before Sheik's song lessons (Player_Event in Dm_MelodyGet_Forest, _Fire,
+    // _Shine, _Spilit; IsWaitEnd: the scene waits for the animation)
+    "EventPlayerUnequip", "EventPlayerPutAway",
+    // the Desert Colossus' spawned enemies (Leevers) taken away while Sheik's Requiem of Spirit scene plays; they
+    // spawn again as usual afterwards (GameSystemActor in Dm_MelodyGet_Spilit)
+    "AutoPlacementMgrRequestDisappearAll",
 };
 
 fn isPresentation(action: []const u8) bool {
@@ -177,6 +197,55 @@ fn isPresentation(action: []const u8) bool {
 }
 
 const dropped_subflows = [_][]const u8{ "Common_Camera_Pln", "NaviEventCommon" };
+
+/// Calls a skipped scene may make to another flow's entry because they only feed lines (0.8.7, Sheik's song
+/// scenes): AllSage:MeetSheik_And_Gone sets AllSage_MeetSheik_And_Gone, which only AllSage:MelodyOfShine reads, and
+/// that entry only chooses Navi's and Sheik's lines in the Prelude of Light scene (decoded flows; dump search: no
+/// stage or logic file reads the flag). SageOfWater:Dm_MelodyGet_WaterAfter is Navi's talk after the Serenade of
+/// Water and the Water Temple quest's progress popup, which changes nothing.
+const LineOnlyCall = struct { flowchart: []const u8, entry_point: []const u8 };
+const dropped_line_only_calls = [_]LineOnlyCall{
+    .{ .flowchart = "AllSage", .entry_point = "MeetSheik_And_Gone" },
+    .{ .flowchart = "AllSage", .entry_point = "MelodyOfShine" },
+    .{ .flowchart = "SageOfWater", .entry_point = "Dm_MelodyGet_WaterAfter" },
+    // the Requiem of Spirit's lines; on one branch they set DoorOfTime_AfterAwakeInpa, which only AllSage's own
+    // Check_ShadowTempleStep reads, and that only chooses lines in these scenes
+    .{ .flowchart = "AllSage", .entry_point = "MelodyOfSpirit_01" },
+    .{ .flowchart = "AllSage", .entry_point = "MelodyOfSpirit_02" },
+};
+
+fn isDroppedLineOnlyCall(flowchart: []const u8, entry_point: []const u8) bool {
+    for (dropped_line_only_calls) |call| {
+        if (std.mem.eql(u8, call.flowchart, flowchart) and std.mem.eql(u8, call.entry_point, entry_point)) return true;
+    }
+    return false;
+}
+
+/// Save values a skipped scene may read and change because nothing but the scenes' own lines depends on them, so a
+/// skip leaves them as they are. AllSage_MeetSheikCount: how many of Sheik's song scenes have played; each one
+/// (Dm_MelodyGet_Forest / _Fire / _Water / _Spilit / _Shine) reads it only to choose Navi's reaction and adds 1 to it,
+/// and no other flow, stage or logic file reads it (dump search, 0.8.7).
+const scene_only_game_data = [_][]const u8{"AllSage_MeetSheikCount"};
+
+fn isSceneOnlyGameData(params: ?*const Container) bool {
+    const p = params orelse return false;
+    const name = p.getString("GameDataName") orelse return false;
+    return flows.contains(&scene_only_game_data, name);
+}
+
+/// Save values a skipped scene may branch on because the branch only chooses what is said (each scene's own save
+/// changes are its plain flags, which the skip copies whichever way it would have gone). Sheik's song scenes
+/// (0.8.7): the Serenade of Water's lines for whether King Zora gave his talk, the Prelude of Light's lines for which
+/// of the Fire and Water Temples are done.
+const line_choosing_game_data = [_][]const u8{
+    "SageOfWater_KingZora_adult_Talk_Event198", "SageOfFire_IsCompleted_Exp", "SageOfWater_IsCompleted_Exp",
+};
+
+fn isLineChoosingGameData(params: ?*const Container) bool {
+    const p = params orelse return false;
+    const name = p.getString("GameDataName") orelse return false;
+    return flows.contains(&line_choosing_game_data, name);
+}
 
 const SceneItem = union(enum) {
     /// a GetPouchContentByActorName call: the actor
@@ -219,7 +288,7 @@ fn sceneEffects(allocator: Allocator, doc: *evfl.Document, area_intro: bool, son
                     if (actor_name) |n| shown.append(allocator, n) catch return error.OutOfMemory;
                 } else if (song_lessons and std.mem.eql(u8, s.flowchart, song_lesson_flow) and std.mem.startsWith(u8, s.entry_point, song_lesson_entry_prefix)) {
                     // the lesson only plays the song (SkipList.song_lessons)
-                } else if (!flows.contains(&dropped_subflows, s.flowchart)) {
+                } else if (!flows.contains(&dropped_subflows, s.flowchart) and !isDroppedLineOnlyCall(s.flowchart, s.entry_point)) {
                     return progress.fail(error.NotAsExpected, "{s} calls {s}:{s}", .{ fc.name, s.flowchart, s.entry_point });
                 }
             },
@@ -230,14 +299,16 @@ fn sceneEffects(allocator: Allocator, doc: *evfl.Document, area_intro: bool, son
                 // a branch on owning an item only picks a line (Darunia: IsGet.Item_DinFire)
                 const name = if (s.params) |p| p.getString("GameDataName") orelse "" else "";
                 const owns = std.mem.eql(u8, what, "EventQueryIsGameDataBool") and std.mem.startsWith(u8, name, "IsGet.");
-                if ((std.mem.eql(u8, actor.name, "GameDataActor") and !owns) or std.mem.indexOf(u8, what, "Challenge") != null) {
+                if ((std.mem.eql(u8, actor.name, "GameDataActor") and !owns and !isSceneOnlyGameData(s.params) and !isLineChoosingGameData(s.params)) or std.mem.indexOf(u8, what, "Challenge") != null) {
                     return progress.fail(error.NotAsExpected, "{s} branches on {s}", .{ fc.name, what });
                 }
             },
             .action => |x| {
                 const actor = fc.actors.items[x.actor];
                 const what = actor.actions.items[x.action];
-                if (std.mem.eql(u8, actor.name, "GameDataActor")) {
+                if (std.mem.eql(u8, actor.name, "GameDataActor") and isSceneOnlyGameData(x.params)) {
+                    // only the scenes' own lines read it (scene_only_game_data)
+                } else if (std.mem.eql(u8, actor.name, "GameDataActor")) {
                     const p = x.params orelse return progress.fail(error.NotAsExpected, "{s}: {s} without parameters", .{ fc.name, what });
                     const value_true = if (p.get("Value")) |v| v == .bool and v.bool else false;
                     const index_ok = if (p.get("Index")) |v| Param.looseEql(v, .{ .int = -1 }) else true;
@@ -277,7 +348,29 @@ fn sceneEffects(allocator: Allocator, doc: *evfl.Document, area_intro: bool, son
     // an item window without a pouch add only shows something added before (the Master Sword): nothing to copy
     for (gifts.items) |g| items.append(allocator, .{ .gift = g.? }) catch return error.OutOfMemory;
     for (adds.items) |p| items.append(allocator, .{ .add = p }) catch return error.OutOfMemory;
-    return SceneEffects{ .items = items.items, .flags = flags.items };
+    const kept_flags = try withoutOtherSongsOwnedFlags(allocator, flags.items, gifts.items);
+    return SceneEffects{ .items = items.items, .flags = kept_flags };
+}
+
+const song_owned_flag_prefix = "IsGet.Item_Melody_";
+
+/// `flags` without a song's owned flag (IsGet.Item_Melody_*) unless the scene hands over that very song. Why: Sheik's
+/// Bolero of Fire scene sets IsGet.Item_Melody_FireBolero itself; with songs shuffled the spot's item is another
+/// one, and the skip copying that flag would show Bolero as owned (Checklist tab) without it.
+fn withoutOtherSongsOwnedFlags(allocator: Allocator, flags: []const []const u8, gifts: []const ?[]const u8) error{OutOfMemory}![][]const u8 {
+    var kept: std.ArrayList([]const u8) = .empty;
+    for (flags) |flag| {
+        if (std.mem.startsWith(u8, flag, song_owned_flag_prefix)) {
+            const song_actor = flag["IsGet.".len..];
+            var handed_over = false;
+            for (gifts) |gift| {
+                if (gift) |actor| handed_over = handed_over or std.mem.eql(u8, actor, song_actor);
+            }
+            if (!handed_over) continue;
+        }
+        try kept.append(allocator, flag);
+    }
+    return kept.items;
 }
 
 const Param = evfl.Param;
@@ -976,6 +1069,126 @@ fn emptyIntro(allocator: Allocator, world: *World, data: []const u8, progress: *
     return .{ .data = out, .flags = flags.items };
 }
 
+/// Song scenes a stage trigger starts itself, with no quest flow around them to replace the scene in: Sheik's
+/// Requiem of Spirit (DesertColossus' EventRequestActor requests Dm_MelodyGet_Spilit; the area's logic starts it
+/// until HavePlayedEvent.Dm_MelodyGet_Spilit is set). Their own first entry is cut down to what the scene leaves
+/// behind (songSceneCutToItsEffects). Before 0.8.7 they played in full with Skip Cutscenes on.
+pub const standalone_song_scenes = [_][]const u8{"Dm_MelodyGet_Spilit"};
+
+const StandaloneSkip = struct {
+    data: []u8,
+    flags: [][]const u8,
+    gift: ?[]const u8,
+};
+
+/// Song scene `data` (already patched: its gift is the spot's item) with its first entry doing only what the scene
+/// leaves behind, as a skipped scene in a quest flow does: the actors it sends offstage sent away
+/// (sendSceneActorsOffstage), its flags and its own played flag set, a fade-in (its first
+/// fade's colour, else black), then its one item handed over. Refused (error.NotAsExpected) like any skipped scene
+/// when it does more than talk, animate and hand over one item (sceneEffects).
+fn songSceneCutToItsEffects(allocator: Allocator, world: *World, data: []const u8, progress: *Progress) PatchError!StandaloneSkip {
+    var doc = try flows.readFlow(allocator, data, "song scene", progress);
+    const fc = doc.flowchart orelse return progress.fail(error.NotAsExpected, "no flowchart", .{});
+    if (fc.entry_points.items.len == 0) return progress.fail(error.NotAsExpected, "{s} has no entry", .{fc.name});
+    const effects = try sceneEffects(allocator, &doc, false, true, progress);
+    var gift: ?[]const u8 = null;
+    for (effects.items) |item| switch (item) {
+        .gift => |actor| gift = actor,
+        .add => return progress.fail(error.NotAsExpected, "{s} adds its item itself", .{fc.name}),
+    };
+    var flags: std.ArrayList([]const u8) = .empty;
+    const seen = std.fmt.allocPrint(allocator, "HavePlayedEvent.{s}", .{fc.name}) catch return error.OutOfMemory;
+    for (effects.flags) |flag| {
+        if (!flows.contains(flags.items, flag) and try gamedata.boolExists(world, flag)) flags.append(allocator, flag) catch return error.OutOfMemory;
+    }
+    if (!flows.contains(flags.items, seen)) {
+        // why required: the stage starts the scene again until it is set
+        if (!try gamedata.boolExists(world, seen)) return progress.fail(error.NotAsExpected, "the save data has no {s}", .{seen});
+        flags.append(allocator, seen) catch return error.OutOfMemory;
+    }
+    const fade_colour: Param = if (try firstFade(allocator, &doc)) |fade| fade.colour else .{ .int = 0 };
+
+    const first: u16 = @intCast(fc.events.items.len);
+    try sendSceneActorsOffstage(allocator, fc);
+    for (flags.items, 0..) |flag, k| {
+        const set_flag = try systemAction(fc, allocator, "GameDataActor", "EventTriggerSetGameDataBool", progress);
+        const name = std.fmt.allocPrint(allocator, "RandoSkip_{s}_{d}", .{ fc.name, k }) catch return error.OutOfMemory;
+        _ = try fc.addEvent(allocator, evfl.makeAction(name, set_flag, NONE, try setFlagParams(allocator, flag)));
+    }
+    const fade_in = try systemAction(fc, allocator, "UISystemActor", "EventEventFadeIn", progress);
+    const fade_name = std.fmt.allocPrint(allocator, "RandoSkip_{s}_Fade", .{fc.name}) catch return error.OutOfMemory;
+    _ = try fc.addEvent(allocator, evfl.makeAction(fade_name, fade_in, NONE, try Container.from(allocator, &.{
+        .{ .name = "Color", .value = fade_colour },
+        .{ .name = "IsNoPlayAnime", .value = .{ .bool = false } },
+        .{ .name = "Length", .value = .{ .int = 1 } },
+        .{ .name = "IsWaitEnd", .value = .{ .bool = true } },
+    })));
+    if (gift) |actor| {
+        const gift_name = std.fmt.allocPrint(allocator, "RandoSkip_{s}_Item0", .{fc.name}) catch return error.OutOfMemory;
+        _ = try fc.addEvent(allocator, evfl.makeSubFlow(gift_name, gift_flow, gift_entry, NONE, try Container.from(allocator, &.{
+            .{ .name = "ActorName", .value = .{ .string = actor } },
+        })));
+    }
+    const count: usize = fc.events.items.len - first;
+    for (0..count) |k| {
+        const index = first + @as(u16, @intCast(k));
+        fc.events.items[index].nextPtr().?.* = if (k + 1 < count) index + 1 else NONE;
+    }
+    fc.entry_points.items[0].main_event = first;
+    // an entry point lists the sub flow calls it reaches; a missing one hung the game (Clawshot round 13)
+    try flows.listAllReachedCalls(allocator, fc);
+    const out = try flows.writeBack(allocator, &doc, fc.name, progress);
+    return .{ .data = out, .flags = flags.items, .gift = gift };
+}
+
+const go_offstage_action = "EventGoOffstageForUser";
+
+/// Adds to the end of `fc` one copy of the scene's own EventGoOffstageForUser step for each actor it sends offstage,
+/// with the scene's own parameters. Why: a standalone scene still starts as an event, and the event brings in the
+/// actors it creates itself (Sheik and her harp at the Desert Colossus); the full scene sends them away near its end.
+/// Cut down without that step, Sheik stayed standing there after the item (0.8.7 test FIX087SHEIK).
+fn sendSceneActorsOffstage(allocator: Allocator, fc: *evfl.Flowchart) PatchError!void {
+    var actors_sent: std.ArrayList(u16) = .empty;
+    const original_count = fc.events.items.len;
+    for (0..original_count) |index| {
+        const event = fc.events.items[index];
+        const action = switch (event.kind) {
+            .action => |a| a,
+            else => continue,
+        };
+        const action_name = fc.actionName(&event) orelse continue;
+        if (!std.mem.eql(u8, action_name, go_offstage_action)) continue;
+        if (std.mem.indexOfScalar(u16, actors_sent.items, action.actor) != null) continue;
+        actors_sent.append(allocator, action.actor) catch return error.OutOfMemory;
+        const name = std.fmt.allocPrint(allocator, "RandoSkip_{s}_Offstage{d}", .{ fc.name, actors_sent.items.len - 1 }) catch return error.OutOfMemory;
+        const params = try evfl.cloneParams(allocator, action.params);
+        _ = try fc.addEvent(allocator, evfl.makeAction(name, .{ action.actor, action.action }, NONE, params));
+    }
+}
+
+/// Skip Cutscenes for standalone_song_scenes. Run after the item edits, so the gift is the spot's item.
+pub fn patchStandaloneSongScenes(world: *World, patches: *PatchSet, progress: *Progress) PatchError!void {
+    const a = patches.allocator;
+    for (standalone_song_scenes) |scene| {
+        const rel = try flowRel(a, scene);
+        if (!world.files.exists(rel)) {
+            progress.log("warning: Skip Cutscenes: {s} not found; it still plays", .{scene});
+            continue;
+        }
+        const orig = try patches.read(rel);
+        const result = songSceneCutToItsEffects(a, world, orig.data, progress) catch |err| switch (err) {
+            error.NotAsExpected, error.InvalidData => {
+                progress.log("warning: Skip Cutscenes: {s} not changed ({s}); it still plays", .{ scene, progress.failureMessage() });
+                continue;
+            },
+            else => return err,
+        };
+        try patches.emitZs(rel, orig, result.data);
+        const joined = std.mem.join(a, ", ", result.flags) catch return error.OutOfMemory;
+        progress.log("Skip Cutscenes: {s} cut down (sets {s}; hands over {s})", .{ scene, joined, result.gift orelse "nothing" });
+    }
+}
+
 /// Skip Area Intros for the intros area_skips and area_standalone list.
 pub fn patchAreaIntros(world: *World, patches: *PatchSet, progress: *Progress) PatchError!void {
     try patchStoryScenes(world, patches, progress, &area_skips, "Skip Cutscenes (area intros)", true);
@@ -1027,4 +1240,76 @@ test "the sages' reward scenes keep playing; only their awakening talks are skip
             try std.testing.expect(!flows.contains(skip_list.scenes, reward_scene));
         }
     }
+}
+
+test "Sheik's song scenes are skipped: five in their quest flows, the Requiem of Spirit on its own" {
+    const in_quest_flows = [_][2][]const u8{
+        .{ "SageOfForest", "Dm_MelodyGet_Forest" },          .{ "SageOfFire", "Dm_MelodyGet_Fire" },
+        .{ "SageOfWater", "Dm_MelodyGet_Water" },            .{ "AllSage", "Dm_MelodyGet_Shine" },
+    };
+    for (in_quest_flows) |pair| {
+        var found = false;
+        for (skips) |skip_list| {
+            if (std.mem.eql(u8, skip_list.flow, pair[0])) found = flows.contains(skip_list.scenes, pair[1]) and skip_list.song_lessons;
+        }
+        try std.testing.expect(found);
+    }
+    var nocturne_found = false;
+    for (area_skips) |skip_list| {
+        if (std.mem.eql(u8, skip_list.flow, "Dm_SY_BancChangeArrive")) nocturne_found = flows.contains(skip_list.scenes, "Dm_MelodyGet_Shadow") and skip_list.song_lessons and
+            flows.contains(skip_list.scenes, "Dm_Kakariko_0030") and flows.contains(skip_list.scenes, "Dm_Kakariko_0040");
+    }
+    try std.testing.expect(nocturne_found);
+    try std.testing.expect(flows.contains(&standalone_song_scenes, "Dm_MelodyGet_Spilit"));
+    // what Sheik's scenes do besides talking: only staging, or values that only choose lines
+    try std.testing.expect(isPresentation("EventPlayerUnequip"));
+    try std.testing.expect(isPresentation("EventPlayerPutAway"));
+    try std.testing.expect(isPresentation("EventTriggerAutoPlacementMgrRequestDisappearAll"));
+    try std.testing.expect(isDroppedLineOnlyCall("AllSage", "MeetSheik_And_Gone"));
+    try std.testing.expect(!isDroppedLineOnlyCall("AllSage", "GetArrowLight_OcarinaBackTimeTemple"));
+}
+
+test "a skipped scene sets a song's owned flag only when it hands over that song" {
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const flags = [_][]const u8{ "IsGet.Item_Melody_FireBolero", "HavePlayedEvent.Dm_MelodyGet_Fire" };
+    // the spot holds another item (songs shuffled): Bolero isn't shown as owned
+    const shuffled = try withoutOtherSongsOwnedFlags(a, &flags, &.{"Obj_Heart_Piece"});
+    try std.testing.expectEqual(@as(usize, 1), shuffled.len);
+    try std.testing.expectEqualStrings("HavePlayedEvent.Dm_MelodyGet_Fire", shuffled[0]);
+    // the spot still gives the Bolero of Fire: kept
+    const vanilla = try withoutOtherSongsOwnedFlags(a, &flags, &.{"Item_Melody_FireBolero"});
+    try std.testing.expectEqual(@as(usize, 2), vanilla.len);
+}
+
+test "a cut-down song scene sends the actors it creates offstage, once each, with the scene's own parameters" {
+    const allocator = std.testing.allocator;
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var fc = evfl.Flowchart{ .name = "Dm_MelodyGet_Spilit" };
+    var sheik = evfl.Actor{ .name = "Npc_Hylia_Sheik_Adult", .params = try Container.create(a) };
+    try sheik.actions.append(a, "EventTalk");
+    try sheik.actions.append(a, go_offstage_action);
+    try fc.actors.append(a, sheik);
+    var harp = evfl.Actor{ .name = "Dm_Item_Sheik_Harp", .params = try Container.create(a) };
+    try harp.actions.append(a, go_offstage_action);
+    try fc.actors.append(a, harp);
+    const wait_param = [_]evfl.Item{.{ .name = "IsWaitEnd", .value = .{ .bool = true } }};
+    _ = try fc.addEvent(a, evfl.makeAction("Event5", .{ 0, 0 }, NONE, try Container.from(a, &wait_param)));
+    _ = try fc.addEvent(a, evfl.makeAction("Event112", .{ 0, 1 }, NONE, try Container.from(a, &wait_param)));
+    _ = try fc.addEvent(a, evfl.makeAction("Event175", .{ 0, 1 }, NONE, try Container.from(a, &wait_param)));
+    _ = try fc.addEvent(a, evfl.makeAction("Event108", .{ 1, 0 }, NONE, try Container.from(a, &wait_param)));
+
+    try sendSceneActorsOffstage(a, &fc);
+    // Sheik's two offstage steps become one, the harp's one; the talk isn't copied
+    try std.testing.expectEqual(@as(usize, 6), fc.events.items.len);
+    const sheik_step = fc.events.items[4].kind.action;
+    try std.testing.expectEqual(@as(u16, 0), sheik_step.actor);
+    try std.testing.expectEqual(@as(u16, 1), sheik_step.action);
+    try std.testing.expect(sheik_step.params != null);
+    try std.testing.expectEqual(@as(u16, 1), fc.events.items[5].kind.action.actor);
+    try std.testing.expectEqualStrings("RandoSkip_Dm_MelodyGet_Spilit_Offstage0", fc.events.items[4].name);
 }

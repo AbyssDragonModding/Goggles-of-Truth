@@ -27,6 +27,7 @@ pub const WorldError = error{
 
 pub const event_locations = @import("event_locations.zig").event_locations;
 pub const dampe_dig_spots = @import("event_locations.zig").dampe_dig_spots;
+pub const dampe_tour_location = @import("event_locations.zig").dampe_tour_location;
 pub const dampe_dig_spot_vanilla = @import("event_locations.zig").dampe_dig_spot_vanilla;
 pub const dampeDigSpotNamed = @import("event_locations.zig").dampeDigSpotNamed;
 
@@ -155,7 +156,7 @@ pub const Ages = struct {
     }
 };
 
-pub const Kind = enum { chest, freestanding, heart_container, gs, rupee, pot, event, shop };
+pub const Kind = enum { chest, freestanding, heart_container, gs, rupee, pot, event, shop, fairy };
 
 pub const Category = enum {
     chest,
@@ -178,6 +179,8 @@ pub const Category = enum {
     pot,
     /// one of Dampé's gravedigging tour dig spots (Shuffle Dampe's Dig Spots)
     dig,
+    /// a small fairy of a fairy fountain (Shuffle Fountain Fairies; the Great Fairies' gifts are `fairy`)
+    fountain_fairy,
 };
 
 /// An actor placement in a stage file.
@@ -240,6 +243,10 @@ pub const Location = struct {
     price_refs: []const PriceRef = &.{},
     /// shop shelves: the shop's name
     shop: ?[]const u8 = null,
+    /// a fountain fairy whose placement has a save key of its own (GameDataList Bool64bitKey): the item put there can
+    /// be made to stay gone once taken (patches.zig, the .fairy case). False for the fairies that always come back
+    /// (Obj_Fairy_HidingHole_FairyFountain), which only hold what may come back (Plan.allowed).
+    has_save_key: bool = false,
 };
 
 // -------------------------------------------------------------------------------------------- event specs
@@ -345,8 +352,22 @@ fn stageKind(g: []const u8) ?StageKind {
     if (eqlAny(g, &.{ "Obj_Rupee_Green", "Obj_Rupee_Blue", "Obj_Rupee_Red", "Obj_Rupee_Purple" })) return .{ .kind = .rupee, .label = "Freestanding Rupee" };
     if (std.mem.eql(u8, g, "Enemy_Skulltula_Gold")) return .{ .kind = .gs, .label = "Gold Skulltula" };
     if (isBreakablePot(g)) return .{ .kind = .pot, .label = "Pot" };
+    if (isFountainFairy(g)) return .{ .kind = .fairy, .label = "Fountain Fairy" };
     return null;
 }
+
+/// The small fairies of the fairy fountains (Shuffle Fountain Fairies). Checked in the dump: `Obj_Fairy` is placed
+/// only in the Desert Colossus oasis (7 per age's file) and the Graveyard's Shield grave fountain (8 per age's file),
+/// each with a save key of its own (ResetTypeValue 25: it comes back); `Obj_Fairy_HidingHole_FairyFountain` (an
+/// Obj_Fairy that always respawns and has no save key) fills the Hyrule Field, Sacred Forest Meadow and Zora's River
+/// grottos and the Inside Ganon's Castle fountain (8 each). Left out: the gossip stones' and the songs' fairies
+/// (Obj_FairySpirit), the butterflies that turn into fairies, and the bottled fairy on sale.
+pub fn isFountainFairy(actor: []const u8) bool {
+    return std.mem.eql(u8, actor, "Obj_Fairy") or std.mem.eql(u8, actor, "Obj_Fairy_HidingHole_FairyFountain");
+}
+
+/// The item a fountain fairy counts as in the item pool: what it does for Link (it fills his hearts).
+pub const fountain_fairy_vanilla = "Heart";
 
 /// The game's breakable pots, Obj_Pot_A_01 to Obj_Pot_A_08 (Potsanity). Left out: the _Respawn copies (pots that come
 /// back at once, e.g. the bomb pots before bosses), the _Dream copies (the boss-rush DreamWorld), the Shadow Temple's
@@ -360,10 +381,13 @@ pub fn isBreakablePot(actor: []const u8) bool {
 /// A location's label; for an overworld pot its age's ("Child Pot", "Adult Pot"). Why: the child and adult stage
 /// files place the same pot apart (another hash, another drop key), so each age's pot is a check of its own.
 fn potLabel(sk: StageKind, folder: []const u8, ages: Ages) []const u8 {
-    if (sk.kind != .pot or isDungeon(folder)) return sk.label;
-    if (ages.only(true, false)) return "Child Pot";
-    if (ages.only(false, true)) return "Adult Pot";
-    return sk.label;
+    if (isDungeon(folder)) return sk.label;
+    return switch (sk.kind) {
+        .pot => if (ages.only(true, false)) "Child Pot" else if (ages.only(false, true)) "Adult Pot" else sk.label,
+        // the same: each age's stage file places the fountain's fairies with hashes of their own
+        .fairy => if (ages.only(true, false)) "Child Fountain Fairy" else if (ages.only(false, true)) "Adult Fountain Fairy" else sk.label,
+        else => sk.label,
+    };
 }
 
 /// The item a pot drops in the unchanged game, from its placement's Drop__DropActor or Drop__DropTable (an actor
@@ -517,6 +541,8 @@ pub const World = struct {
     /// shop slots that may be missing under a story condition the logic doesn't know (never shuffled)
     shop_conditional: std.StringHashMap(void),
     shelves: std.ArrayList(Shelf),
+    /// the fountain fairies scanStages found, until appendFountainFairies adds them after every other location
+    pending_fountain_fairies: std.ArrayList(Location) = .empty,
     /// save-data probes (gamedata.zig), filled on first use
     probe: ?*anyopaque = null,
     probe_deinit: ?*const fn (*anyopaque) void = null,
@@ -574,6 +600,7 @@ pub const World = struct {
         try self.addDampeDigSpots();
         try self.scanShops();
         try self.internConstants();
+        try self.appendFountainFairies();
 
         // why: placements and patches find locations by id
         var seen = std.StringHashMap(void).init(gpa);
@@ -849,6 +876,7 @@ pub const World = struct {
         pos: [3]f64,
         room: ?i128,
         skip: bool = false,
+        has_save_key: bool = false,
     };
 
     fn lessMerged(_: void, x: *Merged, y: *Merged) bool {
@@ -899,6 +927,8 @@ pub const World = struct {
 
         var merged = std.AutoHashMap(u64, std.ArrayList(*Merged)).init(k);
         var all: std.ArrayList(*Merged) = .empty;
+        // the fountain fairies, kept apart so they go after every other location (appendFountainFairies says why)
+        var fountain_fairies: std.ArrayList(*Merged) = .empty;
 
         const saved_object_keys = try self.savedObjectKeys(k, progress);
         const banc = self.files.listDir(k, "Banc") catch return progress.fail(error.GameFiles, "Banc couldn't be listed.", .{});
@@ -971,8 +1001,8 @@ pub const World = struct {
                     const flag_name = if (presence) |p| p.getString("FlagName") orelse "" else "";
                     if (sk.kind == .rupee and std.mem.startsWith(u8, flag_name, scrub_drop_flag)) continue;
 
-                    // a pot is a check only when the save data keeps its own key: the pot holding an item stays broken
-                    // by it (generator/pickups.zig oneTimePot)
+                    // a pot is a check only when the save data keeps its own key: the pot holding an item comes back
+                    // by it, or the item lying in its place stays gone by it (generator/gamedata.zig changePotKeyResets)
                     if (sk.kind == .pot and !saved_object_keys.contains(h)) continue;
                     if (sk.kind == .pot and has_adult_alternative and ages.adult) continue;
 
@@ -987,6 +1017,7 @@ pub const World = struct {
                             if (dyn) |dd| dd.getString("Drop__DropActor") orelse "" else "",
                             if (dyn) |dd| dd.getString("Drop__DropTable") orelse "" else "",
                         ),
+                        .fairy => fountain_fairy_vanilla,
                         else => g,
                     };
 
@@ -1017,9 +1048,11 @@ pub const World = struct {
                             .chest_size = if (sk.kind == .chest) chestSizeOf(g) else .none,
                             .pos = .{ round2(pos[0]), round2(pos[1]), round2(pos[2]) },
                             .room = if (dyn) |dd| dd.getInt("DefaultDungeonRoomIndex") else null,
+                            .has_save_key = saved_object_keys.contains(h),
                         };
                         slot.value_ptr.append(k, m) catch return error.OutOfMemory;
-                        all.append(k, m) catch return error.OutOfMemory;
+                        const list = if (sk.kind == .fairy) &fountain_fairies else &all;
+                        list.append(k, m) catch return error.OutOfMemory;
                         loc = m;
                     }
                     const m = loc.?;
@@ -1081,6 +1114,50 @@ pub const World = struct {
                 .rule_key = specialRule(m.actor),
             }) catch return error.OutOfMemory;
         }
+
+        // the fountain fairies: named the same way, added after every other location (appendFountainFairies)
+        std.mem.sort(*Merged, fountain_fairies.items, {}, lessMerged);
+        for (fountain_fairies.items) |m| {
+            const dungeon: ?[]const u8 = if (isDungeon(m.region)) m.region else null;
+            const counter_key = std.fmt.allocPrint(k, "{s}|{s}", .{ m.region, m.label }) catch return error.OutOfMemory;
+            const counter = counters.getOrPut(counter_key) catch return error.OutOfMemory;
+            if (!counter.found_existing) counter.value_ptr.* = 0;
+            counter.value_ptr.* += 1;
+            const room_text = if (m.room) |r| std.fmt.allocPrint(k, " (room {d})", .{r}) catch return error.OutOfMemory else "";
+            const name = std.fmt.allocPrint(a, "{s} {s} {d}{s}", .{ self.regionName(m.region), m.label, counter.value_ptr.*, room_text }) catch return error.OutOfMemory;
+            const id = std.fmt.allocPrint(a, "stage:{s}:{d}", .{ m.region, m.hash }) catch return error.OutOfMemory;
+            self.pending_fountain_fairies.append(a, Location{
+                .id = id,
+                .name = name,
+                .region = m.region,
+                .dungeon = dungeon,
+                .kind = m.kind,
+                .category = kindCategory(m.kind),
+                .ages = m.ages,
+                // the item id is given in appendFountainFairies
+                .vanilla = 0,
+                .vanilla_actor = m.vanilla_actor,
+                .stage_refs = m.refs.items,
+                .presence = m.presence,
+                .room = m.room,
+                .has_save_key = m.has_save_key,
+            }) catch return error.OutOfMemory;
+        }
+    }
+
+    /// Adds the fountain fairies scanned by scanStages after every other location, with their vanilla item's id. Why
+    /// last: the fill, the hints and the item ids follow the order of the locations and of the items first named by
+    /// them, so a seed made with Shuffle Fountain Fairies off places every item as it did before the fairies were
+    /// scanned (no new placement version for a setting that is off).
+    fn appendFountainFairies(self: *Self) WorldError!void {
+        const a = self.arena.allocator();
+        const vanilla = try self.items.intern(fountain_fairy_vanilla);
+        for (self.pending_fountain_fairies.items) |pending| {
+            var fountain_fairy = pending;
+            fountain_fairy.vanilla = vanilla;
+            self.locations.append(a, fountain_fairy) catch return error.OutOfMemory;
+        }
+        self.pending_fountain_fairies.clearRetainingCapacity();
     }
 
     fn scanEvents(self: *Self, progress: *Progress) WorldError!void {
@@ -1391,6 +1468,7 @@ fn kindCategory(kind: Kind) Category {
         .gs => .gs,
         .rupee => .rupee,
         .pot => .pot,
+        .fairy => .fountain_fairy,
         .event => .event,
         .shop => .shop,
     };

@@ -86,6 +86,24 @@ pub const deku_tree_talk_steps = [_]EnumStep{
     .{ .name = "Step_Get_StoneOfForest", .value = "GoInside" },
 };
 
+/// Skip Mask Shop Quest: the Happy Mask Shop's quest (Step_SubEvent_MaskSalesman: Ready, UntilRentMaskOfKeaton,
+/// Step01 ... Step08, Complete) is complete. The shop owner's flow (Npc_Hylia_023_Shop_Child) only sets Complete
+/// after the Bunny Hood is paid for, so Complete means all four masks were sold and paid for. Every shelf spot
+/// (HappyMaskShop_HasMask_<mask>) reads "past a step" (Complete is past all of them) and the mask not being in the
+/// pouch (PouchData.Armor_Child_Mask_<mask>.StockNum == 0), so a new save with no mask in hand sees every mask; the
+/// Keaton Mask's spot reads the Kakariko gate instead (Npc_Hylia_Soldier_003_GateOpen), as in vanilla.
+pub const mask_quest_enum = "Step_SubEvent_MaskSalesman";
+pub const mask_quest_complete_step = "Complete";
+/// What the quest leaves behind besides its step:
+/// - HappyMaskShop_FirstTimeTalk: the shop's first talk is over. Not set, the first talk would move the quest to
+///   UntilRentMaskOfKeaton again (its step change only skips a completed quest, but the talk would still play).
+/// - IsAfterSell_Mask_Bunny: the running man bought the Bunny Hood (Sell_MaskOfBunny); child and adult running man
+///   talk as after the sale.
+/// The other sale flags are reset to their defaults by the sales themselves (the sellers' FirstTalk flags) or are
+/// scene-only (NPC_SkullKid_Delete), and the payment talks are dialogue-only, so they stay as a new save has them.
+/// The Skull Kid's Piece of Heart (Saria's Song) doesn't read the quest, so it stays a check.
+pub const mask_quest_done_flags = [_][]const u8{ "HappyMaskShop_FirstTimeTalk", "IsAfterSell_Mask_Bunny" };
+
 pub const pouch_struct = "PouchData";
 
 /// Dungeon map / compass ownership: DungeonInfo.<dungeon>.IsGetMap / .IsGetCompass
@@ -825,33 +843,178 @@ pub fn probeOf(world: *world_mod.World) PatchError!*GameDataPatcher {
     return &probe.patcher;
 }
 
-/// The ResetTypeValue bit of a placed object's save key (Bool64bitKey) that lets it reset, so the object comes back:
-/// the pots' keys have it (88), the rupees' and chests' don't (24).
+/// The ResetTypeValue bit of a placed object's save key (Bool64bitKey) that lets the supply objects' reset system
+/// clear it, so the object comes back: the pots', grass' and lifted rocks' keys have it (88), the rupees' and chests'
+/// don't (24). Who clears it is the area's SupplyItemResetSystemActor (its Links name the pots it resets; its own key
+/// is set when one of them breaks), and not on entering the area again: a Longshot save after leaving Kakariko twice
+/// still had the broken pot's and its reset actor's keys (0.8.7 test, FIX087POTLOST).
 const object_key_resets_bit: i64 = 64;
 
-/// Potsanity: the save keys (Bool64bitKey, placement hashes) of `keys` stay set for good once set: their resetting
-/// bit is cleared. Returns how many keys were changed (a key the save data doesn't list is skipped with a warning).
-pub fn makeObjectKeysPermanent(world: *world_mod.World, patches: *patchset.PatchSet, keys: []const u64, progress: *Progress) PatchError!usize {
+/// The ResetTypeValue bit of the enemies' save keys (280 = 256 + 24: Tektites, Keese, Octoroks, Skulltulas...), whom
+/// the game brings back each time their area is entered again.
+const object_key_resets_on_area_entry_bit: i64 = 256;
+
+/// Potsanity: how the save keys of the pots holding items were changed (changePotKeyResets).
+pub const PotKeyResets = struct {
+    /// keys that now stay set for good (an item lying in a pot's place)
+    made_permanent: usize = 0,
+    /// keys that now reset each time their area is entered again (a pot holding junk, or waiting for its item to be
+    /// owned)
+    made_area_entry: usize = 0,
+};
+
+/// Potsanity: the save keys (Bool64bitKey, placement hashes) of the pots holding items, in one pass over the save data:
+/// - `permanent_keys` (an item lying in its pot's place) stay set for good once set: the resetting bit is cleared, as
+///   a rupee's, so the item stays gone once taken;
+/// - `area_entry_keys` (a pot holding junk or waiting for its item to be owned) reset each time their area is entered
+///   again, as an enemy's: the supply reset bit is swapped for the enemies' one. Why: a pot thrown into water, lava or
+///   off the map took its item with it, and the supply reset brings pots back only much later; such a pot now comes
+///   back with its item on the next visit (confirmed in-game, 0.8.7 test FIX087POTLOST).
+/// A key the save data doesn't list is skipped with a warning.
+pub fn changePotKeyResets(world: *world_mod.World, patches: *patchset.PatchSet, permanent_keys: []const u64, area_entry_keys: []const u64, progress: *Progress) PatchError!PotKeyResets {
     const a = patches.allocator;
     const rel = try world.find(a, "GameData", "GameDataList");
     const original = try patches.read(rel);
     var gd = try GameDataPatcher.init(a, rel, original.data, original.dictionary, progress);
-    var changed: usize = 0;
-    for (keys) |key| {
-        const hit = gd.index.get(key) orelse {
-            progress.log("warning: the save data has no key {d}; that pot comes back once broken", .{key});
-            continue;
-        };
-        if (!std.mem.eql(u8, hit.kind_name, "Bool64bitKey")) continue;
-        const reset = hit.row.get("ResetTypeValue") orelse continue;
-        const value = reset.asInt() orelse continue;
-        if (value & object_key_resets_bit == 0) continue;
-        try hit.row.put(a, "ResetTypeValue", reset.sameIntType(value & ~object_key_resets_bit));
-        gd.changed += 1;
-        changed += 1;
+    var counts = PotKeyResets{};
+    for (permanent_keys) |key| {
+        if (try changeSupplyObjectKeyReset(&gd, key, permanentResetOf, progress)) counts.made_permanent += 1;
+    }
+    for (area_entry_keys) |key| {
+        if (try changeSupplyObjectKeyReset(&gd, key, areaEntryResetOf, progress)) counts.made_area_entry += 1;
     }
     try gd.finish(patches);
-    return changed;
+    return counts;
+}
+
+/// Gives save key `key` the ResetTypeValue `newValue` makes of its own, when it has the supply reset bit. Whether it
+/// was changed.
+fn changeSupplyObjectKeyReset(gd: *GameDataPatcher, key: u64, comptime newValue: fn (i128) i128, progress: *Progress) PatchError!bool {
+    const hit = gd.index.get(key) orelse {
+        progress.log("warning: the save data has no key {d}; that pot keeps the game's own coming back", .{key});
+        return false;
+    };
+    if (!std.mem.eql(u8, hit.kind_name, "Bool64bitKey")) return false;
+    const reset = hit.row.get("ResetTypeValue") orelse return false;
+    const value = reset.asInt() orelse return false;
+    if (value & object_key_resets_bit == 0) return false;
+    try hit.row.put(gd.allocator, "ResetTypeValue", reset.sameIntType(newValue(value)));
+    gd.changed += 1;
+    return true;
+}
+
+/// The ResetTypeValue bit of the fountain fairies' save keys (25 = 24 + 1: the Obj_Fairy of the Graveyard's Shield
+/// grave and the Desert Colossus oasis), whom the game brings back. Without it the key is a rupee's (24).
+const fountain_fairy_key_comes_back_bit: i64 = 1;
+
+/// What fountainFairyKeysKeptForGood did.
+pub const FountainFairyKeys = struct {
+    /// fairies with a save key of their own that came back (the Graveyard's and the Colossus's), now kept for good
+    made_permanent: usize = 0,
+    /// fairies with no save key (the grottos' and Ganon's Castle's, which always come back), given one
+    added: usize = 0,
+};
+
+/// Shuffle Fountain Fairies: every fountain fairy's item stays gone once taken, and its taking is in the save (so the
+/// Checklist's Track save sees it), by the save key of its placement (`keys`, placement hashes), which the item
+/// (pickups.fairyActor, saved as a world item is) sets when taken:
+///   - a fairy with a key of its own (the Graveyard's and the Colossus's Obj_Fairy, ResetTypeValue 25) has the key's
+///     coming-back bit cleared: kept for good, as a freestanding rupee's (24);
+///   - a fairy without one (the grottos' and Ganon's Castle's, AlwaysRespawn: the game kept nothing of them, so their
+///     items were never in the save and came back every visit) gets a new Bool64bitKey row, a rupee's, put in hash
+///     order with the others. Why a row is enough: the save keeps only the keys that are set (a list ended by zero,
+///     not a slot per row), so no save size changes (MetaData stays).
+/// Not tested in-game yet.
+pub fn fountainFairyKeysKeptForGood(world: *world_mod.World, patches: *patchset.PatchSet, keys: []const u64, progress: *Progress) PatchError!FountainFairyKeys {
+    const a = patches.allocator;
+    const rel = try world.find(a, "GameData", "GameDataList");
+    const original = try patches.read(rel);
+    var gd = try GameDataPatcher.init(a, rel, original.data, original.dictionary, progress);
+    var result = FountainFairyKeys{};
+    const data = gd.root.getDict("Data") orelse return error.InvalidData;
+    const key_rows = data.getArray(object_key_kind) orelse return error.InvalidData;
+    const kept_for_good_row = for (key_rows.items.items) |value| {
+        const row = value.asDict() orelse continue;
+        if ((row.getInt("ResetTypeValue") orelse -1) == object_key_kept_for_good and !row.contains("ExtraByte")) break row;
+    } else return progress.fail(error.NotAsExpected, "the save data has no placed object kept for good to copy", .{});
+    for (keys) |key| {
+        if (gd.index.get(key)) |hit| {
+            if (!std.mem.eql(u8, hit.kind_name, object_key_kind)) {
+                progress.log("warning: the fountain fairy key {d} is a {s} in the save data; that fairy's item comes back", .{ key, hit.kind_name });
+                continue;
+            }
+            const reset = hit.row.get("ResetTypeValue") orelse continue;
+            const value = reset.asInt() orelse continue;
+            if (value & fountain_fairy_key_comes_back_bit == 0) continue;
+            try hit.row.put(a, "ResetTypeValue", reset.sameIntType(fountainFairyKeptGoneResetOf(value)));
+            gd.changed += 1;
+            result.made_permanent += 1;
+            continue;
+        }
+        const row = (try (byml.Value{ .dict = kept_for_good_row }).clone(a)).dict;
+        try row.put(a, "Hash", (kept_for_good_row.get("Hash") orelse byml.Value{ .uint64 = 0 }).sameIntType(key));
+        key_rows.items.insert(a, objectKeyRowIndexFor(key_rows, key), .{ .dict = row }) catch return error.OutOfMemory;
+        gd.index.put(key, Row{ .kind = .other, .kind_name = object_key_kind, .row = row }) catch return error.OutOfMemory;
+        gd.changed += 1;
+        result.added += 1;
+    }
+    try gd.finish(patches);
+    return result;
+}
+
+/// The save data's kind of the placed objects' keys, and the ResetTypeValue of one kept for good (a rupee's).
+const object_key_kind = "Bool64bitKey";
+const object_key_kept_for_good: i128 = 24;
+
+/// Where a row with key `key` goes among the placed objects' rows, which the game lists by key, smallest first.
+fn objectKeyRowIndexFor(rows: *const byml.Array, key: u64) usize {
+    for (rows.items.items, 0..) |value, index| {
+        const row = value.asDict() orelse continue;
+        const row_key: u64 = @truncate(@as(u128, @bitCast(row.getInt("Hash") orelse 0)));
+        if (row_key > key) return index;
+    }
+    return rows.items.items.len;
+}
+
+test "a new placed object key goes in key order" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const rows = try byml.Array.create(a);
+    for ([_]u64{ 10, 20, 30 }) |key| {
+        const row = try byml.Dict.create(a);
+        try row.put(a, "Hash", .{ .uint64 = key });
+        try rows.append(a, .{ .dict = row });
+    }
+    try std.testing.expectEqual(@as(usize, 0), objectKeyRowIndexFor(rows, 5));
+    try std.testing.expectEqual(@as(usize, 2), objectKeyRowIndexFor(rows, 25));
+    try std.testing.expectEqual(@as(usize, 3), objectKeyRowIndexFor(rows, 99));
+}
+
+/// A fountain fairy's ResetTypeValue without its coming back: set for good once set.
+fn fountainFairyKeptGoneResetOf(value: i128) i128 {
+    return value & ~@as(i128, fountain_fairy_key_comes_back_bit);
+}
+
+test "a fountain fairy's key: set for good as a rupee's" {
+    try std.testing.expectEqual(@as(i128, 24), fountainFairyKeptGoneResetOf(25));
+}
+
+/// A supply object's ResetTypeValue without the supply reset: set for good once set, as a rupee's.
+fn permanentResetOf(value: i128) i128 {
+    return value & ~@as(i128, object_key_resets_bit);
+}
+
+/// A supply object's ResetTypeValue with the enemies' reset on entering the area instead of the supply reset.
+fn areaEntryResetOf(value: i128) i128 {
+    return (value & ~@as(i128, object_key_resets_bit)) | object_key_resets_on_area_entry_bit;
+}
+
+test "a pot's key: reset on entering its area again as an enemy's, or set for good as a rupee's" {
+    // a pot's own value -> the enemies' own value
+    try std.testing.expectEqual(@as(i128, 280), areaEntryResetOf(88));
+    // a pot's own value -> the rupees' own value
+    try std.testing.expectEqual(@as(i128, 24), permanentResetOf(88));
 }
 
 /// Does the save data have an IsGet.<actor> flag (set the first time the item is owned)?
@@ -926,6 +1089,11 @@ pub fn plannedChanges(allocator: Allocator, st: *const Settings, ocarina_bridge_
     if (st.is(.open_dmt, "open")) try addChange(&out, allocator, .{ .kind = .bool_flag, .flag = dmt_gate_open });
     // a new save owns Epona (the horse list the race fills); Epona's Song calls her
     if (st.flag(.skip_epona_race)) try addChange(&out, allocator, .{ .kind = .string_array, .flag = epona_owned_list, .text = epona_actor });
+    // the Happy Mask Shop's quest is done: every mask sold and paid for, the shop lends them all
+    if (st.flag(.skip_mask_quest)) {
+        try addChange(&out, allocator, .{ .kind = .enum_value, .flag = mask_quest_enum, .text = mask_quest_complete_step });
+        for (mask_quest_done_flags) |flag_name| try addChange(&out, allocator, .{ .kind = .bool_flag, .flag = flag_name });
+    }
     if (st.flag(.skip_story_scenes)) {
         for (area_intros) |ev| try addChange(&out, allocator, .{ .kind = .bool_flag, .flag = try played(allocator, ev) });
         // the Lake Hylia intros are what put Kaepora on the lake for his optional ride
@@ -1055,4 +1223,44 @@ pub fn apply(allocator: Allocator, world: *world_mod.World, patches: *patchset.P
     }
     try gd.finish(patches);
     return ok;
+}
+
+test "Skip Mask Shop Quest completes the mask quest in the new save, and only with the setting on" {
+    // why: a completed quest is what makes the shop lend every mask; without the first-talk flag the shop's first
+    // talk would still play, and without the setting nothing about the quest may change
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const isMaskQuestChange = struct {
+        fn check(change: Change) bool {
+            if (std.mem.eql(u8, change.flag, mask_quest_enum)) return true;
+            for (mask_quest_done_flags) |flag_name| if (std.mem.eql(u8, change.flag, flag_name)) return true;
+            return false;
+        }
+    }.check;
+
+    var settings_without_skip = Settings.defaults();
+    for (try plannedChanges(allocator, &settings_without_skip, true)) |change| {
+        try std.testing.expect(!isMaskQuestChange(change));
+    }
+
+    var settings_with_skip = Settings.defaults();
+    settings_with_skip.set(.skip_mask_quest, .{ .boolean = true });
+    const changes = try plannedChanges(allocator, &settings_with_skip, true);
+    var quest_completed = false;
+    var flags_set: usize = 0;
+    for (changes) |change| {
+        if (change.kind == .enum_value and std.mem.eql(u8, change.flag, mask_quest_enum)) {
+            try std.testing.expectEqualStrings(mask_quest_complete_step, change.text);
+            quest_completed = true;
+        }
+        for (mask_quest_done_flags) |flag_name| {
+            if (change.kind == .bool_flag and std.mem.eql(u8, change.flag, flag_name) and change.bool_value) flags_set += 1;
+        }
+    }
+    try std.testing.expect(quest_completed);
+    try std.testing.expectEqual(mask_quest_done_flags.len, flags_set);
+    // the quest enum's hash, as the save data lists it (game_data_flags.yml: Enum 0xea010310, ..., Complete)
+    try std.testing.expectEqual(@as(u32, 0xea010310), mm3(mask_quest_enum));
 }

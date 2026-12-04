@@ -3,8 +3,9 @@
 // Why a Vulkan layer, and how it gets loaded: see the comment block at the top of src/platform/overlayinstall.zig.
 // In short, both games draw with Vulkan and have no plugin system, so the overlay is a layer the Vulkan loader puts
 // into the game's own call chain. On Windows the winmm.dll next to the game turns it on for that process only; on
-// Linux it is a user-wide implicit layer, loaded into every Vulkan program, and stays a plain pass-through unless
-// the program has the overlay installed (overlay_platform_overlay_folder finds goggles_overlay/overlay_config.toml).
+// Linux it is a user-wide implicit layer the loader loads only into programs started with GOGGLES_OVERLAY=1 (the
+// start script, Launch Game), and it stays a plain pass-through unless the program has the overlay installed
+// (overlay_platform_overlay_folder finds goggles_overlay/overlay_config.toml).
 //
 // What the layer does:
 //   vkCreateInstance / vkCreateDevice   remember the next layer's functions (the "dispatch" of each instance and
@@ -127,7 +128,7 @@ struct SwapchainState {
 
 std::mutex layer_mutex;
 // This program has the overlay installed (decided at its first vkCreateInstance). When false the layer only passes
-// calls on: on Linux it is loaded into every Vulkan program of the user, and must change nothing in them.
+// calls on: on Linux it can be loaded into a program started with GOGGLES_OVERLAY=1 that is not one of the games.
 bool overlay_installed_here = false;
 bool overlay_installed_known = false;
 // what was already written to the overlay's log once (so a problem in every frame is written once)

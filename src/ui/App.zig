@@ -56,6 +56,8 @@ const dependents = [_]Dependent{
     .{ .key = .key_ring_well, .other = .key_rings, .value = "choose" },
     .{ .key = .key_ring_gtg, .other = .key_rings, .value = "choose" },
     .{ .key = .key_ring_ganon, .other = .key_rings, .value = "choose" },
+    // a switch: used only while the other switch is on (its value is ignored)
+    .{ .key = .randomize_enemy_size, .other = .randomize_enemies, .value = "on" },
 };
 
 // ------------------------------------------------------------------------------------------ the worker's queue
@@ -172,6 +174,12 @@ preset_picker: SearchPicker,
 /// the window's theme (General Settings; themes.zig), saved to user_settings.toml
 theme_picker: SearchPicker,
 theme_index: usize = 0,
+/// the bottom frame's model: folded down to its header (main.xml's bottom_frame_body hidden); saved to
+/// user_settings.toml. Changed only by updateBottomFrame.
+bottom_frame_collapsed: bool = false,
+/// the frame's rows under its header, and the header's Hide/Show button (viewBottomFrame sets them)
+bottom_frame_body: r.Widget,
+bottom_frame_toggle: r.Button,
 /// the Goggles of Truth theme's background (null if it couldn't be made)
 wallpaper_texture: ?r.Texture = null,
 /// the popup every SearchPicker of the window opens (made once from widgets.xml's SearchPopup)
@@ -431,6 +439,8 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .log = try find(root, r.ListView, "log"),
         .preset_picker = try searchPicker(gpa, root, "preset_in", "Custom"),
         .theme_picker = try searchPicker(gpa, root, "theme_in", themes.themes[0].label),
+        .bottom_frame_body = try find(root, r.Widget, "bottom_frame_body"),
+        .bottom_frame_toggle = try find(root, r.Button, "bottom_frame_toggle"),
         .wallpaper_texture = wallpaper_texture,
         .search_popup = SearchPicker.Popup.init(gpa, window) catch return fail("widgets.xml's SearchPopup couldn't be made", .{}),
         .picker_arena = std.heap.ArenaAllocator.init(gpa),
@@ -451,11 +461,15 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .queue = .{ .allocator = gpa, .io = io },
     };
     defer app.deinit();
+    // why: bind already starts the game scan on the worker (applyWindowTheme -> verifyGame), and the worker writes to
+    // app.queue. Waiting for it here (this defer runs before deinit and destroy) keeps a failing bind, or the window
+    // closing mid-scan, from freeing the app under the running worker (crash: a log line pushed with a freed
+    // allocator, when a setting's badge was missing from its page).
+    defer if (app.worker) |worker_thread| worker_thread.join();
     try app.bind();
     window.show();
     _ = r.Timer.create(0.1, true, app, App.poll);
     while (r.waitFrame(-1.0)) {}
-    if (app.worker) |t| t.join();
 }
 
 fn deinit(self: *App) void {
@@ -579,6 +593,7 @@ fn bind(self: *App) AppError!void {
         .{ .name = "rando.start_clear", .f = onStartClear },
         .{ .name = ErrorBox.ok_action, .f = onErrorBoxOk },
         .{ .name = ErrorBox.copy_action, .f = onErrorBoxCopy },
+        .{ .name = "rando.bottom_frame.toggle", .f = onBottomFrameTogglePressed },
     };
     inline for (actions) |action| r.actionBind(action.name, self, action.f);
     // the Randomize buttons: everything, each tab, each card (a setting group); bound from the setting table
@@ -603,6 +618,7 @@ fn bind(self: *App) AppError!void {
     }
     self.theme_picker.pick(self.theme_index);
     self.applyWindowTheme();
+    self.updateBottomFrame(.{ .collapsed_state_loaded = loaded.app.bottom_frame_collapsed });
     if (debug_build) TestSeedsTab.bindActions(self);
     ChecklistTab.bindActions(self, try find(self.root, r.TabView, "tabs"));
     ModManagerTab.bindActions(self);
@@ -613,9 +629,12 @@ fn bind(self: *App) AppError!void {
         const name = self.fmtZ("set_{s}", .{key});
         const w = self.root.find(name) orelse return fail("src/ui/main.xml has no widget named {s}", .{name});
         self.controls[@backingInt(s.key)] = w;
-        const border = try find(self.root, r.Border, self.fmtZ("badge_{s}", .{key}));
-        const label = try find(self.root, r.Label, self.fmtZ("badgelab_{s}", .{key}));
-        self.badges[@backingInt(s.key)] = .{ .border = border, .label = label };
+        // a setting without a badge of its own (Spec.has_own_status_badge) keeps a null badge: showSetting skips it
+        if (s.has_own_status_badge) {
+            const border = try find(self.root, r.Border, self.fmtZ("badge_{s}", .{key}));
+            const label = try find(self.root, r.Label, self.fmtZ("badgelab_{s}", .{key}));
+            self.badges[@backingInt(s.key)] = .{ .border = border, .label = label };
+        }
         // one function for every setting: the action's name says which (set.<key>)
         r.actionBind(self.fmtZ("set.{s}", .{key}), self, onSetting);
         try self.showSetting(s);
@@ -696,6 +715,11 @@ fn onSetting(self: *App, sender: ?r.Widget, action: [:0]const u8) void {
 fn updateDependent(self: *App) void {
     for (dependents) |d| {
         const w = self.controls[@backingInt(d.key)] orelse continue;
+        // a switch depends on the other switch being on; a choice on its chosen option
+        if (settings.spec(d.other).kind == .boolean) {
+            w.setEnabled(self.st.flag(d.other));
+            continue;
+        }
         const also = if (d.also) |v| self.st.is(d.other, v) else false;
         w.setEnabled(self.st.is(d.other, d.value) or also);
     }
@@ -2151,6 +2175,39 @@ fn applyWindowTheme(self: *App) void {
     _ = self.verifyGame();
 }
 
+// ------------------------------------------------------------------------------------------------- bottom frame
+
+/// What can happen to the bottom frame (presets, settings string, progress and log).
+const BottomFrameMessage = union(enum) {
+    /// the Hide/Show button in the frame's header was pressed
+    toggle_pressed,
+    /// user_settings.toml was read: whether the frame was folded when the window was last used
+    collapsed_state_loaded: bool,
+};
+
+fn onBottomFrameTogglePressed(self: *App, _: ?r.Widget, _: [:0]const u8) void {
+    self.updateBottomFrame(.toggle_pressed);
+}
+
+/// Update: changes the frame's model for `message`, saves a change the player made, then shows the frame again.
+fn updateBottomFrame(self: *App, message: BottomFrameMessage) void {
+    switch (message) {
+        .toggle_pressed => {
+            self.bottom_frame_collapsed = !self.bottom_frame_collapsed;
+            if (self.loaded) _ = self.save();
+        },
+        .collapsed_state_loaded => |collapsed| self.bottom_frame_collapsed = collapsed,
+    }
+    self.viewBottomFrame();
+}
+
+/// View: the frame's rows shown or folded away, and the button saying what pressing it does next.
+fn viewBottomFrame(self: *App) void {
+    self.bottom_frame_body.setVisibility(if (self.bottom_frame_collapsed) .collapsed else .visible);
+    // ▸ folded (Show opens it), ▾ open (Hide folds it), like the Checklist's areas
+    self.bottom_frame_toggle.setText(if (self.bottom_frame_collapsed) "\u{25b8} Show" else "\u{25be} Hide");
+}
+
 // ---------------------------------------------------------------------------------------- user_settings.toml
 
 /// Writes user_settings.toml. True when it was saved.
@@ -2165,7 +2222,10 @@ fn save(self: *App) bool {
         .longshot = self.longshot_path,
         .emulator = self.emulator_path,
         .emulator_game = self.emulator_game_path,
-    }, .{ .theme = themes.themes[self.theme_index].value }) catch |save_err| {
+    }, .{
+        .theme = themes.themes[self.theme_index].value,
+        .bottom_frame_collapsed = self.bottom_frame_collapsed,
+    }) catch |save_err| {
         self.warnSettingsNotSaved(ErrorContext.make(save_err, "Settings", @src()));
         return false;
     };

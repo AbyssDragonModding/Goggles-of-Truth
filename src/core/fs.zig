@@ -28,6 +28,16 @@ fn mapError(err: anyerror) FsError {
 
 pub const Kind = enum { file, directory, other, missing };
 
+/// When a file was last written and how big it is (Fs.fileStamp).
+pub const FileStamp = struct {
+    mtime: i96,
+    size: u64,
+
+    pub fn eql(self: FileStamp, other: FileStamp) bool {
+        return self.mtime == other.mtime and self.size == other.size;
+    }
+};
+
 pub const Fs = struct {
     io: Io,
 
@@ -79,6 +89,13 @@ pub const Fs = struct {
         return st.mtime.nanoseconds;
     }
 
+    /// A file's modification time and size from one look, or null when the path can't be read. Two stamps that are
+    /// equal say the file wasn't written in between (as far as the file system's clock can tell).
+    pub fn fileStamp(self: Self, path: []const u8) ?FileStamp {
+        const st = Dir.cwd().statFile(self.io, path, .{}) catch return null;
+        return .{ .mtime = st.mtime.nanoseconds, .size = st.size };
+    }
+
     pub fn fileSize(self: Self, path: []const u8) ?u64 {
         const st = Dir.cwd().statFile(self.io, path, .{}) catch return null;
         return st.size;
@@ -110,9 +127,27 @@ pub const Fs = struct {
         Dir.cwd().writeFile(self.io, .{ .sub_path = path, .data = data }) catch |err| return mapError(err);
     }
 
+    /// Writes `data` to `path` as a program the user can run (a shell script on Linux and macOS: rwxr-xr-x). On
+    /// Windows, where files have no execute bit, the same as `writeAll`.
+    pub fn writeExecutable(self: Self, path: []const u8, data: []const u8) FsError!void {
+        try self.writeAll(path, data);
+        if (comptime Io.File.Permissions.has_executable_bit) {
+            const file = Dir.cwd().openFile(self.io, path, .{}) catch |err| return mapError(err);
+            defer file.close(self.io);
+            file.setPermissions(self.io, Io.File.Permissions.fromMode(0o755)) catch |err| return mapError(err);
+        }
+    }
+
     /// Writes through a temporary file and a rename, so a crash never leaves half a file.
     pub fn writeAtomic(self: Self, allocator: std.mem.Allocator, path: []const u8, data: []const u8) FsError!void {
-        const tmp = std.fmt.allocPrint(allocator, "{s}.tmp", .{path}) catch return error.OutOfMemory;
+        return self.writeAtomicThrough(allocator, path, data, ".tmp");
+    }
+
+    /// `writeAtomic` with the temporary file named `path` + `temporary_suffix`. Why: a file that two programs write
+    /// (checklist.toml: the window and the in-game overlay) needs one temporary file per writer, or one program can
+    /// rename the other's half-written temporary file into place.
+    pub fn writeAtomicThrough(self: Self, allocator: std.mem.Allocator, path: []const u8, data: []const u8, temporary_suffix: []const u8) FsError!void {
+        const tmp = std.fmt.allocPrint(allocator, "{s}{s}", .{ path, temporary_suffix }) catch return error.OutOfMemory;
         defer allocator.free(tmp);
         try self.writeAll(tmp, data);
         try self.rename(tmp, path);

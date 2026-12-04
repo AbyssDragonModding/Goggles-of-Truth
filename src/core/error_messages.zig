@@ -84,6 +84,10 @@ const overlay_not_writable = PlainErrorMessage{
     .what_happened = "The overlay's files couldn't be copied into the game folder.",
     .what_to_try = "Close the game (a running game keeps them locked) and press Install to game again.",
 };
+const overlay_flatpak_unsupported = PlainErrorMessage{
+    .what_happened = "This game is installed as a Flatpak. A Flatpak keeps the game in a sealed box that the in-game overlay can't reach, so it wasn't installed.",
+    .what_to_try = "Use the game's AppImage or normal download instead of the Flatpak, or use the Checklist tab in this window.",
+};
 const overlay_system_unsupported = PlainErrorMessage{
     .what_happened = "The in-game overlay only works on Windows and Linux, with Longshot or Triforce.",
     .what_to_try = "Use the Checklist tab in this window instead.",
@@ -191,6 +195,7 @@ pub fn plainMessageFor(err: anyerror) PlainErrorMessage {
         error.OtherLoaderPresent => overlay_other_winmm,
         error.GameFolderNotWritable => overlay_not_writable,
         error.OverlaySystemUnsupported => overlay_system_unsupported,
+        error.OverlayFlatpakUnsupported => overlay_flatpak_unsupported,
 
         error.UnsupportedArchive => mod_archive_unsupported,
         error.ArchiveDamaged => mod_archive_damaged,

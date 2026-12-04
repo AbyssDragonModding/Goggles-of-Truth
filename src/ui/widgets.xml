@@ -48,8 +48,9 @@
 			</VBox>
 		</Border>
 	</Widget>
-	<!-- New in the release being made, still being tested by its developer -->
-	<Widget Name="NewFeatureBadge" LabelName="">
-		<Badge LabelName="{LabelName}" Text="0.8.0 Feature" Background="#7B4FD6" Foreground="#FFFFFF"/>
+	<!-- Beside a setting's status badge when the setting changes the game's code (exefs) rather than its data files
+	     (settings.Spec.changes_game_code; the page check test checks every such row has it) -->
+	<Widget Name="ExeFsBadge" LabelName="">
+		<Badge LabelName="{LabelName}" Text="exeFS change" Background="#7B4FD6" Foreground="#FFFFFF"/>
 	</Widget>
 </Widgets>

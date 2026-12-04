@@ -1,0 +1,13 @@
+# 0.8.7 change: with Skip Child Zelda the Weird Egg is left out of the seed (its Cucco only wakes Talon at the castle
+# wall, and Talon is already at Lon Lon Ranch); a Red Rupee takes its place. Player question, seed Q5X77VCWFE.
+# This is a normal seed with Skip Child Zelda and Shuffle Weird Egg on.
+# Check:
+# - the spoiler log lists no Weird Egg anywhere,
+# - start a new game: Zelda's, Malon's and Impa's checks are handed over as usual, no Cucco or egg among them,
+# - Talon and Malon are at Lon Lon Ranch.
+name = "FEAT087NOEGG"
+seed = "FEAT087EG1"
+
+[settings]
+skip_child_zelda = true
+shuffle_weird_egg = true

@@ -59,6 +59,12 @@ pub const Spec = struct {
     /// a choice that was an on/off switch before: the options an old false / true means (Death Mountain's Closed /
     /// Open), so older settings strings and user_settings.toml still read
     from_boolean: ?[2][]const u8 = null,
+    /// the setting changes the game's code (a patch in the seed's exefs folder) rather than its data files: the
+    /// window shows the "exeFS change" badge (exefs_badge_widget) beside its status badge
+    changes_game_code: bool = false,
+    /// false: the setting's row shows no status badge of its own, because the switch sits in another setting's row as
+    /// part of it (the Rainbow Bridge's Random Medallion / Token Count beside the count it picks)
+    has_own_status_badge: bool = true,
 
     /// The option `value`, as the table's own text (so it outlives any input), or null.
     pub fn option(self: *const Spec, value: []const u8) ?Option {
@@ -397,12 +403,13 @@ comptime {
 
 // ---------------------------------------------------------------------------------------------- test status
 
-/// A setting's state, shown as a badge in the window. `new_feature`: added in the release being made and still being
-/// tested by its developer (label note "(0.8.0 feature)"); it wins over the other notes, so new work stands out.
-pub const Status = enum { stable, testing, experimental, new_feature };
+/// A setting's state, shown as a badge in the window. (The 0.8.0 "new feature" state and its label note are gone: its
+/// badge widget became the "exeFS change" badge, Spec.changes_game_code.)
+pub const Status = enum { stable, testing, experimental };
 
-/// The label note that marks a setting of the release being made (Status.new_feature).
-pub const new_feature_note = "0.8.0 feature";
+/// The badge of src/ui/widgets.xml the window shows beside the status badge of a setting that changes the game's code
+/// (Spec.changes_game_code). Not a status: such a setting has its status badge as well.
+pub const exefs_badge_widget = "ExeFsBadge";
 
 pub const SplitStatus = struct {
     text: []const u8,
@@ -414,8 +421,7 @@ fn containsIgnoreCase(haystack: []const u8, needle: []const u8) bool {
 }
 
 fn isStatusNote(text: []const u8) bool {
-    return containsIgnoreCase(text, "experimental") or containsIgnoreCase(text, "testing") or containsIgnoreCase(text, "not working") or
-        containsIgnoreCase(text, new_feature_note);
+    return containsIgnoreCase(text, "experimental") or containsIgnoreCase(text, "testing") or containsIgnoreCase(text, "not working");
 }
 
 /// "Skip Area Intro Cutscenes" and .testing for "Skip Area Intro Cutscenes (needs further testing)".
@@ -433,11 +439,7 @@ pub fn splitStatus(buffer: []u8, text: []const u8) SplitStatus {
             if (std.mem.indexOfAnyPos(u8, text, i + 1, "()")) |close| {
                 if (text[close] == ')' and isStatusNote(text[i + 1 .. close])) {
                     const note = text[i + 1 .. close];
-                    if (containsIgnoreCase(note, new_feature_note)) {
-                        status = .new_feature;
-                    } else if (status == .new_feature) {
-                        // a 0.8.0 feature keeps its badge whatever else its notes say
-                    } else if (containsIgnoreCase(note, "testing")) {
+                    if (containsIgnoreCase(note, "testing")) {
                         status = .testing;
                     } else if (status == .stable) {
                         status = .experimental;
@@ -473,7 +475,6 @@ pub fn badgeWidgetName(status: Status) []const u8 {
         .stable => "StableBadge",
         .testing => "TestingBadge",
         .experimental => "ExperimentalBadge",
-        .new_feature => "NewFeatureBadge",
     };
 }
 

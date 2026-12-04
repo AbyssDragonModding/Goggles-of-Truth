@@ -1,0 +1,22 @@
+# 0.8.7 fix: Ruto's Letter found lying where a rupee was came back after saving and reloading, so it could be picked up
+# again for a second bottle (player report, seed BaouSeed0dot8dot4: the letter at Hyrule Field Freestanding Rupee 21).
+# The letter's own pickup never remembers being collected; it only stays gone at its own spot. Off that spot it is
+# now made like every other item lying in the world.
+# Check:
+# - walk into Hyrule Field as a child and pick up the bottle with Ruto's Letter lying at the rupee spot (Hyrule Field
+#   Freestanding Rupee 21 in the spoiler log): it is collected by walking into it, and the bottle with the letter is
+#   in the items menu,
+# - save, quit to the title screen (or close the game) and load the save: the letter is NOT lying there again,
+# - leave Hyrule Field and come back: still gone,
+# - (optional) give the letter to King Zora as usual: he moves aside.
+name = "FIX087RUTO"
+seed = "FIX087RUT1"
+
+[settings]
+open_zora = "closed"
+shuffle_freestanding = true
+shuffle_rupees = true
+starting_age = "child"
+
+[place]
+"Hyrule Field Freestanding Rupee 21" = "Bottle"

@@ -8,6 +8,99 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.8.7 - 2026-12-02
+
+New placement version 0.8.7: seeds with Skip Child Zelda on put items in different places than in 0.8.6, so seeds
+made with an older version can't be rebuilt with this one. Make a new seed. 
+
+In game overlay has had some changes so you need to reinstall it to your game with the button
+
+### New
+- **Randomize Enemies** (World tab, experimental, off by default): enemies standing around in the world and the
+  dungeons become other enemies of the same kind, each standing where the old one stood. Walkers stay walkers and
+  flyers stay flyers, and every new enemy can be beaten with a sword. Octoroks, wall Skulltulas and Blue Tektites have
+  nothing of their kind to become, so they stay. Bosses and mini-bosses, the enemies in their rooms, Gold Skulltulas,
+  Deku Scrubs, Deku Babas and any enemy you must beat to open a door or a chest are left as they are. Items stay
+  where they would be without it. Not fully tested in-game yet.
+- **Randomize Enemy Size** (World tab, experimental, off by default): with Randomize Enemies on, those enemies also
+  get a random size, from half to twice as big. In dungeons, on walls and ceilings and in water they stay closer to
+  their normal size, so they still fit through doorways. Not fully tested in-game yet.
+- **Shuffle Fountain Fairies** (Items tab, experimental, off by default): the small fairies of the fairy fountains
+  become checks: the grottos in Hyrule Field, Sacred Forest Meadow and Zora's River, the Graveyard's Shield grave,
+  the Desert Colossus oasis (play the Song of Storms there) and Ganon's Castle. Each item flies about like the fairy
+  did; touch it to take it. Once taken it stays gone, and Track save on the Checklist tab marks it. They show in the
+  spoiler log and on the Checklist tab. The Great Fairies' gifts are not part of it. Not fully tested in-game yet.
+- **Bunny Hood Speed Multiplier** (Quality of Life tab, off by default, with an "exeFS change" badge because it changes the game's code): child Link runs faster while he
+  wears the Bunny Hood. Choose how much faster: 1.5x, 2.0x, 2.5x or 3.0x. This changes the game's code, so
+  Longshot only adds it when it builds the game: after making a seed with it on, or with another speed, build the
+  game again in the Longshot launcher before you play.
+- **Skip Mask Shop Quest** (World tab, Story Skips, off by default): a new game starts with the Happy Mask Shop's
+  trading quest already done. The Keaton Mask, Skull Mask, Spooky Mask and Bunny Hood count as sold and paid for,
+  and child Link can borrow the Skull Mask, Spooky Mask, Bunny Hood, Mask of Truth and the Goron, Zora and Gerudo
+  Masks right away. The Keaton Mask still waits until the Kakariko gate opens, as in the normal game. With it on,
+  the two Deku Theater mask checks only need child Link to reach the Market. Make a new seed and start a
+  new game.
+- None of the five is in a preset yet. With them off, seeds put items in the same places as before.
+
+### Changed
+- **Fold away the bottom frame**: the frame at the bottom of the window (presets, settings string and log) has a
+  Hide button in its top corner. Hiding it gives the tabs more room, and the progress bar stays in view next to the button; press Show to bring it back. The window
+  remembers your choice next time it opens.
+- **slight UI Adjustments**: Some of the ui pages are slightly readjusted, for instance the long ammount of checkboxes are now in a grid pattern to make that section smaller on the ui.
+- **In-game overlay on Linux**: the checklist overlay now works in Longshot and Triforce on Linux. Press Install to
+  game on the Checklist tab, then start the game with the randomizer's Launch Game button, the new "with the Goggles
+  of Truth overlay" entry in your app menu, or the start script it puts next to your mods folder. Starting the game
+  from Steam? Add `GOGGLES_OVERLAY=1 %command%` to its launch options. Started any other way, the game runs without
+  the overlay. Not tested on a real Linux desktop yet, just WSL (windows subsystem for linux).
+  
+- **No Weird Egg with Skip Child Zelda**: Talon is already awake at Lon Lon Ranch and you've already met Zelda, so
+  the Cucco that hatches from the egg had nothing to do. The egg is now left out of those seeds, and a Red Rupee
+  takes its place.
+
+- **Mod folders named after the mod**: each mod the Mod Manager puts into your mods folder now has a folder with its
+  name. That's the name you type at the top of the "Choose the Mod's Files" box, or the archive's name. If you
+  already have a folder with that name, the mod goes into "<name> (Mod Manager)" so yours is left alone. Renaming a
+  mod in the list keeps its folder. Mods you installed before move into their named folders the next time they're
+  put into the game.
+
+### Fixed
+- **Seeds work with the latest Longshot Nightly**: Longshot Nightly builds from December 1 left seeds out and warned
+  that they were "in an emulator's layout". Seeds, and mods put in by the Mod Manager, are now set up the way that
+  Longshot wants and switched on in its mod list. A seed that changes the game's code (like Bunny Hood Speed
+  Multiplier) asks you once in Longshot to allow it. Make or rebuild your seed.
+- **Sheik's song scenes** (Skip Cutscenes): Sheik's six song spots (Minuet of Forest, Bolero of Fire, Serenade of
+  Water, Nocturne of Shadow, Requiem of Spirit and Prelude of Light) now get skipped like Saria's. The screen fades and
+  you get the spot's item right away. The Bolero spot also no longer counts the Bolero of Fire as found when it holds
+  something else. Not tested in-game yet. Make a new seed.
+- **Dampé's Piece of Heart spot with Shuffle Dampe's Dig Spots**: the dig spot in front of the Hylian Shield grave
+  is now shuffled whenever Shuffle Dampe's Dig Spots is on, even with Shuffle NPC Rewards off, so every spot of the
+  tour holds a random item. With Dig Spots off, that spot is still the only one shuffled, as before. Make a new seed.
+- **Dampé was missing with Shuffle Dampe's Dig Spots on**: he no longer showed up in the Graveyard, so the tour
+  couldn't be done. He's back. The ten other dig spots now give their item right after the dig instead of showing it
+  rising out of the hole; the Piece of Heart spot still shows its item coming up. Rebuild your seed (or make a new
+  one).
+- **Ruto's Letter came back after reloading**: when the bottle with Ruto's Letter was lying where a rupee or another
+  item used to be, it was there again after saving and loading, so you could pick up a second bottle. It now stays
+  gone once picked up. Rebuild your seed (or make a new one).
+- **Potsanity: items lost with their pot**: a pot holding an item could be thrown into water, lava or off the map, and
+  the item was gone for good. Now:
+  - A pot holding an item you can only get once (like the Hover Boots, the Mirror Shield or a medallion) comes back
+    each time you return to its area, with the item inside again, until you have that item.
+  - A pot holding rupees, hearts, ammo or other small stuff comes back each time you return, like a plain pot.
+  - Anything else (a Piece of Heart, a Gold Skulltula token, a key, a bottle) now lies on the ground where its pot was,
+    and there's no pot there. It stays gone once you pick it up.
+  The Checklist tab's Track save counts all of them. Rebuild your seed (or make a new one).
+- **Track save stopped tracking after a while**: on the Checklist tab and in the overlay, Track save could stop
+  marking checks partway through a session, or follow the wrong save slot. It now follows every save slot of your
+  seed, waits until the game has finished writing a save before reading it, and keeps trying when a save or your
+  checklist can't be read for a moment. If something keeps going wrong, it now says so in the error box instead of
+  quietly stopping.
+- **Checks lost when the window and the overlay saved at once**: ticking checks in the overlay while the Checklist
+  tab was open could sometimes undo your progress. Both now save without getting in each other's way.
+- **Seeds missing from the Mod Manager**: a seed that wasn't made with the window's Generate Mod button (a test seed,
+  or one made before the Mod Manager existed) didn't show in the Mod Manager, so its clashes with your other mods
+  couldn't be sorted out. Every switched-on seed in your mods folder now joins the list by itself.
+
 ## 0.8.6 - 2026-12-01
 
 New placement version 0.8.6: items go to different places than in 0.8.5 for the same seed, so seeds made with an older version can't be rebuilt with this one. Make a new seed.

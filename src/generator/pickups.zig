@@ -61,6 +61,22 @@ const token_refs = copied_refs ++ [_][]const u8{"ASRef"};
 /// the token's golden aura and hum: the item's own, or none
 const token_links = [_][]const u8{ "ELinkRef", "SLinkRef" };
 
+/// Shuffle Fountain Fairies: a fountain fairy's item flies about as the fairy did. The pickup is a copy of the fairy
+/// itself (Obj_Fairy: its flight AI, BSA brain, physics, animations, glow and sound) that shows the item's model,
+/// carries the item's name and gives the item when touched (a fairy is a pouch content picked up by touch, as an item
+/// is). What makes it a fairy is taken out: its healing (CureParam), its bottle use and price; and it is saved as a
+/// world item is (NoRespawn), so its placement's save key is set once it's taken (patches.zig gives every fountain
+/// fairy a key). New, not tested in-game yet: the fairy's animations are its own bones', so the item's model may not
+/// flap, only fly.
+const fairy_template = "Obj_Fairy";
+const fairy_prefix = "Obj_RandoFly_";
+/// what the flying item takes from the item: its model, name and capture settings (the rest is the fairy's)
+const fairy_refs = [_][]const u8{ "ActorNameRef", "ModelInfoRef", "CaptureRef" };
+/// the fairy's game parameters that make it a healing fairy, left out of the flying item's
+const fairy_only_parameters = [_][]const u8{ "CureParam", "AssignableItemParam", "PriceParam" };
+/// a placed item saved for good once taken (the world pickups' own, through Obj_Item_Base)
+const saved_once_taken_setting = "?Component/ActorGameDataSetting/NoRespawn.game__component__ActorGameDataSetting.bgyml";
+
 const shop_template = "Shop_ArrowBundle_01";
 const shop_prefix = "Shop_Rando_";
 const shop_refs = [_][]const u8{ "ModelInfoRef", "AnimationRef", "ActorNameRef", "ASRef" };
@@ -107,6 +123,43 @@ fn hoversWhereItAppears(actor: []const u8) bool {
 fn isNativePickupWithSolidBody(actor: []const u8) bool {
     for (native_pickups_with_solid_body) |name| if (std.mem.eql(u8, name, actor)) return true;
     return false;
+}
+
+/// The game's own pickups that never remember being collected, so they only stay gone at their own spot. Why: Ruto's
+/// Letter's pickup (Obj_Bottle_Letter) has ActorGameDataSetting AlwaysRespawn, unlike every rupee and Obj_Arrow_Fire
+/// (NoRespawn), and at its own spot in Hyrule Field the scene's logic module
+/// (Logic/HyruleField_LakeHylia_Child_Prefab_9e98) deletes that one placement once Get_StoneOfWater_GetRutoLetter is
+/// set. Put on another spot (a rupee's), nothing deleted it, and it came back after saving and reloading: a second
+/// bottle for free (0.8.6 report, seed BaouSeed0dot8dot4: the letter at Hyrule Field Freestanding Rupee 21). Moved
+/// off their own spot, these are built like any other world pickup (keeping their model, name and pouch settings),
+/// on Obj_Arrow_Fire's NoRespawn setting, so the spot's save key keeps them gone. Ruto's Letter from a chest or a
+/// gift doesn't set that flag either, so nothing else needs it. Dump check: the small keys are AlwaysRespawn too, but
+/// they remember being collected through their own dungeon room (their placements' DefaultDungeonRoomIndex), not
+/// through this setting, so they aren't listed.
+const native_pickups_that_never_save = [_][]const u8{"Obj_Bottle_Letter"};
+
+fn neverSavesBeingCollected(actor: []const u8) bool {
+    for (native_pickups_that_never_save) |name| if (std.mem.eql(u8, name, actor)) return true;
+    return false;
+}
+
+/// Is the world actor `actor` placed as a pickup built for the randomizer (true) or as it is (false)?
+/// `moved_off_own_spot`: the item isn't the spot's own (a vanilla pickup at its own spot always stays the game's).
+fn isPlacedAsBuiltPickup(actor: []const u8, moved_off_own_spot: bool) bool {
+    if (!std.mem.startsWith(u8, actor, "Obj_")) return true;
+    if (isNativePickupWithSolidBody(actor)) return true;
+    return moved_off_own_spot and neverSavesBeingCollected(actor);
+}
+
+test "Ruto's Letter is built as a saved pickup off its own spot only" {
+    try std.testing.expect(isPlacedAsBuiltPickup("Obj_Bottle_Letter", true));
+    try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Bottle_Letter", false));
+    // the game's own pickups that save themselves stay as they are
+    try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Arrow_Fire", true));
+    try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Dungeon_SmallKey", true));
+    // items without a pickup of their own, and the solid Ocarina of Time pickup, are always built
+    try std.testing.expect(isPlacedAsBuiltPickup("Item_Hookshot", false));
+    try std.testing.expect(isPlacedAsBuiltPickup("Obj_Ocarina_Time", false));
 }
 
 const auto_prefix = "Obj_RandoAuto_";
@@ -248,6 +301,9 @@ const RowClone = struct {
     /// a world pickup of an item with no animations of its own: its row keeps the template's AnimationResources,
     /// as its ActorParam keeps the template's AnimationRef (build says why)
     animation_from_template: bool = false,
+    /// a flying fountain-fairy item (fairyActor): its row keeps the fairy's glow and sound (ELink/SLink user names),
+    /// as its ActorParam keeps the fairy's ELinkRef and SLinkRef
+    effects_from_template: bool = false,
 };
 
 /// The animation list `animation_ref` (an AnimationRef, "?Component/AnimationParam/X.bgyml") names in `files` is
@@ -465,60 +521,6 @@ pub const PickupCloner = struct {
         return self.dressInModelOf(clone, item_actor);
     }
 
-    /// Potsanity: the pot that holds a random item in place of `pot` (Obj_Pot_A_01..08): "Obj_RandoPot_A_0N", the
-    /// same pot (lifted, thrown and broken as usual), except that
-    /// - it doesn't come back once broken: the rupees' NoRespawn save setting instead of the pots' SupplyObject one
-    ///   (with its save key made permanent too, gamedata.makeObjectKeysPermanent). Why: what a pot drops keeps no
-    ///   flag of its own (a Longshot save showed only the broken pots' own keys, which reset), so a pot that came
-    ///   back would drop its item again. A pot thrown off a ledge, into water or lava takes its item with it;
-    /// - it has a name of its own (its ActorNameRef and ActorInfo row), as every copy here does.
-    /// Null (with a warning) when it can't be made; the pot then stays as it is.
-    pub fn oneTimePot(self: *Self, pot: []const u8) PatchError!?[]const u8 {
-        const k = try self.key("pot", pot, null);
-        if (self.made.get(k)) |made| return made;
-        const built = try self.buildOneTimePot(pot);
-        self.made.put(k, built) catch return error.OutOfMemory;
-        return built;
-    }
-
-    const pot_prefix = "Obj_RandoPot_";
-    const pot_no_respawn_ref = "?Component/ActorGameDataSetting/NoRespawn.game__component__ActorGameDataSetting.bgyml";
-
-    fn buildOneTimePot(self: *Self, pot: []const u8) PatchError!?[]const u8 {
-        const a = self.patches.allocator;
-        const underscore = std.mem.indexOfScalar(u8, pot, '_') orelse return null;
-        // "Obj_Pot_A_01" -> "Obj_RandoPot_A_01" (after "Obj_Pot")
-        const tail_at = std.mem.indexOfScalarPos(u8, pot, underscore + 1, '_') orelse return null;
-        const clone = std.fmt.allocPrint(self.allocator, "{s}{s}", .{ pot_prefix[0 .. pot_prefix.len - 1], pot[tail_at..] }) catch return error.OutOfMemory;
-        if (clone.len > max_key_item_name) return null;
-        const raw = try self.patches.read(try packOf(a, pot));
-        const files = try listFiles(a, raw.data);
-        const pot_param_path = try paramOf(a, pot);
-        const pot_param_bytes = files.get(pot_param_path) orelse {
-            self.progress.log("warning: {s} has no ActorParam; its pots holding items come back once broken", .{pot});
-            return null;
-        };
-        const param = try byml.Dict.create(a);
-        try param.put(a, "$parent", .{ .string = try workPath(a, pot_param_path) });
-        const comps = try byml.Dict.create(a);
-        try comps.put(a, "ActorNameRef", .{ .string = std.fmt.allocPrint(a, "?ActorSystem/ActorName/{s}.engine__actor__ActorName.bgyml", .{clone}) catch return error.OutOfMemory });
-        try comps.put(a, "ActorGameDataSetting", .{ .string = pot_no_respawn_ref });
-        try param.put(a, "Components", .{ .dict = comps });
-        const new_param = try byml.dump(a, .{ .dict = param }, versionOf(pot_param_bytes), false);
-        const new_param_path = try paramOf(a, clone);
-
-        const data = try rebuildWith(a, raw.data, &.{}, &.{.{ .name = new_param_path, .data = new_param }});
-        try self.patches.emit(try packOf(a, clone), data, data, raw.dictionary, true);
-        const clone_key = try packKey(a, clone);
-        const entries = [_]SizeEntry{
-            .{ .path = clone_key, .size = self.newSize(clone_key, try packKey(a, pot), @as(i64, @intCast(data.len)) - @as(i64, @intCast(raw.data.len))) },
-            .{ .path = new_param_path, .size = self.newParamSize(new_param_path, pot_param_path, new_param.len, pot_param_bytes.len) },
-        };
-        try self.setSizes(&entries, false);
-        self.auto_rows.append(self.allocator, .{ .clone = clone, .src = try self.keepText(pot), .own_actor_name = true }) catch return error.OutOfMemory;
-        return clone;
-    }
-
     /// Potsanity: what a pot drops for `world_actor` (a world-context actor): its walk-over world pickup
     /// (worldActor), or, when that pickup has the rupee's body and a model drawn around its origin instead of from its
     /// bottom (an Item_ model), a copy "Obj_RandoDrop_<item>" whose body and pickup area sit lower by the model's depth
@@ -698,10 +700,10 @@ pub const PickupCloner = struct {
     }
 
     /// The actor to place in the world for `actor` (a world-context actor). `auto`: the pickup must be collected by
-    /// touching it.
+    /// touching it (every item that isn't the spot's own).
     pub fn worldActor(self: *Self, actor: []const u8, auto: bool) PatchError![]const u8 {
         var base = actor;
-        if (!std.mem.startsWith(u8, actor, "Obj_") or isNativePickupWithSolidBody(actor)) {
+        if (isPlacedAsBuiltPickup(actor, auto)) {
             const k = try self.key("world", actor, null);
             if (!self.made.contains(k)) self.made.put(k, try self.build(actor, template_actor, prefix, null)) catch return error.OutOfMemory;
             base = self.made.get(k).? orelse actor;
@@ -717,6 +719,15 @@ pub const PickupCloner = struct {
         if (std.mem.eql(u8, actor, "Item_Token_Gold") or std.mem.eql(u8, actor, token_template)) return token_template;
         const k = try self.key("token", actor, null);
         if (!self.made.contains(k)) self.made.put(k, try self.build(actor, token_template, token_prefix, null)) catch return error.OutOfMemory;
+        if (self.made.get(k).?) |clone| return clone;
+        return self.worldActor(actor, true);
+    }
+
+    /// The flying fountain-fairy item for `actor` (the item's event actor): a copy of the fairy that gives the item
+    /// (fairy_template says what it keeps). Falls back on the still world pickup when no copy can be made.
+    pub fn fairyActor(self: *Self, actor: []const u8) PatchError![]const u8 {
+        const k = try self.key("fairy", actor, null);
+        if (!self.made.contains(k)) self.made.put(k, try self.build(actor, fairy_template, fairy_prefix, null)) catch return error.OutOfMemory;
         if (self.made.get(k).?) |clone| return clone;
         return self.worldActor(actor, true);
     }
@@ -882,6 +893,7 @@ pub const PickupCloner = struct {
         const a = self.patches.allocator; // the step's scratch: only `clone` and the rows are kept
         const token = std.mem.eql(u8, template, token_template);
         const shop = std.mem.eql(u8, template, shop_template);
+        const fairy = std.mem.eql(u8, template, fairy_template);
         const src_pack = try packOf(a, src);
         if (!self.world.files.exists(src_pack) and !self.patches.current.contains(src_pack)) {
             self.progress.log("warning: no pack for {s}; it can't be made into a world pickup", .{src});
@@ -906,7 +918,7 @@ pub const PickupCloner = struct {
         const src_comps = try resolvedComponents(a, item, src_param_path);
         const param = try byml.loadDict(a, tmpl_param_bytes);
         const comps = try param.ensureDict(a, "Components");
-        const refs: []const []const u8 = if (shop) &shop_refs else if (token) &token_refs else &copied_refs;
+        const refs: []const []const u8 = if (shop) &shop_refs else if (token) &token_refs else if (fairy) &fairy_refs else &copied_refs;
         for (refs) |k| {
             if (src_comps.get(k)) |v| {
                 try comps.put(a, k, v);
@@ -918,8 +930,14 @@ pub const PickupCloner = struct {
         // the key rings and boss keys built on the Forest Medallion) keeps the template's: those hold the common
         // item animations, the turn included, and their models have its Root bone. With the item's empty list the
         // pickup lay still (test report: key rings, medallions, stones on the ground).
-        var animation_from_template = false;
-        if (!shop) if (src_comps.getString("AnimationRef")) |item_animation_ref| {
+        // a flying fairy item keeps the fairy's animations (its flight plays them), so its row keeps the fairy's too
+        var animation_from_template = fairy;
+        if (fairy) {
+            // saved as a world item is: its placement's save key is set once it's taken (the fairy's own setting
+            // brings it back)
+            try comps.put(a, "ActorGameDataSetting", .{ .string = saved_once_taken_setting });
+        }
+        if (!shop and !fairy) if (src_comps.getString("AnimationRef")) |item_animation_ref| {
             if (try animationListIsEmpty(a, item, item_animation_ref)) {
                 const template_comps = (try byml.loadDict(a, tmpl_param_bytes)).getDict("Components");
                 if (template_comps) |tc| if (tc.get("AnimationRef")) |template_animation_ref| {
@@ -948,7 +966,7 @@ pub const PickupCloner = struct {
         const pouch_tmpl_ref = comps.getString("PouchContentRef") orelse return self.progress.fail(error.NotAsExpected, "{s} has no PouchContentRef", .{template});
         const pouch_tmpl_path = refFile(pouch_tmpl_ref);
         const pouch_tmpl_bytes = tmpl.get(pouch_tmpl_path) orelse return self.progress.fail(error.NotAsExpected, "{s} has no pouch parameters", .{template});
-        const pouch = if (token or shop) blk: {
+        const pouch = if (token or shop or fairy) blk: {
             const d = try byml.Dict.create(a);
             try d.put(a, "DefaultAutoGet", .{ .bool = true });
             break :blk d;
@@ -978,7 +996,7 @@ pub const PickupCloner = struct {
         try comps.put(a, "PouchContentRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{pouch_path}) catch return error.OutOfMemory });
 
         var add: std.ArrayList(sarc.NewFile) = .empty;
-        if (!token and !shop) {
+        if (!token and !shop and !fairy) {
             // a world pickup: the rupee's physics (world_physics_source says why)
             const physics_pack = try listFiles(a, (try self.patches.read(try packOf(a, world_physics_source))).data);
             for (world_physics_files) |name| {
@@ -1021,6 +1039,25 @@ pub const PickupCloner = struct {
             }
             try table.put(a, "Components", .{ .dict = merged });
             add.append(a, .{ .name = table_path, .data = try byml.dumpDefault(a, .{ .dict = table }) }) catch return error.OutOfMemory;
+            try comps.put(a, "GameParameterTableRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{table_path}) catch return error.OutOfMemory });
+        }
+        if (fairy) {
+            // the fairy's own parameters that fly it (InsectParam, ObjFairyParam: how high it flies), without the ones
+            // that make it a healing fairy (fairy_only_parameters), and the item's (bag sizes, equipment...)
+            const fairy_table_ref = comps.getString("GameParameterTableRef") orelse return self.progress.fail(error.NotAsExpected, "{s} has no parameter table", .{template});
+            const fairy_table_bytes = tmpl.get(refFile(fairy_table_ref)) orelse return self.progress.fail(error.NotAsExpected, "{s} has no parameter table", .{template});
+            const table = try byml.loadDict(a, fairy_table_bytes);
+            const table_comps = try table.ensureDict(a, "Components");
+            for (fairy_only_parameters) |name| _ = table_comps.remove(name);
+            if (src_comps.getString("GameParameterTableRef")) |src_ref| {
+                if (try packPathOfWork(a, src_ref)) |src_table_path| if (item.has(src_table_path)) {
+                    const item_table = try resolvedComponents(a, item, src_table_path);
+                    for (item_table.entries.items) |e| {
+                        if (!table_comps.contains(e.key)) try table_comps.put(a, e.key, e.value);
+                    }
+                };
+            }
+            add.append(a, .{ .name = table_path, .data = try byml.dump(a, .{ .dict = table }, versionOf(fairy_table_bytes), false) }) catch return error.OutOfMemory;
             try comps.put(a, "GameParameterTableRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{table_path}) catch return error.OutOfMemory });
         }
         if (shop) {
@@ -1073,7 +1110,7 @@ pub const PickupCloner = struct {
             entries.append(a, .{ .path = f.name, .size = self.newSize(f.name, pouch_tmpl_path, @intCast(f.data.len)) }) catch return error.OutOfMemory;
         }
         try self.setSizes(entries.items, false);
-        self.rows.append(self.allocator, .{ .clone = clone, .src = try self.keepText(src), .template = template, .animation_from_template = animation_from_template }) catch return error.OutOfMemory;
+        self.rows.append(self.allocator, .{ .clone = clone, .src = try self.keepText(src), .template = template, .animation_from_template = animation_from_template, .effects_from_template = fairy }) catch return error.OutOfMemory;
         if (!std.mem.eql(u8, model_src, src)) self.model_src.put(clone, try self.keepText(model_src)) catch return error.OutOfMemory;
         return clone;
     }
@@ -1715,6 +1752,7 @@ pub const PickupCloner = struct {
                         const s = findRow(t.rows, r.src);
                         if (s) |sd| for (row_from_item) |k| {
                             if (r.animation_from_template and std.mem.eql(u8, k, "AnimationResources")) continue;
+                            if (r.effects_from_template and (std.mem.eql(u8, k, "ELinkUserName") or std.mem.eql(u8, k, "SLinkUserName"))) continue;
                             if (sd.get(k)) |v| try row.put(a, k, try v.clone(a));
                         };
                         // a borrowed model (songs): its model fields, the item's name

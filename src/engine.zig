@@ -123,6 +123,9 @@ test {
     _ = @import("generator/storyskip.zig");
     _ = @import("generator/textpatches.zig");
     _ = @import("generator/titlelogo.zig");
+    _ = @import("generator/enemies.zig");
+    _ = @import("generator/bunny_hood_speed.zig");
+    _ = @import("generator/gamedata.zig");
     _ = generator;
     _ = filecache;
     _ = compressor;

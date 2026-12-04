@@ -1,0 +1,27 @@
+# 0.8.7 fix, Sheik's song scenes (Skip Cutscenes), one spot: "Sheik at Colossus" (Requiem of Spirit), again after
+# the first test (FIX087SHEIK): the scene was skipped but Sheik stayed standing at the Spirit Temple's entrance.
+# The scene starts when child Link walks up to the Spirit Temple's entrance. This seed starts child Link in the
+# Desert Colossus, at the Haunted Wasteland side.
+# Check:
+# - walk to the Spirit Temple's entrance: the screen fades and the Piece of Heart's window opens; no Sheik scene,
+#   no song lesson,
+# - afterwards no Sheik (and no harp, no owl) stands there; walking back doesn't play it again,
+# - the Requiem of Spirit isn't owned (pause menu, Checklist tracker), and the Spirit Temple can be entered.
+name = "FIX087REQ"
+seed = "FIX087REQ1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+logic_rules = "none"
+shuffle_songs = "anywhere"
+
+[place]
+"Sheik at Colossus" = "Piece of Heart"
+
+[start]
+age = "child"
+scene = "DesertColossus"
+start_spot = "DesertColossus_FromHountedWasteland"
+time = 10
+items = ["Ocarina of Time"]

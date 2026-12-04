@@ -44,6 +44,8 @@ pub const Paths = struct {
 pub const App = struct {
     /// the window's theme (src/ui/themes.zig names them; an unknown one is the default, and the window's log says so)
     theme: []const u8 = default_theme,
+    /// the window's bottom frame (presets, settings string, log) folded down to its header
+    bottom_frame_collapsed: bool = false,
 };
 
 /// the randomizer's own theme (src/ui/themes.zig default_value)
@@ -180,6 +182,9 @@ pub fn load(allocator: Allocator, env: *const Env) error{OutOfMemory}!Loaded {
         if (t.get("theme")) |v| if (v == .string) {
             app.theme = v.string;
         };
+        if (t.get("bottom_frame_collapsed")) |v| if (v == .bool) {
+            app.bottom_frame_collapsed = v.bool;
+        };
     }
     const entries = if (doc.table("settings")) |t| t.entries.items else &.{};
     const st = try validate(allocator, entries, &messages, "user_settings.toml: ");
@@ -271,6 +276,8 @@ pub fn dumps(allocator: Allocator, st: *const Settings, paths: Paths, app: App) 
     try out.appendSlice(allocator, "theme = ");
     try tomlString(&out, allocator, app.theme);
     try out.append(allocator, '\n');
+    try out.appendSlice(allocator, "# true = the window's bottom frame (presets, settings string, log) is folded down to its header. Default: false\n");
+    try out.appendSlice(allocator, if (app.bottom_frame_collapsed) "bottom_frame_collapsed = true\n" else "bottom_frame_collapsed = false\n");
     try out.appendSlice(allocator, "\n[paths]\n");
     try out.appendSlice(allocator, "# Your game (.nup file or extracted romfs folder) and the folder the mod is written to.\n");
     try out.appendSlice(allocator, "# Backslashes are written as \\\\ (or use single quotes: game = 'D:\\Games\\game.nup').\n");
@@ -351,4 +358,20 @@ test "Skip Area Intro Cutscenes from an older file turns on Skip Cutscenes" {
     try std.testing.expectEqual(@as(usize, 0), warnings.items.len);
     const off = [_]toml.Entry{.{ .key = "skip_area_intros", .value = .{ .bool = false } }};
     try std.testing.expect(!(try applyOverrides(a, Settings.defaults(), &off, &warnings, "")).flag(.skip_story_scenes));
+}
+
+test "the bottom frame's folded state is written to the [app] table and read back" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const defaults = Settings.defaults();
+    for ([_]bool{ true, false }) |collapsed| {
+        const text = try dumps(a, &defaults, .{}, .{ .bottom_frame_collapsed = collapsed });
+        var bad_line: usize = 0;
+        const doc = try toml.parse(a, text, &bad_line);
+        const app_table = doc.table("app") orelse return error.TestExpectedAppTable;
+        const value = app_table.get("bottom_frame_collapsed") orelse return error.TestExpectedBottomFrameKey;
+        try std.testing.expect(value == .bool);
+        try std.testing.expectEqual(collapsed, value.bool);
+    }
 }

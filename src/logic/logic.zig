@@ -221,6 +221,9 @@ pub const Options = struct {
     bridge_medallions: i64 = 6,
     bridge_tokens: i64 = 100,
     skip_epona_race: bool = false,
+    /// Skip Mask Shop Quest: a new save has the Happy Mask Shop's quest complete, so the shop lends every mask but
+    /// the Keaton Mask (which still reads the Kakariko gate) from the start.
+    skip_mask_quest: bool = false,
     /// Starting Age: Adult (or Random that chose adult; the Plan sets it). Adult Link is there from the start, and
     /// child Link is one trip to the Temple of Time away: putting the Master Sword back, he walks out of the
     /// Temple of Time into Castle Town (and the Kokiri boy at the forest exit is gone, gamedata.zig).
@@ -255,6 +258,7 @@ pub const Options = struct {
             .bridge_medallions = st.int(.bridge_medallions),
             .bridge_tokens = st.int(.bridge_tokens),
             .skip_epona_race = st.flag(.skip_epona_race),
+            .skip_mask_quest = st.flag(.skip_mask_quest),
         };
     }
 };
@@ -493,6 +497,21 @@ pub fn tokens(s: *State, n: i64) bool {
 /// The Happy Mask Shop's masks read Npc_Hylia_Soldier_003_GateOpen: Zelda's Letter shown at the gate, or Open DMT.
 pub fn maskShop(s: *State) bool {
     return s.options.open_dmt or s.has(.ZeldaLetter);
+}
+/// Child Link can borrow the Skull Mask (Deku Theater). Its shelf spot reads only the mask quest
+/// (HappyMaskShop_HasMask_Skull: SubEvent_MaskSalesman past Step01, which follows the Keaton Mask's sale), so with
+/// Skip Mask Shop Quest the Market is enough.
+pub fn maskShopLendsSkullMask(s: *State) bool {
+    if (s.options.skip_mask_quest) return s.is(.hf_child);
+    return s.is(.hf_child) and maskShop(s);
+}
+/// Child Link can borrow the Mask of Truth (Deku Theater, gossip stone hints). Its shelf spot reads only the mask
+/// quest (HappyMaskShop_HasMask_Truth: past Step07, all four masks sold), so with Skip Mask Shop Quest the Market is
+/// enough. Otherwise the quest needs the Kakariko gate (Keaton Mask) and the Skull Kid (Saria's Song); the Graveyard
+/// kid and the running man need nothing more. An approximation: the logic doesn't model the rupees it takes.
+pub fn maskShopLendsMaskOfTruth(s: *State) bool {
+    if (s.options.skip_mask_quest) return s.is(.hf_child);
+    return s.is(.hf_child) and maskShop(s) and song(s, .Melody_SariaSong);
 }
 /// The Giant's Wallet: two tiers of the wallet line.
 pub fn giantWallet(s: *State) bool {
@@ -837,8 +856,9 @@ pub fn special(s: *State, key: Special) bool {
         // Deku Theater: showing the Skull Mask / the Mask of Truth. The logic doesn't model the mask quest; the masks
         // need Zelda's Letter at the Kakariko gate (Happy Mask Shop), the Mask of Truth also the Skull Kid (Saria's
         // Song) and the Graveyard. With Open Death Mountain the gate flag is already set, so no letter is needed.
-        .theater_skull => s.is(.hf_child) and maskShop(s),
-        .theater_truth => s.is(.hf_child) and maskShop(s) and song(s, .Melody_SariaSong),
+        // Skip Mask Shop Quest lends both from the start.
+        .theater_skull => maskShopLendsSkullMask(s),
+        .theater_truth => maskShopLendsMaskOfTruth(s),
         // one-time Business Scrubs (the generator adds the wallet when the price is above the child wallet)
         .scrub_lw_bridge => true,
         // Both grottos are under a cracked rock: bombs, or the Megaton Hammer, which only adult Link can swing (a
@@ -893,10 +913,19 @@ pub const LocationRule = union(enum) {
     dungeon: struct { done: Derived, gs: GsTool },
     /// in the overworld: reach the region at one of the location's ages, then its spot's requirement
     overworld: Overworld,
+    /// a small fairy of an overworld fairy fountain (Shuffle Fountain Fairies): reach its fountain at one of the
+    /// location's ages (fountainFairyReachable)
+    fountain_fairy: FountainFairy,
     /// a region the logic doesn't know: never reachable
     never,
 
     pub const GsTool = enum { none, boomerang, hookshot };
+
+    pub const FountainFairy = struct {
+        fountain: FairyFountain,
+        child: bool,
+        adult: bool,
+    };
 
     pub const Overworld = struct {
         region: Region,
@@ -909,6 +938,80 @@ pub const LocationRule = union(enum) {
         bean_gs: bool,
     };
 };
+
+// ------------------------------------------------------------------------- the small fairy fountains
+
+/// The overworld fairy fountains whose small fairies Shuffle Fountain Fairies makes checks (the Great Fairies' gifts
+/// are their own setting). The one in Inside Ganon's Castle (the Deku Scrub room) follows its dungeon's rule.
+pub const FairyFountain = enum {
+    /// the Hyrule Field fairy grotto
+    hyrule_field,
+    /// the Sacred Forest Meadow fairy grotto, by the meadow's entrance
+    sacred_forest_meadow,
+    /// the Zora's River fairy grotto
+    zora_river,
+    /// the fairy fountain at the back of the Graveyard's Hylian Shield grave
+    graveyard,
+    /// the Desert Colossus oasis, which fills with fairies when the Song of Storms is played there
+    desert_colossus,
+};
+
+/// The fairy fountain of overworld stage folder `region`, or null when the folder has none.
+pub fn fairyFountainOf(region: []const u8) ?FairyFountain {
+    const table = [_]struct { folder: []const u8, fountain: FairyFountain }{
+        .{ .folder = "HyruleField", .fountain = .hyrule_field },
+        .{ .folder = "SacredForestMeadow", .fountain = .sacred_forest_meadow },
+        .{ .folder = "ZoraRiver", .fountain = .zora_river },
+        .{ .folder = "Graveyard", .fountain = .graveyard },
+        .{ .folder = "DesertColossus", .fountain = .desert_colossus },
+    };
+    for (table) |entry| if (std.mem.eql(u8, entry.folder, region)) return entry.fountain;
+    return null;
+}
+
+/// Something that breaks a grotto's cover rock or a cracked wall at `age`: bombs, or the Megaton Hammer, which only
+/// adult Link can swing.
+fn canBlastOrSmashAt(s: *State, age: Age) bool {
+    return if (age == .child) childBombs(s) else (bombs(s) or s.has(.Hammer));
+}
+
+/// Can Link reach the small fairies of `fountain` at `age`? The rules follow the original game's (OoT randomizer)
+/// entrances, kept cautious where the remake wasn't checked: the Hyrule Field and Zora's River grottos are under a
+/// rock, the Graveyard's fountain is behind a cracked wall in the Shield grave, the Sacred Forest Meadow grotto is
+/// open, and the Colossus oasis fills with fairies after the Song of Storms (DesertColossus_IsStormSongPlayed, its
+/// stage's logic module creates them).
+pub fn fountainFairyReachable(s: *State, fountain: FairyFountain, age: Age) bool {
+    return switch (fountain) {
+        .hyrule_field => regionAccess(s, .HyruleField, age) and canBlastOrSmashAt(s, age),
+        .sacred_forest_meadow => regionAccess(s, .SacredForestMeadow, age),
+        .zora_river => regionAccess(s, .ZoraRiver, age) and canBlastOrSmashAt(s, age),
+        .graveyard => regionAccess(s, .Graveyard, age) and canBlastOrSmashAt(s, age),
+        .desert_colossus => regionAccess(s, .DesertColossus, age) and song(s, .Melody_StormSong),
+    };
+}
+
+test "the small fairy fountains need what opens them" {
+    var options = Options{};
+    var s = try State.init(std.testing.allocator, item_count, &options);
+    defer s.deinit(std.testing.allocator);
+    // child Link out of the forest (the Deku Tree done) reaches Hyrule Field, but its grotto needs bombs
+    s.add(Item.Sword_Kokiri.id());
+    s.add(Item.Range_SlingShot.id());
+    try std.testing.expect(fountainFairyReachable(&s, .sacred_forest_meadow, .child));
+    try std.testing.expect(!fountainFairyReachable(&s, .hyrule_field, .child));
+    s.add(Item.BombBag_Small.id());
+    s.clearCache();
+    try std.testing.expect(fountainFairyReachable(&s, .hyrule_field, .child));
+    // the oasis: Requiem of Spirit takes child Link there, the Song of Storms fills it
+    s.add(Item.Melody_SpiritRequiem.id());
+    s.clearCache();
+    try std.testing.expect(!fountainFairyReachable(&s, .desert_colossus, .child));
+    s.add(Item.Melody_StormSong.id());
+    s.clearCache();
+    try std.testing.expect(fountainFairyReachable(&s, .desert_colossus, .child));
+    try std.testing.expectEqual(@as(?FairyFountain, .graveyard), fairyFountainOf("Graveyard"));
+    try std.testing.expect(fairyFountainOf("KokiriForest") == null);
+}
 
 fn overworldCheck(s: *State, o: LocationRule.Overworld, age: Age) bool {
     if (!regionAccess(s, o.region, age)) return false;
@@ -934,6 +1037,8 @@ pub fn check(s: *State, rule: LocationRule) bool {
         },
         // ages are checked in sorted order ("adult" before "child"), as the Python version did
         .overworld => |o| (o.adult and overworldCheck(s, o, .adult)) or (o.child and overworldCheck(s, o, .child)),
+        .fountain_fairy => |f| (f.adult and fountainFairyReachable(s, f.fountain, .adult)) or
+            (f.child and fountainFairyReachable(s, f.fountain, .child)),
         .never => false,
     };
 }
@@ -968,6 +1073,36 @@ test "an empty state can't win, the derived cache works" {
     s.add(Item.Range_SlingShot.id());
     try std.testing.expect(s.is(.deku_done));
     try std.testing.expect(s.is(.hf_child));
+}
+
+test "Skip Mask Shop Quest lends the Skull Mask and the Mask of Truth without the letter or Saria's Song" {
+    // why: with the quest done the shop's shelf reads only the quest, so the Deku Theater checks and the gossip
+    // stones' Mask of Truth must not wait for Zelda's Letter or the Skull Kid; without the setting they still do
+    var options = Options{ .open_forest = .open };
+    var s = try State.init(std.testing.allocator, item_count, &options);
+    defer s.deinit(std.testing.allocator);
+    try std.testing.expect(s.is(.hf_child));
+    try std.testing.expect(!special(&s, .theater_skull));
+    try std.testing.expect(!special(&s, .theater_truth));
+    try std.testing.expect(!maskShopLendsMaskOfTruth(&s));
+
+    // the vanilla quest: the letter lends the Skull Mask, the Mask of Truth also needs Saria's Song
+    s.add(Item.ZeldaLetter.id());
+    try std.testing.expect(special(&s, .theater_skull));
+    try std.testing.expect(!special(&s, .theater_truth));
+
+    var skip_options = Options{ .open_forest = .open, .skip_mask_quest = true };
+    var skip_state = try State.init(std.testing.allocator, item_count, &skip_options);
+    defer skip_state.deinit(std.testing.allocator);
+    try std.testing.expect(special(&skip_state, .theater_skull));
+    try std.testing.expect(special(&skip_state, .theater_truth));
+    try std.testing.expect(maskShopLendsMaskOfTruth(&skip_state));
+
+    // the shop is in the child Market: still out of reach while the forest keeps child Link in
+    var closed_forest_options = Options{ .skip_mask_quest = true };
+    var closed_forest_state = try State.init(std.testing.allocator, item_count, &closed_forest_options);
+    defer closed_forest_state.deinit(std.testing.allocator);
+    try std.testing.expect(!special(&closed_forest_state, .theater_skull));
 }
 
 test "the Megaton Hammer only breaks the scrub grottos' rocks as adult" {

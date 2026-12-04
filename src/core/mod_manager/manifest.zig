@@ -95,6 +95,10 @@ pub const ModManifest = struct {
     /// switched on, off "_GogglesOfTruth_ABC", or moved aside by an emulator target); empty while it isn't known
     seed_name: String,
     linked_folder: String,
+    /// the folder its files go into in the game's mods folder: the mod's name when it was installed (the name typed
+    /// in the install chooser, or the archive's), made safe for a folder name (manager.zig `deployFolderNameFor`);
+    /// empty for a mod installed before 0.8.7 until the manager gives it one. A rename in the window keeps it.
+    deploy_folder: String,
     state: ModState,
     /// larger wins when two mods change the same bytes and the player hasn't chosen; new mods go on top
     priority: u32,
@@ -115,6 +119,7 @@ pub const ModManifest = struct {
             .source_archive = String.init(allocator),
             .seed_name = String.init(allocator),
             .linked_folder = String.init(allocator),
+            .deploy_folder = String.init(allocator),
             .state = .disabled,
             .priority = 0,
             .diffs = .empty,
@@ -129,6 +134,7 @@ pub const ModManifest = struct {
         manifest.source_archive.deinit();
         manifest.seed_name.deinit();
         manifest.linked_folder.deinit();
+        manifest.deploy_folder.deinit();
         for (manifest.diffs.items) |*diff| diff.deinit(allocator);
         manifest.diffs.deinit(allocator);
     }
@@ -244,6 +250,8 @@ pub const ModManifestDocument = struct {
     /// a seed: its name (GogglesOfTruth_<seed>) and its folder when last seen
     seed_name: []const u8 = "",
     linked_folder: []const u8 = "",
+    /// the mod's folder in the game's mods folder ("": not chosen yet)
+    deploy_folder: []const u8 = "",
     files: []const DiffDocument = &.{},
 };
 
@@ -313,6 +321,7 @@ pub fn modManifestJson(allocator: Allocator, manifest: *const ModManifest) Alloc
         .kind = @tagName(manifest.kind),
         .seed_name = manifest.seed_name.slice(),
         .linked_folder = manifest.linked_folder.slice(),
+        .deploy_folder = manifest.deploy_folder.slice(),
         .files = files,
     };
     return std.json.Stringify.valueAlloc(allocator, document, .{ .whitespace = .indent_2 });
@@ -336,6 +345,7 @@ pub fn parseModManifest(allocator: Allocator, json_text: []const u8) ManifestErr
     manifest.kind = std.meta.stringToEnum(ModKind, document.kind) orelse .archive;
     try manifest.seed_name.append(document.seed_name);
     try manifest.linked_folder.append(document.linked_folder);
+    try manifest.deploy_folder.append(document.deploy_folder);
     for (document.files) |file| {
         var path_text = try String.from(allocator, file.path);
         errdefer path_text.deinit();

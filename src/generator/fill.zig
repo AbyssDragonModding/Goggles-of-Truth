@@ -106,6 +106,33 @@ fn eventSpotDungeon(name: []const u8) ?[]const u8 {
 /// Open Death Mountain takes Zelda's Letter out of the seed: a Red Rupee takes its place in the pool, and Zelda's
 /// check is shuffled (it gets a random item) even with quest rewards off
 pub const open_dmt_letter_junk = "Rupee_Red";
+/// Skip Child Zelda takes the Weird Egg out of the seed: a Red Rupee takes its place. Why: the egg (handed out as the
+/// Wake-Up Cucco, world.handed_out_as) only wakes Talon by the Hyrule Castle wall (Dm_HrlCastle_0020) so child Link can
+/// climb to Zelda, and with Skip Child Zelda Zelda is already met and Talon is already at Lon Lon Ranch, so the Cucco
+/// could never be used (player question, seed Q5X77VCWFE: the egg in a Castle Town pot). Nothing else in the game
+/// reads it (dump: only Dm_HrlCastle_0020, Goto_HyruleCastle's hatching and a castle guard's lines name it; the adult
+/// trade sequence never does), and the logic only needs it for meeting Zelda (logic.zelda_met).
+pub const skip_zelda_egg_junk = "Rupee_Red";
+
+/// The item that takes `item`'s place in the seed when these settings leave it no use, or null when it keeps its
+/// place: Ruto's Letter with an open Zora's Fountain, Zelda's Letter with an open Death Mountain, the Weird Egg with
+/// Skip Child Zelda.
+fn replacementForUselessItem(st: *const Settings, item: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, item, "Bottle_Letter") and st.is(.open_zora, "open")) return "Bottle";
+    if (std.mem.eql(u8, item, "ZeldaLetter") and st.is(.open_dmt, "open")) return open_dmt_letter_junk;
+    if (std.mem.eql(u8, item, "WeirdEgg") and st.flag(.skip_child_zelda)) return skip_zelda_egg_junk;
+    return null;
+}
+
+test "the Weird Egg leaves the seed with Skip Child Zelda only" {
+    var st = Settings.defaults();
+    st.set(.skip_child_zelda, .{ .boolean = false });
+    try std.testing.expect(replacementForUselessItem(&st, "WeirdEgg") == null);
+    st.set(.skip_child_zelda, .{ .boolean = true });
+    try std.testing.expectEqualStrings(skip_zelda_egg_junk, replacementForUselessItem(&st, "WeirdEgg").?);
+    // other items keep their place
+    try std.testing.expect(replacementForUselessItem(&st, "Hookshot") == null);
+}
 /// Items the save can't simply be given (they need ammo, capacity, hearts, magic or a bottle slot set up too)
 const start_deny_prefixes = [_][]const u8{
     "Heart_",    "Token_Gold",  "Bottle",            "BombBag_", "Quiver_",  "BulletBag_", "Wallet_", "NutBag_",
@@ -147,6 +174,37 @@ const start_with_bonus = [_]BonusItem{
     .{ .item = "DekuNutBundle", .weight = 1 },        .{ .item = "Heart_Piece", .weight = 1 },
 };
 
+/// Whether the settings shuffle `loc` by its kind of check (the setting of its category); isShuffledLocation checks
+/// shops, dungeon items and a few items first.
+pub fn categoryShuffled(st: *const Settings, loc: *const Location) bool {
+    return switch (loc.category) {
+        .ocarina => st.flag(.shuffle_ocarinas),
+        .song => !st.is(.shuffle_songs, "vanilla"),
+        .reward => !st.is(.shuffle_rewards, "vanilla"),
+        // Dampé's tour Piece of Heart is also shuffled with Shuffle Dampe's Dig Spots on, so that setting
+        // shuffles every spot of the tour (with it off, the spot follows Shuffle NPC Rewards as before)
+        .npc => st.flag(.shuffle_npc) or (st.flag(.shuffle_dampe_dig_spots) and std.mem.eql(u8, loc.name, world_mod.dampe_tour_location)),
+        .quest => st.flag(.shuffle_quest),
+        .scrub => st.flag(.shuffle_scrubs),
+        .egg => true, // Shuffle Weird Egg (isShuffledLocation checks it)
+        .fairy => st.flag(.shuffle_fairies),
+        .house => st.flag(.shuffle_house),
+        .gs => blk: {
+            const t = st.choice(.tokensanity);
+            break :blk std.mem.eql(u8, t, "all") or (std.mem.eql(u8, t, "dungeons") and loc.dungeon != null) or
+                (std.mem.eql(u8, t, "overworld") and loc.dungeon == null);
+        },
+        .freestanding => st.flag(.shuffle_freestanding),
+        .rupee => st.flag(.shuffle_rupees),
+        .heart_container => st.flag(.shuffle_heart_containers),
+        .pot => st.flag(.shuffle_pots),
+        .dig => st.flag(.shuffle_dampe_dig_spots),
+        .fountain_fairy => st.flag(.shuffle_fountain_fairies),
+        .chest => true,
+        else => false,
+    };
+}
+
 /// Can this location hand out a progressive item? Event hand-overs (they branch on what the player owns), chests
 /// that check what the player owns (world.chestCanCheckOwned: the small ones, and with Chest Size Matches Contents
 /// the big ones too), items lying in the world and shop shelves (isGroundSpot, .shop: a stand-in item whose item get or
@@ -163,7 +221,7 @@ pub fn canGiveProgressive(st: *const Settings, loc: *const world_mod.Location) b
 /// or a pot's drop. A progressive item there is its line's own pickup (logic/progressive.zig Chain.ground_pickup_item).
 pub fn isGroundSpot(loc: *const world_mod.Location) bool {
     return switch (loc.kind) {
-        .freestanding, .rupee, .heart_container, .gs, .pot => true,
+        .freestanding, .rupee, .heart_container, .gs, .pot, .fairy => true,
         .chest, .event, .shop => false,
     };
 }
@@ -332,6 +390,8 @@ pub const Plan = struct {
     sold_once_cache: std.AutoHashMap(ItemId, bool),
     gs_refuses_cache: std.AutoHashMap(ItemId, bool),
     copies: ?std.AutoHashMap(ItemId, usize) = null,
+    /// Potsanity: per item, the actor whose IsGet flag shows it owned (Plan.actorWhoseIsGetShowsOwned)
+    owned_flag_actor_cache: std.AutoHashMapUnmanaged(ItemId, ?[]const u8) = .empty,
     /// a test seed's chosen placements in settings.txt form ("" for a normal seed; applyTestPlacements)
     test_placements_text: []const u8 = "",
     /// the settings as chosen, before their Random options were rolled into `st` (settings/randomize.zig): the
@@ -384,6 +444,7 @@ pub const Plan = struct {
         const items = &world.items;
         const zelda_letter = items.lookup("ZeldaLetter");
         const bottle_letter = items.lookup("Bottle_Letter");
+        const weird_egg = items.lookup("WeirdEgg");
         const bottle = try world.items.intern("Bottle");
         for (world.locations.items, 0..) |*loc, i| {
             // Open Death Mountain: Zelda's Letter has no use (the gate and the mask shop are open), so her check is
@@ -404,6 +465,14 @@ pub const Plan = struct {
                     // King Zora is already moved: the letter would be a dead item, give an empty bottle
                     self.fixed[i] = bottle;
                     self.forced[i] = bottle;
+                }
+                if (weird_egg != null and loc.vanilla == weird_egg.?) {
+                    // Malon's own egg (Shuffle Weird Egg off) with Skip Child Zelda: its Cucco has no use either
+                    if (replacementForUselessItem(st, "WeirdEgg")) |junk_name| {
+                        const junk = try world.items.intern(junk_name);
+                        self.fixed[i] = junk;
+                        self.forced[i] = junk;
+                    }
                 }
             }
         }
@@ -1049,29 +1118,7 @@ pub const Plan = struct {
         if (inList(item, &upgrades) and !loc.upgrade_ok) return false;
         if (std.mem.eql(u8, item, "WeirdEgg") and !st.flag(.shuffle_weird_egg)) return false;
         if (inList(item, &always_vanilla)) return false;
-        return switch (loc.category) {
-            .ocarina => st.flag(.shuffle_ocarinas),
-            .song => !st.is(.shuffle_songs, "vanilla"),
-            .reward => !st.is(.shuffle_rewards, "vanilla"),
-            .npc => st.flag(.shuffle_npc),
-            .quest => st.flag(.shuffle_quest),
-            .scrub => st.flag(.shuffle_scrubs),
-            .egg => true, // Shuffle Weird Egg (checked above)
-            .fairy => st.flag(.shuffle_fairies),
-            .house => st.flag(.shuffle_house),
-            .gs => blk: {
-                const t = st.choice(.tokensanity);
-                break :blk std.mem.eql(u8, t, "all") or (std.mem.eql(u8, t, "dungeons") and loc.dungeon != null) or
-                    (std.mem.eql(u8, t, "overworld") and loc.dungeon == null);
-            },
-            .freestanding => st.flag(.shuffle_freestanding),
-            .rupee => st.flag(.shuffle_rupees),
-            .heart_container => st.flag(.shuffle_heart_containers),
-            .pot => st.flag(.shuffle_pots),
-            .dig => st.flag(.shuffle_dampe_dig_spots),
-            .chest => true,
-            else => false,
-        };
+        return categoryShuffled(st, loc);
     }
 
     fn replaceAll(self: *Self, from: []const u8, to: []const u8) FillError!void {
@@ -1085,10 +1132,12 @@ pub const Plan = struct {
     fn adjustPool(self: *Self) FillError!void {
         const st = self.st;
         const items = &self.world.items;
-        // Ruto's Letter can't be delivered with an open Fountain; an empty bottle takes its place
-        if (st.is(.open_zora, "open")) try self.replaceAll("Bottle_Letter", "Bottle");
-        // Open Death Mountain: the Kakariko gate and the Happy Mask Shop are open, Zelda's Letter has no use
-        if (st.is(.open_dmt, "open")) try self.replaceAll("ZeldaLetter", open_dmt_letter_junk);
+        // Ruto's Letter can't be delivered with an open Fountain (an empty bottle takes its place); Open Death
+        // Mountain: the Kakariko gate and the Happy Mask Shop are open, Zelda's Letter has no use; Skip Child Zelda:
+        // the Weird Egg's Cucco has no one to wake (replacementForUselessItem)
+        for ([_][]const u8{ "Bottle_Letter", "ZeldaLetter", "WeirdEgg" }) |item| {
+            if (replacementForUselessItem(st, item)) |replacement| try self.replaceAll(item, replacement);
+        }
         if (st.flag(.shuffle_ocarinas)) {
             // Saria's bridge gift is switched off; her Fairy Ocarina replaces junk
             var key_buf: [1024]u8 = undefined;
@@ -1262,6 +1311,80 @@ pub const Plan = struct {
         return ok;
     }
 
+    /// Potsanity: the actor whose IsGet flag shows that the one copy of `item` in this seed has been found, or null.
+    /// A pot holding such an item is gone once the flag is set (patches.zig, the .pot case), so the pot that comes back
+    /// on every visit can't hand the item out twice. Why these items only: the item a pot drops keeps no save flag of
+    /// its own, so the only proof that it was picked up is owning it, and that proves it only for an item
+    /// - there is one of in the seed (its copies, the fixed spots' included),
+    /// - that isn't junk or a bottle (the game's own drops, shops and bottle fillings set those flags too),
+    /// - that isn't a progressive tier (its flag is a tier's, which another copy of the line may set),
+    /// - whose flag no other item of the seed sets and the game doesn't hand out outside the seed's items
+    ///   (pots_never_wait_for_owning: the Deku and Hylian Shields and the tunics on sale, the masks the Happy Mask
+    ///   Shop lends; the Mirror Shield, sold nowhere, waits in its pot as the boots do).
+    /// A pot waiting for its item without these could vanish before its item was found.
+    pub fn ownedOnceActor(self: *Self, item: ItemId) FillError!?[]const u8 {
+        const item_name = self.itemName(item);
+        if (progressiveChainOf(self, item) != null) return null;
+        if (world_mod.isJunkName(item_name) or std.mem.startsWith(u8, item_name, "Bottle")) return null;
+        const copies = try self.seedItemCopies();
+        if ((copies.get(item) orelse 0) != 1) return null;
+        const owned_actor = (try self.actorWhoseIsGetShowsOwned(item)) orelse return null;
+        for (pots_never_wait_for_owning) |prefix| if (std.mem.startsWith(u8, owned_actor, prefix)) return null;
+        var other_items = copies.keyIterator();
+        while (other_items.next()) |other_item| {
+            if (other_item.* == item) continue;
+            const other_owned_actor = (try self.actorWhoseIsGetShowsOwned(other_item.*)) orelse continue;
+            if (std.mem.eql(u8, other_owned_actor, owned_actor)) return null;
+        }
+        return owned_actor;
+    }
+
+    /// The actors (by name start) whose ownership the game also hands out apart from the seed's items: the shields
+    /// and tunics the shops always sell (shop_keep_one) and the masks the Happy Mask Shop lends. Not the Mirror
+    /// Shield: no shop sells it, so owning it proves its one copy was found.
+    const pots_never_wait_for_owning = [_][]const u8{
+        "Weapon_Shield_Deku", "Weapon_Shield_Hylian", "Armor_Adult_Goron", "Armor_Adult_Zora", "Armor_Goron",
+        "Armor_Zora",         "Armor_Child_Mask_",
+    };
+
+    /// How many copies of each item the seed has (pool and fixed spots).
+    fn seedItemCopies(self: *Self) FillError!*const std.AutoHashMap(ItemId, usize) {
+        if (self.copies == null) {
+            var copies = std.AutoHashMap(ItemId, usize).init(self.allocator);
+            for (self.pool.items) |p| try countUp(&copies, p);
+            for (self.fixed) |f| if (f) |x| try countUp(&copies, x);
+            self.copies = copies;
+        }
+        return &self.copies.?;
+    }
+
+    /// The actor whose IsGet flag the game sets when `item` is owned, or null when none is known: the item's own
+    /// (event) actor, or else the equipment it puts on Link, whose flag the game sets instead (the Hover Boots
+    /// "Item_HoverBoot" set IsGet.Armor_Adult_HoverBoot, the Bow IsGet.Weapon_Range_Bow, the Lens of Truth
+    /// IsGet.Armor_GlassTruth: Longshot saves, core/seedchecklist.zig). Null as well when several equipment actors fit.
+    fn actorWhoseIsGetShowsOwned(self: *Self, item: ItemId) FillError!?[]const u8 {
+        if (self.owned_flag_actor_cache.get(item)) |cached| return cached;
+        const found = try self.findActorWhoseIsGetShowsOwned(item);
+        self.owned_flag_actor_cache.put(self.allocator, item, found) catch return error.OutOfMemory;
+        return found;
+    }
+
+    fn findActorWhoseIsGetShowsOwned(self: *Self, item: ItemId) FillError!?[]const u8 {
+        const event_actor = (try self.world.actorFor(self.allocator, self.itemName(item), .event)) orelse return null;
+        if (try gamedata.isGetExists(self.world, event_actor)) return event_actor;
+        const base_name = world_mod.canon(event_actor);
+        var found: ?[]const u8 = null;
+        for (equipment_actor_prefixes) |prefix| {
+            const candidate = std.fmt.allocPrint(self.allocator, "{s}{s}", .{ prefix, base_name }) catch return error.OutOfMemory;
+            if (!try gamedata.isGetExists(self.world, candidate)) continue;
+            if (found != null) return null;
+            found = candidate;
+        }
+        return found;
+    }
+
+    const equipment_actor_prefixes = [_][]const u8{ "Weapon_", "Armor_", "Armor_Adult_", "Armor_Child_" };
+
     fn countUp(map: *std.AutoHashMap(ItemId, usize), item: ItemId) FillError!void {
         const slot = map.getOrPut(item) catch return error.OutOfMemory;
         if (!slot.found_existing) slot.value_ptr.* = 0;
@@ -1425,6 +1548,11 @@ pub fn locationRuleFor(loc: *const Location, items: *const world_mod.ItemTable) 
         var gs: logic.LocationRule.GsTool = .none;
         if (loc.kind == .gs) gs = if (loc.ages.only(true, false)) .boomerang else .hookshot;
         return .{ .dungeon = .{ .done = done, .gs = gs } };
+    }
+    if (loc.category == .fountain_fairy) {
+        if (logic.fairyFountainOf(region)) |fountain| {
+            return .{ .fountain_fairy = .{ .fountain = fountain, .child = loc.ages.child, .adult = loc.ages.adult } };
+        }
     }
     const r = logic.regionByName(region) orelse return .never;
     const kf_free = std.mem.eql(u8, region, "KokiriForest") and loc.kind == .chest and
@@ -1890,6 +2018,42 @@ pub const Filler = struct {
         return null;
     }
 };
+
+test "Dampe's tour Piece of Heart is shuffled with Shuffle Dampe's Dig Spots on, or with NPC rewards" {
+    const tour = Location{
+        .id = "event:Npc_Hylia_Dampe_001:Event628",
+        .name = world_mod.dampe_tour_location,
+        .region = null,
+        .dungeon = null,
+        .kind = .event,
+        .category = .npc,
+        .ages = .{ .child = true },
+        .vanilla = 0,
+        .vanilla_actor = "Obj_Heart_Piece",
+        .rule_key = .graveyard_child,
+    };
+    var other_npc = tour;
+    other_npc.name = "LW Skull Kid";
+    var dig_spot = tour;
+    dig_spot.name = "Graveyard Dampe Dig Spot A";
+    dig_spot.category = .dig;
+
+    var st = Settings.defaults();
+    // dig spots off: the tour follows Shuffle NPC Rewards, the dig spots stay
+    st.set(.shuffle_dampe_dig_spots, .{ .boolean = false });
+    st.set(.shuffle_npc, .{ .boolean = true });
+    try std.testing.expect(categoryShuffled(&st, &tour));
+    try std.testing.expect(!categoryShuffled(&st, &dig_spot));
+    // dig spots on: every spot of the tour, the Piece of Heart's too, even with NPC rewards off
+    st.set(.shuffle_dampe_dig_spots, .{ .boolean = true });
+    st.set(.shuffle_npc, .{ .boolean = false });
+    try std.testing.expect(categoryShuffled(&st, &tour));
+    try std.testing.expect(categoryShuffled(&st, &dig_spot));
+    try std.testing.expect(!categoryShuffled(&st, &other_npc));
+    // both off: the tour keeps its Piece of Heart
+    st.set(.shuffle_dampe_dig_spots, .{ .boolean = false });
+    try std.testing.expect(!categoryShuffled(&st, &tour));
+}
 
 test "a dungeon's own map, compass or key never leaves its dungeon (Dampé's tour got one)" {
     const dampe_tour = Location{

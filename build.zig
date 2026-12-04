@@ -300,6 +300,21 @@ fn addGameOverlay(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
         overlay_model.addCSourceFiles(.{ .root = b.path("src/overlay"), .files = &.{"platform/linux/xcb_input.cpp"}, .flags = cpp_flags });
         overlay_model.linkSystemLibrary("dl", .{});
         overlay_model.linkSystemLibrary("pthread", .{});
+        // Only the layer's entry points leave the library: -fvisibility=hidden covers our C++, but the C++ runtime Zig
+        // links in (operator new/delete...) and the debug build's sanitizer handlers would be exported too, and could
+        // be bound to the game's own copies of the same names.
+        const exported_symbols = b.addWriteFiles().add("goggles_overlay.map",
+            \\{
+            \\  global:
+            \\    vkNegotiateLoaderLayerInterfaceVersion;
+            \\    vkGetInstanceProcAddr;
+            \\    vkGetDeviceProcAddr;
+            \\    goggles_overlay_*;
+            \\  local: *;
+            \\};
+            \\
+        );
+        overlay.setVersionScript(exported_symbols);
         installs.append(b.allocator, &b.addInstallFileWithDir(overlay.getEmittedBin(), .{ .custom = overlay_dir }, "libgoggles_overlay.so").step) catch @panic("OOM");
     }
     for (installs.items) |install| {
