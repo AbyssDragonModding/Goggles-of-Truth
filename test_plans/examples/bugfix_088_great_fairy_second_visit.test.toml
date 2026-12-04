@@ -1,0 +1,42 @@
+# 0.8.8 fix: a Great Fairy gives her shuffled item on a later visit, even when Link already owns the item she gives in
+# the normal game. Report: at the Death Mountain Crater fountain the player was short of rupees, came back with
+# enough, played Zelda's Lullaby, and she went straight to "you want to rest": the Iron Boots behind her were lost
+# (the player already owned the Double Magic).
+# Start: adult Link at the crater's Death Mountain Trail side, owning the Megaton Hammer, a Bomb Bag, the Ocarina of
+# Time, Zelda's Lullaby, both magic gifts (so the "already owned" case is there), an Adult's Wallet and 300 rupees.
+#
+# Placed:
+# - DMC Great Fairy Reward ... Iron Boots
+# - DMT Great Fairy Reward ... Hover Boots
+#
+# Check:
+# 1. Hammer the rock to the crater's fairy fountain, play Zelda's Lullaby on the Triforce mark, and when she asks for
+#    an offering answer "No" (or come with fewer than 200 rupees).
+# 2. Leave and come back, play the song again: she asks for the offering again (not "you want to rest"). Pay: she
+#    gives the Iron Boots.
+# 3. A third visit: now she heals you and lets you rest.
+# 4. Optional, the same at the Death Mountain Trail summit fountain (blow up the wall): Hover Boots.
+# 5. With Track save on, the Checklist tab marks the check only after the item is given, not after the unpaid visit.
+name = "FIX088FAIRY"
+seed = "FIX088GF1"
+
+[settings]
+random_start_items = "off"
+# only this fix's changes
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"DMC Great Fairy Reward" = "Iron Boots"
+"DMT Great Fairy Reward" = "Hover Boots"
+
+[start]
+age = "adult"
+scene = "DeathMountainCrater_Adult"
+start_spot = "Crater_MountainTrailSide"
+time = 12
+items = ["Megaton Hammer", "Bomb Bag", "Ocarina of Time", "Zelda's Lullaby", "Gift of Improved Spin", "Gift of Doubled Magic", "Adult's Wallet"]
+
+[flags]
+"PlayerStatus.CurrentRupee" = 300

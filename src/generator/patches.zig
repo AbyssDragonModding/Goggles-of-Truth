@@ -33,6 +33,7 @@ const compressor = @import("compressor.zig");
 const keyitems = @import("keyitems.zig");
 const progressive_pickups = @import("progressive_pickups.zig");
 const basebags = @import("basebags.zig");
+const great_fairy_rewards = @import("great_fairy_rewards.zig");
 const longshot_vines = @import("longshot_vines.zig");
 const enemies = @import("enemies.zig");
 const progressive = @import("../logic/progressive.zig");
@@ -522,6 +523,20 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         progress.log("{s}: {s} changed", .{ fe.what, fsmod.basename(fe.rel) });
         patches.endStep();
     }
+
+    // every seed: a Great Fairy's "already rewarded" check reads her own reward flag, not her vanilla reward owned
+    // (great_fairy_rewards.zig; after the item edits of the same flows, on their latest versions)
+    for (great_fairy_rewards.fountains) |fountain| {
+        const rel = great_fairy_rewards.flowPath(a, fountain) catch return error.OutOfMemory;
+        const orig = try patches.read(rel);
+        const new = great_fairy_rewards.rememberRewardPerFountain(s, orig.data, fountain, progress) catch |err| switch (err) {
+            error.NotAsExpected, error.InvalidData => return progress.fail(error.NotAsExpected, "Great Fairy rewards: {s} is not as expected in this romfs ({s})", .{ rel, progress.failureMessage() }),
+            else => return err,
+        };
+        try patches.emitZs(rel, orig, new);
+        patches.endStep();
+    }
+    progress.log("Great Fairies: each fountain gives its reward until her own reward scene has played", .{});
 
     // every seed: the adult Rolling Goron can still be stopped and talked to after the Fire quest moved past him
     // (qol.zig says why); its computed flags are added with the save data (gamedata.addRollingGoronFlags)

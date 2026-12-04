@@ -11,6 +11,7 @@ const settings_mod = @import("../settings/settings.zig");
 const world_mod = @import("../game/world.zig");
 const logic = @import("../logic/logic.zig");
 const patchset = @import("patchset.zig");
+const great_fairy_rewards = @import("great_fairy_rewards.zig");
 const Progress = @import("../core/Progress.zig");
 const Allocator = std.mem.Allocator;
 const Settings = settings_mod.Settings;
@@ -1220,6 +1221,10 @@ pub fn apply(allocator: Allocator, world: *world_mod.World, patches: *patchset.P
         for (world_mod.dampe_dig_spots) |spot| {
             if (!try gd.addSavedBool(spot.dug_flag, false, null)) return progress.fail(error.NotAsExpected, "the save data already has {s}", .{spot.dug_flag});
         }
+    }
+    // every seed: each Great Fairy fountain remembers its own reward (great_fairy_rewards.zig)
+    for (great_fairy_rewards.fountains) |fountain| {
+        if (!try gd.addSavedBool(fountain.reward_given_flag, false, null)) return progress.fail(error.NotAsExpected, "the save data already has {s}", .{fountain.reward_given_flag});
     }
     try gd.finish(patches);
     return ok;

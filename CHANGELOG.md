@@ -8,6 +8,21 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.8.8 - 2026-12-03
+
+Same placement version as 0.8.7: you can rebuild a 0.8.7 seed with this version and keep your saves.
+
+### Fixed
+- **Great Fairies:** if you went to a Great Fairy without enough rupees (or said no to her offering), she could skip
+  her reward on your next visit and only offer to let you rest, so her item was lost. This happened when you already
+  owned the item she gives in the normal game (for example the Double Magic at the Death Mountain Crater fountain).
+  Now each Great Fairy keeps offering her item until she has given it. The Checklist also marks her check only once
+  you have it. On an existing save, rebuild the seed with this version. A fairy whose item you already got before
+  rebuilding may offer it once more. Not tested in-game yet.
+- **Shuffle Fountain Fairies:** taking one flying item in a fairy fountain made all the other items fly away, and
+  they only came back much later. Now the other items stay and keep flying about until you take them. Rebuild the
+  seed with this version.
+
 ## 0.8.7 - 2026-12-02
 
 New placement version 0.8.7: seeds with Skip Child Zelda on put items in different places than in 0.8.6, so seeds

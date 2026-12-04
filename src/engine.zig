@@ -115,6 +115,7 @@ test {
     _ = @import("generator/progressive_flows.zig");
     _ = @import("generator/progressive_pickups.zig");
     _ = @import("generator/basebags.zig");
+    _ = @import("generator/great_fairy_rewards.zig");
     _ = @import("generator/pedestal.zig");
     _ = @import("generator/ocarina_handover.zig");
     _ = @import("generator/teststart.zig");

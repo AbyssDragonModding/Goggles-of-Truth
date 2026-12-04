@@ -194,7 +194,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_MP",
         .category = .fairy,
         .rule = .fairy_dmt,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Power" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Power" },
     },
     .{
         .name = "DMC Great Fairy Reward",
@@ -202,7 +202,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_MPDouble",
         .category = .fairy,
         .rule = .fairy_dmc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Wisdom" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Wisdom" },
     },
     .{
         .name = "OGC Great Fairy Reward",
@@ -210,7 +210,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_DefenseDouble",
         .category = .fairy,
         .rule = .fairy_ogc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Courage" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Courage" },
     },
     .{
         .name = "HC Great Fairy Reward",
@@ -218,7 +218,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_DinFire",
         .category = .fairy,
         .rule = .fairy_hc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Din" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Din" },
     },
     .{
         .name = "ZF Great Fairy Reward",
@@ -226,7 +226,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FaroreWind",
         .category = .fairy,
         .rule = .fairy_zf,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Frore" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Frore" },
     },
     .{
         .name = "Colossus Great Fairy Reward",
@@ -234,7 +234,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_NayruLove",
         .category = .fairy,
         .rule = .fairy_colossus,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Nayru" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Nayru" },
     },
     .{
         .name = "GC Darunias Joy",

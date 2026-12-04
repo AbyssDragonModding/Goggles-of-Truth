@@ -1,0 +1,34 @@
+# 0.8.8 fix: Shuffle Fountain Fairies. Once one flying item of a fairy fountain is taken, the others stay and keep
+# flying about. Report: after grabbing one, all the other fairies (items) flew away, and came back only after
+# travelling through time and changing areas a few times.
+# Start: child Link with the Kokiri Sword, a Bomb Bag and the Fairy Ocarina, by day in Hyrule Field.
+#
+# Placed:
+# - Hyrule Field Child Fountain Fairy 1 ... Hover Boots
+# - Hyrule Field Child Fountain Fairy 2 ... Red Rupee
+# - Hyrule Field Child Fountain Fairy 3 ... Piece of Heart
+#
+# Check:
+# 1. Bomb the Hyrule Field fairy fountain grotto (near Lake Hylia's fence). The fairies are flying items.
+# 2. Touch one item: you get it. The other items stay in the grotto and keep flying about (they don't fly off).
+# 3. Take the others one by one: each is still there to take.
+# 4. Leave and come back: the taken items stay gone.
+name = "FIX088FAIRIES"
+seed = "FIX088FF1"
+
+[settings]
+shuffle_fountain_fairies = true
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Hyrule Field Child Fountain Fairy 1" = "Hover Boots"
+"Hyrule Field Child Fountain Fairy 2" = "Red Rupee"
+"Hyrule Field Child Fountain Fairy 3" = "Piece of Heart"
+
+[start]
+age = "child"
+scene = "HyruleField"
+time = 12
+items = ["Kokiri Sword", "Bomb Bag", "Fairy Ocarina"]
