@@ -25,6 +25,7 @@
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_layer.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -97,6 +98,22 @@ struct DeviceDispatch {
     PFN_vkCreateSemaphore create_semaphore = nullptr;
     PFN_vkDestroySemaphore destroy_semaphore = nullptr;
 
+    // The families the game made queues in, and a graphics queue the layer asked for in vkCreateDevice (null when none
+    // could be added). Some games present on a queue without graphics (a compute queue), which ImGui can't draw on:
+    // the overlay then draws on this queue, and the swapchain's images are shared between the two families.
+    std::vector<uint32_t> game_queue_families;
+    VkQueue overlay_queue = VK_NULL_HANDLE;
+    uint32_t overlay_queue_family = UINT32_MAX;
+    // A GPU with a single graphics queue (RADV) leaves none to add: the overlay then shares the game's own. Vulkan wants
+    // a queue used by one thread at a time, so every use of it, the game's (hooked below) and the overlay's, takes this lock.
+    bool overlay_queue_is_games = false;
+    std::mutex overlay_queue_lock;
+    PFN_vkQueueWaitIdle queue_wait_idle = nullptr;
+    PFN_vkQueueBindSparse queue_bind_sparse = nullptr;
+#ifdef VK_VERSION_1_3
+    PFN_vkQueueSubmit2 queue_submit2 = nullptr;
+#endif
+
     // the render pass the overlay draws with (one per device: ImGui's pipeline is made for it)
     VkRenderPass overlay_render_pass = VK_NULL_HANDLE;
     VkFormat overlay_render_pass_format = VK_FORMAT_UNDEFINED;
@@ -124,7 +141,15 @@ struct SwapchainState {
     std::vector<OverlayFrame> frames;
     // the queue family the frames' command pools are for (UINT32_MAX until the first present)
     uint32_t frames_queue_family = UINT32_MAX;
+    // the images may be used by the overlay's own queue (concurrent sharing, set when the swapchain was made)
+    bool shared_with_overlay_queue = false;
 };
+
+// Holds the lock of the queue the overlay shares with the game when `queue` is that queue; holds nothing otherwise.
+std::unique_lock<std::mutex> lockSharedQueue(DeviceDispatch* device, VkQueue queue) {
+    if (device != nullptr && device->overlay_queue_is_games && queue == device->overlay_queue) return std::unique_lock<std::mutex>(device->overlay_queue_lock);
+    return std::unique_lock<std::mutex>();
+}
 
 std::mutex layer_mutex;
 // This program has the overlay installed (decided at its first vkCreateInstance). When false the layer only passes
@@ -134,6 +159,8 @@ bool overlay_installed_known = false;
 // what was already written to the overlay's log once (so a problem in every frame is written once)
 bool logged_present_without_window = false;
 bool logged_present_without_queue = false;
+bool logged_overlay_queue_missing = false;
+bool logged_overlay_queue_used = false;
 std::unordered_map<void*, InstanceDispatch*> instance_of_dispatch_key;
 std::unordered_map<void*, DeviceDispatch*> device_of_dispatch_key;
 std::unordered_map<VkSwapchainKHR, SwapchainState*> swapchain_states;
@@ -375,9 +402,32 @@ bool drawOverlay(SwapchainState* state, VkQueue queue, uint32_t image_index, con
         logged_present_without_queue = true;
         return false;
     }
-    uint32_t queue_family = family_found->second;
-    // ImGui draws with a graphics pipeline: a present-only queue can't take it
-    if (queue_family >= device->queue_families.size() || (device->queue_families[queue_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) return false;
+    uint32_t present_family = family_found->second;
+    VkQueue draw_queue = queue;
+    uint32_t queue_family = present_family;
+    // ImGui draws with a graphics pipeline: a queue without graphics (a compute queue some games present on) can't take
+    // it. The overlay then draws on a graphics queue of its own, after the game's semaphores, and the present waits
+    // for that.
+    bool present_queue_draws = present_family < device->queue_families.size() && (device->queue_families[present_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+    if (!present_queue_draws) {
+        if (device->overlay_queue == VK_NULL_HANDLE || !state->shared_with_overlay_queue) {
+            if (!logged_overlay_queue_missing) {
+                logged_overlay_queue_missing = true;
+                logLine("the game presents on queue family %u, which can't draw, and the overlay has no graphics queue to use instead: it stays hidden", present_family);
+            }
+            return false;
+        }
+        draw_queue = device->overlay_queue;
+        queue_family = device->overlay_queue_family;
+        if (!logged_overlay_queue_used) {
+            logged_overlay_queue_used = true;
+            logLine("the game presents on queue family %u, which can't draw: the overlay draws on %s of family %u", present_family,
+                    device->overlay_queue_is_games ? "the game's own graphics queue, shared with it," : "a queue of its own", queue_family);
+        }
+    }
+    // the shared queue is the overlay's alone for the whole frame: ImGui's own uploads go through it too
+    std::unique_lock<std::mutex> shared_queue_guard;
+    if (!present_queue_draws) shared_queue_guard = lockSharedQueue(device, draw_queue);
     if (image_index >= state->images.size()) return false;
 
     if (!overlay_view_prepare(state->native_window)) return false;
@@ -389,7 +439,7 @@ bool drawOverlay(SwapchainState* state, VkQueue queue, uint32_t image_index, con
             return false;
         }
     }
-    if (!ensureImGuiBackend(state, queue, queue_family)) return false;
+    if (!ensureImGuiBackend(state, draw_queue, queue_family)) return false;
 
     ImGui_ImplVulkan_NewFrame();
     ImDrawData* draw_data = overlay_view_make_frame(state->native_window, state->extent.width, state->extent.height);
@@ -423,7 +473,7 @@ bool drawOverlay(SwapchainState* state, VkQueue queue, uint32_t image_index, con
     submit_info.pCommandBuffers = &frame.command_buffer;
     submit_info.signalSemaphoreCount = 1;
     submit_info.pSignalSemaphores = &frame.finished_semaphore;
-    if (device->queue_submit(queue, 1, &submit_info, frame.finished_fence) != VK_SUCCESS) {
+    if (device->queue_submit(draw_queue, 1, &submit_info, frame.finished_fence) != VK_SUCCESS) {
         logLine("the overlay's drawing couldn't be submitted");
         return false;
     }
@@ -517,7 +567,68 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     link_info->u.pLayerInfo = link_info->u.pLayerInfo->pNext;
     auto next_create_device = reinterpret_cast<PFN_vkCreateDevice>(next_get_instance_proc_address(instance->instance, "vkCreateDevice"));
     if (next_create_device == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
-    VkResult result = next_create_device(physical_device, create_info, allocator, device);
+
+    // The queue families first: the overlay may ask for one more queue (see DeviceDispatch::overlay_queue).
+    uint32_t family_count = 0;
+    instance->get_queue_family_properties(physical_device, &family_count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(family_count);
+    instance->get_queue_family_properties(physical_device, &family_count, families.data());
+    std::vector<VkDeviceQueueCreateInfo> queue_infos(create_info->pQueueCreateInfos, create_info->pQueueCreateInfos + create_info->queueCreateInfoCount);
+    std::vector<uint32_t> game_families;
+    for (const VkDeviceQueueCreateInfo& info : queue_infos) {
+        if (std::find(game_families.begin(), game_families.end(), info.queueFamilyIndex) == game_families.end()) game_families.push_back(info.queueFamilyIndex);
+    }
+    VkDeviceCreateInfo changed_info = *create_info;
+    std::vector<float> bumped_priorities;
+    float extra_priority = 1.0f;
+    uint32_t extra_family = UINT32_MAX;
+    uint32_t extra_index = 0;
+    bool share_games_queue = false;
+    if (overlay_installed_here) {
+        auto draws = [&](uint32_t family) { return family < families.size() && (families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0; };
+        // a graphics family the game uses and has a queue to spare in: one more queue there, after the game's own
+        for (VkDeviceQueueCreateInfo& info : queue_infos) {
+            if (!draws(info.queueFamilyIndex) || info.flags != 0 || info.queueCount == 0 || info.queueCount >= families[info.queueFamilyIndex].queueCount) continue;
+            bumped_priorities.assign(info.pQueuePriorities, info.pQueuePriorities + info.queueCount);
+            bumped_priorities.push_back(extra_priority);
+            extra_family = info.queueFamilyIndex;
+            extra_index = info.queueCount;
+            info.queueCount += 1;
+            info.pQueuePriorities = bumped_priorities.data();
+            break;
+        }
+        // otherwise a graphics family the game doesn't use at all
+        if (extra_family == UINT32_MAX) {
+            for (uint32_t family = 0; family < families.size(); family += 1) {
+                if (!draws(family) || families[family].queueCount == 0) continue;
+                if (std::find(game_families.begin(), game_families.end(), family) != game_families.end()) continue;
+                VkDeviceQueueCreateInfo extra = {};
+                extra.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+                extra.queueFamilyIndex = family;
+                extra.queueCount = 1;
+                extra.pQueuePriorities = &extra_priority;
+                queue_infos.push_back(extra);
+                extra_family = family;
+                extra_index = 0;
+                break;
+            }
+        }
+        // else a GPU with one graphics queue that the game already uses (RADV): that queue, shared with the game
+        if (extra_family == UINT32_MAX) {
+            for (const VkDeviceQueueCreateInfo& info : queue_infos) {
+                if (!draws(info.queueFamilyIndex) || info.flags != 0 || info.queueCount == 0) continue;
+                extra_family = info.queueFamilyIndex;
+                extra_index = 0;
+                share_games_queue = true;
+                break;
+            }
+        }
+        if (extra_family != UINT32_MAX) {
+            changed_info.queueCreateInfoCount = static_cast<uint32_t>(queue_infos.size());
+            changed_info.pQueueCreateInfos = queue_infos.data();
+        }
+    }
+    VkResult result = next_create_device(physical_device, &changed_info, allocator, device);
     if (result != VK_SUCCESS) return result;
 
     auto* dispatch = new DeviceDispatch();
@@ -528,10 +639,8 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     if (const VkLayerDeviceCreateInfo* loader_data = findDeviceLinkInfo(create_info, VK_LOADER_DATA_CALLBACK)) {
         dispatch->set_device_loader_data = loader_data->u.pfnSetDeviceLoaderData;
     }
-    uint32_t family_count = 0;
-    instance->get_queue_family_properties(physical_device, &family_count, nullptr);
-    dispatch->queue_families.resize(family_count);
-    instance->get_queue_family_properties(physical_device, &family_count, dispatch->queue_families.data());
+    dispatch->queue_families = families;
+    dispatch->game_queue_families = game_families;
 
     loadDeviceFunction(dispatch, dispatch->destroy_device, "vkDestroyDevice");
     loadDeviceFunction(dispatch, dispatch->get_device_queue, "vkGetDeviceQueue");
@@ -541,6 +650,12 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     loadDeviceFunction(dispatch, dispatch->get_swapchain_images, "vkGetSwapchainImagesKHR");
     loadDeviceFunction(dispatch, dispatch->queue_present, "vkQueuePresentKHR");
     loadDeviceFunction(dispatch, dispatch->queue_submit, "vkQueueSubmit");
+    loadDeviceFunction(dispatch, dispatch->queue_wait_idle, "vkQueueWaitIdle");
+    loadDeviceFunction(dispatch, dispatch->queue_bind_sparse, "vkQueueBindSparse");
+#ifdef VK_VERSION_1_3
+    loadDeviceFunction(dispatch, dispatch->queue_submit2, "vkQueueSubmit2");
+    if (dispatch->queue_submit2 == nullptr) loadDeviceFunction(dispatch, dispatch->queue_submit2, "vkQueueSubmit2KHR");
+#endif
     loadDeviceFunction(dispatch, dispatch->device_wait_idle, "vkDeviceWaitIdle");
     loadDeviceFunction(dispatch, dispatch->create_image_view, "vkCreateImageView");
     loadDeviceFunction(dispatch, dispatch->destroy_image_view, "vkDestroyImageView");
@@ -562,6 +677,32 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     loadDeviceFunction(dispatch, dispatch->reset_fences, "vkResetFences");
     loadDeviceFunction(dispatch, dispatch->create_semaphore, "vkCreateSemaphore");
     loadDeviceFunction(dispatch, dispatch->destroy_semaphore, "vkDestroySemaphore");
+
+    if (extra_family != UINT32_MAX && dispatch->get_device_queue != nullptr) {
+        dispatch->get_device_queue(*device, extra_family, extra_index, &dispatch->overlay_queue);
+        if (dispatch->overlay_queue != VK_NULL_HANDLE) {
+            dispatch->overlay_queue_family = extra_family;
+            dispatch->overlay_queue_is_games = share_games_queue;
+        }
+    }
+
+    if (overlay_installed_here) {
+        // what the GPU offers and what the game took, so a game the overlay can't draw on can be understood from the log
+        std::string offered;
+        for (uint32_t family = 0; family < families.size(); family += 1) {
+            VkQueueFlags flags = families[family].queueFlags;
+            offered += " " + std::to_string(family) + ":" + ((flags & VK_QUEUE_GRAPHICS_BIT) ? "G" : "") + ((flags & VK_QUEUE_COMPUTE_BIT) ? "C" : "") +
+                       ((flags & VK_QUEUE_TRANSFER_BIT) ? "T" : "") + "x" + std::to_string(families[family].queueCount);
+        }
+        std::string taken;
+        for (uint32_t index = 0; index < create_info->queueCreateInfoCount; index += 1) {
+            taken += " " + std::to_string(create_info->pQueueCreateInfos[index].queueFamilyIndex) + "x" + std::to_string(create_info->pQueueCreateInfos[index].queueCount);
+        }
+        logLine("device: queue families (family:flags x queues)%s; the game asked for (family x queues)%s; the overlay's own queue: %s", offered.c_str(),
+                taken.c_str(), dispatch->overlay_queue == VK_NULL_HANDLE ? "none could be added"
+                : dispatch->overlay_queue_is_games ? ("the game's own graphics queue, family " + std::to_string(dispatch->overlay_queue_family) + ", shared").c_str()
+                                                   : ("family " + std::to_string(dispatch->overlay_queue_family)).c_str());
+    }
 
     std::lock_guard<std::mutex> guard(layer_mutex);
     device_of_dispatch_key[dispatchKeyOf(*device)] = dispatch;
@@ -627,7 +768,40 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateSwapchain(VkDevice device, const VkSw
     // the overlay draws into the swapchain's images: they must allow being drawn into (nearly every game asks for it)
     VkSwapchainCreateInfoKHR changed = *create_info;
     changed.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // A game that made queues without graphics may present on one of them: the overlay then draws on its own graphics
+    // queue, so the images are shared between the game's families and that one (concurrent sharing: no ownership
+    // transfers are needed). A game whose queues all have graphics is left as it is.
+    std::vector<uint32_t> shared_families;
+    bool shared_with_overlay_queue = false;
+    if (dispatch->overlay_queue != VK_NULL_HANDLE) {
+        bool game_has_queue_without_graphics = false;
+        for (uint32_t family : dispatch->game_queue_families) {
+            if (family < dispatch->queue_families.size() && (dispatch->queue_families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) game_has_queue_without_graphics = true;
+        }
+        if (game_has_queue_without_graphics) {
+            if (create_info->imageSharingMode == VK_SHARING_MODE_CONCURRENT) {
+                shared_families.assign(create_info->pQueueFamilyIndices, create_info->pQueueFamilyIndices + create_info->queueFamilyIndexCount);
+            } else {
+                shared_families = dispatch->game_queue_families;
+            }
+            if (std::find(shared_families.begin(), shared_families.end(), dispatch->overlay_queue_family) == shared_families.end()) shared_families.push_back(dispatch->overlay_queue_family);
+            if (shared_families.size() >= 2) {
+                changed.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
+                changed.queueFamilyIndexCount = static_cast<uint32_t>(shared_families.size());
+                changed.pQueueFamilyIndices = shared_families.data();
+                shared_with_overlay_queue = true;
+            }
+        }
+    }
     VkResult result = dispatch->create_swapchain(device, &changed, allocator, swapchain);
+    if (result != VK_SUCCESS && shared_with_overlay_queue) {
+        // a driver that doesn't take the shared images: the game's own sharing again, and the overlay may stay hidden
+        shared_with_overlay_queue = false;
+        changed.imageSharingMode = create_info->imageSharingMode;
+        changed.queueFamilyIndexCount = create_info->queueFamilyIndexCount;
+        changed.pQueueFamilyIndices = create_info->pQueueFamilyIndices;
+        result = dispatch->create_swapchain(device, &changed, allocator, swapchain);
+    }
     if (result != VK_SUCCESS) {
         // why try again unchanged: a driver that can't draw into this surface's images still lets the game run
         result = dispatch->create_swapchain(device, create_info, allocator, swapchain);
@@ -643,12 +817,14 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateSwapchain(VkDevice device, const VkSw
     state->format = create_info->imageFormat;
     state->extent = create_info->imageExtent;
     state->min_image_count = create_info->minImageCount;
+    state->shared_with_overlay_queue = shared_with_overlay_queue;
     uint32_t image_count = 0;
     dispatch->get_swapchain_images(device, *swapchain, &image_count, nullptr);
     state->images.resize(image_count);
     dispatch->get_swapchain_images(device, *swapchain, &image_count, state->images.data());
-    logLine("swapchain %ux%u, %u images, format %d, window %s", state->extent.width, state->extent.height, image_count, static_cast<int>(state->format),
-            state->native_window != nullptr ? "known" : "unknown (the overlay won't draw on it)");
+    logLine("swapchain %ux%u, %u images, format %d, window %s, images shared with the overlay's queue: %s", state->extent.width, state->extent.height, image_count,
+            static_cast<int>(state->format), state->native_window != nullptr ? "known" : "unknown (the overlay won't draw on it)",
+            shared_with_overlay_queue ? "yes" : "no");
     std::lock_guard<std::mutex> guard(layer_mutex);
     swapchain_states[*swapchain] = state;
     return VK_SUCCESS;
@@ -701,7 +877,52 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedQueuePresent(VkQueue queue, const VkPresent
             changed.pWaitSemaphores = &overlay_finished;
         }
     }
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
     return dispatch->queue_present(queue, &changed);
+}
+
+// The game's own uses of the queue the overlay shares with it: taken under the queue's lock (only handed to a device
+// that shares its queue, see layerGetDeviceProcAddr).
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueSubmit(VkQueue queue, uint32_t submit_count, const VkSubmitInfo* submits, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_submit(queue, submit_count, submits, fence);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueBindSparse(VkQueue queue, uint32_t bind_count, const VkBindSparseInfo* binds, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_bind_sparse(queue, bind_count, binds, fence);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueWaitIdle(VkQueue queue) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_wait_idle(queue);
+}
+
+#ifdef VK_VERSION_1_3
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueSubmit2(VkQueue queue, uint32_t submit_count, const VkSubmitInfo2* submits, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_submit2(queue, submit_count, submits, fence);
+}
+#endif
+
+PFN_vkVoidFunction sharedQueueHook(DeviceDispatch* dispatch, const char* name) {
+    if (std::strcmp(name, "vkQueueSubmit") == 0 && dispatch->queue_submit != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueSubmit);
+    if (std::strcmp(name, "vkQueueBindSparse") == 0 && dispatch->queue_bind_sparse != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueBindSparse);
+    if (std::strcmp(name, "vkQueueWaitIdle") == 0 && dispatch->queue_wait_idle != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueWaitIdle);
+#ifdef VK_VERSION_1_3
+    if ((std::strcmp(name, "vkQueueSubmit2") == 0 || std::strcmp(name, "vkQueueSubmit2KHR") == 0) && dispatch->queue_submit2 != nullptr) {
+        return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueSubmit2);
+    }
+#endif
+    return nullptr;
 }
 
 PFN_vkVoidFunction deviceHook(const char* name);
@@ -712,6 +933,9 @@ VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layerGetDeviceProcAddr(VkDevice device,
     if (PFN_vkVoidFunction hook = deviceHook(name)) return hook;
     DeviceDispatch* dispatch = deviceOf(device);
     if (dispatch == nullptr) return nullptr;
+    if (dispatch->overlay_queue_is_games) {
+        if (PFN_vkVoidFunction hook = sharedQueueHook(dispatch, name)) return hook;
+    }
     return dispatch->next_get_device_proc_address(device, name);
 }
 

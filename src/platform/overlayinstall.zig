@@ -371,6 +371,7 @@ pub fn linuxStartScriptText(allocator: Allocator, kind: OverlayGameKind, plan: l
     try text.append("#!/bin/sh\n");
     try text.appendFmt("# Starts {s} with the Goggles of Truth checklist overlay (Home shows and hides it in the game).\n", .{kind.displayName()});
     try text.append("# Written by the randomizer's Install to game button; pressing it again writes it again.\n");
+    try text.append("export VK_LOADER_DEBUG=layer\n");
     try text.appendFmt("export {s}=1\n", .{linux_enable_variable});
     if (overlay_folder.len > 0) {
         try text.appendFmt("export {s}=", .{linux_overlay_folder_variable});
