@@ -32,6 +32,7 @@ seed (the Great Fairy fix below changes where items go).
   Your saved settings still work.
 
 ### Fixed
+- **Linux In-Game Overlay** Overlay now works on linux (doesn't support dragging outside the window)
 - **Great Fairies:** if you went to a Great Fairy without enough rupees (or said no to her offering), she could skip
   her reward on your next visit and only offer to let you rest, so her item was lost. This happened when you already
   owned the item she gives in the normal game (for example the Double Magic at the Death Mountain Crater fountain).
