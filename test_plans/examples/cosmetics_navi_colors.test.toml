@@ -1,0 +1,32 @@
+# Cosmetics tab: Navi's colors. Both of her colors are set to something the game never uses, so every change is
+# easy to see.
+# Start: child Link in Kokiri Forest by day, with the Kokiri Sword and the Deku Shield.
+#
+# Colors:
+# - Glow ............ green (#00FF40)
+# - Enemy glow ...... cyan  (#00FFFF)
+#
+# Check:
+# 1. Navi flying beside Link glows green (the light around her, her trail).
+# 2. Target a Kokiri or a sign with ZL, and talk to her: she glows green.
+# 3. Walk up to a Deku Baba (or another enemy) and target it: her glow turns cyan, or darker than in the normal
+#    game. Darker means the enemy glow keeps its red underneath (the color mixes with it); say which you see.
+# 4. The items of the seed are where its spoiler log says (cosmetics never move items).
+# Not changed: her wings' own glow textures.
+name = "NAVICOLORS"
+seed = "NAVICOLOR1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[start]
+age = "child"
+scene = "KokiriForest"
+time = 12
+items = ["Kokiri Sword", "Deku Shield"]
+
+[cosmetics]
+navi_glow = "#00FF40"
+navi_red_glow = "#00FFFF"

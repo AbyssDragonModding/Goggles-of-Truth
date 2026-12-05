@@ -11,6 +11,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const settings_mod = @import("../settings/settings.zig");
 const usersettings = @import("../settings/usersettings.zig");
+const cosmetics_mod = @import("../settings/cosmetics.zig");
 const testplan = @import("../core/testplan.zig");
 const seedinfo = @import("../core/seedinfo.zig");
 const fsmod = @import("../core/fs.zig");
@@ -33,6 +34,30 @@ pub const Problem = struct {
     message: []const u8 = "",
 };
 
+/// A test seed taken from the window's or user_settings.toml's settings leaves out the settings that patch the game's
+/// code (exefs): the Bunny Hood Speed Mult. Why: Longshot asks the player to allow every seed that changes the game's
+/// code and builds the game again, so a speed left on from playing put that prompt on every test seed, though no test
+/// was about it (0.8.8 report). A plan that tests it turns it on in its [settings] (or names it in its settings string).
+fn withoutCodePatchesFromBaseSettings(st: *Settings) void {
+    st.set(.bunny_hood_speed_boost, .{ .choice = "off" });
+}
+
+test "a test seed leaves the Bunny Hood speed patch off unless its plan turns it on" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const fs = fsmod.Fs.init(std.testing.io);
+    var problem = Problem{};
+    var base = Settings.defaults();
+    base.set(.bunny_hood_speed_boost, .{ .choice = "2.5" });
+
+    const from_base = try prepare(a, fs, "name = \"UNIT3\"\nseed = \"S3\"", base, "game", "no such folder (unit test)", &problem);
+    try std.testing.expectEqualStrings("off", from_base.request.settings.choice(.bunny_hood_speed_boost));
+
+    const plan_turns_it_on = try prepare(a, fs, "name = \"UNIT4\"\nseed = \"S4\"\n[settings]\nbunny_hood_speed_boost = \"2.0\"", base, "game", "no such folder (unit test)", &problem);
+    try std.testing.expectEqualStrings("2.0", plan_turns_it_on.request.settings.choice(.bunny_hood_speed_boost));
+}
+
 /// The generator request for `plan_text`. `base` stands in when the plan has no settings string (the window's
 /// settings, or user_settings.toml for the command line).
 pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: Settings, game_path: []const u8, out_dir: []const u8, problem: *Problem) PrepareError!Prepared {
@@ -47,6 +72,8 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
     if (plan.settings_string.len > 0) {
         st = settings_mod.fromString(allocator, plan.settings_string) catch return refuse(problem, "settings_string can't be read by this version");
         settings_mod.keepSettingsOutsideString(&st, &base);
+    } else {
+        withoutCodePatchesFromBaseSettings(&st);
     }
     if (plan.preset.len > 0) {
         const preset = settings_mod.findPreset(plan.preset) orelse
@@ -68,6 +95,11 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
         }
         st.set(.item_restrictions, .{ .list = restrictions.items });
     }
+
+    // [cosmetics]: the plan's colors over the game's own (not the window's: a test seed shows what its plan says)
+    var cosmetic_warnings: std.ArrayList([]const u8) = .empty;
+    const cosmetics = try cosmetics_mod.readTomlEntries(allocator, plan.cosmetics_entries, &cosmetic_warnings, "");
+    if (cosmetic_warnings.items.len > 0) return refuse(problem, cosmetic_warnings.items[0]);
 
     const mod_name = try std.fmt.allocPrint(allocator, "{s}{s}", .{ longshot.mod_prefix, plan.name });
     const folder = try fsmod.join(allocator, &.{ out_dir, mod_name });
@@ -114,6 +146,7 @@ pub fn prepare(allocator: Allocator, fs: fsmod.Fs, plan_text: []const u8, base: 
             .test_plan_text = plan_text,
             .rebuild = rebuild,
             .switch_back_on_folder = switch_back_on_folder,
+            .cosmetics = cosmetics,
         },
         .notes = notes.items,
     };

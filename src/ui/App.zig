@@ -10,6 +10,7 @@ const engine = @import("engine");
 const layout = @import("layout.zig");
 const TestSeedsTab = @import("TestSeedsTab.zig");
 const ChecklistTab = @import("ChecklistTab.zig");
+const CosmeticsTab = @import("CosmeticsTab.zig");
 pub const ModManagerTab = @import("ModManagerTab.zig");
 /// scripted UI tests (debug builds: GOGGLES_UI_SCRIPT)
 const UiScript = @import("UiScript.zig");
@@ -214,6 +215,8 @@ item_names: [][]u8 = &.{},
 test_tab: if (debug_build) TestSeedsTab else void,
 /// the Checklist tab: the seed being played, its checks and the item tracker
 checklist_tab: ChecklistTab,
+/// the Cosmetics tab: the colors every new seed (and every Rebuild Seed) gets
+cosmetics_tab: CosmeticsTab,
 /// the Mod Manager tab: installed mods, their conflicts and deploying them into the game (src/core/mod_manager)
 mod_manager_tab: ModManagerTab,
 /// Starting Inventory: copies per entry of settings/startinventory.zig (kept here, like the excluded locations, so
@@ -451,6 +454,7 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .gen_btn = try find(root, r.Widget, "generate"),
         .test_tab = if (debug_build) try TestSeedsTab.init(gpa, root) else {},
         .checklist_tab = try ChecklistTab.init(gpa, root),
+        .cosmetics_tab = try CosmeticsTab.init(root),
         .mod_manager_tab = try ModManagerTab.init(gpa, io, &env, root),
         .badge_styles = layout.badgeStyles(),
         .st = Settings.defaults(),
@@ -480,6 +484,7 @@ fn deinit(self: *App) void {
     self.restrictions.deinit(self.gpa);
     if (debug_build) self.test_tab.deinit();
     ChecklistTab.saveBeforeClosing(self);
+    CosmeticsTab.saveBeforeClosing(self);
     self.checklist_tab.deinit();
     self.mod_manager_tab.deinit();
     self.freeItemNames();
@@ -621,6 +626,7 @@ fn bind(self: *App) AppError!void {
     self.updateBottomFrame(.{ .collapsed_state_loaded = loaded.app.bottom_frame_collapsed });
     if (debug_build) TestSeedsTab.bindActions(self);
     ChecklistTab.bindActions(self, try find(self.root, r.TabView, "tabs"));
+    CosmeticsTab.bindActions(self, loaded.app.cosmetics);
     ModManagerTab.bindActions(self);
 
     for (&settings.specs) |*s| {
@@ -1930,6 +1936,7 @@ fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         .seed = if (seed.len > 0) a.dupe(u8, seed) catch return else null,
         .mod_name = if (name.len > 0) a.dupe(u8, name) catch return else null,
         .exefs = "",
+        .cosmetics = self.cosmetics_tab.cosmetics,
     });
 }
 
@@ -1937,6 +1944,7 @@ fn onGenerate(self: *App, _: ?r.Widget, _: [:0]const u8) void {
 fn poll(self: *App, _: r.Timer) void {
     _ = self.frame.reset(.retain_capacity);
     ChecklistTab.update(self, .timer_ticked);
+    CosmeticsTab.update(self, .timer_ticked);
     ModManagerTab.update(self, .timer_ticked);
     if (debug_build) UiScript.tick(self);
     if (self.busy) {
@@ -2119,6 +2127,9 @@ fn onRebuildSelected(self: *App, _: ?r.Widget, _: [:0]const u8) void {
         .exefs = "",
         .test_placements = test_placements,
         .rebuild = true,
+        // why the window's colors and not the seed's cosmetics.toml: Rebuild Seed is how an existing seed gets new
+        // colors (same items); the seed folder's cosmetics.toml is written again with them
+        .cosmetics = self.cosmetics_tab.cosmetics,
     });
 }
 
@@ -2211,7 +2222,7 @@ fn viewBottomFrame(self: *App) void {
 // ---------------------------------------------------------------------------------------- user_settings.toml
 
 /// Writes user_settings.toml. True when it was saved.
-fn save(self: *App) bool {
+pub fn save(self: *App) bool {
     var arena = std.heap.ArenaAllocator.init(self.gpa);
     defer arena.deinit();
     const a = arena.allocator();
@@ -2225,6 +2236,7 @@ fn save(self: *App) bool {
     }, .{
         .theme = themes.themes[self.theme_index].value,
         .bottom_frame_collapsed = self.bottom_frame_collapsed,
+        .cosmetics = self.cosmetics_tab.cosmetics,
     }) catch |save_err| {
         self.warnSettingsNotSaved(ErrorContext.make(save_err, "Settings", @src()));
         return false;

@@ -26,6 +26,9 @@ const npcdialogs = @import("npcdialogs.zig");
 const door = @import("door.zig");
 const pedestal = @import("pedestal.zig");
 const titlelogo = @import("titlelogo.zig");
+const navi_colors = @import("navi_colors.zig");
+const tunic_colors = @import("tunic_colors.zig");
+const cosmetics_mod = @import("../settings/cosmetics.zig");
 const pickups = @import("pickups.zig");
 const flows = @import("flows.zig");
 const filecache = @import("filecache.zig");
@@ -178,6 +181,8 @@ pub const Inputs = struct {
     cache: ?*filecache.FileCache = null,
     /// a test seed's start (teststart.resolve), or null
     test_start: ?*const teststart.Resolved = null,
+    /// how things look (settings/cosmetics.zig): never part of the settings string, never changes placements
+    cosmetics: cosmetics_mod.Cosmetics = .{},
 };
 
 /// Every changed file goes to `inputs.out_romfs`. Returns the written romfs-relative paths.
@@ -538,6 +543,19 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     }
     progress.log("Great Fairies: each fountain gives its reward until her own reward scene has played", .{});
 
+    // every seed: each Great Fairy appears whether or not Link owns Din's Fire (great_fairy_rewards.zig)
+    {
+        const rel = great_fairy_rewards.triforce_mark_flow_path;
+        const orig = try patches.read(rel);
+        const new = great_fairy_rewards.openEveryFountainWithoutDinsFire(s, orig.data, progress) catch |err| switch (err) {
+            error.NotAsExpected, error.InvalidData => return progress.fail(error.NotAsExpected, "Great Fairies: {s} is not as expected in this romfs ({s})", .{ rel, progress.failureMessage() }),
+            else => return err,
+        };
+        try patches.emitZs(rel, orig, new);
+        patches.endStep();
+    }
+    progress.log("Great Fairies: every fountain opens without Din's Fire", .{});
+
     // every seed: the adult Rolling Goron can still be stopped and talked to after the Fire quest moved past him
     // (qol.zig says why); its computed flags are added with the save data (gamedata.addRollingGoronFlags)
     if (try gamedata.rollingGoronFixPossible(world)) {
@@ -615,6 +633,17 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         progress.log("Songs Anywhere: {d} songs show Sheik's harp in chests, gifts and shops", .{n});
         patches.endStep();
     }
+    // character gifts holding an Ocarina show its chest display actor (npcrewards.builtPropItemBase says why); built
+    // here so cloner.finish writes its table rows. The list of changed gifts is used again below, so it is in the
+    // generation arena.
+    const changed_gifts = npcrewards.changedLocations(a, plan, placed) catch return error.OutOfMemory;
+    var gift_built_props: std.ArrayList(npcrewards.BuiltProp) = .empty;
+    for (changed_gifts) |gift| {
+        const item_base = npcrewards.builtPropItemBase(world.items.name(gift.item)) orelse continue;
+        const prop_actor = (try cloner.chestDisplayActor(item_base)) orelse continue;
+        gift_built_props.append(a, .{ .item = gift.item, .actor = prop_actor }) catch return error.OutOfMemory;
+    }
+
     // world pickups and shelves: RSDB rows and size-table entries
     try cloner.finish();
     patches.endStep();
@@ -850,6 +879,16 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         try titlelogo.patchTitleSubtitle(world, &patches, inputs.cache, progress);
         patches.endStep();
     }
+    // Cosmetics: Navi's colors (navi_colors.zig); left out when every color is the game's own
+    if (inputs.cosmetics.changesNaviColors()) {
+        try navi_colors.patchNaviColors(&patches, &inputs.cosmetics, progress);
+        patches.endStep();
+    }
+    // Cosmetics: the tunics' colors (tunic_colors.zig); left out when every tunic keeps the game's color
+    if (inputs.cosmetics.changesTunicColors()) {
+        try tunic_colors.patchTunicColors(&patches, &restbl, &inputs.cosmetics, progress);
+        patches.endStep();
+    }
     if (!st.is(.shuffle_songs, "vanilla")) try qol.patchSongTeaching(world, &patches, progress);
     if (st.flag(.shuffle_weird_egg)) try qol.patchEggHatchGuard(&patches, progress);
     if (st.flag(.dodongo_bag_bombs) and !try qol.patchDodongoBagBombs(world, &patches, &restbl, progress)) {
@@ -880,7 +919,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
 
     // character gifts and minigames: the model they show and the lines that name the reward follow the shuffled item
     // (the list is used by both steps, so it is in the generation arena)
-    const changed = npcrewards.changedLocations(a, plan, placed) catch return error.OutOfMemory;
+    const changed = changed_gifts;
     if (menu_line_names_start) {
         // the Deku Tree's display shares the medallions menu's line, which then names the start's rewards
         _ = npcrewards.useItemWindowForKeptImportantDisplays(world, &patches, changed, progress) catch |err| switch (err) {
@@ -890,7 +929,7 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         patches.endStep();
     }
     if (changed.len > 0) {
-        _ = npcrewards.swapModels(world, &patches, changed, progress) catch |err| switch (err) {
+        _ = npcrewards.swapModels(world, &patches, changed, gift_built_props.items, progress) catch |err| switch (err) {
             error.NotAsExpected, error.InvalidData => progress.log("warning: reward models left as they are ({s})", .{progress.failureMessage()}),
             else => return err,
         };

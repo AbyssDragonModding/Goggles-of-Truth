@@ -1,0 +1,45 @@
+<!--
+  The Cosmetics section of the window's QOL/Cosmetics tab (Raven XML). src/ui/layout.zig puts it into
+  src/ui/pages/quality_of_life.xml, at the page marker of the same name (after the Quality of Life
+  cards). Cosmetics change how things look, never where items are: they are not settings (not in the settings
+  string; src/settings/cosmetics.zig says why), so this section has no setting rows and no Randomize This
+  Tab button of its own. src/ui/CosmeticsTab.zig binds its actions and shows the chosen colors.
+  Each color is a CosmeticColorOption row of its own, or a CosmeticColorSwatch inside a CosmeticColorRow (several
+  colors side by side, randomized together), as settings/cosmetics.zig's color_option_specs (row_id) and
+  color_row_specs say, with the same labels and tips (a unit test, src/ui/pagecheck.zig, checks them).
+-->
+<VBox Name="cosmetics_page" Spacing="14" Slot.Auto="true">
+	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+		<VBox Spacing="10">
+			<HBox Spacing="10">
+				<Label Text="Cosmetics" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				<StableBadge/>
+				<Button Text="  Randomize All  " OnClicked="cosmetic.randomize_all" Slot.Auto="true" Slot.VAlign="Center" Tooltip="A random bright color for every cosmetic option."/>
+				<Button Text="  Reset All  " Style="Flat" OnClicked="cosmetic.reset_all" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Every option back to the game's own color."/>
+			</HBox>
+			<Label TextSize="13" Class="Muted" Wrap="true" Text="How things look in the game. These never change where items are: the same seed number and settings give the same items whatever the colors. Your choices are kept for every new seed. To change an existing seed's colors, choose them here and use Rebuild Seed on the General Settings tab (same items). Click a swatch to choose its color; the tunics keep their folds, stitching and shading."/>
+			<CosmeticColorRow Label="Navi" Tip="Navi's glow, and her glow at enemies. Her wings keep their own shine." RandomizeAction="cosmetic.randomize_row.navi" DefaultAction="cosmetic.default_row.navi">
+				<CosmeticColorSwatch Label="Glow" Tip="The color Navi glows with most of the time: beside Link, her trail, talking, and pointing out people and things." GameColor="#BAAD99" PickerName="cosmetic_picker_navi_glow"/>
+				<CosmeticColorSwatch Label="Enemy Glow" Tip="Navi's glow when she points out an enemy or Link targets one. It mixes with the game's own warning color, so bright colors show best." GameColor="#FF0707" PickerName="cosmetic_picker_navi_red_glow"/>
+			</CosmeticColorRow>
+			<CosmeticColorRow Label="Kokiri Tunic" Tip="The parts of Link's Kokiri Tunic, and what adult Link wears under it." RandomizeAction="cosmetic.randomize_row.kokiri_tunic" DefaultAction="cosmetic.default_row.kokiri_tunic">
+				<CosmeticColorSwatch Label="Leather" Tip="Link's green leather vest and his cap. As an adult, his whole Kokiri Tunic." GameColor="#687C5C" PickerName="cosmetic_picker_kokiri_tunic"/>
+				<CosmeticColorSwatch Label="Cloth" Tip="The plain green cloth of Link's Kokiri Tunic: his sleeves, his skirt and his cap, under the threading. Only Link's: Mido, Saria and the Kokiri beds keep theirs." GameColor="#7FA455" PickerName="cosmetic_picker_kokiri_tunic_cloth"/>
+				<CosmeticColorSwatch Label="Threading" Tip="The knit threading of Link's Kokiri Tunic: on his sleeves, the hem of his skirt and his cap." GameColor="#96B257" PickerName="cosmetic_picker_kokiri_tunic_threading"/>
+				<CosmeticColorSwatch Label="Linens" Tip="Adult Link's undershirt and leggings with the Kokiri Tunic: the pale cloth on his arms and legs." GameColor="#E3D1B1" PickerName="cosmetic_picker_kokiri_tunic_linens"/>
+			</CosmeticColorRow>
+			<CosmeticColorRow Label="Goron Tunic" Tip="The parts of the Goron Tunic, and what Link wears under it." RandomizeAction="cosmetic.randomize_row.goron_tunic" DefaultAction="cosmetic.default_row.goron_tunic">
+				<CosmeticColorSwatch Label="Leather" Tip="The Goron Tunic's vest and cap. Its gold trim keeps its color." GameColor="#705258" PickerName="cosmetic_picker_goron_tunic"/>
+				<CosmeticColorSwatch Label="Cloth" Tip="The Goron Tunic's red cloth: its sleeves and skirt." GameColor="#BC2D34" PickerName="cosmetic_picker_goron_tunic_cloth"/>
+				<CosmeticColorSwatch Label="Threading" Tip="The Goron Tunic's gold trim and patterns on its cloth." GameColor="#CFA86A" PickerName="cosmetic_picker_goron_tunic_threading"/>
+				<CosmeticColorSwatch Label="Linens" Tip="The dark undershirt and leggings Link wears with the Goron Tunic." GameColor="#825E6A" PickerName="cosmetic_picker_goron_tunic_linens"/>
+			</CosmeticColorRow>
+			<CosmeticColorRow Label="Zora Tunic" Tip="The parts of the Zora Tunic, and what Link wears under it." RandomizeAction="cosmetic.randomize_row.zora_tunic" DefaultAction="cosmetic.default_row.zora_tunic">
+				<CosmeticColorSwatch Label="Leather" Tip="The Zora Tunic's vest and cap." GameColor="#4E6498" PickerName="cosmetic_picker_zora_tunic"/>
+				<CosmeticColorSwatch Label="Cloth" Tip="The Zora Tunic's blue cloth: its sleeves and skirt." GameColor="#5D8ADB" PickerName="cosmetic_picker_zora_tunic_cloth"/>
+				<CosmeticColorSwatch Label="Threading" Tip="The Zora Tunic's darker blue cords and knit." GameColor="#596AB4" PickerName="cosmetic_picker_zora_tunic_threading"/>
+				<CosmeticColorSwatch Label="Linens" Tip="The grey undershirt and leggings Link wears with the Zora Tunic." GameColor="#D5D5D5" PickerName="cosmetic_picker_zora_tunic_linens"/>
+			</CosmeticColorRow>
+		</VBox>
+	</Border>
+</VBox>

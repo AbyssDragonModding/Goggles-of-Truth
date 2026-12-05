@@ -10,7 +10,26 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ## 0.8.8 - 2026-12-03
 
-Same placement version as 0.8.7: you can rebuild a 0.8.7 seed with this version and keep your saves.
+New placement version: a 0.8.7 seed made again with this version places its items differently, so start a new
+seed (the Great Fairy fix below changes where items go).
+
+### Added
+- **Cosmetics: Navi's colors.** The new Cosmetics section lets you pick the color of Navi's glow, and of her glow
+  at enemies (when she points one out or you target it). The enemy glow mixes with the game's own warning color,
+  so bright colors show best. Each color has its own picker, a Randomize button and a Default button, and
+  Randomize All and Reset All change both at once. Her wings keep their own shine. Colors never change where items are, and your choices are kept for every new seed. To recolor a seed
+  you already have, choose the colors and use Rebuild Seed (same items).
+- **Cosmetics: tunic colors.** Cosmetics can now recolor the Kokiri, Goron and Zora Tunics, each in parts:
+  Leather (the vest and cap), Cloth (the sleeves and skirt), Threading (the Kokiri Tunic's knit, the Goron
+  Tunic's gold trim and patterns, and the Zora Tunic's cords) and Linens (the undershirt and leggings adult Link wears under it). Only Link changes: Mido and Saria
+  keep their clothes. Each tunic's colors sit side by side in one row with its own Randomize and Default buttons,
+  as do Navi's. The cloth keeps its folds, stitching and shading.
+
+### Changed
+- **Window:** the hint settings (Hint Distribution and Gossip Stones) moved to the World tab, in a Hints card under
+  Logic. The Hints tab is gone, and the Quality of Life tab is now the QOL/Cosmetics tab: its settings, then
+  the new Cosmetics section for options that change how things look.
+  Your saved settings still work.
 
 ### Fixed
 - **Great Fairies:** if you went to a Great Fairy without enough rupees (or said no to her offering), she could skip
@@ -19,9 +38,51 @@ Same placement version as 0.8.7: you can rebuild a 0.8.7 seed with this version 
   Now each Great Fairy keeps offering her item until she has given it. The Checklist also marks her check only once
   you have it. On an existing save, rebuild the seed with this version. A fairy whose item you already got before
   rebuilding may offer it once more. Not tested in-game yet.
+- **Great Fairies at Death Mountain and Hyrule Castle:** the fairy at the top of Death Mountain Trail gave the
+  item meant for the Hyrule Castle fairy, and the other way round. Now each one gives the item the spoiler log lists
+  for her fountain. With Great Fairy rewards not shuffled, the Death Mountain fairy now gives Din's Fire, as she does
+  in the remake. Make a new seed.
+- **Great Fairies without Din's Fire:** every Great Fairy except the one on Death Mountain Trail only appeared once
+  you owned Din's Fire. Without it, playing Zelda's Lullaby only made Navi tell you to visit the Death Mountain fairy
+  first. When Din's Fire was hidden behind one of those fairies, the seed couldn't be finished. Now every Great Fairy
+  appears whether you have Din's Fire or not. Rebuild the seed with this version. Not tested in-game yet.
+- **Lost Woods target game with an Ocarina:** when the Deku Scrub's prize for hitting the target was an Ocarina,
+  the prize scene froze: the scrub kept talking with no text box, Link couldn't move, and the Ocarina was never
+  given. Now the scrub holds up the Ocarina and the scene ends as usual. Rebuild the seed with this version.
+- **Logic: Death Mountain Crater and Gerudo Valley as a child:** the logic thought young Link could reach most of
+  Death Mountain Crater (its lower floor, its grottos and the rupees around the middle platform), the far side of
+  Gerudo Valley's broken bridge, and the chest under the valley's river. A seed could put the Spiritual Stones there,
+  and with the Door of Time closed it could not be finished. Now those places count only for adult Link, and the
+  river chest also needs the Silver Gauntlets and the Iron Boots. Make a new seed.
+- **Logic checked against the other remake randomizers:** the logic could put an item where you couldn't get it yet,
+  so a seed might not be finishable. Now:
+  - Dungeons wait for everything they need inside: bombs for King Dodongo, Zelda's Lullaby for the Spirit Temple and
+    the Bottom of the Well (which also needs the Kokiri Sword), the Goron Bracelet for the Forest, Fire, Water and
+    Shadow Temples, bombs or the Hammer for the Water Temple, the Bow for the Shadow Temple, the Song of Time for the
+    Ice Cavern, the Zora Tunic for the Gerudo Training Ground, and the Goron Tunic and Longshot for Ganon's Castle.
+  - Grottos opened by the Song of Storms need the song (in Gerudo Valley, Zora's River, Hyrule Castle, Death Mountain
+    Trail, Hyrule Field and the Sacred Forest Meadow), and the invisible chest in the Gerudo Valley grotto needs the
+    Lens of Truth. The blue rupees under Zora's Domain need the Song of Storms and bombs or the Hammer.
+  - Adult Link needs bombs, the Hammer, a scale or the Iron Boots to get into Zora's River, and Saria's Song or the
+    Minuet of Forest to get past Mido to the Sacred Forest Meadow (and the Forest Temple).
+  - Hyrule Castle's pots and Gold Skulltulas count only for young Link: adult Link's castle grounds are a different
+    place.
+  - The chests on the Desert Colossus statue's hands follow the Spirit Temple's needs.
+  - The Lost Woods ledge chest, which also stands in the Kokiri Forest map, is one check now holding one item, and
+    only adult Link counts for it. Before, it was two checks, and one of their two items was lost.
+  - Two pots in the Zora's Fountain cave behind the silver boulders and four pots in the Spirit Temple's entrance
+    hall are no longer checks: nobody can get what they hold.
+  - Small Keys "Own Dungeon" keeps the small keys where they are in the original game for now. The logic doesn't
+    know which locked door each key opens, so a key could end up behind its own door. Old settings still work.
+  - With a Rainbow Bridge that needs medallions, everything inside Ganon's Castle only held junk, and with Boss Keys
+    "Own Dungeon" the seed couldn't be made at all. Ganon's Castle holds real items again.
+  Make a new seed.
 - **Shuffle Fountain Fairies:** taking one flying item in a fairy fountain made all the other items fly away, and
   they only came back much later. Now the other items stay and keep flying about until you take them. Rebuild the
   seed with this version.
+- **Tokensanity:** a Gold Skulltula Token lying where a pot or a freestanding item was came back every time you
+  returned, and each pickup added to your token count again. Now it stays gone once taken. Tokens dropped by Gold
+  Skulltulas were not affected. Rebuild the seed with this version.
 - **In-game overlay with Longshot Nightly:** the newest Longshot Nightly builds (nightly-1103) stopped showing the
   overlay. Press Install to game again on the Checklist tab, then start the game with Launch Game: the overlay now
   also shows after a new seed, when Longshot builds the game again. Starting from Longshot's own launcher still works

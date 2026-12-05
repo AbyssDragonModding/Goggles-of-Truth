@@ -42,6 +42,7 @@
 //!   add_mod_file <N> <romfs path> <text>        writes a file into the kept folder of mod row N (as a player editing
 //!                                               it by hand would; for Reload)
 //!   capture <png file>                          the window's picture
+//!   show <widget>                               scrolls the widget into view (for a capture of it)
 //!   quit                                        writes the results and closes the window
 //! The results file gets one line per step ("ok", or "FAIL" and why) and a last line "passed N, failed M".
 
@@ -373,6 +374,12 @@ fn runStep(app: *App, runner: *Runner, line: []const u8) StepError!void {
             if (std.mem.indexOf(u8, app.log.getItemText(index), rest) != null) found = true;
         }
         return record(runner, found, "{s}", .{line});
+    }
+    if (std.mem.eql(u8, command, "show")) {
+        const widget = try findWidget(app, rest, .window);
+        widget.scrollIntoView();
+        runner.wait_ticks = 2;
+        return record(runner, true, "{s}", .{line});
     }
     if (std.mem.eql(u8, command, "capture")) {
         const picture = app.window.capture(runner.gpa) catch return error.BadStep;

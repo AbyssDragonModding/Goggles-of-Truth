@@ -83,6 +83,25 @@ name = "MYTEST1"                 # letters, digits, - and _ only; the seed folde
 # seen = ["Dm_Kokiri_0070"]
 # unseen = ["Dm_Kokiri_0150"]
 
+[cosmetics]
+# Colors, as "#RRGGBB" or "default" (the game's own). They never change where items are. Left out: the game's colors.
+# navi_glow = "#00FF00"            # Navi's usual glow
+# navi_red_glow = "#0000FF"        # her glow at enemies (pointing one out, targeting it)
+# Each tunic in parts: Leather (the vest and cap), Cloth (the sleeves and skirt), Threading, Linens (what adult
+# Link wears under it, on his arms and legs). The Goron Tunic's gold trim stays.
+# kokiri_tunic = "#C83030"            # Kokiri Tunic Leather
+# kokiri_tunic_cloth = "#C8B030"      # Kokiri Tunic Cloth
+# kokiri_tunic_threading = "#3050C8"  # Kokiri Tunic Threading
+# kokiri_tunic_linens = "#40A0C0"     # Kokiri Tunic Linens (adult)
+# goron_tunic = "#30B050"             # Goron Tunic Leather
+# goron_tunic_cloth = "#3050C8"       # Goron Tunic Cloth
+# goron_tunic_threading = "#40E0E0"   # Goron Tunic Threading
+# goron_tunic_linens = "#C8B030"      # Goron Tunic Linens
+# zora_tunic = "#9040D0"              # Zora Tunic Leather
+# zora_tunic_cloth = "#C83030"        # Zora Tunic Cloth
+# zora_tunic_threading = "#30B050"    # Zora Tunic Threading
+# zora_tunic_linens = "#C8B030"       # Zora Tunic Linens
+
 # ------------------------------------------------------------------------------------- recipe: a cutscene
 # To test a cutscene or a quest conversation, start right before it:
 #   1. find the scene and the start spot next to the trigger (start_spots.txt),

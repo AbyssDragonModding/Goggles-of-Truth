@@ -200,7 +200,13 @@ fn isNativePickupWithSolidBody(actor: []const u8) bool {
 /// gift doesn't set that flag either, so nothing else needs it. Dump check: the small keys are AlwaysRespawn too, but
 /// they remember being collected through their own dungeon room (their placements' DefaultDungeonRoomIndex), not
 /// through this setting, so they aren't listed.
-const native_pickups_that_never_save = [_][]const u8{"Obj_Bottle_Letter"};
+/// The Skulltula token (Obj_Token_Gold) never saves itself either, though it inherits NoRespawn: its AI
+/// (Item_Token_Gold.root: OneShotGoldTokenDeadAfter, then its death procedure) ends it as a token whose Skulltula's
+/// flag says it was taken, not as a collected pickup, so its spot's save key was never set. Lying at a pot's or a
+/// freestanding item's spot (Tokensanity with Freestanding Items / Potsanity), it was back on every visit and each
+/// pickup added to the count (0.8.8 report, seed Q3BME284ZU). At a Gold Skulltula it stays the game's own
+/// (tokenActor), where the Skulltula's flag keeps it gone.
+const native_pickups_that_never_save = [_][]const u8{ "Obj_Bottle_Letter", token_template };
 
 fn neverSavesBeingCollected(actor: []const u8) bool {
     for (native_pickups_that_never_save) |name| if (std.mem.eql(u8, name, actor)) return true;
@@ -215,9 +221,12 @@ fn isPlacedAsBuiltPickup(actor: []const u8, moved_off_own_spot: bool) bool {
     return moved_off_own_spot and neverSavesBeingCollected(actor);
 }
 
-test "Ruto's Letter is built as a saved pickup off its own spot only" {
+test "Ruto's Letter and the Skulltula token are built as saved pickups off their own spot only" {
     try std.testing.expect(isPlacedAsBuiltPickup("Obj_Bottle_Letter", true));
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Bottle_Letter", false));
+    // the Skulltula token too: off a Skulltula it is built as a pickup its spot's save key keeps gone
+    try std.testing.expect(isPlacedAsBuiltPickup("Obj_Token_Gold", true));
+    try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Token_Gold", false));
     // the game's own pickups that save themselves stay as they are
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Arrow_Fire", true));
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Dungeon_SmallKey", true));

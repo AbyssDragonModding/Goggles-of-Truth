@@ -1,0 +1,34 @@
+# Cosmetics: the parts of the Kokiri Tunic and adult Link's linens, each set to a color far from its own, so every
+# change is easy to see.
+# Start: adult Link in Kokiri Forest by day. (For child Link, set age = "child": he has no linens.)
+#
+# Colors:
+# - Kokiri Tunic Leather ..... blue   (#3050C8): the vest and cap
+# - Kokiri Tunic Cloth ....... yellow (#D8C040): the plain cloth of the sleeves, skirt and cap
+# - Kokiri Tunic Threading ... red    (#C83030): the knit on the sleeves, the skirt hem and the cap
+# - Linens ................... teal   (#40A0C0): the undershirt and leggings on his arms and legs
+#
+# Check:
+# 1. Link's vest is blue, the cloth of his sleeves, skirt and cap yellow with red threading, his arms and legs teal.
+# 2. The knit and folds still show (not one flat color); the threads' jagged edges are still see-through.
+# 3. Mido and Saria (Kokiri Forest, as a child) keep their own green clothes.
+# 4. Look closely for broken squares or stripes (a texture written wrongly would show them).
+# 5. The items of the seed are where its spoiler log says (cosmetics never move items).
+name = "KOKIRITUNIC"
+seed = "KOKIRITUNIC1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[start]
+age = "adult"
+scene = "KokiriForest"
+time = 12
+
+[cosmetics]
+kokiri_tunic = "#3050C8"
+kokiri_tunic_cloth = "#D8C040"
+kokiri_tunic_threading = "#C83030"
+kokiri_tunic_linens = "#40A0C0"

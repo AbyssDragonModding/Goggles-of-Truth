@@ -54,6 +54,47 @@ pub fn dungeonAges(folder: []const u8) ?Ages {
     return null;
 }
 
+/// The age of an overworld stage folder whose map files don't say it (no _Child / _Adult in their names), or null.
+/// HyruleCastle holds only the child castle (child Zelda, Impa, Malon and Talon are in it); adult Link's castle grounds
+/// are the GanonCastle folder. Without this, its pots and Gold Skulltulas counted for adult Link too (0.8.8 logic
+/// audit, as OotrR's "Hyrule Castle Grounds" is child Link's).
+pub fn overworldFolderAges(folder: []const u8) ?Ages {
+    if (std.mem.eql(u8, folder, "HyruleCastle")) return .{ .child = true };
+    return null;
+}
+
+/// Stage spots that are never checks: nobody can collect what they would hold (OotrR remake_world.BROKEN_SOURCES,
+/// the ones that are kinds of ours).
+/// * Zora's Fountain: the two child pots in the hidden cave behind the silver boulders, which child Link can't lift.
+/// * Spirit Temple lobby: the four refill pots stacked on its pots. Only the plain pot appears; once it breaks the
+///   spot stays empty (seen in the game by OotrR's team).
+pub const unreachable_spots = [_]u64{
+    14131098108744088630, 18012345028628492631,
+    103563951645462556,   14639467075158265290,
+    5871571106450718234,  16244368682301461195,
+};
+
+pub fn isUnreachableSpot(hash: u64) bool {
+    return std.mem.indexOfScalar(u64, &unreachable_spots, hash) != null;
+}
+
+/// One chest in the game that two map spots show (OotrR remake_world.SAME_CHESTS): the copy's actor gets the same
+/// item as the original's and the two are one location, so no placed item is lost to a spot that is the other's.
+pub const SameChest = struct {
+    copy_folder: []const u8,
+    copy_hash: u64,
+    original_folder: []const u8,
+    original_hash: u64,
+    /// who opens it (the Lost Woods ledge is adult Link's, reached from the magic bean platform)
+    ages: Ages,
+};
+pub const same_chests = [_]SameChest{
+    // the Lost Woods bean ledge chest, also placed in the Kokiri Forest map
+    .{ .copy_folder = "KokiriForest", .copy_hash = 4349272251343787229, .original_folder = "LostWood", .original_hash = 17479747339356189279, .ages = .{ .adult = true } },
+    // (OotrR's other pair, the Kakariko windmill top chest before and after the village burns, is no location here:
+    // its two copies stand at the same spot, so scanStages leaves them out as stacked prize chests.)
+};
+
 pub fn isDungeon(folder: []const u8) bool {
     return dungeonAges(folder) != null;
 }
@@ -236,6 +277,9 @@ pub const Location = struct {
     /// changes it by what it holds
     chest_size: ChestSize = .none,
     room: ?i128 = null,
+    /// a stage spot's position (its first copy's Translate; the child and adult copies of one spot share it), for
+    /// the logic's rules by place (fill.locationRuleFor); zero for events and shops
+    pos: [3]f64 = .{ 0, 0, 0 },
     /// explicit logic rule for events and special spots
     rule_key: ?logic.Special = null,
     /// an upgrade-giving location that may still be shuffled
@@ -917,6 +961,15 @@ pub const World = struct {
         return keys;
     }
 
+    /// The stage spot of `folder` with actor hash `hash` scanStages found, or null.
+    fn findMerged(merged: *const std.AutoHashMap(u64, std.ArrayList(*Merged)), folder: []const u8, hash: u64) ?*Merged {
+        const list = merged.get(hash) orelse return null;
+        for (list.items) |m| {
+            if (std.mem.eql(u8, m.region, folder)) return m;
+        }
+        return null;
+    }
+
     fn scanStages(self: *Self, progress: *Progress) WorldError!void {
         const a = self.arena.allocator();
         var keep = std.heap.ArenaAllocator.init(self.gpa);
@@ -958,7 +1011,7 @@ pub const World = struct {
                 const rel = std.fmt.allocPrint(a, "Banc/{s}/{s}", .{ folder, fname }) catch return error.OutOfMemory;
 
                 var ages = Ages{};
-                if (dungeonAges(folder)) |d| {
+                if (dungeonAges(folder) orelse overworldFolderAges(folder)) |d| {
                     ages = d;
                 } else if (std.mem.indexOf(u8, fname, "_Adult") != null and !hasEarlierChild(fname)) {
                     ages.adult = true;
@@ -1004,6 +1057,7 @@ pub const World = struct {
                     // a pot is a check only when the save data keeps its own key: the pot holding an item comes back
                     // by it, or the item lying in its place stays gone by it (generator/gamedata.zig changePotKeyResets)
                     if (sk.kind == .pot and !saved_object_keys.contains(h)) continue;
+                    if (isUnreachableSpot(h)) continue;
                     if (sk.kind == .pot and has_adult_alternative and ages.adult) continue;
 
                     const vanilla_actor: []const u8 = switch (sk.kind) {
@@ -1066,6 +1120,15 @@ pub const World = struct {
             }
         }
 
+        // one chest shown by two map spots: the copy's actors join the original's location
+        for (same_chests) |pair| {
+            const copy = findMerged(&merged, pair.copy_folder, pair.copy_hash) orelse continue;
+            const original = findMerged(&merged, pair.original_folder, pair.original_hash) orelse continue;
+            original.refs.appendSlice(a, copy.refs.items) catch return error.OutOfMemory;
+            original.ages = pair.ages;
+            copy.skip = true;
+        }
+
         // stacked minigame prize chests (e.g. the Dampe race goal): keep only the non-junk members
         for (all.items, 0..) |x, i| {
             if (x.kind != .chest) continue;
@@ -1111,6 +1174,7 @@ pub const World = struct {
                 .can_check_owned = m.can_check_owned,
                 .chest_size = m.chest_size,
                 .room = m.room,
+                .pos = m.pos,
                 .rule_key = specialRule(m.actor),
             }) catch return error.OutOfMemory;
         }

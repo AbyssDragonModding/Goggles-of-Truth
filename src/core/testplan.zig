@@ -96,6 +96,9 @@ pub const TestPlan = struct {
     /// settings' own (settings.parseItemRestriction reads them)
     item_restrictions: []const []const u8 = &.{},
     start: StartSetup = .{},
+    /// [cosmetics]: colors as user_settings.toml's [cosmetics] table writes them (settings/cosmetics.zig); they never
+    /// change placements
+    cosmetics_entries: []const toml.Entry = &.{},
 };
 
 pub const PlanError = error{ OutOfMemory, InvalidPlan };
@@ -113,9 +116,9 @@ pub fn parse(allocator: Allocator, text: []const u8, problem: *Problem) PlanErro
         error.OutOfMemory => return error.OutOfMemory,
         error.Syntax => return refuse(allocator, problem, "line {d} is not TOML this program reads (strings need quotes; tables are [name])", .{bad_line}),
     };
-    const known_tables = [_][]const u8{ "", "settings", "place", "forbid", "start", "quests", "flags", "cutscenes" };
+    const known_tables = [_][]const u8{ "", "settings", "place", "forbid", "start", "quests", "flags", "cutscenes", "cosmetics" };
     for (doc.tables.items) |t| {
-        if (!isListed(&known_tables, t.name)) return refuse(allocator, problem, "unknown table [{s}] (known: [settings], [place], [forbid], [start], [quests], [flags], [cutscenes])", .{t.name});
+        if (!isListed(&known_tables, t.name)) return refuse(allocator, problem, "unknown table [{s}] (known: [settings], [place], [forbid], [start], [quests], [flags], [cutscenes], [cosmetics])", .{t.name});
     }
 
     const top = doc.table("").?;
@@ -127,6 +130,7 @@ pub fn parse(allocator: Allocator, text: []const u8, problem: *Problem) PlanErro
     plan.preset = try optionalString(allocator, problem, top, "", "preset") orelse "";
 
     if (doc.table("settings")) |t| plan.setting_overrides = t.entries.items;
+    if (doc.table("cosmetics")) |t| plan.cosmetics_entries = t.entries.items;
 
     if (doc.table("place")) |t| {
         const placements = allocator.alloc(seedinfo.TestPlacement, t.entries.items.len) catch return error.OutOfMemory;

@@ -146,6 +146,9 @@ fn cmdGenerate(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u
     var preset_name: ?[]const u8 = null;
     var rebuild_folder: ?[]const u8 = null;
     var test_placements: std.ArrayList(engine.seedinfo.TestPlacement) = .empty;
+    // colors and looks (never part of the settings string): the user's with --from-user-settings, the seed's own
+    // with --rebuild, else the game's
+    var cosmetics = engine.cosmetics.Cosmetics{};
     var i: usize = 0;
     while (i < args.len) : (i += 1) {
         const arg = args[i];
@@ -203,6 +206,9 @@ fn cmdGenerate(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u
                     },
                 };
                 try test_placements.appendSlice(a, recorded);
+                var cosmetic_warnings: std.ArrayList([]const u8) = .empty;
+                cosmetics = try engine.cosmetics.readSeedFolderFile(a, env.fs, trimmed, &cosmetic_warnings);
+                for (cosmetic_warnings.items) |warning| std.debug.print("warning: {s}\n", .{warning});
                 std.debug.print("Rebuilding seed {s} (made by {s}) with {s}\n", .{ info.seed, info.release, engine.version.version });
             },
         }
@@ -217,13 +223,15 @@ fn cmdGenerate(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u
         };
         // the settings string leaves out where and how things are written: keep the file's choices
         if (from_user) {
-            const file = (try engine.usersettings.load(a, env)).settings;
-            engine.settings.keepSettingsOutsideString(&st, &file);
+            const loaded = try engine.usersettings.load(a, env);
+            engine.settings.keepSettingsOutsideString(&st, &loaded.settings);
+            cosmetics = loaded.app.cosmetics;
         }
     } else if (from_user) {
         const loaded = try engine.usersettings.load(a, env);
         for (loaded.messages) |m| std.debug.print("{s}\n", .{m});
         st = loaded.settings;
+        cosmetics = loaded.app.cosmetics;
     }
 
     // --preset: a built-in preset's gameplay settings on top of the settings chosen so far
@@ -246,6 +254,7 @@ fn cmdGenerate(gpa: Allocator, env: *const engine.Env, args: []const [:0]const u
         .use_file_cache = !no_cache,
         .test_placements = test_placements.items,
         .rebuild = rebuild_folder != null,
+        .cosmetics = cosmetics,
     }, null, &progress) catch |err| {
         std.debug.print("Generation failed: {s}\n", .{if (progress.failureMessage().len > 0) progress.failureMessage() else @errorName(err)});
         return error.Failed;

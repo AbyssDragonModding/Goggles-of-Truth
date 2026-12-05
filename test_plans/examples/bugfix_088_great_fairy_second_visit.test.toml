@@ -4,6 +4,8 @@
 # (the player already owned the Double Magic).
 # Start: adult Link at the crater's Death Mountain Trail side, owning the Megaton Hammer, a Bomb Bag, the Ocarina of
 # Time, Zelda's Lullaby, both magic gifts (so the "already owned" case is there), an Adult's Wallet and 300 rupees.
+# No Din's Fire: until 0.8.8 every fountain but the Death Mountain summit's stayed shut without it (Navi only said to
+# visit the summit first); now the crater fairy appears anyway.
 #
 # Placed:
 # - DMC Great Fairy Reward ... Iron Boots
@@ -15,7 +17,8 @@
 # 2. Leave and come back, play the song again: she asks for the offering again (not "you want to rest"). Pay: she
 #    gives the Iron Boots.
 # 3. A third visit: now she heals you and lets you rest.
-# 4. Optional, the same at the Death Mountain Trail summit fountain (blow up the wall): Hover Boots.
+# 4. The Death Mountain Trail summit fountain (blow up the wall): she gives the Hover Boots, not a Red Rupee (until
+#    0.8.8 she gave the Hyrule Castle fairy's item).
 # 5. With Track save on, the Checklist tab marks the check only after the item is given, not after the unpaid visit.
 name = "FIX088FAIRY"
 seed = "FIX088GF1"

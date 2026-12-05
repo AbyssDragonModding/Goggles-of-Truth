@@ -110,6 +110,16 @@ pub fn isProgression(item: ItemId) bool {
     return item < first_medallion;
 }
 
+/// True for the items any rule reads: the progression items and the medallions (the rainbow bridge's Medallions,
+/// Dungeon Rewards and Everything options count them). The out-of-logic probe gives Link all of these; with the
+/// progression items alone a medallion bridge never opened, and every spot in Ganon's Castle was left junk-only (with
+/// Boss Keys Own Dungeon the seed failed: Ganon's boss key had nowhere to go).
+pub fn isReadByLogic(item: ItemId) bool {
+    if (isProgression(item)) return true;
+    for (medallions) |m| if (item == m.id()) return true;
+    return false;
+}
+
 pub const medallions = [_]Item{ .Medal_Forest, .Medal_Fire, .Medal_Water, .Medal_Shadow, .Medal_Spirit, .Medal_Light };
 pub const child_stones = [_]Item{ .Stone_Forest, .Stone_Fire, .Stone_Water };
 
@@ -275,8 +285,10 @@ pub const Derived = enum {
     dmc_child,
     dmc_adult,
     zr_child,
+    zr_adult,
     zd_child,
     zd_adult,
+    sfm_adult,
     zf_child,
     zf_adult,
     gv_adult,
@@ -562,7 +574,13 @@ fn evalDerived(s: *State, d: Derived) bool {
         .dmc_adult => s.is(.adult) and (bombs(s) or s.has(.Hammer)),
         .zr_child => s.is(.hf_child) and childBombs(s),
         .zd_child => s.is(.zr_child) and song(s, .Melody_ZeldaLullaby),
-        .zd_adult => s.is(.adult) and song(s, .Melody_ZeldaLullaby),
+        // Adult Link into Zora's River: the boulder at the river mouth only breaks with bombs or the Hammer (the
+        // remake has no hop past it), else the Lost Woods underwater shortcut with a scale or the Iron Boots
+        // (OotrR "ZR Front -> Zora River", "Lost Woods -> Zora River").
+        .zr_adult => s.is(.adult) and (bombs(s) or s.has(.Hammer) or scale(s) or s.has(.HeavyBoot)),
+        .zd_adult => s.is(.zr_adult) and song(s, .Melody_ZeldaLullaby),
+        // Adult Link past Mido to the meadow: Saria's Song, or the Minuet of Forest's warp (OotrR "LW Beyond Mido").
+        .sfm_adult => s.is(.adult) and (song(s, .Melody_SariaSong) or song(s, .Melody_ForestMinuet)),
         .zf_child => s.is(.zd_child) and (o.open_zora or s.has(.Bottle_Letter)),
         // King Zora moved
         .zf_adult => s.is(.zd_adult) and (o.open_zora or s.is(.zf_child)),
@@ -581,22 +599,41 @@ fn evalDerived(s: *State, d: Derived) bool {
             // bag-bomb patch is on; inside, bombs or bomb flowers both work.
             // a child dungeon in the logic: child Link's bracelet and bombs
             const entry = childStr1(s) or (o.dodongo_bag_bombs and childBombs(s));
-            break :blk s.is(.dmt_child) and entry;
+            // King Dodongo is beaten with bombs thrown into his mouth (OotrR and Clawshot: has_explosives), so a
+            // Bomb Bag is needed before the dungeon, not only the bracelet that opens it
+            break :blk s.is(.dmt_child) and entry and childBombs(s);
         },
         .jabu_done => s.is(.zf_child) and bottle(s) and s.has(.Boomerang),
-        .botw_done => s.is(.hf_child) and song(s, .Melody_StormSong) and lens(s) and childBombs(s) and dungeonKeys(s, 5),
-        .forest_done => s.is(.adult) and hookshot(s) and bow(s) and dungeonKeys(s, 0),
+        // What each dungeon needs somewhere inside, checked against OotrR and Clawshot (0.8.8 logic audit). Why a
+        // dungeon needs all of it: the logic has no room-by-room model, so every location in it waits for the lot.
+        // * Bottom of the Well: Zelda's Lullaby drains the water (the Lens of Truth chest and the underwater
+        //   chests) and the Kokiri Sword beats Dead Hand.
+        .botw_done => s.is(.hf_child) and song(s, .Melody_StormSong) and lens(s) and childBombs(s) and
+            song(s, .Melody_ZeldaLullaby) and s.has(.Sword_Kokiri) and dungeonKeys(s, 5),
+        // * Forest: the Goron Bracelet pushes the blocks of the Bow room and the straightened hall to the boss.
+        .forest_done => s.is(.sfm_adult) and hookshot(s) and bow(s) and str1(s) and dungeonKeys(s, 0),
+        // * Fire: the Goron Bracelet for the boulder maze.
         .fire_done => s.is(.dmc_adult) and s.is(.goron_tunic) and s.has(.Hammer) and bombs(s) and hookshot(s) and
-            bow(s) and song(s, .Melody_TimeSong) and dungeonKeys(s, 1),
+            bow(s) and song(s, .Melody_TimeSong) and str1(s) and dungeonKeys(s, 1),
+        // * Water: the Goron Bracelet (dragon statue, central bow target, boss key room) and bombs or the Hammer
+        //   (the cracked wall chest, the south basement).
         .water_done => s.is(.adult) and s.has(.HeavyBoot) and s.is(.zora_tunic) and song(s, .Melody_ZeldaLullaby) and
-            longshot(s) and bow(s) and song(s, .Melody_TimeSong) and dungeonKeys(s, 2),
+            longshot(s) and bow(s) and song(s, .Melody_TimeSong) and str1(s) and (bombs(s) or s.has(.Hammer)) and
+            dungeonKeys(s, 2),
+        // * Shadow: the Goron Bracelet (the falling spikes chests) and the Bow before the boss (OotrR; Clawshot
+        //   names bombs there, so both).
         .shadow_done => s.is(.adult) and song(s, .Melody_ShadowNocturne) and dins(s) and lens(s) and s.has(.HoverBoot) and
-            hookshot(s) and bombs(s) and song(s, .Melody_ZeldaLullaby) and dungeonKeys(s, 3),
+            hookshot(s) and bombs(s) and song(s, .Melody_ZeldaLullaby) and str1(s) and bow(s) and dungeonKeys(s, 3),
+        // * Spirit: Zelda's Lullaby (the boss key chest, the statue room and compass chests).
         .spirit_done => s.is(.colossus_adult) and song(s, .Melody_SpiritRequiem) and str2(s) and hookshot(s) and bombs(s) and
-            lens(s) and s.has(.Shield_Mirror) and bow(s) and s.has(.Boomerang) and dungeonKeys(s, 4),
-        .ice_done => s.is(.zf_adult) and bottle(s),
+            lens(s) and s.has(.Shield_Mirror) and bow(s) and s.has(.Boomerang) and song(s, .Melody_ZeldaLullaby) and
+            dungeonKeys(s, 4),
+        // * Ice Cavern: the remake's block puzzle chest needs the Song of Time.
+        .ice_done => s.is(.zf_adult) and bottle(s) and song(s, .Melody_TimeSong),
+        // * Gerudo Training Ground: the Zora Tunic for the underwater room.
         .gtg_done => s.is(.gf_adult) and s.is(.card) and bow(s) and hookshot(s) and lens(s) and s.has(.HeavyBoot) and
-            s.has(.Hammer) and str2(s) and song(s, .Melody_TimeSong) and bombs(s) and dungeonKeys(s, 6),
+            s.has(.Hammer) and str2(s) and song(s, .Melody_TimeSong) and bombs(s) and s.is(.zora_tunic) and
+            dungeonKeys(s, 6),
 
         // The rainbow bridge (Rainbow Bridge Requirement). Every option also needs the Bow and the Light Arrows: the
         // bridge checks them in the game too (gamedata.rainbowBridge), and Ganon needs them.
@@ -620,9 +657,11 @@ fn evalDerived(s: *State, d: Derived) bool {
             };
             break :blk s.is(.adult) and need and bow(s) and s.has(.Arrow_Light);
         },
+        // the Fire Trial needs the Goron Tunic and the Longshot (OotrR, Clawshot)
         .ganon_done => s.is(.bridge) and hookshot(s) and lens(s) and s.has(.Hammer) and str3(s) and s.has(.HoverBoot) and
             bombs(s) and s.has(.Arrow_Fire) and s.has(.Arrow_Light) and bow(s) and bottle(s) and s.has(.Shield_Mirror) and
-            song(s, .Melody_ZeldaLullaby) and song(s, .Melody_TimeSong) and dungeonKeys(s, 7),
+            song(s, .Melody_ZeldaLullaby) and song(s, .Melody_TimeSong) and s.is(.goron_tunic) and longshot(s) and
+            dungeonKeys(s, 7),
         // Skip Ganon's Trials: the tower is open; Ganondorf needs the Light Arrows (the Master Sword comes with adult)
         .ganon_tower => if (o.skip_ganon_trials) s.is(.bridge) and bow(s) and s.has(.Arrow_Light) else s.is(.ganon_done),
         .win => s.is(.ganon_tower),
@@ -664,6 +703,8 @@ pub fn regionAccess(s: *State, region: Region, age: Age) bool {
     if (age == .adult) {
         return switch (region) {
             .DeathMountainCrater => s.is(.dmc_adult),
+            .SacredForestMeadow => s.is(.sfm_adult),
+            .ZoraRiver => s.is(.zr_adult),
             .ZoraDomain => s.is(.zd_adult),
             .ZoraFountain => s.is(.zf_adult),
             .GerudoValley => s.is(.gv_adult),
@@ -799,7 +840,8 @@ pub fn special(s: *State, key: Special) bool {
         .song_windmill => s.is(.adult) and ocarina(s),
         // the Ocarina of Time is thrown at the moat in the same scene as the song
         .song_oot, .oot_gift => moat(s),
-        .song_minuet => s.is(.adult),
+        // Sheik teaches it in the meadow
+        .song_minuet => s.is(.sfm_adult),
         .song_bolero => s.is(.dmc_adult),
         .song_serenade => s.is(.ice_done),
         .song_nocturne => s.is(.adult) and s.is(.forest_done) and s.is(.fire_done) and s.is(.water_done),
@@ -916,6 +958,9 @@ pub const LocationRule = union(enum) {
     /// a small fairy of an overworld fairy fountain (Shuffle Fountain Fairies): reach its fountain at one of the
     /// location's ages (fountainFairyReachable)
     fountain_fairy: FountainFairy,
+    /// Gerudo Valley's chest under the river behind the silver boulder: adult Link lifts the boulder with the Silver
+    /// Gauntlets and sinks to the chest with the Iron Boots (OotrR "GV Silver Boulder Chest", the team's check sheet)
+    gv_silver_boulder_chest,
     /// a region the logic doesn't know: never reachable
     never,
 
@@ -936,6 +981,10 @@ pub const LocationRule = union(enum) {
         is_gs: bool,
         /// a Gold Skulltula in magic bean soil (child needs a bottle of bugs)
         bean_gs: bool,
+        /// a spot inside a grotto whose cover only the Song of Storms lifts
+        in_storms_grotto: bool = false,
+        /// an invisible chest (Obj_TBox_GlassTruth): only the Lens of Truth shows it
+        needs_lens: bool = false,
     };
 };
 
@@ -1016,6 +1065,8 @@ test "the small fairy fountains need what opens them" {
 fn overworldCheck(s: *State, o: LocationRule.Overworld, age: Age) bool {
     if (!regionAccess(s, o.region, age)) return false;
     if (o.kf_free) return true;
+    if (o.in_storms_grotto and !song(s, .Melody_StormSong)) return false;
+    if (o.needs_lens and !lens(s)) return false;
     if (o.is_gs) {
         if (age == .child and !(s.has(.Boomerang) and childBombs(s) and (!o.bean_gs or bottle(s)))) return false;
         if (age == .adult and !(hookshot(s) and bombs(s))) return false;
@@ -1027,9 +1078,13 @@ fn overworldCheck(s: *State, o: LocationRule.Overworld, age: Age) bool {
 pub fn check(s: *State, rule: LocationRule) bool {
     return switch (rule) {
         .special => |key| special(s, key),
-        .zora_domain_pool => (s.is(.zd_child) and scale(s)) or (s.is(.zd_adult) and s.has(.HeavyBoot)),
+        // They lie in a dry grotto room under Zora's Domain, not in the pool: Clawshot (played) opens its cover with
+        // bombs or the Hammer, OotrR with the Song of Storms, so both are asked.
+        .zora_domain_pool => song(s, .Melody_StormSong) and
+            ((s.is(.zd_child) and childBombs(s)) or (s.is(.zd_adult) and (bombs(s) or s.has(.Hammer)))),
         .deku_slingshot_chest => s.has(.Sword_Kokiri),
         .adult_only => s.is(.adult),
+        .gv_silver_boulder_chest => s.is(.gv_adult) and str2(s) and s.has(.HeavyBoot),
         .dungeon => |d| s.is(d.done) and switch (d.gs) {
             .none => true,
             .boomerang => s.has(.Boomerang),
@@ -1048,7 +1103,7 @@ test "a dungeon with a key ring or boss key item needs them" {
     var s = try State.init(std.testing.allocator, item_count, &options);
     defer s.deinit(std.testing.allocator);
     // the Bottom of the Well (index 5): Song of Storms, Lens, bombs, from Hyrule Field as child
-    for ([_]Item{ .Sword_Kokiri, .Range_SlingShot, .Ocarina_Fairy, .Melody_StormSong, .GlassTruth, .BombBag_Small }) |it| s.add(it.id());
+    for ([_]Item{ .Sword_Kokiri, .Range_SlingShot, .Ocarina_Fairy, .Melody_StormSong, .Melody_ZeldaLullaby, .GlassTruth, .BombBag_Small }) |it| s.add(it.id());
     try std.testing.expect(s.is(.botw_done));
     options.key_ring[5] = true;
     s.clearCache();
@@ -1061,6 +1116,92 @@ test "a dungeon with a key ring or boss key item needs them" {
         try std.testing.expectEqual(@as(?KeyItem, .{ .dungeon = i, .ring = true }), keyItemOf(@tagName(d.ring)));
         try std.testing.expect(@tagName(d.ring).len + "Item_".len <= 25);
     }
+}
+
+test "each dungeon waits for what OotrR and Clawshot need somewhere inside it" {
+    // why: every location of a dungeon follows the whole dungeon, so a missing need let an item land where it can't
+    // be reached (0.8.8 logic audit: King Dodongo without bombs, the Well's drained water without Zelda's Lullaby)
+    var options = Options{ .open_forest = .open, .open_dmt = true };
+    var s = try State.init(std.testing.allocator, item_count, &options);
+    defer s.deinit(std.testing.allocator);
+
+    // Dodongo's Cavern: the bracelet opens it, King Dodongo needs a Bomb Bag
+    s.add(Item.Gauntlet_Goron.id());
+    try std.testing.expect(!s.is(.dodongo_done));
+    s.add(Item.BombBag_Small.id());
+    s.clearCache();
+    try std.testing.expect(s.is(.dodongo_done));
+
+    // Bottom of the Well: Zelda's Lullaby and the Kokiri Sword on top of the Song of Storms, Lens and bombs
+    for ([_]Item{ .Ocarina_Fairy, .Melody_StormSong, .GlassTruth }) |it| s.add(it.id());
+    s.clearCache();
+    try std.testing.expect(!s.is(.botw_done));
+    s.add(Item.Melody_ZeldaLullaby.id());
+    s.clearCache();
+    try std.testing.expect(!s.is(.botw_done));
+    s.add(Item.Sword_Kokiri.id());
+    s.clearCache();
+    try std.testing.expect(s.is(.botw_done));
+
+    // Forest Temple: adult Link in the meadow (Saria's Song) with the Hookshot and the Bow still needs strength
+    var adult_options = Options{ .start_adult = true };
+    var adult = try State.init(std.testing.allocator, item_count, &adult_options);
+    defer adult.deinit(std.testing.allocator);
+    for ([_]Item{ .Hookshot, .Range_Bow, .Ocarina_Fairy, .Melody_SariaSong }) |it| adult.add(it.id());
+    try std.testing.expect(!adult.is(.forest_done));
+    adult.add(Item.Gauntlet_Goron.id());
+    adult.clearCache();
+    try std.testing.expect(adult.is(.forest_done));
+}
+
+test "adult Link reaches Zora's River past its boulder or by the Lost Woods dive, the meadow past Mido by song" {
+    // why: before 0.8.8 adult Link counted as reaching the river, Zora's Domain and the meadow with nothing (0.8.8
+    // logic audit against OotrR); the Ice Cavern, Zora's Fountain, the Water Temple and the Forest Temple follow
+    var options = Options{ .start_adult = true };
+    var s = try State.init(std.testing.allocator, item_count, &options);
+    defer s.deinit(std.testing.allocator);
+    s.add(Item.Ocarina_Fairy.id());
+    s.add(Item.Melody_ZeldaLullaby.id());
+    try std.testing.expect(!regionAccess(&s, .ZoraRiver, .adult));
+    try std.testing.expect(!s.is(.zd_adult));
+    s.add(Item.Scale_Silver.id());
+    s.clearCache();
+    try std.testing.expect(regionAccess(&s, .ZoraRiver, .adult));
+    try std.testing.expect(s.is(.zd_adult));
+
+    try std.testing.expect(!regionAccess(&s, .SacredForestMeadow, .adult));
+    try std.testing.expect(!special(&s, .song_minuet));
+    s.add(Item.Melody_SariaSong.id());
+    s.clearCache();
+    try std.testing.expect(regionAccess(&s, .SacredForestMeadow, .adult));
+    try std.testing.expect(special(&s, .song_minuet));
+}
+
+test "the out-of-logic probe's items open a medallion bridge and Ganon's Castle" {
+    const bridges = [_]Options.Bridge{ .medallions, .rewards, .everything };
+    for (bridges) |bridge| {
+        var options = Options{ .rainbow_bridge = bridge };
+        // only the progression items: the bridge stays shut (the old probe's mistake)
+        var progression_only = try State.init(std.testing.allocator, item_count, &options);
+        defer progression_only.deinit(std.testing.allocator);
+        // every item the logic reads, medallions included
+        var read_by_logic = try State.init(std.testing.allocator, item_count, &options);
+        defer read_by_logic.deinit(std.testing.allocator);
+        for (0..item_count) |index| {
+            const item: ItemId = @intCast(index);
+            if (isProgression(item)) progression_only.add(item);
+            if (isReadByLogic(item)) {
+                // the token bridges count 100 tokens
+                const copies: usize = if (item == Item.Token_Gold.id()) all_tokens else 1;
+                for (0..copies) |_| read_by_logic.add(item);
+            }
+        }
+        try std.testing.expect(!progression_only.is(.bridge));
+        try std.testing.expect(read_by_logic.is(.bridge));
+        try std.testing.expect(read_by_logic.is(.ganon_done));
+    }
+    try std.testing.expect(isReadByLogic(Item.Medal_Light.id()));
+    try std.testing.expect(!isProgression(Item.Medal_Light.id()));
 }
 
 test "an empty state can't win, the derived cache works" {

@@ -44,6 +44,7 @@ pub const itemicons = @import("game/itemicons.zig");
 // ---- settings and logic
 pub const settings = @import("settings/settings.zig");
 pub const usersettings = @import("settings/usersettings.zig");
+pub const cosmetics = @import("settings/cosmetics.zig");
 pub const custompresets = @import("settings/custompresets.zig");
 pub const logic = @import("logic/logic.zig");
 pub const progressive = @import("logic/progressive.zig");
@@ -121,12 +122,17 @@ test {
     _ = @import("generator/great_fairy_rewards.zig");
     _ = @import("generator/pedestal.zig");
     _ = @import("generator/ocarina_handover.zig");
+    _ = @import("generator/npcrewards.zig");
+    _ = @import("generator/fill.zig");
     _ = @import("generator/teststart.zig");
     _ = @import("generator/npcdialogs.zig");
     _ = @import("generator/patches.zig");
     _ = @import("generator/storyskip.zig");
     _ = @import("generator/textpatches.zig");
     _ = @import("generator/titlelogo.zig");
+    _ = @import("generator/navi_colors.zig");
+    _ = @import("generator/tunic_colors.zig");
+    _ = @import("settings/cosmetics.zig");
     _ = @import("generator/enemies.zig");
     _ = @import("generator/bunny_hood_speed.zig");
     _ = @import("generator/gamedata.zig");
