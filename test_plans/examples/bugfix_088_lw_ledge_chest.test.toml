@@ -1,0 +1,30 @@
+# 0.8.8 logic audit: the Lost Woods ledge chest (by the bridge to Kokiri Forest, reached from the magic bean
+# platform) is also placed in the Kokiri Forest map. The randomizer made two checks of it, so one of their two items
+# was lost. Now it is one check, and both copies of the chest hold its item.
+# Start: adult Link in the Lost Woods with the Longshot and the Hover Boots to get onto the ledge.
+#
+# Placed:
+# - Lost Woods Chest 1 ... Iron Boots
+#
+# Check:
+# 1. Get onto the ledge with the chest near the bridge (Hover Boots or Longshot) and open it: Iron Boots.
+# 2. Go to Kokiri Forest and back, or look at the chest from the Kokiri Forest side of the bridge: it stays open and
+#    gives nothing more. If you open it from the Kokiri Forest side first, it also gives the Iron Boots.
+# 3. The Checklist lists one Lost Woods chest for it, not a Kokiri Forest one too.
+name = "LWLEDGECHEST"
+seed = "LWLEDGE1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"Lost Woods Chest 1" = "Iron Boots"
+
+[start]
+age = "adult"
+scene = "LostWood"
+time = 12
+items = ["Longshot", "Hover Boots"]

@@ -44,6 +44,7 @@ pub const itemicons = @import("game/itemicons.zig");
 // ---- settings and logic
 pub const settings = @import("settings/settings.zig");
 pub const usersettings = @import("settings/usersettings.zig");
+pub const cosmetics = @import("settings/cosmetics.zig");
 pub const custompresets = @import("settings/custompresets.zig");
 pub const logic = @import("logic/logic.zig");
 pub const progressive = @import("logic/progressive.zig");
@@ -65,6 +66,8 @@ pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
 pub const gamesave = @import("platform/gamesave.zig");
 pub const overlayinstall = @import("platform/overlayinstall.zig");
+/// the in-game overlay's settings (overlay_settings.toml): read by the overlay, its keys also set in the window
+pub const OverlaySettings = @import("platform/OverlaySettings.zig");
 pub const launcher = @import("platform/launcher.zig");
 pub const updater = @import("platform/updater.zig");
 
@@ -82,6 +85,7 @@ test {
     _ = mod_manager;
     _ = gamesave;
     _ = overlayinstall;
+    _ = OverlaySettings;
     _ = testseed;
     _ = host;
     _ = hash;
@@ -115,14 +119,21 @@ test {
     _ = @import("generator/progressive_flows.zig");
     _ = @import("generator/progressive_pickups.zig");
     _ = @import("generator/basebags.zig");
+    _ = @import("generator/great_fairy_rewards.zig");
     _ = @import("generator/pedestal.zig");
     _ = @import("generator/ocarina_handover.zig");
+    _ = @import("generator/npcrewards.zig");
+    _ = @import("generator/fill.zig");
     _ = @import("generator/teststart.zig");
     _ = @import("generator/npcdialogs.zig");
     _ = @import("generator/patches.zig");
     _ = @import("generator/storyskip.zig");
     _ = @import("generator/textpatches.zig");
     _ = @import("generator/titlelogo.zig");
+    _ = @import("generator/navi_colors.zig");
+    _ = @import("generator/tunic_colors.zig");
+    _ = @import("generator/hud_colors.zig");
+    _ = @import("settings/cosmetics.zig");
     _ = @import("generator/enemies.zig");
     _ = @import("generator/bunny_hood_speed.zig");
     _ = @import("generator/gamedata.zig");

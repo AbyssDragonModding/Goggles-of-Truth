@@ -5,7 +5,7 @@
 const std = @import("std");
 const engine = @import("engine");
 const OverlayModel = @import("OverlayModel.zig");
-const OverlaySettings = @import("OverlaySettings.zig");
+const OverlaySettings = engine.OverlaySettings;
 const seedchecklist = engine.seedchecklist;
 
 /// The DLL's allocator: the C library's, because the game process outlives anything a debug allocator would report.

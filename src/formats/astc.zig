@@ -433,11 +433,11 @@ fn blockModeOf(mode: u32) ?BlockMode {
     };
 }
 
-/// The specification's partition hash: which of `partition_count` partitions texel (`x`, `y`) of a 4x4 block is in.
-fn selectPartition(seed_in: u32, x_in: u32, y_in: u32, partition_count: u32) u32 {
-    // a block of fewer than 31 texels doubles its coordinates
-    const x = x_in << 1;
-    const y = y_in << 1;
+/// The specification's partition hash: which of `partition_count` partitions texel (`x`, `y`) of a block is in.
+/// `small_block`: the block has fewer than 31 texels (4x4, 5x4, 5x5, 6x5), which doubles its coordinates.
+fn selectPartition(seed_in: u32, x_in: u32, y_in: u32, partition_count: u32, small_block: bool) u32 {
+    const x = if (small_block) x_in << 1 else x_in;
+    const y = if (small_block) y_in << 1 else y_in;
     const seed = seed_in +% (partition_count - 1) * 1024;
     var rnum = seed;
     rnum ^= rnum >> 15;
@@ -561,20 +561,32 @@ pub const texels_per_block = block_texels * block_texels;
 
 /// Decodes one ASTC 4x4 block into its 16 texels, row by row. Reserved, malformed and HDR blocks give `error_color`.
 pub fn decodeBlock(block: *const [block_size]u8, texels: *[texels_per_block]Rgba) void {
-    if (decodeBlockOrNull(block, texels)) return;
-    texels.* = @splat(error_color);
+    decodeBlockOfFootprint(block, block_texels, block_texels, texels);
 }
 
-/// `decodeBlock`'s work; false when the block can't be decoded.
-fn decodeBlockOrNull(block: *const [block_size]u8, texels: *[texels_per_block]Rgba) bool {
+/// The largest block footprint ASTC has (12x12).
+pub const max_footprint_texels = 12 * 12;
+
+/// Decodes one ASTC block of any 2D footprint (4x4 up to 12x12: the game's textures use 8x6, 8x8, 10x8 and others)
+/// into its `footprint_width` x `footprint_height` texels, row by row, at the start of `texels`. Reserved, malformed
+/// and HDR blocks give `error_color`.
+pub fn decodeBlockOfFootprint(block: *const [block_size]u8, footprint_width: u32, footprint_height: u32, texels: []Rgba) void {
+    const texel_count = footprint_width * footprint_height;
+    if (decodeBlockOrNull(block, footprint_width, footprint_height, texels[0..texel_count])) return;
+    @memset(texels[0..texel_count], error_color);
+}
+
+/// `decodeBlockOfFootprint`'s work; false when the block can't be decoded.
+fn decodeBlockOrNull(block: *const [block_size]u8, footprint_width: u32, footprint_height: u32, texels: []Rgba) bool {
+    if (footprint_width < 4 or footprint_height < 4 or footprint_width > 12 or footprint_height > 12) return false;
     const bits = blockBits(block);
     if (bits & void_extent_marker_mask == void_extent_marker) {
         const color = solidColor(block) orelse return false;
-        texels.* = @splat(color);
+        @memset(texels, color);
         return true;
     }
     const mode = blockModeOf(bitsAt(bits, 0, 11)) orelse return false;
-    if (mode.grid_width > block_texels or mode.grid_height > block_texels) return false;
+    if (mode.grid_width > footprint_width or mode.grid_height > footprint_height) return false;
     const plane_count: u32 = if (mode.dual_plane) 2 else 1;
     const weight_count = mode.grid_width * mode.grid_height * plane_count;
     if (weight_count > 64) return false;
@@ -658,10 +670,12 @@ fn decodeBlockOrNull(block: *const [block_size]u8, texels: *[texels_per_block]Rg
 
     // each texel: its weights by the grid's bilinear infill (the specification's fixed-point steps), its partition,
     // and each channel interpolated between the partition's endpoints
-    const step: u32 = (1024 + block_texels / 2) / (block_texels - 1);
-    for (0..block_texels) |t| for (0..block_texels) |s| {
-        const gs = (step * @as(u32, @intCast(s)) * (mode.grid_width - 1) + 32) >> 6;
-        const gt = (step * @as(u32, @intCast(t)) * (mode.grid_height - 1) + 32) >> 6;
+    const step_across: u32 = (1024 + footprint_width / 2) / (footprint_width - 1);
+    const step_down: u32 = (1024 + footprint_height / 2) / (footprint_height - 1);
+    const small_block = footprint_width * footprint_height < 31;
+    for (0..footprint_height) |t| for (0..footprint_width) |s| {
+        const gs = (step_across * @as(u32, @intCast(s)) * (mode.grid_width - 1) + 32) >> 6;
+        const gt = (step_down * @as(u32, @intCast(t)) * (mode.grid_height - 1) + 32) >> 6;
         const js = gs >> 4;
         const fs = gs & 0xF;
         const jt = gt >> 4;
@@ -683,7 +697,7 @@ fn decodeBlockOrNull(block: *const [block_size]u8, texels: *[texels_per_block]Rg
             texel_weights[plane] = (@as(u32, grid[at]) * w00 + @as(u32, grid[right]) * w01 +
                 @as(u32, grid[below]) * w10 + @as(u32, grid[below_right]) * w11 + 8) >> 4;
         }
-        const partition = if (partition_count > 1) selectPartition(partition_seed, @intCast(s), @intCast(t), partition_count) else 0;
+        const partition = if (partition_count > 1) selectPartition(partition_seed, @intCast(s), @intCast(t), partition_count, small_block) else 0;
         const ends = endpoints[partition];
         var channels: [4]u8 = undefined;
         for (0..4) |channel| {
@@ -693,7 +707,7 @@ fn decodeBlockOrNull(block: *const [block_size]u8, texels: *[texels_per_block]Rg
             const c1: u32 = @as(u32, @intCast(ends[1][channel])) * 257;
             channels[channel] = @intCast(((c0 * (64 - weight) + c1 * weight + 32) >> 6) >> 8);
         }
-        texels[t * block_texels + s] = .{ .r = channels[0], .g = channels[1], .b = channels[2], .a = channels[3] };
+        texels[t * footprint_width + s] = .{ .r = channels[0], .g = channels[1], .b = channels[2], .a = channels[3] };
     };
     return true;
 }

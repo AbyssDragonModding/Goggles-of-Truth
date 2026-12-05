@@ -791,8 +791,8 @@ pub const specs = [_]Spec{
         },
         .default = .{ .choice = "vanilla" },
         .tip =
-            \\Own Dungeon shuffles small keys inside their dungeon. The logic has no door-by-door key model,
-            \\so a key can end up behind its own locked door.
+            \\Own Dungeon keeps the small keys where they are in the original game for now: the logic doesn't
+            \\know which locked door each key opens yet, so a shuffled key could end up behind its own door.
             \\Removed: every dungeon starts with all its small keys, so every locked door opens; the small key
             \\chests hold other items.
             \\Key rings: the remake's small keys count for whichever dungeon you pick them up in, so a key can't
@@ -932,7 +932,7 @@ pub const specs = [_]Spec{
         },
         .default = .{ .choice = "vanilla" },
         .tip =
-            \\Own Dungeon puts the boss key in a chest of its own dungeon (same caveat as small keys).
+            \\Own Dungeon puts the boss key in a chest of its own dungeon.
             \\Removed: the five temples (Forest, Fire, Water, Shadow, Spirit) start with their boss key; the boss
             \\key chests hold other items.
             \\Any Dungeon / Anywhere: each temple's boss key becomes an item of its own ("Boss Key (Forest
@@ -1007,8 +1007,8 @@ pub const specs = [_]Spec{
     },
     .{
         .key = .hint_distribution,
-        .tab = "Hints",
-        .group = "Gossip Stones",
+        .tab = "World",
+        .group = "Hints",
         .label = "Hint Distribution",
         .kind = .choice,
         .options = &.{
@@ -1030,8 +1030,8 @@ pub const specs = [_]Spec{
     },
     .{
         .key = .gossip_stones,
-        .tab = "Hints",
-        .group = "Gossip Stones",
+        .tab = "World",
+        .group = "Hints",
         .label = "Gossip Stones",
         .kind = .choice,
         .options = &.{

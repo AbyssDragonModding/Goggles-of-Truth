@@ -10,6 +10,7 @@
 
 const std = @import("std");
 const settings_mod = @import("settings.zig");
+const cosmetics_mod = @import("cosmetics.zig");
 const toml = @import("../formats/toml.zig");
 const fsmod = @import("../core/fs.zig");
 const Env = @import("../platform/Env.zig");
@@ -46,6 +47,9 @@ pub const App = struct {
     theme: []const u8 = default_theme,
     /// the window's bottom frame (presets, settings string, log) folded down to its header
     bottom_frame_collapsed: bool = false,
+    /// the Cosmetics tab's colors, in their own [cosmetics] table: a preference kept from seed to seed, never part
+    /// of the settings string (settings/cosmetics.zig says why)
+    cosmetics: cosmetics_mod.Cosmetics = .{},
 };
 
 /// the randomizer's own theme (src/ui/themes.zig default_value)
@@ -186,6 +190,9 @@ pub fn load(allocator: Allocator, env: *const Env) error{OutOfMemory}!Loaded {
             app.bottom_frame_collapsed = v.bool;
         };
     }
+    if (doc.table("cosmetics")) |t| {
+        app.cosmetics = try cosmetics_mod.readTomlEntries(allocator, t.entries.items, &messages, "user_settings.toml: ");
+    }
     const entries = if (doc.table("settings")) |t| t.entries.items else &.{};
     const st = try validate(allocator, entries, &messages, "user_settings.toml: ");
     return Loaded{ .settings = st, .paths = paths, .app = app, .messages = messages.items };
@@ -278,6 +285,8 @@ pub fn dumps(allocator: Allocator, st: *const Settings, paths: Paths, app: App) 
     try out.append(allocator, '\n');
     try out.appendSlice(allocator, "# true = the window's bottom frame (presets, settings string, log) is folded down to its header. Default: false\n");
     try out.appendSlice(allocator, if (app.bottom_frame_collapsed) "bottom_frame_collapsed = true\n" else "bottom_frame_collapsed = false\n");
+    try out.append(allocator, '\n');
+    try cosmetics_mod.writeTomlTable(&out, allocator, &app.cosmetics);
     try out.appendSlice(allocator, "\n[paths]\n");
     try out.appendSlice(allocator, "# Your game (.nup file or extracted romfs folder) and the folder the mod is written to.\n");
     try out.appendSlice(allocator, "# Backslashes are written as \\\\ (or use single quotes: game = 'D:\\Games\\game.nup').\n");
@@ -374,4 +383,21 @@ test "the bottom frame's folded state is written to the [app] table and read bac
         try std.testing.expect(value == .bool);
         try std.testing.expectEqual(collapsed, value.bool);
     }
+}
+
+test "the [cosmetics] table is written and read back with the window's options" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const defaults = Settings.defaults();
+    var window_options = App{};
+    window_options.cosmetics.chooseColor(.navi_glow, .{ .red = 0x00, .green = 0xFF, .blue = 0x80 });
+    const text = try dumps(a, &defaults, .{}, window_options);
+    var bad_line: usize = 0;
+    const doc = try toml.parse(a, text, &bad_line);
+    var warnings: std.ArrayList([]const u8) = .empty;
+    const read_back = try cosmetics_mod.readTomlEntries(a, doc.table("cosmetics").?.entries.items, &warnings, "");
+    try std.testing.expect(std.meta.eql(window_options.cosmetics, read_back));
+    // the settings string's table is not where cosmetics go
+    try std.testing.expect(doc.table("settings").?.get("navi_glow") == null);
 }

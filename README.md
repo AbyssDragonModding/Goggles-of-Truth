@@ -364,7 +364,7 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
    - The line under the game turns **green** when your version is supported.
 2. Optional: **Scan game** checks your files and fills the **Exclusions** tab, where you can double-click a location
    so it never holds an important item.
-3. Pick settings on the **World**, **Items**, **Dungeon Items**, **Hints** and **Quality of Life** tabs (hover over an
+3. Pick settings on the **World**, **Items**, **Dungeon Items** and **QOL/Cosmetics** tabs (hover over an
    option to see what it does), or start from a [seed preset](#seed-presets).
 4. Click **Generate Mod**. Every click makes a new seed: if the seed number was already made, a new one is picked
    first, so an earlier seed is never overwritten (to bring a fix into a seed you're playing, use **Rebuild This
@@ -586,12 +586,11 @@ not confirmed). For a drop-down, the badge follows the chosen option (Item Pool 
 | Tab | What you can change |
 |---|---|
 | **General Settings** | Game and output folders, mod name, seed, spoiler log, per-seed saves, the file cache |
-| **World** | Logic (glitchless or none); open Kokiri Forest, Door of Time, Zora's Fountain and Death Mountain; the Rainbow Bridge requirement (vanilla, medallions, Spiritual Stones or Gold Skulltula tokens, shown at the Temple of Time altar); skip child Zelda; skip Epona's race |
+| **World** | Logic (glitchless or none); open Kokiri Forest, Door of Time, Zora's Fountain and Death Mountain; the Rainbow Bridge requirement (vanilla, medallions, Spiritual Stones or Gold Skulltula tokens, shown at the Temple of Time altar); skip child Zelda; skip Epona's race; Gossip Stone hints and whether stones need the Mask of Truth |
 | **Items** | Songs, Spiritual Stones and Medallions, ocarinas, Kokiri Sword, Weird Egg; freestanding items and rupees, boss Heart Containers, character gifts and minigames, quest rewards, Great Fairies, Skulltula House, Tokensanity, items shuffled per shop, Business Scrubs; item pool size; ammo chests needing their bag; progressive items |
 | **Dungeon Items** | Maps & Compasses; small keys (also removed, or as key rings in any dungeon, the overworld or anywhere) and which dungeons get key rings; boss keys (also removed, or anywhere as items of their own); barren dungeons |
 | **Starting Inventory** | Items a new game starts with (double-click to add or take away) |
-| **Hints** | Gossip Stone hints (none, balanced, strong, useless) and whether stones need the Mask of Truth |
-| **Quality of Life** | Cutscene skips, bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern, Saria's Song with just an ocarina, Gold Skulltulas at any time, skip Ganon's trials, easier minigames |
+| **QOL/Cosmetics** | Cutscene skips, bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern, Saria's Song with just an ocarina, Gold Skulltulas at any time, skip Ganon's trials, easier minigames; Navi's colors and tunic colors (these never change where items are) |
 | **Exclusions** | Locations that only ever hold minor items |
 
 ### Seed presets

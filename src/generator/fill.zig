@@ -269,6 +269,14 @@ pub fn isReward(name: []const u8) bool {
 
 pub const DungeonItem = enum { small_keys, boss_keys, maps_compasses };
 
+/// With the "Own Dungeon" choice, does this kind of dungeon item move to another spot of its dungeon?
+/// Small keys stay where they are in the original: the logic has no door-by-door key model (OotrR and Clawshot
+/// count each dungeon's locked doors), so a shuffled key could land behind the very door it opens. Boss keys go to
+/// chests only (ownDungeonItemFitsLocation).
+pub fn ownDungeonModeShuffles(dtype: DungeonItem) bool {
+    return dtype != .small_keys;
+}
+
 pub fn dungeonItemType(name: []const u8) ?DungeonItem {
     if (std.mem.startsWith(u8, name, "Dungeon_SmallKey")) return .small_keys;
     if (std.mem.startsWith(u8, name, "Dungeon_BossKey")) return .boss_keys;
@@ -1078,7 +1086,7 @@ pub const Plan = struct {
         // Maps & Compasses "Remove": their chests hold a Blue Rupee in place (removed_map_compass_item), not shuffled;
         // "Start With": the save has them and their chests take random items from the pool
         if (dtype == .maps_compasses) return !std.mem.eql(u8, mode, "remove");
-        if (std.mem.eql(u8, mode, "own")) return true;
+        if (std.mem.eql(u8, mode, "own")) return ownDungeonModeShuffles(dtype);
         // the item's own dungeon ("Dungeon_SmallKey@ForestTemple"); keys outside the key dungeons (the Thieves'
         // Hideout's) stay where they are
         const at = std.mem.indexOfScalar(u8, item, '@') orelse return false;
@@ -1554,17 +1562,155 @@ pub fn locationRuleFor(loc: *const Location, items: *const world_mod.ItemTable) 
             return .{ .fountain_fairy = .{ .fountain = fountain, .child = loc.ages.child, .adult = loc.ages.adult } };
         }
     }
+    if (std.mem.eql(u8, loc.id, gv_silver_boulder_chest_id)) return .gv_silver_boulder_chest;
+    if (isColossusHandChest(loc.id)) return .{ .dungeon = .{ .done = .spirit_done, .gs = .none } };
     const r = logic.regionByName(region) orelse return .never;
     const kf_free = std.mem.eql(u8, region, "KokiriForest") and loc.kind == .chest and
         (items.is(loc.vanilla, "Sword_Kokiri") or std.mem.eql(u8, loc.get_event, "KokiriForest_TreasureBox_NaviChatOff"));
     return .{ .overworld = .{
         .region = r,
-        .child = loc.ages.child,
+        .child = loc.ages.child and childCanReach(loc, r),
         .adult = loc.ages.adult,
         .kf_free = kf_free,
         .is_gs = loc.kind == .gs,
         .bean_gs = std.mem.indexOf(u8, loc.presence, "MagicBeanSoil") != null,
+        .in_storms_grotto = isStormsGrottoSpot(loc.id),
+        .needs_lens = isInvisibleChest(loc.id),
     } };
+}
+
+/// The spots inside the overworld grottos whose cover only the Song of Storms lifts (OotrR can_open_storm_grotto,
+/// Clawshot's remake grottos; the covers are in the game dump). Before 0.8.8 they needed only what their area's
+/// other grottos need.
+const storms_grotto_spot_ids = [_][]const u8{
+    // Gerudo Valley, the fortress bank: the chest, the invisible chest and four pots (adult map)
+    "stage:GerudoValley:17750686910716887133",  "stage:GerudoValley:18413589940135955604",
+    "stage:GerudoValley:6896071498853277403",   "stage:GerudoValley:3407692112799570510",
+    "stage:GerudoValley:15334540056586068351",  "stage:GerudoValley:10851977283896645114",
+    // Zora's River: four pots on each age's map
+    "stage:ZoraRiver:10869334366827386783",     "stage:ZoraRiver:8953658065056150046",
+    "stage:ZoraRiver:12253865241549498327",     "stage:ZoraRiver:4776081376285256939",
+    "stage:ZoraRiver:5730330007630899881",      "stage:ZoraRiver:5095784848033030406",
+    "stage:ZoraRiver:13505325356541728049",     "stage:ZoraRiver:8980910965654538945",
+    // Hyrule Castle: the Gold Skulltula and two pots
+    "stage:HyruleCastle:9162653017526462607",   "stage:HyruleCastle:4993011432510724566",
+    "stage:HyruleCastle:6050451915923533728",
+    // Death Mountain Trail: six rupees
+    "stage:DeathMountainTrail:12472730518306029279", "stage:DeathMountainTrail:17286901874670360605",
+    "stage:DeathMountainTrail:5008999164523690598",  "stage:DeathMountainTrail:6307624256587354938",
+    "stage:DeathMountainTrail:991975198297951915",   "stage:DeathMountainTrail:9972535766636368278",
+    // Hyrule Field: the ReDead grotto chest
+    "stage:HyruleField:5755485285664292988",
+    // Sacred Forest Meadow: the Wolfos grotto chest
+    "stage:SacredForestMeadow:7995233962349162969",
+};
+
+fn isStormsGrottoSpot(id: []const u8) bool {
+    for (storms_grotto_spot_ids) |grotto_spot_id| {
+        if (std.mem.eql(u8, id, grotto_spot_id)) return true;
+    }
+    return false;
+}
+
+/// Gerudo Valley's storms grotto invisible chest (Obj_TBox_GlassTruth_A_01): only the Lens of Truth shows it (OotrR,
+/// Clawshot). A location's vanilla_actor is the item it holds, not its chest, so it is named here.
+fn isInvisibleChest(id: []const u8) bool {
+    return std.mem.eql(u8, id, "stage:GerudoValley:18413589940135955604");
+}
+
+/// Gerudo Valley Chest 4 (GV_chest_5 in OotrR): under the river behind the silver boulder (logic.LocationRule).
+const gv_silver_boulder_chest_id = "stage:GerudoValley:6463521162691873710";
+/// The chests on the Colossus statue's hands (Silver Gauntlets, Mirror Shield): their maps are the Desert Colossus
+/// folder's, but they are opened from inside the Spirit Temple (OotrR, Clawshot), so they follow the temple's rule.
+/// Before 0.8.8 a child with the Requiem of Spirit and bombs counted as reaching them.
+const colossus_hand_chest_ids = [_][]const u8{
+    "stage:DesertColossus:2490063409521505179",
+    "stage:DesertColossus:10012167258643363548",
+};
+
+fn isColossusHandChest(id: []const u8) bool {
+    for (colossus_hand_chest_ids) |hand_chest_id| {
+        if (std.mem.eql(u8, id, hand_chest_id)) return true;
+    }
+    return false;
+}
+
+
+/// Does a spot's child copy count for child Link? The child maps hold copies of spots child Link can't get to
+/// (report: 0.8.5 seed R46444UN7F, Closed Door of Time: the logic put the Kokiri Emerald and the Zora's Sapphire in
+/// the crater and the Goron Ruby in the valley's river, so child Link could never open the Door of Time). As OotrR
+/// does (remake_world.inaccessible_child_actor):
+/// * Death Mountain Crater: a spot both ages have counts for adult Link only (the lower crater, its grottos and the
+///   rupees around the central platform are across lava). Unlike OotrR, a spot only the child map has (the pots and
+///   the Gold Skulltulas by the entrances and the Bolero of Fire pad) stays child Link's: left out, those two
+///   Skulltulas' tokens would leave a 100-token bridge out of reach.
+/// * Gerudo Valley: the fortress bank past the broken bridge (west of x = -15, at y = 80 and above, its grotto
+///   included) is adult Link's; the river ledges and the crate ledge stay child Link's.
+fn childCanReach(loc: *const Location, region: logic.Region) bool {
+    return switch (region) {
+        .DeathMountainCrater => !loc.ages.adult,
+        .GerudoValley => !(loc.pos[0] < -15 and loc.pos[1] >= 80),
+        else => true,
+    };
+}
+
+test "child Link's copies of the crater's shared spots and the valley's far bank don't count; the boulder chest needs adult tools" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var items = try world_mod.ItemTable.init(arena.allocator());
+    const rupee = try items.intern("Rupee_Green");
+    const crater_rupee = Location{ .id = "stage:DeathMountainCrater:6794008535785537922", .name = "Death Mountain Crater Freestanding Rupee 7", .region = "DeathMountainCrater", .dungeon = null, .kind = .rupee, .category = .rupee, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "Obj_Rupee_Green", .pos = .{ 5.7, 117.6, 6.2 } };
+    const crater_rupee_rule = locationRuleFor(&crater_rupee, &items).overworld;
+    try std.testing.expect(!crater_rupee_rule.child and crater_rupee_rule.adult);
+    // a Gold Skulltula only the child crater map has stays child Link's
+    const crater_skulltula = Location{ .id = "stage:DeathMountainCrater:1", .name = "Death Mountain Crater Gold Skulltula 1", .region = "DeathMountainCrater", .dungeon = null, .kind = .gs, .category = .gs, .ages = .{ .child = true }, .vanilla = rupee, .vanilla_actor = "Obj_Token_Gold", .pos = .{ -2.9, 128.2, 48.7 } };
+    try std.testing.expect(locationRuleFor(&crater_skulltula, &items).overworld.child);
+    // the valley: the far bank's chest is adult Link's, the crate ledge's both ages'
+    const far_bank_chest = Location{ .id = "stage:GerudoValley:17750686910716887133", .name = "Gerudo Valley Chest 1", .region = "GerudoValley", .dungeon = null, .kind = .chest, .category = .chest, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "TBox_Rupee_Green", .pos = .{ -47.3, 84.0, -46.0 } };
+    try std.testing.expect(!locationRuleFor(&far_bank_chest, &items).overworld.child);
+    const ledge_chest = Location{ .id = "stage:GerudoValley:15856256242099990922", .name = "Gerudo Valley Chest 3", .region = "GerudoValley", .dungeon = null, .kind = .chest, .category = .chest, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "Obj_Heart_Piece", .pos = .{ -9.5, 90.5, 35.0 } };
+    try std.testing.expect(locationRuleFor(&ledge_chest, &items).overworld.child);
+    const boulder_chest = Location{ .id = gv_silver_boulder_chest_id, .name = "Gerudo Valley Chest 4", .region = "GerudoValley", .dungeon = null, .kind = .chest, .category = .chest, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "Item_ScrubBusinessSeed", .pos = .{ 31.2, -22.6, 37.0 } };
+    try std.testing.expect(locationRuleFor(&boulder_chest, &items) == .gv_silver_boulder_chest);
+}
+
+test "grottos, hand chests, unreachable pots, and one chest shown by two map spots" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var items = try world_mod.ItemTable.init(arena.allocator());
+    const rupee = try items.intern("Rupee_Green");
+    // a storms grotto spot needs the Song of Storms, the valley's invisible chest also the Lens
+    const grotto_rupee = Location{ .id = "stage:DeathMountainTrail:12472730518306029279", .name = "Death Mountain Trail Freestanding Rupee 1", .region = "DeathMountainTrail", .dungeon = null, .kind = .rupee, .category = .rupee, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "Obj_Rupee_Blue" };
+    const grotto_rule = locationRuleFor(&grotto_rupee, &items);
+    try std.testing.expect(grotto_rule.overworld.in_storms_grotto and !grotto_rule.overworld.needs_lens);
+    var grotto_options = logic.Options{ .start_adult = true };
+    var grotto_state = try logic.State.init(std.testing.allocator, logic.item_count, &grotto_options);
+    defer grotto_state.deinit(std.testing.allocator);
+    grotto_state.add(logic.Item.BombBag_Small.id());
+    try std.testing.expect(!logic.check(&grotto_state, grotto_rule));
+    grotto_state.add(logic.Item.Ocarina_Fairy.id());
+    grotto_state.add(logic.Item.Melody_StormSong.id());
+    grotto_state.clearCache();
+    try std.testing.expect(logic.check(&grotto_state, grotto_rule));
+    const invisible_chest = Location{ .id = "stage:GerudoValley:18413589940135955604", .name = "Gerudo Valley Chest 2", .region = "GerudoValley", .dungeon = null, .kind = .chest, .category = .chest, .ages = .{ .adult = true }, .vanilla = rupee, .vanilla_actor = "Obj_Rupee_Purple" };
+    const invisible_rule = locationRuleFor(&invisible_chest, &items).overworld;
+    try std.testing.expect(invisible_rule.in_storms_grotto and invisible_rule.needs_lens);
+
+    // the Colossus hand chests follow the Spirit Temple
+    const hand_chest = Location{ .id = colossus_hand_chest_ids[0], .name = "Desert Colossus Chest 1", .region = "DesertColossus", .dungeon = null, .kind = .chest, .category = .chest, .ages = .{ .child = true, .adult = true }, .vanilla = rupee, .vanilla_actor = "Obj_Rupee_Green" };
+    try std.testing.expect(locationRuleFor(&hand_chest, &items).dungeon.done == .spirit_done);
+    // the pots nobody can collect are never checks
+    try std.testing.expect(world_mod.isUnreachableSpot(14131098108744088630));
+    try std.testing.expect(!world_mod.isUnreachableSpot(11141668837643914565));
+
+    // the copies world.same_chests joins are different spots, and the castle map is child Link's only
+    for (world_mod.same_chests) |pair| {
+        try std.testing.expect(pair.copy_hash != pair.original_hash);
+        try std.testing.expect(!pair.ages.child and pair.ages.adult);
+    }
+    const castle_ages = world_mod.overworldFolderAges("HyruleCastle").?;
+    try std.testing.expect(castle_ages.child and !castle_ages.adult);
+    try std.testing.expect(world_mod.overworldFolderAges("KakarikoVillage") == null);
 }
 
 // ------------------------------------------------------------------------------------------------- the filler
@@ -2085,6 +2231,16 @@ test "a dungeon's own map, compass or key never leaves its dungeon (Dampé's tou
     try std.testing.expect(!Plan.ownDungeonItemFitsLocation(&forest_chest, "Dungeon_Compass@FireTemple"));
     // an item of no dungeon goes anywhere
     try std.testing.expect(Plan.ownDungeonItemFitsLocation(&dampe_tour, "Hookshot"));
+}
+
+test "Own Dungeon keeps small keys in place (no door-by-door key logic) but still moves boss keys, maps and compasses" {
+    try std.testing.expect(!ownDungeonModeShuffles(.small_keys));
+    try std.testing.expect(ownDungeonModeShuffles(.boss_keys));
+    try std.testing.expect(ownDungeonModeShuffles(.maps_compasses));
+    // the choice stays in the list, so settings strings made with it still load
+    var st = Settings.defaults();
+    st.set(.small_keys, .{ .choice = "own" });
+    try std.testing.expect(st.is(.small_keys, "own"));
 }
 
 test "Dampé's dig spots take no dungeon's own items and no progressive items; pots are ground spots" {

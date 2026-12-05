@@ -17,7 +17,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const String = @import("string").String;
 const engine = @import("engine");
-const OverlaySettings = @import("OverlaySettings.zig");
+const OverlaySettings = engine.OverlaySettings;
 const Allocator = std.mem.Allocator;
 const seedchecklist = engine.seedchecklist;
 const SeedChecklist = seedchecklist.SeedChecklist;
@@ -85,6 +85,9 @@ unreadable_progress_mtime: ?i96 = null,
 
 settings: OverlaySettings = .{},
 settings_unsaved: bool = false,
+/// overlay_settings.toml's modification time when it was last read or written here (another change is the window's:
+/// its Checklist tab sets the keys)
+known_settings_mtime: ?i96 = null,
 
 /// item icons by file name ("Item_Hookshot_gray.png"); null when the file isn't there. Keys and pixels in `gpa`.
 icons: std.StringHashMapUnmanaged(?engine.png.DecodedPicture) = .empty,
@@ -139,6 +142,7 @@ pub fn readConfig(self: *OverlayModel) error{OutOfMemory}!void {
         if (self.env.fs.readAll(s, settings_path)) |settings_text| {
             self.settings = OverlaySettings.fromText(s, settings_text);
         } else |_| {}
+        self.known_settings_mtime = self.env.fs.mtime(settings_path);
     }
 }
 
@@ -246,6 +250,7 @@ pub fn followFilesForever(self: *OverlayModel) void {
             self.followLocations();
             self.followSeedAndProgress();
             self.followGameSave();
+            self.followSettings();
         }
         self.io.sleep(.fromMilliseconds(follow_interval_ms), .awake) catch |err| {
             // only a cancelled thread gets here (nothing cancels it): said, so tracking never stops unexplained
@@ -322,8 +327,43 @@ fn writeUnsavedFiles(self: *OverlayModel) void {
     };
     if (settings_text) |text| if (self.app_folder.len > 0) {
         const path = fsmod.join(s, &.{ self.app_folder, overlayinstall.settings_file_name }) catch return;
-        self.env.fs.writeAtomic(s, path, text.slice()) catch |err| self.log("{s} couldn't be written ({s})", .{ path, @errorName(err) });
+        self.env.fs.writeAtomic(s, path, text.slice()) catch |err| {
+            self.log("{s} couldn't be written ({s})", .{ path, @errorName(err) });
+            return;
+        };
+        const written_mtime = self.env.fs.mtime(path);
+        self.lock();
+        defer self.unlock();
+        self.known_settings_mtime = written_mtime;
     };
+}
+
+/// Reads overlay_settings.toml again when the window wrote it (its Checklist tab sets the two keys), so a key chosen
+/// there works in a game that is already running. Not while a change made here waits to be written (that one wins).
+fn followSettings(self: *OverlayModel) void {
+    if (self.app_folder.len == 0) return;
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const path = fsmod.join(s, &.{ self.app_folder, overlayinstall.settings_file_name }) catch return;
+    const current_mtime = self.env.fs.mtime(path) orelse return;
+    {
+        self.lock();
+        defer self.unlock();
+        if (self.settings_unsaved) return;
+        if (self.known_settings_mtime) |known| if (known == current_mtime) return;
+    }
+    // why not log a failed read: the window writes the file in one step, so the next look reads it whole
+    const text = self.env.fs.readAll(s, path) catch return;
+    const read_settings = OverlaySettings.fromText(s, text);
+    self.lock();
+    defer self.unlock();
+    if (self.settings_unsaved) return;
+    self.known_settings_mtime = current_mtime;
+    if (read_settings.hotkey_index != self.settings.hotkey_index or read_settings.menu_hotkey_index != self.settings.menu_hotkey_index) {
+        self.log("the keys are now {s} and {s} (set in the randomizer)", .{ read_settings.hotkeyName(.trackers), read_settings.hotkeyName(.menu) });
+    }
+    self.settings = read_settings;
 }
 
 /// Reads checklist_locations.tsv again when the window's scan wrote it; the checklist is then made again (its areas).

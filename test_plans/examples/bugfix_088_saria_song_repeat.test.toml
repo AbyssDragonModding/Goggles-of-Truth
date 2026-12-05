@@ -1,0 +1,35 @@
+# 0.8.8 report, not reproduced in the code yet: Saria gave her shuffled item (Prelude of Light) a second time when
+# the player came back to the Sacred Forest Meadow after travelling through time and changing areas a few times.
+# With Skip Cutscenes on, her skipped scene marks itself as played (the stump trigger only starts while it isn't),
+# so this seed walks the reporter's steps to see where it comes back.
+# Start: child Link at the Sacred Forest Meadow entrance, with the Kokiri Sword, the Ocarina of Time, the Song of
+# Time, Minuet of the Forest and the three Spiritual Stones.
+#
+# Placed:
+# - Song from Saria ... Prelude of Light
+#
+# Check:
+# 1. Walk up to Saria on her stump: Prelude of Light is given once.
+# 2. Walk back onto the trigger, leave the meadow and come back: nothing plays again.
+# 3. Save, reload and come back: nothing plays again.
+# 4. Play Prelude of Light (Temple of Time), open the Door of Time, take the Master Sword, put it back as adult, then
+#    as child play Minuet of the Forest and walk up to Saria again. Note if the item is given again, and whether the
+#    whole scene played or only the item window.
+name = "FIX088SARIA"
+seed = "FIX088SR1"
+
+[settings]
+random_start_items = "off"
+skip_story_scenes = true
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"Song from Saria" = "Prelude of Light"
+
+[start]
+age = "child"
+scene = "SacredForestMeadow"
+start_spot = "SacredForestMeadow_FrontOfLostWood"
+items = ["Kokiri Sword", "Ocarina of Time", "Song of Time", "Minuet of the Forest", "Kokiri Emerald", "Goron Ruby", "Zora Sapphire"]

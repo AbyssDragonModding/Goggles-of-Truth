@@ -69,7 +69,7 @@ const overlay_needs_longshot_or_triforce = PlainErrorMessage{
     .what_to_try = "Choose the Longshot or Triforce mods folder as the output folder (Auto Detect finds it), then press Install to game again.",
 };
 const overlay_game_not_found = PlainErrorMessage{
-    .what_happened = "The game program (longshot.exe or Triforce.exe) wasn't found for this mods folder.",
+    .what_happened = "The game program (longshot.exe, longshot-game.exe or Triforce.exe) wasn't found for this mods folder.",
     .what_to_try = "Build or start the game once in its launcher, then press Install to game again.",
 };
 const overlay_files_missing = PlainErrorMessage{
@@ -91,6 +91,19 @@ const overlay_flatpak_unsupported = PlainErrorMessage{
 const overlay_system_unsupported = PlainErrorMessage{
     .what_happened = "The in-game overlay only works on Windows and Linux, with Longshot or Triforce.",
     .what_to_try = "Use the Checklist tab in this window instead.",
+};
+// the overlay's keys (the Checklist tab's key pickers, platform/OverlaySettings.zig)
+const overlay_key_opens_longshot_menu = PlainErrorMessage{
+    .what_happened = "Insert and Esc open Longshot's own in-game menu, so the overlay can't use them.",
+    .what_to_try = "Choose another key, such as F9 or Home.",
+};
+const overlay_keys_the_same = PlainErrorMessage{
+    .what_happened = "The overlay's other key is already that key, and each key can only do one thing.",
+    .what_to_try = "Choose a different key, or change the other key first.",
+};
+const overlay_key_unknown = PlainErrorMessage{
+    .what_happened = "That isn't a key the overlay can use.",
+    .what_to_try = "Choose one of the keys in the list.",
 };
 
 // the Mod Manager (core/mod_manager)
@@ -196,6 +209,9 @@ pub fn plainMessageFor(err: anyerror) PlainErrorMessage {
         error.GameFolderNotWritable => overlay_not_writable,
         error.OverlaySystemUnsupported => overlay_system_unsupported,
         error.OverlayFlatpakUnsupported => overlay_flatpak_unsupported,
+        error.OverlayKeyOpensLongshotMenu => overlay_key_opens_longshot_menu,
+        error.OverlayKeysTheSame => overlay_keys_the_same,
+        error.OverlayKeyUnknown => overlay_key_unknown,
 
         error.UnsupportedArchive => mod_archive_unsupported,
         error.ArchiveDamaged => mod_archive_damaged,

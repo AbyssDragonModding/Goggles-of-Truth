@@ -297,7 +297,9 @@ fn addGameOverlay(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
         installs.append(b.allocator, &b.addInstallFileWithDir(b.path("src/overlay/goggles_overlay_layer.json"), .{ .custom = overlay_dir }, "goggles_overlay_layer.json").step) catch @panic("OOM");
     } else {
         // X11 is opened at run time (dlopen of libxcb.so.1): no X11 headers or libraries at build time
-        overlay_model.addCSourceFiles(.{ .root = b.path("src/overlay"), .files = &.{"platform/linux/xcb_input.cpp"}, .flags = cpp_flags });
+        // xcb_input.cpp is the X11 half (and picks the half per window), wayland_input.cpp the native Wayland one;
+        // libwayland-client and libxkbcommon are opened at run time too (dlopen)
+        overlay_model.addCSourceFiles(.{ .root = b.path("src/overlay"), .files = &.{ "platform/linux/xcb_input.cpp", "platform/linux/wayland_input.cpp" }, .flags = cpp_flags });
         overlay_model.linkSystemLibrary("dl", .{});
         overlay_model.linkSystemLibrary("pthread", .{});
         // Only the layer's entry points leave the library: -fvisibility=hidden covers our C++, but the C++ runtime Zig

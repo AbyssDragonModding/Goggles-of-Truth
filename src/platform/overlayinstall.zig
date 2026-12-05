@@ -53,11 +53,12 @@
 //!     ship one). Input works with X11 and XWayland, not with a native Wayland window (overlay/platform/linux/
 //!     xcb_input.cpp says why). Not run on a Linux computer yet: built and checked by cross-compiling only.
 //!
-//! Files, Windows (in the game folder, the folder holding longshot.exe or Triforce.exe):
+//! Files, Windows (in the game folder, the folder holding longshot.exe, longshot-game.exe or Triforce.exe):
 //!   winmm.dll                                  the loader (overlay/platform/windows/winmm_proxy.zig)
 //!   goggles_overlay/goggles_overlay.dll         the layer and the overlay (overlay/*.cpp, overlay/OverlayModel.zig)
 //!   goggles_overlay/goggles_overlay_layer.json  the layer's manifest for the Vulkan loader
 //!   goggles_overlay/overlay_config.toml         where the randomizer is and which mods folders the game plays
+//! Longshot Nightly, also <profile folder>/goggles_overlay/ (the same three files, no winmm.dll): see below.
 //! Files, Linux:
 //!   $XDG_DATA_HOME/goggles_overlay/libgoggles_overlay.so          the layer and the overlay (one for every game)
 //!   $XDG_DATA_HOME/vulkan/implicit_layer.d/goggles_overlay.json   the layer's manifest (only with GOGGLES_OVERLAY=1)
@@ -67,6 +68,23 @@
 //! A Longshot Nightly build folder (<data>/versions/<id>/builds/<name>) is shared by every profile playing that
 //! version, so its overlay_config.toml lists every profile's mods folder installed for; the overlay picks the one
 //! the launcher handed the game (HOS_MODS / LONGSHOT_PROFILE).
+//!
+//! Longshot Nightly from nightly-1075 on (checked with nightly-1103-5dffd615, December 2026): the game program is
+//! longshot-game.exe (no longshot.exe any more), and the launcher builds one folder per set of mods switched on,
+//! builds/<hash of the mods>, the moment a profile is played with a set it has no build for. So a new seed (a new set
+//! of mods) plays from a brand-new folder that has no winmm.dll, and the overlay never started. The game still
+//! imports winmm.dll, and the launcher hands the game its own environment (seen in the running game: our
+//! VK_ADD_LAYER_PATH, VK_INSTANCE_LAYERS and the launcher's LONGSHOT_* variables side by side). So:
+//!   - Install to game puts the overlay into every build folder there is (longshot.exe or longshot-game.exe), as
+//!     before: a build played from Longshot's own launcher has it.
+//!   - It also puts the overlay (not winmm.dll) into the profile's own folder, <data>/profiles/<id>/goggles_overlay,
+//!     which no rebuild touches. Launch Game starts the launcher with VK_ADD_LAYER_PATH (that folder) and
+//!     VK_INSTANCE_LAYERS (the layer) set, so every build of the profile, even one made at that very start, loads the
+//!     overlay (launcher.zig). winmm.dll then sees the layer already asked for and leaves the variables alone, so
+//!     the layer is never loaded twice. Linux: Launch Game and the start script name that folder in
+//!     GOGGLES_OVERLAY_FOLDER instead.
+//!   - A build made by Longshot's own launcher after Install to game (a new seed played without Launch Game) has no
+//!     overlay until Install to game is pressed again: nothing of ours runs while that launcher puts a build together.
 //!
 //! Which systems: Windows x64 (the games are x64 programs; on Windows on Arm they run emulated, and the x64 overlay
 //! runs with them) and Linux x86_64 / aarch64 with glibc. macOS: neither game runs there.
@@ -149,14 +167,20 @@ pub const OverlayTarget = struct {
     kind: OverlayGameKind,
     /// the mods folder (absolute)
     mods_folder: []const u8,
-    /// every game folder to install into (one, or each build of a Nightly profile's version)
+    /// every game folder to install into (one, or each build of a Nightly profile's version; none yet for a Nightly
+    /// profile that was never played)
     game_folders: []const []const u8,
+    /// Longshot Nightly: the profile's own goggles_overlay folder, which Launch Game points the game at (see the top
+    /// of this file); "" for the other games
+    profile_overlay_folder: []const u8 = "",
 };
 
 /// What `install` did. In the allocator given to it.
 pub const InstallReport = struct {
     kind: OverlayGameKind,
     game_folders: []const []const u8,
+    /// Longshot Nightly: the profile's own goggles_overlay folder (every build Launch Game starts loads it); "" else
+    profile_overlay_folder: []const u8 = "",
     /// Linux: the script that starts the game with the overlay ("" on Windows, where the game always has it, and when
     /// the game's program wasn't found to write one)
     start_script: []const u8 = "",
@@ -169,18 +193,20 @@ pub const InstallReport = struct {
 fn gameProgramNames(kind: OverlayGameKind) []const []const u8 {
     return switch (host.host_system) {
         .windows => switch (kind) {
-            .longshot, .longshot_nightly => &.{"longshot.exe"},
+            // longshot-game.exe: Longshot Nightly's game program from nightly-1075 on (see the top of this file)
+            .longshot, .longshot_nightly => &.{ "longshot.exe", "longshot-game.exe" },
             .triforce => &.{"Triforce.exe"},
         },
         .macos, .other_unix => switch (kind) {
-            .longshot, .longshot_nightly => &.{ "longshot", "bin/longshot", "Longshot", "longshot.x86_64" },
+            // longshot-game: the Linux name of Nightly's renamed game program (a guess from the Windows name)
+            .longshot, .longshot_nightly => &.{ "longshot", "bin/longshot", "Longshot", "longshot.x86_64", "longshot-game", "bin/longshot-game" },
             .triforce => &.{ "Triforce", "Triforce.AppImage", "triforce" },
         },
     };
 }
 
 /// The game folders the overlay goes into for mods folder `mods_folder`. Errors: NotLongshotOrTriforce,
-/// GameProgramNotFound.
+/// GameProgramNotFound (never for a Longshot Nightly profile: its own folder takes the overlay before any build).
 pub fn targetFor(allocator: Allocator, env: *const Env, mods_folder: []const u8) InstallError!OverlayTarget {
     const trimmed = std.mem.trim(u8, mods_folder, " \t");
     const target = (try saves.targetFor(allocator, env, trimmed)) orelse return error.NotLongshotOrTriforce;
@@ -191,6 +217,7 @@ pub fn targetFor(allocator: Allocator, env: *const Env, mods_folder: []const u8)
         else => return error.NotLongshotOrTriforce,
     };
     var game_folders: std.ArrayList([]const u8) = .empty;
+    var profile_overlay_folder: []const u8 = "";
     switch (kind) {
         // the game program sits next to the mods folder
         .longshot, .triforce => {
@@ -200,6 +227,7 @@ pub fn targetFor(allocator: Allocator, env: *const Env, mods_folder: []const u8)
         // <data>/profiles/<id>/mods -> profile.json "version" -> <data>/versions/<version>/builds/<each build>
         .longshot_nightly => {
             const profile_folder = fsmod.dirname(target.mods);
+            profile_overlay_folder = try profileOverlayFolder(allocator, profile_folder);
             const data_folder = fsmod.dirname(fsmod.dirname(profile_folder));
             const profile_file = try fsmod.join(allocator, &.{ profile_folder, "profile.json" });
             const version_id: []const u8 = blk: {
@@ -217,8 +245,25 @@ pub fn targetFor(allocator: Allocator, env: *const Env, mods_folder: []const u8)
             }
         },
     }
-    if (game_folders.items.len == 0) return error.GameProgramNotFound;
-    return .{ .kind = kind, .mods_folder = target.mods, .game_folders = game_folders.items };
+    if (game_folders.items.len == 0 and kind != .longshot_nightly) return error.GameProgramNotFound;
+    return .{ .kind = kind, .mods_folder = target.mods, .game_folders = game_folders.items, .profile_overlay_folder = profile_overlay_folder };
+}
+
+/// A Longshot Nightly profile's own goggles_overlay folder (`profile_folder`: <data>/profiles/<id>). In `allocator`.
+pub fn profileOverlayFolder(allocator: Allocator, profile_folder: []const u8) error{OutOfMemory}![]const u8 {
+    return fsmod.join(allocator, &.{ profile_folder, installed_overlay_folder_name });
+}
+
+/// The overlay folder Launch Game points a Longshot Nightly profile's game at (`profile_folder`: the folder of the
+/// profile's mods folder), when Install to game put the overlay there: on Windows its layer manifest, on Linux its
+/// overlay_config.toml (the library is the user's). Null when it isn't installed for this profile. In `allocator`.
+pub fn installedProfileOverlayFolder(allocator: Allocator, env: *const Env, profile_folder: []const u8) error{OutOfMemory}!?[]const u8 {
+    const overlay_folder = try profileOverlayFolder(allocator, profile_folder);
+    const marker_file_name = if (host.host_system == .windows) layer_manifest_file_name else config_file_name;
+    const marker_path = try fsmod.join(allocator, &.{ overlay_folder, marker_file_name });
+    if (!env.fs.isFile(marker_path)) return null;
+    // why fall back: the folder as found still works where the randomizer and the game run
+    return env.fs.absolute(allocator, overlay_folder) catch overlay_folder;
 }
 
 fn hasGameProgram(allocator: Allocator, env: *const Env, folder: []const u8, kind: OverlayGameKind) bool {
@@ -276,6 +321,7 @@ fn installLinux(allocator: Allocator, env: *const Env, mods_folder: []const u8, 
     const manifest_folder = try fsmod.join(allocator, &.{ data_folder, "vulkan", "implicit_layer.d" });
     const manifest_path = try fsmod.join(allocator, &.{ manifest_folder, linux_manifest_file_name });
     for (target.game_folders) |game_folder| try writeGameConfig(allocator, env, game_folder, target.mods_folder);
+    if (target.profile_overlay_folder.len > 0) try writeOverlayConfig(allocator, env, target.profile_overlay_folder, target.mods_folder);
     env.fs.makePath(library_folder) catch return error.GameFolderNotWritable;
     env.fs.makePath(manifest_folder) catch return error.GameFolderNotWritable;
     // why read and write instead of copying: the file is replaced in one step (a new file renamed over the old), so a
@@ -287,11 +333,13 @@ fn installLinux(allocator: Allocator, env: *const Env, mods_folder: []const u8, 
     defer manifest.deinit();
     env.fs.writeAtomic(allocator, manifest_path, manifest.slice()) catch return error.GameFolderNotWritable;
 
-    var report = InstallReport{ .kind = target.kind, .game_folders = target.game_folders };
+    var report = InstallReport{ .kind = target.kind, .game_folders = target.game_folders, .profile_overlay_folder = target.profile_overlay_folder };
     const ready = plan orelse return report;
-    // one game folder: the script names its goggles_overlay folder (each of a Nightly version's builds is found by
-    // the layer itself, next to the program)
-    const overlay_folder: []const u8 = if (target.game_folders.len == 1)
+    // the script names the overlay folder: a Nightly profile's own (every build, even one made at that start), or
+    // the one game folder's
+    const overlay_folder: []const u8 = if (target.profile_overlay_folder.len > 0)
+        env.fs.absolute(allocator, target.profile_overlay_folder) catch target.profile_overlay_folder
+    else if (target.game_folders.len == 1)
         try fsmod.join(allocator, &.{ target.game_folders[0], installed_overlay_folder_name })
     else
         "";
@@ -323,6 +371,7 @@ pub fn linuxStartScriptText(allocator: Allocator, kind: OverlayGameKind, plan: l
     try text.append("#!/bin/sh\n");
     try text.appendFmt("# Starts {s} with the Goggles of Truth checklist overlay (Home shows and hides it in the game).\n", .{kind.displayName()});
     try text.append("# Written by the randomizer's Install to game button; pressing it again writes it again.\n");
+    try text.append("export VK_LOADER_DEBUG=layer\n");
     try text.appendFmt("export {s}=1\n", .{linux_enable_variable});
     if (overlay_folder.len > 0) {
         try text.appendFmt("export {s}=", .{linux_overlay_folder_variable});
@@ -382,6 +431,11 @@ fn appendDesktopExecQuoted(text: *String, value: []const u8) error{OutOfMemory}!
 /// <game folder>/goggles_overlay/overlay_config.toml, keeping the mods folders it listed already.
 fn writeGameConfig(allocator: Allocator, env: *const Env, game_folder: []const u8, mods_folder: []const u8) InstallError!void {
     const overlay_folder = try fsmod.join(allocator, &.{ game_folder, installed_overlay_folder_name });
+    try writeOverlayConfig(allocator, env, overlay_folder, mods_folder);
+}
+
+/// <overlay_folder>/overlay_config.toml, keeping the mods folders it listed already.
+fn writeOverlayConfig(allocator: Allocator, env: *const Env, overlay_folder: []const u8, mods_folder: []const u8) InstallError!void {
     env.fs.makePath(overlay_folder) catch return error.GameFolderNotWritable;
     const config_path = try fsmod.join(allocator, &.{ overlay_folder, config_file_name });
     const old_config = env.fs.readAll(allocator, config_path) catch "";
@@ -445,7 +499,17 @@ fn installWindows(allocator: Allocator, env: *const Env, mods_folder: []const u8
         };
         for (copies) |copy| env.fs.copyFile(copy.from, copy.to) catch return error.GameFolderNotWritable;
     }
-    return .{ .kind = target.kind, .game_folders = target.game_folders };
+    // Longshot Nightly: the profile's own folder, which Launch Game points every build at (no winmm.dll: the variables
+    // come from Launch Game). The manifest last: without it Launch Game doesn't point the game there.
+    if (target.profile_overlay_folder.len > 0) {
+        try writeOverlayConfig(allocator, env, target.profile_overlay_folder, target.mods_folder);
+        const copies = [_]struct { from: []const u8, to: []const u8 }{
+            .{ .from = built_library, .to = try fsmod.join(allocator, &.{ target.profile_overlay_folder, overlay_library_file_name }) },
+            .{ .from = built_manifest, .to = try fsmod.join(allocator, &.{ target.profile_overlay_folder, layer_manifest_file_name }) },
+        };
+        for (copies) |copy| env.fs.copyFile(copy.from, copy.to) catch return error.GameFolderNotWritable;
+    }
+    return .{ .kind = target.kind, .game_folders = target.game_folders, .profile_overlay_folder = target.profile_overlay_folder };
 }
 
 /// True when the winmm.dll at `path` is the overlay's loader (holds `loader_marker`).
@@ -611,19 +675,36 @@ test "the overlay goes into a Nightly profile's builds and a Triforce game, neve
     const profile_mods = try fsmod.join(a, &.{ profile, "mods" });
     try env.fs.makePath(profile_mods);
     try env.fs.writeAll(try fsmod.join(a, &.{ profile, "profile.json" }), "{\"version\":\"v1\"}");
+    // a Nightly profile never played yet (no build): the profile's own folder still takes the overlay
+    try std.testing.expect(try installedProfileOverlayFolder(a, &env, profile) == null);
+    const unbuilt = try install(a, &env, profile_mods, .{});
+    try std.testing.expectEqual(@as(usize, 0), unbuilt.game_folders.len);
+    try std.testing.expect(try installedProfileOverlayFolder(a, &env, profile) != null);
+
+    // an old build (longshot.exe) and a nightly-1103 build of one set of mods (longshot-game.exe, builds/<hash>)
     const build_folder = try fsmod.join(a, &.{ root, "data", "versions", "v1", "builds", "default" });
     try env.fs.makePath(build_folder);
     try env.fs.writeAll(try fsmod.join(a, &.{ build_folder, "longshot.exe" }), "");
+    const mods_set_build_folder = try fsmod.join(a, &.{ root, "data", "versions", "v1", "builds", "422f126fd442c6f4" });
+    try env.fs.makePath(mods_set_build_folder);
+    try env.fs.writeAll(try fsmod.join(a, &.{ mods_set_build_folder, "longshot-game.exe" }), "");
     try env.fs.makePath(try fsmod.join(a, &.{ root, "data", "versions", "v1", "builds", "unfinished" }));
 
     const nightly = try install(a, &env, profile_mods, .{});
     try std.testing.expectEqual(OverlayGameKind.longshot_nightly, nightly.kind);
-    try std.testing.expectEqual(@as(usize, 1), nightly.game_folders.len);
-    try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, build_folder), nightly.game_folders[0]));
-    try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ build_folder, loader_file_name })));
-    try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ build_folder, installed_overlay_folder_name, overlay_library_file_name })));
-    const config = try env.fs.readAll(a, try fsmod.join(a, &.{ build_folder, installed_overlay_folder_name, config_file_name }));
-    try std.testing.expect(std.mem.indexOf(u8, config, "p-1") != null);
+    try std.testing.expectEqual(@as(usize, 2), nightly.game_folders.len);
+    for ([_][]const u8{ build_folder, mods_set_build_folder }) |folder| {
+        try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ folder, loader_file_name })));
+        try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ folder, installed_overlay_folder_name, overlay_library_file_name })));
+        const config = try env.fs.readAll(a, try fsmod.join(a, &.{ folder, installed_overlay_folder_name, config_file_name }));
+        try std.testing.expect(std.mem.indexOf(u8, config, "p-1") != null);
+    }
+    // the profile's own folder: the layer and its config, but no winmm.dll (Launch Game sets the variables)
+    const profile_overlay = (try installedProfileOverlayFolder(a, &env, profile)).?;
+    try std.testing.expect(fsmod.samePath(try env.fs.absolute(a, nightly.profile_overlay_folder), profile_overlay));
+    try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ profile_overlay, overlay_library_file_name })));
+    try std.testing.expect(env.fs.isFile(try fsmod.join(a, &.{ profile_overlay, config_file_name })));
+    try std.testing.expect(!env.fs.isFile(try fsmod.join(a, &.{ profile, loader_file_name })));
     // installing again replaces our own loader
     _ = try install(a, &env, profile_mods, .{});
 

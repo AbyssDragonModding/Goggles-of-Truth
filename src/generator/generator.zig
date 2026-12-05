@@ -22,6 +22,7 @@ const modsfolders = @import("../platform/modsfolders.zig");
 const saves = @import("../platform/saves.zig");
 const version_mod = @import("../version.zig");
 const seedinfo = @import("../core/seedinfo.zig");
+const cosmetics_mod = @import("../settings/cosmetics.zig");
 const testplan = @import("../core/testplan.zig");
 const teststart = @import("teststart.zig");
 const mod_manager = @import("../core/mod_manager/root.zig");
@@ -66,6 +67,9 @@ pub const Request = struct {
     /// waits until every check has passed and files are about to be written, so a refused seed (the game running, a
     /// failed fill) leaves the mods folder as it was (test report: a refused remake left two seeds switched on).
     switch_back_on_folder: ?[]const u8 = null,
+    /// How things look (settings/cosmetics.zig): kept apart from `settings`, so they never enter the settings string
+    /// or the seed's random stream (a color never moves an item). Written to the seed's cosmetics.toml as a record.
+    cosmetics: cosmetics_mod.Cosmetics = .{},
 };
 
 pub const Result = struct {
@@ -226,7 +230,7 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     {
         var probe = fill.Filler.init(a, plan, 0, progress) catch return error.OutOfMemory;
         var everything: std.ArrayList(ItemId) = .empty;
-        for (plan.pool.items) |i| if (logic.isProgression(i)) everything.append(a, i) catch return error.OutOfMemory;
+        for (plan.pool.items) |i| if (logic.isReadByLogic(i)) everything.append(a, i) catch return error.OutOfMemory;
         for (plan.fixed) |f| if (f) |i| everything.append(a, i) catch return error.OutOfMemory;
         const none = a.alloc(?ItemId, plan.fixed.len) catch return error.OutOfMemory;
         @memset(none, null);
@@ -352,6 +356,7 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
         .out_romfs = out_romfs,
         .cache = cache,
         .test_start = if (test_start) |*resolved| resolved else null,
+        .cosmetics = request.cosmetics,
     }, progress) catch |err| return patchError(err, progress);
     if (cache) |c| {
         progress.log("File cache: {d} of {d} large files reused, {d} compressed and stored", .{ c.hits, c.hits + c.misses, c.misses });
@@ -377,6 +382,10 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     const settings_txt = settingsText(a, seed, sstr, plan.test_placements_text) catch return error.OutOfMemory;
     fs.writeAll(fsmod.join(a, &.{ mod_root, "settings.txt" }) catch return error.OutOfMemory, settings_txt) catch |err|
         return progress.fail(error.GenerationFailed, "couldn't write settings.txt ({s})", .{@errorName(err)});
+    // the colors and looks this build used (a record: a rebuild uses the window's current cosmetics)
+    const cosmetics_text = cosmetics_mod.seedFolderFileText(a, &request.cosmetics) catch return error.OutOfMemory;
+    fs.writeAll(fsmod.join(a, &.{ mod_root, cosmetics_mod.file_name_in_seed_folder }) catch return error.OutOfMemory, cosmetics_text) catch |err|
+        return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ cosmetics_mod.file_name_in_seed_folder, @errorName(err) });
     if (test_plan_text) |text| {
         // kept with the seed, so a rebuild makes the same start (testplan.readFromSeedFolder)
         fs.writeAll(fsmod.join(a, &.{ mod_root, testplan.file_name_in_seed_folder }) catch return error.OutOfMemory, text) catch |err|
@@ -609,7 +618,7 @@ pub fn placementMismatchMessage(allocator: Allocator, seed_name: []const u8, inf
 /// What every build writes at the top of a mod folder (and checklist.xlsx, which builds before 0.8.5 wrote: a rebuild
 /// removes it). The Checklist tab's checklist.toml isn't one: a rebuild keeps the player's progress. Everything else there (the stored per-seed saves in saves/)
 /// is kept when a seed is made again into its own folder.
-const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder };
+const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder, cosmetics_mod.file_name_in_seed_folder };
 
 /// Rebuilding a seed into its folder: the earlier build's files go first, so a file the new build no longer changes
 /// doesn't stay behind. Only the entries a build writes are removed.

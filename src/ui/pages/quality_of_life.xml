@@ -1,13 +1,15 @@
 <!--
-  The "Quality of Life" page of the randomizer window (Raven XML). src/ui/layout.zig puts it into main.xml's
-  TabView, at the page marker of the same name. Every setting row is defined here; a unit test (src/ui/pagecheck.zig) checks each row
+  The "QOL/Cosmetics" page of the randomizer window (Raven XML): the Quality of Life settings, then the Cosmetics
+  section (src/ui/pages/cosmetics.xml, put in at the cosmetics page marker at the end of this page). The settings
+  keep the tab name "Quality of Life" (src/settings/table.zig; Randomize This Tab uses it). src/ui/layout.zig puts
+  this page into main.xml's TabView, at the page marker of the same name. Every setting row is defined here; a unit test (src/ui/pagecheck.zig) checks each row
   against its setting in src/settings/table.zig (control, label, tooltip, options, badge).
 -->
-<ScrollBox Orientation="Vertical" Slot.Title="Quality of Life">
+<ScrollBox Name="qol_cosmetics_page" Orientation="Vertical" Slot.Title="QOL/Cosmetics">
 	<VBox Spacing="14">
 		<HBox Spacing="12" Slot.Auto="true" Slot.Padding="6,10,6,0">
 			<Label Text="" Slot.Fill="1"/>
-			<Button Text="  Randomize This Tab  " OnClicked="rando.randomize.tab.Quality of Life" Slot.Auto="true" Tooltip="Random values for every setting on this tab (Stable and In Testing options only; Logic Rules stays as it is)."/>
+			<Button Text="  Randomize This Tab  " OnClicked="rando.randomize.tab.Quality of Life" Slot.Auto="true" Tooltip="Random values for every Quality of Life setting on this tab (Stable and In Testing options only; Logic Rules stays as it is)."/>
 		</HBox>
 		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
@@ -99,5 +101,6 @@
 				</HBox>
 			</VBox>
 		</Border>
+		<!--@@page cosmetics@@-->
 	</VBox>
 </ScrollBox>

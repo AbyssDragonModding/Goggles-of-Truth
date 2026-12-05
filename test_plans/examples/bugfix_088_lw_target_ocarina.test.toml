@@ -1,0 +1,32 @@
+# Bug report (0.8.5, seed R46444UN7F, Longshot 3.2.0): after clearing the Lost Woods target game, which held a
+# Progressive Ocarina, Link was stuck in a cutscene: the Deku Scrub kept talking with no text box, and no Ocarina.
+# This seed checks whether the current version still does it.
+# Start: child Link at the Lost Woods entrance, with the Fairy Slingshot and the Kokiri Sword (no Ocarina yet).
+#
+# Placed:
+# - LW Target in Woods ... Progressive Ocarina (the first one: the Fairy Ocarina)
+#
+# Check:
+# 1. Go to the target game (from the entrance, the path where the Deku Scrub stands by the target) and hit the
+#    target three times in a row with the Slingshot.
+# 2. The scrub's prize scene plays with its text, gives the Fairy Ocarina and ends: Link can move again.
+# 3. The Ocarina button works, and the target game doesn't give the Ocarina again.
+name = "LWTARGETOCA"
+seed = "LWTARGET1"
+
+[settings]
+random_start_items = "off"
+shuffle_ocarinas = true
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"LW Target in Woods" = "Progressive Ocarina"
+
+[start]
+age = "child"
+scene = "LostWood_Child"
+start_spot = "LostWood_Entrance"
+time = 12
+items = ["Fairy Slingshot", "Kokiri Sword"]

@@ -1,0 +1,43 @@
+# 0.8.8 fix: a Skulltula Token lying at a pot's or a freestanding item's spot stays gone once taken. Report
+# (Tokensanity all, Freestanding Items, Potsanity; seed Q3BME284ZU): tokens found came back after leaving and
+# returning, and each pickup added to the token count again.
+# Start: child Link in Kakariko Village by day, with the Kokiri Sword and the Fairy Ocarina.
+#
+# Placed (Potsanity: a token isn't kept in its pot, it lies where the pot was):
+# - Kakariko Village Child Pot 1 to 8 ............... Gold Skulltula Token
+# - Kakariko Village Freestanding Heart Piece 1, 2 ... Gold Skulltula Token
+#
+# Check:
+# 1. Walk into a token: the token count goes up by one.
+# 2. Leave Kakariko and come back: the taken tokens stay gone; the others are still there.
+# 3. Save, reload and come back: the same.
+# 4. The tokens still look like tokens and rest on the ground (they don't float in the air).
+name = "FIX088TOKEN"
+seed = "FIX088TK1"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+shuffle_freestanding = true
+tokensanity = "all"
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"Kakariko Village Child Pot 1" = "Token"
+"Kakariko Village Child Pot 2" = "Token"
+"Kakariko Village Child Pot 3" = "Token"
+"Kakariko Village Child Pot 4" = "Token"
+"Kakariko Village Child Pot 5" = "Token"
+"Kakariko Village Child Pot 6" = "Token"
+"Kakariko Village Child Pot 7" = "Token"
+"Kakariko Village Child Pot 8" = "Token"
+"Kakariko Village Freestanding Heart Piece 1" = "Token"
+"Kakariko Village Freestanding Heart Piece 2" = "Token"
+
+[start]
+age = "child"
+scene = "KakarikoVillage_Child"
+time = 12
+items = ["Kokiri Sword", "Fairy Ocarina"]

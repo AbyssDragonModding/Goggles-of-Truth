@@ -19,6 +19,8 @@
 const std = @import("std");
 const settings = @import("../settings/settings.zig");
 const seedchecklist = @import("../core/seedchecklist.zig");
+const OverlaySettings = @import("../platform/OverlaySettings.zig");
+const cosmetics = @import("../settings/cosmetics.zig");
 
 /// Every page file, as layout.zig builds them into the window.
 const pages = [_]struct { file: []const u8, xml: []const u8 }{
@@ -27,7 +29,7 @@ const pages = [_]struct { file: []const u8, xml: []const u8 }{
     .{ .file = "items.xml", .xml = @embedFile("pages/items.xml") },
     .{ .file = "dungeon_items.xml", .xml = @embedFile("pages/dungeon_items.xml") },
     .{ .file = "starting_inventory.xml", .xml = @embedFile("pages/starting_inventory.xml") },
-    .{ .file = "hints.xml", .xml = @embedFile("pages/hints.xml") },
+    .{ .file = "cosmetics.xml", .xml = @embedFile("pages/cosmetics.xml") },
     .{ .file = "quality_of_life.xml", .xml = @embedFile("pages/quality_of_life.xml") },
     .{ .file = "exclusions.xml", .xml = @embedFile("pages/exclusions.xml") },
     .{ .file = "checklist.xml", .xml = @embedFile("pages/checklist.xml") },
@@ -150,9 +152,22 @@ test "the exeFS change badge is declared in src/ui/widgets.xml" {
     try std.testing.expect(std.mem.indexOf(u8, widgets_xml, "<Widget Name=\"" ++ settings.exefs_badge_widget ++ "\"") != null);
 }
 
+/// The page markers a page itself holds: a section in its own file, which src/ui/layout.zig puts in there
+/// (page_definitions lists the page before its section).
+const section_markers = [_]struct { file: []const u8, marker: []const u8 }{
+    // the QOL/Cosmetics tab: the Cosmetics section after the Quality of Life cards
+    .{ .file = "quality_of_life.xml", .marker = "<!--@@page cosmetics@@-->" },
+};
+
 test "no page still has a generated-part marker" {
     for (pages) |p| {
-        if (std.mem.indexOf(u8, p.xml, "<!--@@") != null) {
+        var search_from: usize = 0;
+        while (std.mem.indexOfPos(u8, p.xml, search_from, "<!--@@")) |marker_start| {
+            search_from = marker_start + 1;
+            const is_section_marker = for (section_markers) |section| {
+                if (std.mem.eql(u8, section.file, p.file) and std.mem.startsWith(u8, p.xml[marker_start..], section.marker)) break true;
+            } else false;
+            if (is_section_marker) continue;
             std.debug.print("src/ui/pages/{s}: a <!--@@...@@--> marker is left (nothing fills it in any more)\n", .{p.file});
             return error.PageMismatch;
         }
@@ -193,4 +208,104 @@ test "the Auto Detect box and button have the names and actions the window binds
         }
     }
     _ = try findOnce("OnClicked=\"rando.auto_detect\"");
+}
+
+test "the overlay key pickers in src/ui/pages/checklist.xml list OverlaySettings.hotkey_names, never Insert or Esc" {
+    // src/ui/ChecklistTab.zig takes a picker's item number as the index into OverlaySettings.hotkey_names
+    var expected_items: std.ArrayList(u8) = .empty;
+    defer expected_items.deinit(std.testing.allocator);
+    for (OverlaySettings.hotkey_names, 0..) |name, index| {
+        if (index > 0) try expected_items.append(std.testing.allocator, '|');
+        try expected_items.appendSlice(std.testing.allocator, name);
+    }
+    const items_attribute = try std.fmt.allocPrint(std.testing.allocator, "Items=\"{s}\"", .{expected_items.items});
+    defer std.testing.allocator.free(items_attribute);
+    for ([_][]const u8{ "trackers", "menu" }) |slot_name| {
+        var name_buffer: [64]u8 = undefined;
+        const found = try findOnce(try std.fmt.bufPrint(&name_buffer, "<ComboBox Name=\"cl_overlay_{s}_key\"", .{slot_name}));
+        const element_end = std.mem.indexOfScalarPos(u8, found.page, found.at, '>') orelse return error.PageMismatch;
+        const element = found.page[found.at..element_end];
+        if (std.mem.indexOf(u8, element, items_attribute) == null) {
+            std.debug.print("src/ui/pages/checklist.xml: cl_overlay_{s}_key needs {s}\n", .{ slot_name, items_attribute });
+            return error.PageMismatch;
+        }
+        var action_buffer: [64]u8 = undefined;
+        if (std.mem.indexOf(u8, element, try std.fmt.bufPrint(&action_buffer, "OnChanged=\"cl.overlay_{s}_key\"", .{slot_name})) == null) return error.PageMismatch;
+    }
+    try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Insert") == null);
+    try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Esc") == null);
+    _ = try findOnce("Name=\"cl_overlay_keys_lab\"");
+}
+
+test "every cosmetic color option has its row in src/ui/pages/cosmetics.xml, with its label, tip and game color" {
+    const cosmetics_xml = @embedFile("pages/cosmetics.xml");
+    for ([_][]const u8{ "OnClicked=\"cosmetic.randomize_all\"", "OnClicked=\"cosmetic.reset_all\"" }) |needle| {
+        if (std.mem.indexOf(u8, cosmetics_xml, needle) == null) {
+            std.debug.print("src/ui/pages/cosmetics.xml has no {s}\n", .{needle});
+            return error.PageMismatch;
+        }
+    }
+    const allocator = std.testing.allocator;
+    for (cosmetics.color_option_specs) |spec| {
+        const key_name = @tagName(spec.key);
+        // the names and actions src/ui/CosmeticsTab.zig finds and binds, each written out once
+        const picker_name = try std.fmt.allocPrint(allocator, "PickerName=\"cosmetic_picker_{s}\"", .{key_name});
+        defer allocator.free(picker_name);
+        const found = try findOnce(picker_name);
+        try std.testing.expectEqualStrings("cosmetics.xml", found.file);
+        var arena_state = std.heap.ArenaAllocator.init(allocator);
+        defer arena_state.deinit();
+        const a = arena_state.allocator();
+        const hex_code = spec.game_color.hexCode();
+        if (spec.row_id) |row_id| {
+            // a swatch: inside its row (after the row's start, before that row's end) with its short label
+            const swatch_start = std.mem.lastIndexOf(u8, found.page[0..found.at], "<CosmeticColorSwatch") orelse return error.PageMismatch;
+            const swatch_end = std.mem.indexOfPos(u8, found.page, found.at, "/>") orelse return error.PageMismatch;
+            const swatch = found.page[swatch_start..swatch_end];
+            const needles = [_][]const u8{
+                try std.fmt.allocPrint(a, "Label=\"{s}\"", .{try escapedAttribute(a, spec.swatch_label)}),
+                try std.fmt.allocPrint(a, "Tip=\"{s}\"", .{try escapedAttribute(a, spec.tip)}),
+                try std.fmt.allocPrint(a, "GameColor=\"{s}\"", .{hex_code.slice()}),
+            };
+            for (needles) |needle| try expectInRow(swatch, key_name, "attribute", needle);
+            const row_start = std.mem.lastIndexOf(u8, found.page[0..swatch_start], "<CosmeticColorRow") orelse return error.PageMismatch;
+            const row_close = std.mem.indexOfPos(u8, found.page, row_start, "</CosmeticColorRow>") orelse return error.PageMismatch;
+            if (row_close < swatch_end) {
+                std.debug.print("src/ui/pages/cosmetics.xml: the swatch of {s} is in no CosmeticColorRow\n", .{key_name});
+                return error.PageMismatch;
+            }
+            const row_element_end = std.mem.indexOfScalarPos(u8, found.page, row_start, '>') orelse return error.PageMismatch;
+            const row_action = try std.fmt.allocPrint(a, "RandomizeAction=\"cosmetic.randomize_row.{s}\"", .{row_id});
+            try expectInRow(found.page[row_start..row_element_end], key_name, "row", row_action);
+            continue;
+        }
+        const row_start = std.mem.lastIndexOf(u8, found.page[0..found.at], "<CosmeticColorOption") orelse return error.PageMismatch;
+        const row_end = std.mem.indexOfPos(u8, found.page, found.at, "/>") orelse return error.PageMismatch;
+        const row = found.page[row_start..row_end];
+        const needles = [_][]const u8{
+            try std.fmt.allocPrint(a, "Label=\"{s}\"", .{try escapedAttribute(a, spec.label)}),
+            try std.fmt.allocPrint(a, "Tip=\"{s}\"", .{try escapedAttribute(a, spec.tip)}),
+            try std.fmt.allocPrint(a, "GameColor=\"{s}\"", .{hex_code.slice()}),
+            try std.fmt.allocPrint(a, "CodeName=\"cosmetic_code_{s}\"", .{key_name}),
+            try std.fmt.allocPrint(a, "RandomizeAction=\"cosmetic.randomize.{s}\"", .{key_name}),
+            try std.fmt.allocPrint(a, "DefaultAction=\"cosmetic.default.{s}\"", .{key_name}),
+        };
+        for (needles) |needle| try expectInRow(row, key_name, "attribute", needle);
+    }
+    // every row: its label, tip and both actions, written out once
+    for (cosmetics.color_row_specs) |row| {
+        var arena_state = std.heap.ArenaAllocator.init(allocator);
+        defer arena_state.deinit();
+        const a = arena_state.allocator();
+        const found = try findOnce(try std.fmt.allocPrint(a, "RandomizeAction=\"cosmetic.randomize_row.{s}\"", .{row.id}));
+        const row_start = std.mem.lastIndexOf(u8, found.page[0..found.at], "<CosmeticColorRow") orelse return error.PageMismatch;
+        const row_element_end = std.mem.indexOfScalarPos(u8, found.page, row_start, '>') orelse return error.PageMismatch;
+        const row_element = found.page[row_start..row_element_end];
+        const needles = [_][]const u8{
+            try std.fmt.allocPrint(a, "Label=\"{s}\"", .{try escapedAttribute(a, row.label)}),
+            try std.fmt.allocPrint(a, "Tip=\"{s}\"", .{try escapedAttribute(a, row.tip)}),
+            try std.fmt.allocPrint(a, "DefaultAction=\"cosmetic.default_row.{s}\"", .{row.id}),
+        };
+        for (needles) |needle| try expectInRow(row_element, row.id, "attribute", needle);
+    }
 }

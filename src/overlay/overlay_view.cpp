@@ -9,7 +9,7 @@
 //                       and keys by dungeon, and the Notes box
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
-// Two keys: one (Home unless changed) shows and hides Checks and Items, the other (Insert unless changed) the bar and
+// Two keys: one (Home unless changed) shows and hides Checks and Items, the other (F9 unless changed; never Insert or Esc, which open Longshot's menu) the bar and
 // Settings, so the trackers can stay on screen without the bar.
 //
 // The windows can be docked into each other and to the game's edges (ImGui's docking: drag a window's title onto
@@ -632,7 +632,17 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     // window of the overlay's own the system's pointer shows, and ImGui sets its shape (resize arrows...).
     ImGuiViewport* pointer_viewport = ImGui::GetCurrentContext()->MouseViewport;
     bool pointer_over_own_window = own_windows_wanted && pointer_viewport != nullptr && pointer_viewport != ImGui::GetMainViewport();
+    #ifdef __linux__
+    const char* session_type = std::getenv("XDG_SESSION_TYPE");
+    const char* wayland_display = std::getenv("WAYLAND_DISPLAY");
+
+    bool is_wayland_type = (session_type != nullptr && std::strcmp(session_type, "wayland") == 0);
+    bool has_wayland_display = (wayland_display != nullptr && wayland_display[0] != '\0');
+
+    io.MouseDrawCursor = false;
+    #else
     io.MouseDrawCursor = !pointer_over_own_window;
+    #endif
     if (pointer_over_own_window) {
         io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
     } else {

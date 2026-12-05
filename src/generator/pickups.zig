@@ -74,6 +74,70 @@ const fairy_prefix = "Obj_RandoFly_";
 const fairy_refs = [_][]const u8{ "ActorNameRef", "ModelInfoRef", "CaptureRef" };
 /// the fairy's game parameters that make it a healing fairy, left out of the flying item's
 const fairy_only_parameters = [_][]const u8{ "CureParam", "AssignableItemParam", "PriceParam" };
+/// The fairy's brain (Obj_Fairy.brain.root: QueryIsOtherFairyCaptured, then IsEnableEscapeTimer) sends every fairy
+/// of a fountain away once one of them is caught: its escape brain verb runs Insect_EscapeFreeMove, which flies the
+/// fairy off, and it stays gone until the area's actors are reset (0.8.8 report: after one flying item was taken
+/// the others flew away and came back only after time travel). The flying item's scheduler runs the fairy's own
+/// roaming for that verb instead, so the other items keep flying about where they are.
+const fairy_escape_action_container = "Work/Game/BSA/ActionSeqContainer/Insect_EscapeFreeMove.game__bsa__ActionSeqContainer.gyml";
+const fairy_roam_action_container = "Work/Game/BSA/ActionSeqContainer/Obj_Fairy_RoamFreeMove.game__bsa__ActionSeqContainer.gyml";
+
+/// In the fairy's scheduler parameters (BrainVerbs: brain verb -> ActionSeqContainer), every verb that ran the escape
+/// runs the roaming instead. Returns how many were changed (0: not the fairy's scheduler as expected).
+fn keepFlyingItemRoamingInsteadOfEscaping(allocator: Allocator, scheduler: *byml.Dict) PatchError!usize {
+    const brain_verbs = scheduler.getArray("BrainVerbs") orelse return 0;
+    var roams_already = false;
+    for (brain_verbs.items.items) |verb| {
+        if (verb != .dict) continue;
+        const container = verb.dict.getString("ActionSeqContainer") orelse continue;
+        if (std.mem.eql(u8, container, fairy_roam_action_container)) roams_already = true;
+    }
+    // why: the roaming container must be one the fairy already runs, so the copy loads nothing new
+    if (!roams_already) return 0;
+    var changed_verb_count: usize = 0;
+    for (brain_verbs.items.items) |verb| {
+        if (verb != .dict) continue;
+        const container = verb.dict.getString("ActionSeqContainer") orelse continue;
+        if (!std.mem.eql(u8, container, fairy_escape_action_container)) continue;
+        try verb.dict.put(allocator, "ActionSeqContainer", .{ .string = fairy_roam_action_container });
+        changed_verb_count += 1;
+    }
+    return changed_verb_count;
+}
+
+test "a flying fountain item roams where the fairy would fly away" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const scheduler = try byml.Dict.create(allocator);
+    const brain_verbs = try byml.Array.create(allocator);
+    const roam_verb = try byml.Dict.create(allocator);
+    try roam_verb.put(allocator, "BrainVerb", .{ .uint = 3229853217 });
+    try roam_verb.put(allocator, "ActionSeqContainer", .{ .string = fairy_roam_action_container });
+    const escape_verb = try byml.Dict.create(allocator);
+    try escape_verb.put(allocator, "BrainVerb", .{ .uint = 846051313 });
+    try escape_verb.put(allocator, "ActionSeqContainer", .{ .string = fairy_escape_action_container });
+    try brain_verbs.append(allocator, .{ .dict = roam_verb });
+    try brain_verbs.append(allocator, .{ .dict = escape_verb });
+    try scheduler.put(allocator, "BrainVerbs", .{ .array = brain_verbs });
+
+    try std.testing.expectEqual(@as(usize, 1), try keepFlyingItemRoamingInsteadOfEscaping(allocator, scheduler));
+    try std.testing.expectEqualStrings(fairy_roam_action_container, escape_verb.getString("ActionSeqContainer").?);
+    try std.testing.expectEqualStrings(fairy_roam_action_container, roam_verb.getString("ActionSeqContainer").?);
+    // the escape verb itself stays, only what it runs changes
+    try std.testing.expectEqual(@as(?i128, 846051313), escape_verb.getInt("BrainVerb"));
+
+    // a scheduler without the fairy's roaming is refused (nothing changed)
+    const other = try byml.Dict.create(allocator);
+    const other_verbs = try byml.Array.create(allocator);
+    const lone_escape = try byml.Dict.create(allocator);
+    try lone_escape.put(allocator, "ActionSeqContainer", .{ .string = fairy_escape_action_container });
+    try other_verbs.append(allocator, .{ .dict = lone_escape });
+    try other.put(allocator, "BrainVerbs", .{ .array = other_verbs });
+    try std.testing.expectEqual(@as(usize, 0), try keepFlyingItemRoamingInsteadOfEscaping(allocator, other));
+    try std.testing.expectEqualStrings(fairy_escape_action_container, lone_escape.getString("ActionSeqContainer").?);
+}
+
 /// a placed item saved for good once taken (the world pickups' own, through Obj_Item_Base)
 const saved_once_taken_setting = "?Component/ActorGameDataSetting/NoRespawn.game__component__ActorGameDataSetting.bgyml";
 
@@ -136,7 +200,13 @@ fn isNativePickupWithSolidBody(actor: []const u8) bool {
 /// gift doesn't set that flag either, so nothing else needs it. Dump check: the small keys are AlwaysRespawn too, but
 /// they remember being collected through their own dungeon room (their placements' DefaultDungeonRoomIndex), not
 /// through this setting, so they aren't listed.
-const native_pickups_that_never_save = [_][]const u8{"Obj_Bottle_Letter"};
+/// The Skulltula token (Obj_Token_Gold) never saves itself either, though it inherits NoRespawn: its AI
+/// (Item_Token_Gold.root: OneShotGoldTokenDeadAfter, then its death procedure) ends it as a token whose Skulltula's
+/// flag says it was taken, not as a collected pickup, so its spot's save key was never set. Lying at a pot's or a
+/// freestanding item's spot (Tokensanity with Freestanding Items / Potsanity), it was back on every visit and each
+/// pickup added to the count (0.8.8 report, seed Q3BME284ZU). At a Gold Skulltula it stays the game's own
+/// (tokenActor), where the Skulltula's flag keeps it gone.
+const native_pickups_that_never_save = [_][]const u8{ "Obj_Bottle_Letter", token_template };
 
 fn neverSavesBeingCollected(actor: []const u8) bool {
     for (native_pickups_that_never_save) |name| if (std.mem.eql(u8, name, actor)) return true;
@@ -151,9 +221,12 @@ fn isPlacedAsBuiltPickup(actor: []const u8, moved_off_own_spot: bool) bool {
     return moved_off_own_spot and neverSavesBeingCollected(actor);
 }
 
-test "Ruto's Letter is built as a saved pickup off its own spot only" {
+test "Ruto's Letter and the Skulltula token are built as saved pickups off their own spot only" {
     try std.testing.expect(isPlacedAsBuiltPickup("Obj_Bottle_Letter", true));
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Bottle_Letter", false));
+    // the Skulltula token too: off a Skulltula it is built as a pickup its spot's save key keeps gone
+    try std.testing.expect(isPlacedAsBuiltPickup("Obj_Token_Gold", true));
+    try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Token_Gold", false));
     // the game's own pickups that save themselves stay as they are
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Arrow_Fire", true));
     try std.testing.expect(!isPlacedAsBuiltPickup("Obj_Dungeon_SmallKey", true));
@@ -996,6 +1069,8 @@ pub const PickupCloner = struct {
         try comps.put(a, "PouchContentRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{pouch_path}) catch return error.OutOfMemory });
 
         var add: std.ArrayList(sarc.NewFile) = .empty;
+        // a flying fairy item's own parameter files, with their size entries
+        var fairy_param_sizes: std.ArrayList(SizeEntry) = .empty;
         if (!token and !shop and !fairy) {
             // a world pickup: the rupee's physics (world_physics_source says why)
             const physics_pack = try listFiles(a, (try self.patches.read(try packOf(a, world_physics_source))).data);
@@ -1059,6 +1134,30 @@ pub const PickupCloner = struct {
             }
             add.append(a, .{ .name = table_path, .data = try byml.dump(a, .{ .dict = table }, versionOf(fairy_table_bytes), false) }) catch return error.OutOfMemory;
             try comps.put(a, "GameParameterTableRef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{table_path}) catch return error.OutOfMemory });
+
+            // its own brain parameters and scheduler: it roams where the fairy would fly away once another fairy of
+            // its fountain is caught (keepFlyingItemRoamingInsteadOfEscaping says why)
+            const fairy_bsa_ref = comps.getString("BSARef") orelse return self.progress.fail(error.NotAsExpected, "{s} has no BSARef", .{template});
+            const fairy_bsa_path = refFile(fairy_bsa_ref);
+            const fairy_bsa_bytes = tmpl.get(fairy_bsa_path) orelse return self.progress.fail(error.NotAsExpected, "{s} has no brain parameters", .{template});
+            const bsa = try byml.loadDict(a, fairy_bsa_bytes);
+            const fairy_scheduler_ref = bsa.getString("SchedulerParamPath") orelse return self.progress.fail(error.NotAsExpected, "{s} has no scheduler", .{template});
+            const fairy_scheduler_path = (try packPathOfWork(a, fairy_scheduler_ref)) orelse return self.progress.fail(error.NotAsExpected, "{s} has no scheduler", .{template});
+            const fairy_scheduler_bytes = tmpl.get(fairy_scheduler_path) orelse return self.progress.fail(error.NotAsExpected, "{s} has no scheduler", .{template});
+            const scheduler = try byml.loadDict(a, fairy_scheduler_bytes);
+            if (try keepFlyingItemRoamingInsteadOfEscaping(a, scheduler) == 0) return self.progress.fail(error.NotAsExpected, "{s}'s scheduler is not as expected (no escape to turn into roaming)", .{template});
+
+            const scheduler_path = std.fmt.allocPrint(a, "BSA/SchedulerParam/{s}.game__bsa__SchedulerParam.bgyml", .{clone}) catch return error.OutOfMemory;
+            const new_scheduler = try byml.dump(a, .{ .dict = scheduler }, versionOf(fairy_scheduler_bytes), false);
+            try bsa.put(a, "SchedulerParamPath", .{ .string = try workPath(a, scheduler_path) });
+            const bsa_path = std.fmt.allocPrint(a, "Component/BSAParam/{s}.game__component__BSAParam.bgyml", .{clone}) catch return error.OutOfMemory;
+            const new_bsa = try byml.dump(a, .{ .dict = bsa }, versionOf(fairy_bsa_bytes), false);
+            try comps.put(a, "BSARef", .{ .string = std.fmt.allocPrint(a, "?{s}", .{bsa_path}) catch return error.OutOfMemory });
+            add.append(a, .{ .name = scheduler_path, .data = new_scheduler }) catch return error.OutOfMemory;
+            add.append(a, .{ .name = bsa_path, .data = new_bsa }) catch return error.OutOfMemory;
+            // parameter files: their size entries are the fairy's own, grown in proportion (scaledParamSize)
+            fairy_param_sizes.append(a, .{ .path = scheduler_path, .size = self.newParamSize(scheduler_path, fairy_scheduler_path, new_scheduler.len, fairy_scheduler_bytes.len) }) catch return error.OutOfMemory;
+            fairy_param_sizes.append(a, .{ .path = bsa_path, .size = self.newParamSize(bsa_path, fairy_bsa_path, new_bsa.len, fairy_bsa_bytes.len) }) catch return error.OutOfMemory;
         }
         if (shop) {
             // the shelf's own parameters (put in pouch) with the item's added, a new price, bought once
@@ -1101,6 +1200,7 @@ pub const PickupCloner = struct {
         entries.append(a, .{ .path = clone_key, .size = self.newSize(clone_key, try packKey(a, template), @as(i64, @intCast(data.len)) - @as(i64, @intCast(tmpl_raw.data.len))) }) catch return error.OutOfMemory;
         entries.append(a, .{ .path = clone_param_path, .size = self.newSize(clone_param_path, tmpl_param_path, @as(i64, @intCast(new_param.len)) - @as(i64, @intCast(tmpl_param_bytes.len))) }) catch return error.OutOfMemory;
         entries.append(a, .{ .path = pouch_path, .size = self.newSize(pouch_path, pouch_tmpl_path, @as(i64, @intCast(new_pouch.len)) - @as(i64, @intCast(pouch_tmpl_bytes.len))) }) catch return error.OutOfMemory;
+        entries.appendSlice(a, fairy_param_sizes.items) catch return error.OutOfMemory;
         for (add.items) |f| {
             var listed = false;
             for (entries.items) |e| if (std.mem.eql(u8, e.path, f.name)) {

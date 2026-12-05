@@ -53,4 +53,40 @@
 	<Widget Name="ExeFsBadge" LabelName="">
 		<Badge LabelName="{LabelName}" Text="exeFS change" Background="#7B4FD6" Foreground="#FFFFFF"/>
 	</Widget>
+	<!-- One cosmetic color option of the Cosmetics tab (src/ui/pages/cosmetics.xml, src/ui/CosmeticsTab.zig): its label,
+	     a swatch that opens the color picker in a popup, the color's code, a Randomize button and a Default button
+	     (back to the game's own color). Key is the option's settings/cosmetics.zig ColorOptionKey: the tab finds the
+	     picker and the code label by these names and binds the two actions. GameColor is the game's own color, shown
+	     until the window loads the saved one. -->
+	<Widget Name="CosmeticColorOption" Label="Color" Tip="" GameColor="#FFFFFF" PickerName="" CodeName="" RandomizeAction="" DefaultAction="">
+		<HBox Spacing="12">
+			<Label Text="{Label}" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<ColorPicker Name="{PickerName}" Value="{GameColor}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Click to choose this color."/>
+			<Label Name="{CodeName}" Text="{GameColor}" TextSize="13" Class="Muted" MinWidth="150" Slot.Auto="true" Slot.VAlign="Center"/>
+			<Button Text="  Randomize  " Style="Flat" OnClicked="{RandomizeAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="A random bright color for this option."/>
+			<Button Text="  Default  " Style="Flat" OnClicked="{DefaultAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Back to the game's own color."/>
+		</HBox>
+	</Widget>
+	<!-- A row of several cosmetic colors (src/ui/pages/cosmetics.xml, src/ui/CosmeticsTab.zig): the row's label, its
+	     CosmeticColorSwatch children side by side, and a Randomize and a Default button for the whole row. The
+	     actions end in the row's settings/cosmetics.zig color_row_specs id (cosmetic.randomize_row.<id>,
+	     cosmetic.default_row.<id>); which colors are in which row is that file's row_id. -->
+	<Widget Name="CosmeticColorRow" Label="Colors" Tip="" RandomizeAction="" DefaultAction="">
+		<HBox Spacing="16">
+			<Label Text="{Label}" TextSize="14" MinWidth="170" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<Children/>
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Randomize  " Style="Flat" OnClicked="{RandomizeAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="A random bright color for every color in this row."/>
+			<Button Text="  Default  " Style="Flat" OnClicked="{DefaultAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Every color in this row back to the game's own."/>
+		</HBox>
+	</Widget>
+	<!-- One color of a CosmeticColorRow: a swatch that opens the color picker in a popup (its "previous" color is the
+	     game's own, to go back to one color alone) and the color's short name. PickerName is
+	     cosmetic_picker_<ColorOptionKey>; GameColor is the game's own color, shown until the saved one loads. -->
+	<Widget Name="CosmeticColorSwatch" Label="Color" Tip="" GameColor="#FFFFFF" PickerName="">
+		<HBox Spacing="6" Slot.Auto="true" Slot.VAlign="Center">
+			<ColorPicker Name="{PickerName}" Value="{GameColor}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<Label Text="{Label}" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+		</HBox>
+	</Widget>
 </Widgets>

@@ -1,0 +1,38 @@
+# Cosmetics: the parts of the Goron and Zora Tunics, each set to a color far from its own, so every change is easy
+# to see. (The Kokiri Tunic's parts: cosmetics_kokiri_tunic_parts.test.toml.)
+# Start: adult Link in Kokiri Forest by day. Tunics can't be start items: check with a save that has the Goron and
+# Zora Tunics, or buy them in Goron City and Zora's Domain.
+#
+# Colors:
+# - Goron Tunic ... Leather green (#30B050), Cloth blue (#3050C8), Threading cyan (#40E0E0),
+#                   Linens yellow (#C8B030)
+# - Zora Tunic .... Leather purple (#9040D0), Cloth red (#C83030), Threading green (#30B050), Linens yellow (#C8B030)
+#
+# Check:
+# 1. Put on the Goron Tunic (Equipment menu): green vest and cap, blue sleeves and skirt with cyan trim and
+#    patterns (gold in the game), yellow undershirt and leggings.
+# 2. Put on the Zora Tunic: purple vest and cap, red sleeves and skirt, green cords, yellow undershirt and leggings.
+# 3. The folds and stitching still show (not one flat color); look for broken squares or stripes.
+# 4. The items of the seed are where its spoiler log says (cosmetics never move items).
+name = "TUNICCOLORS"
+seed = "TUNICCOLOR1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[start]
+age = "adult"
+scene = "KokiriForest"
+time = 12
+
+[cosmetics]
+goron_tunic = "#30B050"
+goron_tunic_cloth = "#3050C8"
+goron_tunic_threading = "#40E0E0"
+goron_tunic_linens = "#C8B030"
+zora_tunic = "#9040D0"
+zora_tunic_cloth = "#C83030"
+zora_tunic_threading = "#30B050"
+zora_tunic_linens = "#C8B030"

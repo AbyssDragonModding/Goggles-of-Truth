@@ -24,8 +24,8 @@ pub const LayoutError = error{
     NoSpaceLeft,
 };
 
-/// One page (tab) of the window, defined in its own file: src/ui/pages/<marker_name>.xml goes where main.xml has
-/// <!--@@page <marker_name>@@-->.
+/// One page (tab) of the window, or a section of one, defined in its own file: src/ui/pages/<marker_name>.xml goes
+/// where main.xml (or a page put in before it) has <!--@@page <marker_name>@@-->.
 pub const PageDefinition = struct {
     marker_name: []const u8,
     xml: []const u8,
@@ -38,8 +38,10 @@ pub const page_definitions = [_]PageDefinition{
     .{ .marker_name = "items", .xml = @embedFile("pages/items.xml") },
     .{ .marker_name = "dungeon_items", .xml = @embedFile("pages/dungeon_items.xml") },
     .{ .marker_name = "starting_inventory", .xml = @embedFile("pages/starting_inventory.xml") },
-    .{ .marker_name = "hints", .xml = @embedFile("pages/hints.xml") },
     .{ .marker_name = "quality_of_life", .xml = @embedFile("pages/quality_of_life.xml") },
+    // why after quality_of_life: the cosmetics section's marker is inside quality_of_life.xml (one QOL/Cosmetics
+    // tab), so that page must be in place first
+    .{ .marker_name = "cosmetics", .xml = @embedFile("pages/cosmetics.xml") },
     .{ .marker_name = "exclusions", .xml = @embedFile("pages/exclusions.xml") },
     .{ .marker_name = "checklist", .xml = @embedFile("pages/checklist.xml") },
     .{ .marker_name = "mod_manager", .xml = @embedFile("pages/mod_manager.xml") },

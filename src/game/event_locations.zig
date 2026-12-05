@@ -189,12 +189,17 @@ pub const event_locations = [_]EventLocation{
         .done_flags = &.{ "HavePlayedEvent.Dm_SageRoom_0005" },
     },
     .{
+        // In this remake the Death Mountain summit fairy is the Great Fairy of Magic who gives Din's Fire (her flow,
+        // Dm_FairyFountain_Din, turns Kaepora on the trail; Navi at every other fountain says to visit the summit
+        // first), and the Hyrule Castle fairy is the Great Fairy of Power (Dm_FairyFountain_Power, the spin attack).
+        // Until 0.8.8 the two were swapped from OoT's layout, so each fountain gave the other's item (report: the
+        // summit fairy gave Hyrule Castle's item).
         .name = "DMT Great Fairy Reward",
-        .flows = &.{ "Dm_FairyFountain_Power" },
-        .vanilla = "Item_FairyBless_MP",
+        .flows = &.{ "Dm_FairyFountain_Din" },
+        .vanilla = "Item_DinFire",
         .category = .fairy,
         .rule = .fairy_dmt,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Power" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Din" },
     },
     .{
         .name = "DMC Great Fairy Reward",
@@ -202,7 +207,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_MPDouble",
         .category = .fairy,
         .rule = .fairy_dmc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Wisdom" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Wisdom" },
     },
     .{
         .name = "OGC Great Fairy Reward",
@@ -210,15 +215,15 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FairyBless_DefenseDouble",
         .category = .fairy,
         .rule = .fairy_ogc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Courage" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Courage" },
     },
     .{
         .name = "HC Great Fairy Reward",
-        .flows = &.{ "Dm_FairyFountain_Din" },
-        .vanilla = "Item_DinFire",
+        .flows = &.{ "Dm_FairyFountain_Power" },
+        .vanilla = "Item_FairyBless_MP",
         .category = .fairy,
         .rule = .fairy_hc,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Din" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Power" },
     },
     .{
         .name = "ZF Great Fairy Reward",
@@ -226,7 +231,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_FaroreWind",
         .category = .fairy,
         .rule = .fairy_zf,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Frore" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Frore" },
     },
     .{
         .name = "Colossus Great Fairy Reward",
@@ -234,7 +239,7 @@ pub const event_locations = [_]EventLocation{
         .vanilla = "Item_NayruLove",
         .category = .fairy,
         .rule = .fairy_colossus,
-        .done_flags = &.{ "HavePlayedEvent.Dm_FairyFountain_Nayru" },
+        .done_flags = &.{ "Rando_GreatFairyRewardGiven_Nayru" },
     },
     .{
         .name = "GC Darunias Joy",
@@ -733,4 +738,23 @@ test "Dampe's dig spots: ten, named apart, none the Piece of Heart spot" {
     }
     try std.testing.expectEqualStrings("Soil_H", dampeDigSpotNamed("Graveyard Dampe Dig Spot H").?.soil);
     try std.testing.expect(dampeDigSpotNamed(dampe_tour_location) == null);
+}
+
+test "each Great Fairy location plays the flow of the fairy found at that fountain" {
+    // the game's own text: Navi sends Link to the Death Mountain summit fairy first, and she gives Din's Fire
+    const expected = [_]struct { location: []const u8, flow: []const u8 }{
+        .{ .location = "DMT Great Fairy Reward", .flow = "Dm_FairyFountain_Din" },
+        .{ .location = "HC Great Fairy Reward", .flow = "Dm_FairyFountain_Power" },
+        .{ .location = "DMC Great Fairy Reward", .flow = "Dm_FairyFountain_Wisdom" },
+        .{ .location = "OGC Great Fairy Reward", .flow = "Dm_FairyFountain_Courage" },
+        .{ .location = "ZF Great Fairy Reward", .flow = "Dm_FairyFountain_Frore" },
+        .{ .location = "Colossus Great Fairy Reward", .flow = "Dm_FairyFountain_Nayru" },
+    };
+    for (expected) |pair| {
+        const location = for (&event_locations) |*candidate| {
+            if (std.mem.eql(u8, candidate.name, pair.location)) break candidate;
+        } else return error.TestExpectedLocation;
+        try std.testing.expectEqual(@as(usize, 1), location.flows.len);
+        try std.testing.expectEqualStrings(pair.flow, location.flows[0]);
+    }
 }

@@ -148,8 +148,38 @@ fn appendIfChangedGift(allocator: Allocator, out: *std.ArrayList(Changed), plan:
     if (item != loc.vanilla) try out.append(allocator, .{ .location = loc.name, .item = item });
 }
 
-/// Renames the display actors of `changed` locations to their placed item's model. Returns how many.
-pub fn swapModels(world: *World, patches: *patchset.PatchSet, changed: []const Changed, progress: *Progress) PatchError!usize {
+/// A gift's item whose prop is an actor built by the generator instead of the item's own actor (patches.zig makes it
+/// with the chest display actors, before their table rows are written).
+pub const BuiltProp = struct {
+    item: ItemId,
+    actor: []const u8,
+};
+
+/// The item base ("Ocarina_Fairy") whose chest display actor (pickups.chestDisplayActor, "Item_Rando_<base>") a gift
+/// must show for item `key`, or null when the item's own actor will do. A progressive item shows its first tier, as
+/// World.actorFor does.
+///
+/// Why: an Ocarina's own actors can't be the prop a character holds up. Its Item_ actor is equipment Link wears, and
+/// its Pouch_ actor (what World.actorFor names for the chest context) is a pause-menu pouch display. The Lost Woods
+/// target scene binds its prop to a locator, plays the prop's animation and sends it offstage; with Pouch_Ocarina_Fairy
+/// the scene stopped there, the Deku Scrub talking with no text box and Link stuck (report: 0.8.5, seed R46444UN7F;
+/// test seed LWTARGETOCA on 0.8.8). The chest display actor is an item-get actor, like the bullet bag it replaces.
+pub fn builtPropItemBase(key: []const u8) ?[]const u8 {
+    const shown_key = if (progressive.chainOfProgressiveItem(key)) |chain| chain.tiers[0].key else key;
+    return World.wornEquipmentBase(shown_key);
+}
+
+test "a gift holding an Ocarina shows a built prop, other gifts their own actor" {
+    try std.testing.expectEqualStrings("Ocarina_Fairy", builtPropItemBase("Progressive_Ocarina").?);
+    try std.testing.expectEqualStrings("Ocarina_Time", builtPropItemBase("Ocarina_Time").?);
+    try std.testing.expectEqualStrings("Ocarina_Fairy", builtPropItemBase("Ocarina_Fairy").?);
+    try std.testing.expect(builtPropItemBase("Hookshot") == null);
+    try std.testing.expect(builtPropItemBase("BulletBag_Medium") == null);
+}
+
+/// Renames the display actors of `changed` locations to their placed item's model (or its prop in `built_props`).
+/// Returns how many.
+pub fn swapModels(world: *World, patches: *patchset.PatchSet, changed: []const Changed, built_props: []const BuiltProp, progress: *Progress) PatchError!usize {
     const a = patches.allocator;
     // the flows to change, in name order
     var flow_names: std.ArrayList([]const u8) = .empty;
@@ -173,7 +203,8 @@ pub fn swapModels(world: *World, patches: *patchset.PatchSet, changed: []const C
         for (changed) |c| {
             for (tables.display) |d| {
                 if (!std.mem.eql(u8, d.location, c.location) or !std.mem.eql(u8, d.flow, flow)) continue;
-                const new_name = (try world.handedOutActorForId(a, c.item, .chest)) orelse return progress.fail(error.NotAsExpected, "no actor for {s}", .{world.items.name(c.item)});
+                const new_name = builtPropOf(built_props, c.item) orelse
+                    (try world.handedOutActorForId(a, c.item, .chest)) orelse return progress.fail(error.NotAsExpected, "no actor for {s}", .{world.items.name(c.item)});
                 var hit: ?usize = null;
                 var count: usize = 0;
                 for (fc.actors.items, 0..) |actor, k| if (std.mem.eql(u8, actor.name, d.actor)) {
@@ -214,6 +245,11 @@ pub fn swapModels(world: *World, patches: *patchset.PatchSet, changed: []const C
     }
     if (done > 0) progress.log("Character gifts: {d} reward models show the shuffled item", .{done});
     return done;
+}
+
+fn builtPropOf(built_props: []const BuiltProp, item: ItemId) ?[]const u8 {
+    for (built_props) |prop| if (prop.item == item) return prop.actor;
+    return null;
 }
 
 /// The scenes that show their reward with the "important item" display and keep their vanilla reward (not in
