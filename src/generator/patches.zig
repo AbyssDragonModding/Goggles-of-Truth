@@ -28,6 +28,7 @@ const pedestal = @import("pedestal.zig");
 const titlelogo = @import("titlelogo.zig");
 const navi_colors = @import("navi_colors.zig");
 const tunic_colors = @import("tunic_colors.zig");
+const hud_colors = @import("hud_colors.zig");
 const cosmetics_mod = @import("../settings/cosmetics.zig");
 const pickups = @import("pickups.zig");
 const flows = @import("flows.zig");
@@ -887,6 +888,12 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     // Cosmetics: the tunics' colors (tunic_colors.zig); left out when every tunic keeps the game's color
     if (inputs.cosmetics.changesTunicColors()) {
         try tunic_colors.patchTunicColors(&patches, &restbl, &inputs.cosmetics, progress);
+        patches.endStep();
+    }
+    // Cosmetics: the hearts' and magic meter's colors (hud_colors.zig), after the title screen's subtitle: both are
+    // in the Common texture archive, and this step recolors the subtitled one
+    if (inputs.cosmetics.changesHudColors()) {
+        try hud_colors.patchHudColors(&patches, &inputs.cosmetics, progress);
         patches.endStep();
     }
     if (!st.is(.shuffle_songs, "vanilla")) try qol.patchSongTeaching(world, &patches, progress);

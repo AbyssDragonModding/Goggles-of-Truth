@@ -6,7 +6,8 @@
   Tab button of its own. src/ui/CosmeticsTab.zig binds its actions and shows the chosen colors.
   Each color is a CosmeticColorOption row of its own, or a CosmeticColorSwatch inside a CosmeticColorRow (several
   colors side by side, randomized together), as settings/cosmetics.zig's color_option_specs (row_id) and
-  color_row_specs say, with the same labels and tips (a unit test, src/ui/pagecheck.zig, checks them).
+  color_row_specs say, with the same labels and tips (a unit test, src/ui/pagecheck.zig, checks them). The rows
+  are grouped under a heading per group (Navi, Tunics, HUD: each spec's `group`).
 -->
 <VBox Name="cosmetics_page" Spacing="14" Slot.Auto="true">
 	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
@@ -18,10 +19,12 @@
 				<Button Text="  Reset All  " Style="Flat" OnClicked="cosmetic.reset_all" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Every option back to the game's own color."/>
 			</HBox>
 			<Label TextSize="13" Class="Muted" Wrap="true" Text="How things look in the game. These never change where items are: the same seed number and settings give the same items whatever the colors. Your choices are kept for every new seed. To change an existing seed's colors, choose them here and use Rebuild Seed on the General Settings tab (same items). Click a swatch to choose its color; the tunics keep their folds, stitching and shading."/>
+			<Label Text="Navi" TextSize="14" Class="Heading" Slot.Padding="0,4,0,0"/>
 			<CosmeticColorRow Label="Navi" Tip="Navi's glow, and her glow at enemies. Her wings keep their own shine." RandomizeAction="cosmetic.randomize_row.navi" DefaultAction="cosmetic.default_row.navi">
 				<CosmeticColorSwatch Label="Glow" Tip="The color Navi glows with most of the time: beside Link, her trail, talking, and pointing out people and things." GameColor="#BAAD99" PickerName="cosmetic_picker_navi_glow"/>
 				<CosmeticColorSwatch Label="Enemy Glow" Tip="Navi's glow when she points out an enemy or Link targets one. It mixes with the game's own warning color, so bright colors show best." GameColor="#FF0707" PickerName="cosmetic_picker_navi_red_glow"/>
 			</CosmeticColorRow>
+			<Label Text="Tunics" TextSize="14" Class="Heading" Slot.Padding="0,10,0,0"/>
 			<CosmeticColorRow Label="Kokiri Tunic" Tip="The parts of Link's Kokiri Tunic, and what adult Link wears under it." RandomizeAction="cosmetic.randomize_row.kokiri_tunic" DefaultAction="cosmetic.default_row.kokiri_tunic">
 				<CosmeticColorSwatch Label="Leather" Tip="Link's green leather vest and his cap. As an adult, his whole Kokiri Tunic." GameColor="#687C5C" PickerName="cosmetic_picker_kokiri_tunic"/>
 				<CosmeticColorSwatch Label="Cloth" Tip="The plain green cloth of Link's Kokiri Tunic: his sleeves, his skirt and his cap, under the threading. Only Link's: Mido, Saria and the Kokiri beds keep theirs." GameColor="#7FA455" PickerName="cosmetic_picker_kokiri_tunic_cloth"/>
@@ -39,6 +42,11 @@
 				<CosmeticColorSwatch Label="Cloth" Tip="The Zora Tunic's blue cloth: its sleeves and skirt." GameColor="#5D8ADB" PickerName="cosmetic_picker_zora_tunic_cloth"/>
 				<CosmeticColorSwatch Label="Threading" Tip="The Zora Tunic's darker blue cords and knit." GameColor="#596AB4" PickerName="cosmetic_picker_zora_tunic_threading"/>
 				<CosmeticColorSwatch Label="Linens" Tip="The grey undershirt and leggings Link wears with the Zora Tunic." GameColor="#D5D5D5" PickerName="cosmetic_picker_zora_tunic_linens"/>
+			</CosmeticColorRow>
+			<Label Text="HUD" TextSize="14" Class="Heading" Slot.Padding="0,10,0,0"/>
+			<CosmeticColorRow Label="Hearts and Magic" Tip="The life hearts and the magic meter on the screen." RandomizeAction="cosmetic.randomize_row.hud" DefaultAction="cosmetic.default_row.hud">
+				<CosmeticColorSwatch Label="Hearts" Tip="Link's life hearts on the screen, with their glow and sparkles. The gold rim of Double Defense keeps its color." GameColor="#E6572C" PickerName="cosmetic_picker_hearts"/>
+				<CosmeticColorSwatch Label="Magic" Tip="The magic meter on the screen, with its glow and sparkles." GameColor="#2BA158" PickerName="cosmetic_picker_magic_meter"/>
 			</CosmeticColorRow>
 		</VBox>
 	</Border>

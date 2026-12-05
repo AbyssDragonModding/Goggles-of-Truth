@@ -1,0 +1,34 @@
+# Cosmetics tab: the hearts' and magic meter's colors. Both are set to something the game never uses, so every
+# change is easy to see.
+# Start: child Link in Kokiri Forest by day, with the magic meter (the Gift of Improved Spin).
+#
+# Colors:
+# - Hearts .......... blue  (#2850E6)
+# - Magic ........... pink  (#E62CB4)
+#
+# Check:
+# 1. The hearts at the top of the screen are blue, with their light and dark shading and swirl (a tint, not one flat
+#    color), and the edges of each heart are clean (no broken squares).
+# 2. Lose a heart and pick one up (cut grass): the glow and sparkles around a heart are blue too.
+# 3. The magic meter is pink; use magic (hold B for a magic spin attack once the meter is full)
+#    and watch it drain and refill: its glow and sparkles are pink as well.
+# 4. The title screen's "Goggles of Truth Randomizer" line under the logo is still there.
+# 5. The items of the seed are where its spoiler log says (cosmetics never move items).
+# Not changed: Double Defense's gold rim, the heart piece screen and the map's heart piece icons.
+name = "HUDCOLORS"
+seed = "HUDCOLORS1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[start]
+age = "child"
+scene = "KokiriForest"
+time = 12
+items = ["Kokiri Sword", "Gift of Improved Spin"]
+
+[cosmetics]
+hearts = "#2850E6"
+magic_meter = "#E62CB4"

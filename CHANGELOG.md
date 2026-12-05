@@ -24,6 +24,9 @@ seed (the Great Fairy fix below changes where items go).
   Tunic's gold trim and patterns, and the Zora Tunic's cords) and Linens (the undershirt and leggings adult Link wears under it). Only Link changes: Mido and Saria
   keep their clothes. Each tunic's colors sit side by side in one row with its own Randomize and Default buttons,
   as do Navi's. The cloth keeps its folds, stitching and shading.
+- **Cosmetics: hearts and magic colors.** A new HUD section recolors the life hearts and the magic meter on the
+  screen, with their glow and sparkles. The color is laid over them like a tint, so they keep their shading and
+  swirls, their glow and sparkles show it paler, and Double Defense keeps its gold rim. The Cosmetics colors are now grouped under Navi, Tunics and HUD.
 
 ### Changed
 - **Window:** the hint settings (Hint Distribution and Gossip Stones) moved to the World tab, in a Hints card under

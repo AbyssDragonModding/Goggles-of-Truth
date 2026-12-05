@@ -86,6 +86,8 @@ pub const ColorOptionKey = enum {
     zora_tunic_cloth,
     zora_tunic_threading,
     zora_tunic_linens,
+    hearts,
+    magic_meter,
 };
 
 /// Keys of options that no longer exist, skipped without a warning when a [cosmetics] table still has them. Before
@@ -115,6 +117,7 @@ pub const color_row_specs = [_]ColorRowSpec{
     .{ .id = "kokiri_tunic", .label = "Kokiri Tunic", .tip = "The parts of Link's Kokiri Tunic, and what adult Link wears under it." },
     .{ .id = "goron_tunic", .label = "Goron Tunic", .tip = "The parts of the Goron Tunic, and what Link wears under it." },
     .{ .id = "zora_tunic", .label = "Zora Tunic", .tip = "The parts of the Zora Tunic, and what Link wears under it." },
+    .{ .id = "hud", .label = "Hearts and Magic", .tip = "The life hearts and the magic meter on the screen." },
 };
 
 pub const ColorOptionSpec = struct {
@@ -285,6 +288,27 @@ pub const color_option_specs = [_]ColorOptionSpec{
         // typical color #8E8E8E (Tex/Mt_Inner_Armor_Adult_Zora_Alb), shown 1.5 times as bright
         .game_color = .{ .red = 0xD5, .green = 0xD5, .blue = 0xD5 },
     },
+    // The screen's hearts and magic meter: pictures drawn as they are (no lighting), so their game colors are each
+    // main picture's typical color (UI/Layout2Archive/Common...bntx: HeartW_00_ASTC4x4, MpGaugeCenter_00). A chosen
+    // color is laid over the pictures as an Overlay tint (generator/hud_colors.zig).
+    .{
+        .key = .hearts,
+        .group = "HUD",
+        .row_id = "hud",
+        .swatch_label = "Hearts",
+        .label = "Hearts",
+        .tip = "Link's life hearts on the screen, with their glow and sparkles. The gold rim of Double Defense keeps its color.",
+        .game_color = .{ .red = 0xE6, .green = 0x57, .blue = 0x2C },
+    },
+    .{
+        .key = .magic_meter,
+        .group = "HUD",
+        .row_id = "hud",
+        .swatch_label = "Magic",
+        .label = "Magic Meter",
+        .tip = "The magic meter on the screen, with its glow and sparkles.",
+        .game_color = .{ .red = 0x2B, .green = 0xA1, .blue = 0x58 },
+    },
 };
 
 comptime {
@@ -363,6 +387,11 @@ pub const Cosmetics = struct {
     /// True when one of Navi's colors is chosen (generator/navi_colors.zig then patches her color animation).
     pub fn changesNaviColors(cosmetics: *const Cosmetics) bool {
         return cosmetics.changesGroup("Navi");
+    }
+
+    /// True when the hearts' or magic meter's color is chosen (generator/hud_colors.zig).
+    pub fn changesHudColors(cosmetics: *const Cosmetics) bool {
+        return cosmetics.changesGroup("HUD");
     }
 
     /// True when a tunic color is chosen (generator/tunic_colors.zig then recolors that tunic's texture).

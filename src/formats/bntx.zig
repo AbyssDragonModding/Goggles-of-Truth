@@ -65,6 +65,8 @@ pub const Texture = struct {
     /// Where each output channel (R, G, B, A) comes from: 0 = zero, 1 = one, 2..5 = the stored R, G, B, A (the
     /// game's white song icons store R and repeat it: 2, 2, 2, 5).
     channel_sources: [4]u8 = .{ 2, 3, 4, 5 },
+    /// absolute offset of its BRTI (texture info), for `setFormatInPlace`
+    info_offset: usize = 0,
 
     /// The texture's width and height in compression blocks (4x4 for ASTC 4x4).
     pub fn blocksWide(self: Texture) u32 {
@@ -134,6 +136,7 @@ pub fn textureAt(data: []const u8, index: u32) BntxError!Texture {
         .data_offset = std.math.cast(usize, try bytes.u64At(data, mip_table)) orelse return error.InvalidData,
         .data_size = try bytes.u32At(data, info + 0x50),
         .channel_sources = channel_bytes[0..4].*,
+        .info_offset = info,
     };
     if (texture.data_offset + texture.data_size > data.len) return error.InvalidData;
     return texture;
@@ -194,6 +197,15 @@ pub fn rebuildWithImage(allocator: Allocator, original: []const u8, new_format: 
         }
     }
     return out;
+}
+
+/// Sets texture `texture`'s format word (read from `data` by `textureAt` / `findTexture`) to `new_format`, in place.
+/// Only for a format of the same block size and bytes per block, whose image takes the same bytes in the same
+/// block-linear places: ASTC 4x4 and BC3 (both 4x4 texels in 16 bytes), so a picture can be rewritten as BC3 over
+/// its ASTC blocks without anything else in the archive moving.
+pub fn setFormatInPlace(data: []u8, texture: Texture, new_format: u32) BntxError!void {
+    if (!std.mem.eql(u8, try bytes.sliceAt(data, texture.info_offset, texture.info_offset + 4), texture_info_magic)) return error.InvalidData;
+    bytes.putU32(data, texture.info_offset + 0x1C, new_format);
 }
 
 /// The texture named `name` in BNTX file `data`, or null when the file has none by that name.

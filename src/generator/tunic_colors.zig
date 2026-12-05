@@ -378,7 +378,7 @@ const MedianBins = struct {
 };
 
 /// A part's typical texel: the median hue, saturation and brightness of the texels that are clearly that part.
-fn typicalFabricTexel(picture: Picture, part: *const FabricPart) Hsv {
+pub fn typicalFabricTexel(picture: Picture, part: *const FabricPart) Hsv {
     var hue_differences = MedianBins{ .lowest = -180, .highest = 180 };
     var saturations = MedianBins{ .lowest = 0, .highest = 1 };
     var brightnesses = MedianBins{ .lowest = 0, .highest = 1 };
