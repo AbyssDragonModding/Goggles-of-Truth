@@ -1,28 +1,38 @@
 // goggles_overlay.dll's Vulkan layer: draws the overlay (overlay_view.cpp) on top of each picture the game presents.
+//
+// Why a Vulkan layer, and how it gets loaded: see the comment block at the top of src/platform/overlayinstall.zig.
+// In short, both games draw with Vulkan and have no plugin system, so the overlay is a layer the Vulkan loader puts
+// into the game's own call chain. On Windows the winmm.dll next to the game turns it on for that process only; on
+// Linux it is a user-wide implicit layer the loader loads only into programs started with GOGGLES_OVERLAY=1 (the
+// start script, Launch Game), and it stays a plain pass-through unless the program has the overlay installed
+// (overlay_platform_overlay_folder finds goggles_overlay/overlay_config.toml).
+//
+// What the layer does:
+//   vkCreateInstance / vkCreateDevice   remember the next layer's functions (the "dispatch" of each instance and
+//                                        device, keyed by the loader's dispatch pointer that every handle starts with)
+//   vkGetDeviceQueue(2)                  which queue family each queue is (the overlay draws on the present queue)
+//   vkCreateSwapchainKHR                 its images, size and format; color-attachment use is added so the overlay
+//                                        can draw into them
+//   vkQueuePresentKHR                    when the overlay shows: one command buffer that draws ImGui into the image
+//                                        being presented, submitted after the game's own work (it waits for the
+//                                        game's semaphores), and the present then waits for it instead
+// Every function the layer does not change goes straight to the next layer or the driver.
+//
+// ImGui's Vulkan backend is used as it is (imgui_impl_vulkan.cpp, with its functions loaded from the next layer).
+// Command buffers the layer or the backend allocate get the loader's dispatch pointer (vkSetDeviceLoaderData), as
+// the loader requires for dispatchable objects a layer makes itself.
 
 #include <vulkan/vulkan.h>
 #include <vulkan/vk_layer.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstdarg>
-#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <string>
 #include <unordered_map>
 #include <vector>
-
-#if !defined(_WIN32)
-#include <dirent.h>
-#include <dlfcn.h>
-#include <fcntl.h>
-#include <linux/input.h>
-#include <sys/ioctl.h>
-#include <unistd.h>
-#endif
 
 #include "imgui.h"
 #include "backends/imgui_impl_vulkan.h"
@@ -49,12 +59,6 @@ struct InstanceDispatch {
     PFN_vkDestroySurfaceKHR destroy_surface = nullptr;
 };
 
-struct QueueEntry {
-    VkQueue queue = VK_NULL_HANDLE;
-    uint32_t family_index = UINT32_MAX;
-    VkQueueFlags flags = 0;
-};
-
 struct DeviceDispatch {
     VkDevice device = VK_NULL_HANDLE;
     VkPhysicalDevice physical_device = VK_NULL_HANDLE;
@@ -63,8 +67,6 @@ struct DeviceDispatch {
     PFN_vkSetDeviceLoaderData set_device_loader_data = nullptr;
     std::vector<VkQueueFamilyProperties> queue_families;
     std::unordered_map<VkQueue, uint32_t> queue_family_of_queue;
-    std::vector<QueueEntry> known_queues;
-    std::mutex submit_mutex;
 
     PFN_vkDestroyDevice destroy_device = nullptr;
     PFN_vkGetDeviceQueue get_device_queue = nullptr;
@@ -96,10 +98,29 @@ struct DeviceDispatch {
     PFN_vkCreateSemaphore create_semaphore = nullptr;
     PFN_vkDestroySemaphore destroy_semaphore = nullptr;
 
+    // The families the game made queues in, and a graphics queue the layer asked for in vkCreateDevice (null when none
+    // could be added). Some games present on a queue without graphics (a compute queue), which ImGui can't draw on:
+    // the overlay then draws on this queue, and the swapchain's images are shared between the two families.
+    std::vector<uint32_t> game_queue_families;
+    VkQueue overlay_queue = VK_NULL_HANDLE;
+    uint32_t overlay_queue_family = UINT32_MAX;
+    // A GPU with a single graphics queue (RADV) leaves none to add: the overlay then shares the game's own. Vulkan wants
+    // a queue used by one thread at a time, so every use of it, the game's (hooked below) and the overlay's, takes this lock.
+    bool overlay_queue_is_games = false;
+    std::mutex overlay_queue_lock;
+    PFN_vkQueueWaitIdle queue_wait_idle = nullptr;
+    PFN_vkQueueBindSparse queue_bind_sparse = nullptr;
+#ifdef VK_VERSION_1_3
+    PFN_vkQueueSubmit2 queue_submit2 = nullptr;
+#endif
+
+    // the render pass the overlay draws with (one per device: ImGui's pipeline is made for it)
     VkRenderPass overlay_render_pass = VK_NULL_HANDLE;
     VkFormat overlay_render_pass_format = VK_FORMAT_UNDEFINED;
 };
 
+// What the overlay needs per swapchain image: its view and framebuffer, and a command buffer, fence and semaphore
+// of its own (one per image, so a semaphore is only reused once its image was presented again).
 struct OverlayFrame {
     VkImageView image_view = VK_NULL_HANDLE;
     VkFramebuffer framebuffer = VK_NULL_HANDLE;
@@ -118,27 +139,33 @@ struct SwapchainState {
     uint32_t min_image_count = 2;
     std::vector<VkImage> images;
     std::vector<OverlayFrame> frames;
+    // the queue family the frames' command pools are for (UINT32_MAX until the first present)
     uint32_t frames_queue_family = UINT32_MAX;
+    // the images may be used by the overlay's own queue (concurrent sharing, set when the swapchain was made)
+    bool shared_with_overlay_queue = false;
 };
 
+// Holds the lock of the queue the overlay shares with the game when `queue` is that queue; holds nothing otherwise.
+std::unique_lock<std::mutex> lockSharedQueue(DeviceDispatch* device, VkQueue queue) {
+    if (device != nullptr && device->overlay_queue_is_games && queue == device->overlay_queue) return std::unique_lock<std::mutex>(device->overlay_queue_lock);
+    return std::unique_lock<std::mutex>();
+}
+
 std::mutex layer_mutex;
+// This program has the overlay installed (decided at its first vkCreateInstance). When false the layer only passes
+// calls on: on Linux it can be loaded into a program started with GOGGLES_OVERLAY=1 that is not one of the games.
 bool overlay_installed_here = false;
 bool overlay_installed_known = false;
+// what was already written to the overlay's log once (so a problem in every frame is written once)
 bool logged_present_without_window = false;
 bool logged_present_without_queue = false;
-bool logged_graphics_fallback = false;
-bool logged_no_graphics_queue = false;
-bool logged_first_submit = false;
-bool logged_sdl_poll_called = false;
-bool logged_sdl_input_forwarded = false;
-bool logged_evdev_status = false;
-
-bool g_overlay_visible = false;
-
+bool logged_overlay_queue_missing = false;
+bool logged_overlay_queue_used = false;
 std::unordered_map<void*, InstanceDispatch*> instance_of_dispatch_key;
 std::unordered_map<void*, DeviceDispatch*> device_of_dispatch_key;
 std::unordered_map<VkSwapchainKHR, SwapchainState*> swapchain_states;
 
+// ImGui's Vulkan backend serves one device and one queue at a time: the one the overlay last drew for
 DeviceDispatch* imgui_backend_device = nullptr;
 VkQueue imgui_backend_queue = VK_NULL_HANDLE;
 uint32_t imgui_backend_image_count = 0;
@@ -166,906 +193,7 @@ void logLine(const char* format, ...) {
     va_start(arguments, format);
     int length = std::vsnprintf(line, sizeof(line), format, arguments);
     va_end(arguments);
-    if (length > 0) {
-        goggles_overlay_log(line, static_cast<size_t>(length < static_cast<int>(sizeof(line)) ? length : static_cast<int>(sizeof(line)) - 1));
-    }
-}
-
-float getEnvFloat(const char* name, float fallback) {
-    const char* val = std::getenv(name);
-    if (val == nullptr || *val == '\0') return fallback;
-    char* end = nullptr;
-    float parsed = std::strtof(val, &end);
-    return (end != val && std::isfinite(parsed) && parsed > 0.0f) ? parsed : fallback;
-}
-
-// ----------------------------------------------------------------------- SDL + evdev input forwarding (Linux)
-
-#if !defined(_WIN32)
-
-struct Sdl2MouseMotionEvent {
-    uint32_t type;
-    uint32_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    uint32_t state;
-    int32_t x;
-    int32_t y;
-    int32_t xrel;
-    int32_t yrel;
-};
-
-struct Sdl3MouseMotionEvent {
-    uint32_t type;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    uint32_t state;
-    float x;
-    float y;
-};
-
-struct Sdl2MouseButtonEvent {
-    uint32_t type;
-    uint32_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    uint8_t button;
-    uint8_t state;
-    uint8_t clicks;
-    uint8_t padding1;
-    int32_t x;
-    int32_t y;
-};
-
-struct Sdl3MouseButtonEvent {
-    uint32_t type;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    uint8_t button;
-    bool down;
-    uint8_t clicks;
-    uint8_t padding;
-    float x;
-    float y;
-};
-
-struct Sdl2MouseWheelEvent {
-    uint32_t type;
-    uint32_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    int32_t x;
-    int32_t y;
-    uint32_t direction;
-};
-
-struct Sdl3MouseWheelEvent {
-    uint32_t type;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    float x;
-    float y;
-    uint32_t direction;
-};
-
-struct Sdl2KeyboardEvent {
-    uint32_t type;
-    uint32_t timestamp;
-    uint32_t window_id;
-    uint8_t state;
-    uint8_t repeat;
-    uint8_t padding2;
-    uint8_t padding3;
-    int32_t scancode;
-    int32_t sym;
-    uint16_t mod;
-};
-
-struct Sdl3KeyboardEvent {
-    uint32_t type;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint32_t window_id;
-    uint32_t which;
-    uint32_t scancode;
-    int32_t keycode;
-    uint16_t mod;
-    uint16_t raw;
-    bool down;
-    bool repeat;
-};
-
-struct Sdl2TextInputEvent {
-    uint32_t type;
-    uint32_t timestamp;
-    uint32_t window_id;
-    char text[32];
-};
-
-struct Sdl3TextInputEvent {
-    uint32_t type;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint32_t window_id;
-    const char* text;
-};
-
-union GenericSdlEvent {
-    uint32_t type;
-    Sdl2MouseMotionEvent m2;
-    Sdl3MouseMotionEvent m3;
-    Sdl2MouseButtonEvent b2;
-    Sdl3MouseButtonEvent b3;
-    Sdl2MouseWheelEvent w2;
-    Sdl3MouseWheelEvent w3;
-    Sdl2KeyboardEvent k2;
-    Sdl3KeyboardEvent k3;
-    Sdl2TextInputEvent t2;
-    Sdl3TextInputEvent t3;
-    uint8_t raw_bytes[128];
-};
-
-using PfnSdlPollEvent = int (*)(void* event);
-using PfnSdlPeepEvents = int (*)(void* events, int numevents, int action, uint32_t minType, uint32_t maxType);
-
-ImGuiKey mapScancodeToImGuiKey(uint32_t scancode) {
-    switch (scancode) {
-        case 4:
-            return ImGuiKey_A;
-        case 5:
-            return ImGuiKey_B;
-        case 6:
-            return ImGuiKey_C;
-        case 7:
-            return ImGuiKey_D;
-        case 8:
-            return ImGuiKey_E;
-        case 9:
-            return ImGuiKey_F;
-        case 10:
-            return ImGuiKey_G;
-        case 11:
-            return ImGuiKey_H;
-        case 12:
-            return ImGuiKey_I;
-        case 13:
-            return ImGuiKey_J;
-        case 14:
-            return ImGuiKey_K;
-        case 15:
-            return ImGuiKey_L;
-        case 16:
-            return ImGuiKey_M;
-        case 17:
-            return ImGuiKey_N;
-        case 18:
-            return ImGuiKey_O;
-        case 19:
-            return ImGuiKey_P;
-        case 20:
-            return ImGuiKey_Q;
-        case 21:
-            return ImGuiKey_R;
-        case 22:
-            return ImGuiKey_S;
-        case 23:
-            return ImGuiKey_T;
-        case 24:
-            return ImGuiKey_U;
-        case 25:
-            return ImGuiKey_V;
-        case 26:
-            return ImGuiKey_W;
-        case 27:
-            return ImGuiKey_X;
-        case 28:
-            return ImGuiKey_Y;
-        case 29:
-            return ImGuiKey_Z;
-        case 30:
-            return ImGuiKey_1;
-        case 31:
-            return ImGuiKey_2;
-        case 32:
-            return ImGuiKey_3;
-        case 33:
-            return ImGuiKey_4;
-        case 34:
-            return ImGuiKey_5;
-        case 35:
-            return ImGuiKey_6;
-        case 36:
-            return ImGuiKey_7;
-        case 37:
-            return ImGuiKey_8;
-        case 38:
-            return ImGuiKey_9;
-        case 39:
-            return ImGuiKey_0;
-        case 40:
-            return ImGuiKey_Enter;
-        case 41:
-            return ImGuiKey_Escape;
-        case 42:
-            return ImGuiKey_Backspace;
-        case 43:
-            return ImGuiKey_Tab;
-        case 44:
-            return ImGuiKey_Space;
-        case 73:
-            return ImGuiKey_Insert;
-        case 74:
-            return ImGuiKey_Home;
-        case 76:
-            return ImGuiKey_Delete;
-        case 77:
-            return ImGuiKey_End;
-        case 79:
-            return ImGuiKey_RightArrow;
-        case 80:
-            return ImGuiKey_LeftArrow;
-        case 81:
-            return ImGuiKey_DownArrow;
-        case 82:
-            return ImGuiKey_UpArrow;
-        case 224:
-            return ImGuiKey_LeftCtrl;
-        case 225:
-            return ImGuiKey_LeftShift;
-        case 226:
-            return ImGuiKey_LeftAlt;
-        case 228:
-            return ImGuiKey_RightCtrl;
-        case 229:
-            return ImGuiKey_RightShift;
-        case 230:
-            return ImGuiKey_RightAlt;
-        default:
-            return ImGuiKey_None;
-    }
-}
-
-ImGuiKey mapLinuxEvdevKeyToImGuiKey(uint16_t code) {
-    switch (code) {
-        case KEY_A:
-            return ImGuiKey_A;
-        case KEY_B:
-            return ImGuiKey_B;
-        case KEY_C:
-            return ImGuiKey_C;
-        case KEY_D:
-            return ImGuiKey_D;
-        case KEY_E:
-            return ImGuiKey_E;
-        case KEY_F:
-            return ImGuiKey_F;
-        case KEY_G:
-            return ImGuiKey_G;
-        case KEY_H:
-            return ImGuiKey_H;
-        case KEY_I:
-            return ImGuiKey_I;
-        case KEY_J:
-            return ImGuiKey_J;
-        case KEY_K:
-            return ImGuiKey_K;
-        case KEY_L:
-            return ImGuiKey_L;
-        case KEY_M:
-            return ImGuiKey_M;
-        case KEY_N:
-            return ImGuiKey_N;
-        case KEY_O:
-            return ImGuiKey_O;
-        case KEY_P:
-            return ImGuiKey_P;
-        case KEY_Q:
-            return ImGuiKey_Q;
-        case KEY_R:
-            return ImGuiKey_R;
-        case KEY_S:
-            return ImGuiKey_S;
-        case KEY_T:
-            return ImGuiKey_T;
-        case KEY_U:
-            return ImGuiKey_U;
-        case KEY_V:
-            return ImGuiKey_V;
-        case KEY_W:
-            return ImGuiKey_W;
-        case KEY_X:
-            return ImGuiKey_X;
-        case KEY_Y:
-            return ImGuiKey_Y;
-        case KEY_Z:
-            return ImGuiKey_Z;
-        case KEY_1:
-            return ImGuiKey_1;
-        case KEY_2:
-            return ImGuiKey_2;
-        case KEY_3:
-            return ImGuiKey_3;
-        case KEY_4:
-            return ImGuiKey_4;
-        case KEY_5:
-            return ImGuiKey_5;
-        case KEY_6:
-            return ImGuiKey_6;
-        case KEY_7:
-            return ImGuiKey_7;
-        case KEY_8:
-            return ImGuiKey_8;
-        case KEY_9:
-            return ImGuiKey_9;
-        case KEY_0:
-            return ImGuiKey_0;
-        case KEY_ENTER:
-            return ImGuiKey_Enter;
-        case KEY_ESC:
-            return ImGuiKey_Escape;
-        case KEY_BACKSPACE:
-            return ImGuiKey_Backspace;
-        case KEY_TAB:
-            return ImGuiKey_Tab;
-        case KEY_SPACE:
-            return ImGuiKey_Space;
-        case KEY_CAPSLOCK:
-            return ImGuiKey_CapsLock;
-        case KEY_INSERT:
-            return ImGuiKey_Insert;
-        case KEY_HOME:
-            return ImGuiKey_Home;
-        case KEY_DELETE:
-            return ImGuiKey_Delete;
-        case KEY_END:
-            return ImGuiKey_End;
-        case KEY_PAGEUP:
-            return ImGuiKey_PageUp;
-        case KEY_PAGEDOWN:
-            return ImGuiKey_PageDown;
-        case KEY_RIGHT:
-            return ImGuiKey_RightArrow;
-        case KEY_LEFT:
-            return ImGuiKey_LeftArrow;
-        case KEY_DOWN:
-            return ImGuiKey_DownArrow;
-        case KEY_UP:
-            return ImGuiKey_UpArrow;
-        case KEY_LEFTCTRL:
-            return ImGuiKey_LeftCtrl;
-        case KEY_LEFTSHIFT:
-            return ImGuiKey_LeftShift;
-        case KEY_LEFTALT:
-            return ImGuiKey_LeftAlt;
-        case KEY_RIGHTCTRL:
-            return ImGuiKey_RightCtrl;
-        case KEY_RIGHTSHIFT:
-            return ImGuiKey_RightShift;
-        case KEY_RIGHTALT:
-            return ImGuiKey_RightAlt;
-        case KEY_F1:
-            return ImGuiKey_F1;
-        case KEY_F2:
-            return ImGuiKey_F2;
-        case KEY_F3:
-            return ImGuiKey_F3;
-        case KEY_F4:
-            return ImGuiKey_F4;
-        case KEY_F5:
-            return ImGuiKey_F5;
-        case KEY_F6:
-            return ImGuiKey_F6;
-        case KEY_F7:
-            return ImGuiKey_F7;
-        case KEY_F8:
-            return ImGuiKey_F8;
-        case KEY_F9:
-            return ImGuiKey_F9;
-        case KEY_F10:
-            return ImGuiKey_F10;
-        case KEY_F11:
-            return ImGuiKey_F11;
-        case KEY_F12:
-            return ImGuiKey_F12;
-        default:
-            return ImGuiKey_None;
-    }
-}
-
-unsigned int evdevKeyToUtf8Char(uint16_t code, bool shift) {
-    switch (code) {
-        case KEY_A:
-            return shift ? 'A' : 'a';
-        case KEY_B:
-            return shift ? 'B' : 'b';
-        case KEY_C:
-            return shift ? 'C' : 'c';
-        case KEY_D:
-            return shift ? 'D' : 'd';
-        case KEY_E:
-            return shift ? 'E' : 'e';
-        case KEY_F:
-            return shift ? 'F' : 'f';
-        case KEY_G:
-            return shift ? 'G' : 'g';
-        case KEY_H:
-            return shift ? 'H' : 'h';
-        case KEY_I:
-            return shift ? 'I' : 'i';
-        case KEY_J:
-            return shift ? 'J' : 'j';
-        case KEY_K:
-            return shift ? 'K' : 'k';
-        case KEY_L:
-            return shift ? 'L' : 'l';
-        case KEY_M:
-            return shift ? 'M' : 'm';
-        case KEY_N:
-            return shift ? 'N' : 'n';
-        case KEY_O:
-            return shift ? 'O' : 'o';
-        case KEY_P:
-            return shift ? 'P' : 'p';
-        case KEY_Q:
-            return shift ? 'Q' : 'q';
-        case KEY_R:
-            return shift ? 'R' : 'r';
-        case KEY_S:
-            return shift ? 'S' : 's';
-        case KEY_T:
-            return shift ? 'T' : 't';
-        case KEY_U:
-            return shift ? 'U' : 'u';
-        case KEY_V:
-            return shift ? 'V' : 'v';
-        case KEY_W:
-            return shift ? 'W' : 'w';
-        case KEY_X:
-            return shift ? 'X' : 'x';
-        case KEY_Y:
-            return shift ? 'Y' : 'y';
-        case KEY_Z:
-            return shift ? 'Z' : 'z';
-        case KEY_1:
-            return shift ? '!' : '1';
-        case KEY_2:
-            return shift ? '@' : '2';
-        case KEY_3:
-            return shift ? '#' : '3';
-        case KEY_4:
-            return shift ? '$' : '4';
-        case KEY_5:
-            return shift ? '%' : '5';
-        case KEY_6:
-            return shift ? '^' : '6';
-        case KEY_7:
-            return shift ? '&' : '7';
-        case KEY_8:
-            return shift ? '*' : '8';
-        case KEY_9:
-            return shift ? '(' : '9';
-        case KEY_0:
-            return shift ? ')' : '0';
-        case KEY_SPACE:
-            return ' ';
-        case KEY_MINUS:
-            return shift ? '_' : '-';
-        case KEY_EQUAL:
-            return shift ? '+' : '=';
-        case KEY_LEFTBRACE:
-            return shift ? '{' : '[';
-        case KEY_RIGHTBRACE:
-            return shift ? '}' : ']';
-        case KEY_SEMICOLON:
-            return shift ? ':' : ';';
-        case KEY_APOSTROPHE:
-            return shift ? '"' : '\'';
-        case KEY_GRAVE:
-            return shift ? '~' : '`';
-        case KEY_BACKSLASH:
-            return shift ? '|' : '\\';
-        case KEY_COMMA:
-            return shift ? '<' : ',';
-        case KEY_DOT:
-            return shift ? '>' : '.';
-        case KEY_SLASH:
-            return shift ? '?' : '/';
-        default:
-            return 0;
-    }
-}
-
-bool testBit(const unsigned long* bits, unsigned int bit) {
-    return (bits[bit / (8 * sizeof(unsigned long))] & (1UL << (bit % (8 * sizeof(unsigned long))))) != 0;
-}
-
-bool isUsableKeyboardOrPointer(int fd) {
-    unsigned long ev_bits[(EV_MAX + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))] = {};
-    if (ioctl(fd, EVIOCGBIT(0, sizeof(ev_bits)), ev_bits) < 0) return false;
-
-    bool has_rel = testBit(ev_bits, EV_REL);
-    bool has_abs = testBit(ev_bits, EV_ABS);
-    bool has_key = testBit(ev_bits, EV_KEY);
-
-    bool is_pointer = false;
-    if (has_rel) {
-        unsigned long rel_bits[(REL_MAX + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))] = {};
-        if (ioctl(fd, EVIOCGBIT(EV_REL, sizeof(rel_bits)), rel_bits) >= 0) {
-            if (testBit(rel_bits, REL_X) && testBit(rel_bits, REL_Y)) is_pointer = true;
-        }
-    }
-    if (!is_pointer && has_abs) {
-        unsigned long abs_bits[(ABS_MAX + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))] = {};
-        if (ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(abs_bits)), abs_bits) >= 0) {
-            if (testBit(abs_bits, ABS_X) && testBit(abs_bits, ABS_Y)) is_pointer = true;
-        }
-    }
-
-    bool is_keyboard = false;
-    if (has_key) {
-        unsigned long key_bits[(KEY_MAX + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))] = {};
-        if (ioctl(fd, EVIOCGBIT(EV_KEY, sizeof(key_bits)), key_bits) >= 0) {
-            int alpha_count = 0;
-            for (unsigned int code = KEY_Q; code <= KEY_P; ++code) {
-                if (testBit(key_bits, code)) alpha_count += 1;
-            }
-            for (unsigned int code = KEY_A; code <= KEY_L; ++code) {
-                if (testBit(key_bits, code)) alpha_count += 1;
-            }
-            for (unsigned int code = KEY_Z; code <= KEY_M; ++code) {
-                if (testBit(key_bits, code)) alpha_count += 1;
-            }
-            bool has_nav_or_enter = testBit(key_bits, KEY_ENTER) || testBit(key_bits, KEY_ESC) ||
-            testBit(key_bits, KEY_BACKSPACE) || testBit(key_bits, KEY_TAB) ||
-            testBit(key_bits, KEY_SPACE);
-            if (alpha_count >= 3 || (alpha_count >= 1 && has_nav_or_enter)) is_keyboard = true;
-        }
-    }
-
-    return is_pointer || is_keyboard;
-}
-
-struct EvdevState {
-    bool initialized = false;
-    std::vector<int> fds;
-    float cursor_x = 0.0f;
-    float cursor_y = 0.0f;
-    bool cursor_inited = false;
-};
-
-EvdevState g_evdev;
-
-void initEvdevDevices() {
-    if (g_evdev.initialized) return;
-    g_evdev.initialized = true;
-
-    DIR* dir = opendir("/dev/input");
-    if (dir == nullptr) {
-        if (!logged_evdev_status) {
-            logged_evdev_status = true;
-            logLine("evdev: failed to open /dev/input");
-        }
-        return;
-    }
-
-    struct dirent* entry = nullptr;
-    while ((entry = readdir(dir)) != nullptr) {
-        if (std::strncmp(entry->d_name, "event", 5) != 0) continue;
-        std::string path = std::string("/dev/input/") + entry->d_name;
-        int fd = open(path.c_str(), O_RDONLY | O_NONBLOCK);
-        if (fd < 0) continue;
-
-        if (isUsableKeyboardOrPointer(fd)) {
-            char name[128] = {};
-            if (ioctl(fd, EVIOCGNAME(sizeof(name) - 1), name) < 0) {
-                std::snprintf(name, sizeof(name), "unknown");
-            }
-            logLine("evdev: opened %s (%s)", path.c_str(), name);
-            g_evdev.fds.push_back(fd);
-        } else {
-            close(fd);
-        }
-    }
-    closedir(dir);
-
-    if (!logged_evdev_status) {
-        logged_evdev_status = true;
-        logLine("evdev: opened %zu keyboard/pointer device(s)", g_evdev.fds.size());
-    }
-}
-
-void pollEvdevIntoImGui(uint32_t width, uint32_t height) {
-    if (!overlay_installed_here) return;
-    if (ImGui::GetCurrentContext() == nullptr) return;
-    initEvdevDevices();
-    if (g_evdev.fds.empty()) return;
-
-    overlay_imgui_lock();
-    if (ImGui::GetCurrentContext() == nullptr) {
-        overlay_imgui_unlock();
-        return;
-    }
-
-    ImGuiIO& io = ImGui::GetIO();
-    const float screen_w = getEnvFloat("GOGGLES_SCREEN_W", 1920.0f);
-    const float screen_h = getEnvFloat("GOGGLES_SCREEN_H", 1080.0f);
-    const float scale_x = getEnvFloat("GOGGLES_MOUSE_SCALE_X", 0.35f);
-    const float scale_y = getEnvFloat("GOGGLES_MOUSE_SCALE_Y", 0.35f);
-
-    static float screen_x = screen_w * 0.5f;
-    static float screen_y = screen_h * 0.5f;
-    static bool screen_inited = false;
-    static bool shift_down = false;
-    static int ev_key_log_count = 0;
-
-    if (!screen_inited) {
-        screen_x = screen_w * 0.5f;
-        screen_y = screen_h * 0.5f;
-        screen_inited = true;
-    }
-
-    const float target_w = io.DisplaySize.x > 1.0f ? io.DisplaySize.x : (width > 0 ? static_cast<float>(width) : screen_w);
-    const float target_h = io.DisplaySize.y > 1.0f ? io.DisplaySize.y : (height > 0 ? static_cast<float>(height) : screen_h);
-
-    if (!g_evdev.cursor_inited) {
-        g_evdev.cursor_x = (screen_x / std::max(1.0f, screen_w)) * std::max(1.0f, target_w - 1.0f);
-        g_evdev.cursor_y = (screen_y / std::max(1.0f, screen_h)) * std::max(1.0f, target_h - 1.0f);
-        g_evdev.cursor_inited = true;
-    }
-
-    bool moved = false;
-    float wheel_x = 0.0f;
-    float wheel_y = 0.0f;
-
-    for (int fd : g_evdev.fds) {
-        input_event ev = {};
-        while (read(fd, &ev, sizeof(ev)) == static_cast<ssize_t>(sizeof(ev))) {
-            if (ev.type == EV_REL) {
-                if (!g_overlay_visible) continue;
-                if (ev.code == REL_X) {
-                    screen_x += static_cast<float>(ev.value) * scale_x;
-                    moved = true;
-                } else if (ev.code == REL_Y) {
-                    screen_y += static_cast<float>(ev.value) * scale_y;
-                    moved = true;
-                } else if (ev.code == REL_WHEEL) {
-                    wheel_y += static_cast<float>(ev.value);
-                } else if (ev.code == REL_HWHEEL) {
-                    wheel_x += static_cast<float>(ev.value);
-                }
-            } else if (ev.type == EV_ABS) {
-                if (!g_overlay_visible) continue;
-                input_absinfo absinfo = {};
-                if (ev.code == ABS_X && ioctl(fd, EVIOCGABS(ABS_X), &absinfo) == 0 && absinfo.maximum > absinfo.minimum) {
-                    float norm = static_cast<float>(ev.value - absinfo.minimum) / static_cast<float>(absinfo.maximum - absinfo.minimum);
-                    screen_x = norm * (screen_w > 1.0f ? (screen_w - 1.0f) : 0.0f);
-                    moved = true;
-                } else if (ev.code == ABS_Y && ioctl(fd, EVIOCGABS(ABS_Y), &absinfo) == 0 && absinfo.maximum > absinfo.minimum) {
-                    float norm = static_cast<float>(ev.value - absinfo.minimum) / static_cast<float>(absinfo.maximum - absinfo.minimum);
-                    screen_y = norm * (screen_h > 1.0f ? (screen_h - 1.0f) : 0.0f);
-                    moved = true;
-                }
-            } else if (ev.type == EV_KEY) {
-                bool down = (ev.value != 0);
-                bool is_repeat = (ev.value == 2);
-
-                if (ev.value == 1 && (ev.code == KEY_F2 || ev.code == KEY_HOME)) {
-                    g_overlay_visible = !g_overlay_visible;
-                    logLine("overlay toggled via key %u -> visible=%d", ev.code, g_overlay_visible ? 1 : 0);
-                    continue;
-                }
-
-                if (!g_overlay_visible) continue;
-
-                if (ev_key_log_count < 30) {
-                    ev_key_log_count += 1;
-                    logLine("evdev key/btn: code=%u value=%d pos=(%.1f, %.1f)", ev.code, ev.value, g_evdev.cursor_x, g_evdev.cursor_y);
-                }
-
-                if (ev.code == KEY_LEFTSHIFT || ev.code == KEY_RIGHTSHIFT) {
-                    shift_down = down;
-                }
-
-                if (ev.code == BTN_LEFT) {
-                    io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-                    io.AddMouseButtonEvent(0, down);
-                } else if (ev.code == BTN_RIGHT) {
-                    io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-                    io.AddMouseButtonEvent(1, down);
-                } else if (ev.code == BTN_MIDDLE) {
-                    io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-                    io.AddMouseButtonEvent(2, down);
-                } else {
-                    ImGuiKey key = mapLinuxEvdevKeyToImGuiKey(ev.code);
-                    if (key != ImGuiKey_None) {
-                        io.AddKeyEvent(key, down);
-                    }
-                    if (down && !is_repeat) {
-                        unsigned int ch = evdevKeyToUtf8Char(ev.code, shift_down);
-                        if (ch != 0) {
-                            io.AddInputCharacter(ch);
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (g_overlay_visible) {
-        if (moved) {
-            const float max_sx = screen_w > 1.0f ? (screen_w - 1.0f) : 0.0f;
-            const float max_sy = screen_h > 1.0f ? (screen_h - 1.0f) : 0.0f;
-            screen_x = std::clamp(screen_x, 0.0f, max_sx);
-            screen_y = std::clamp(screen_y, 0.0f, max_sy);
-
-            const float max_tx = target_w > 1.0f ? (target_w - 1.0f) : 0.0f;
-            const float max_ty = target_h > 1.0f ? (target_h - 1.0f) : 0.0f;
-            g_evdev.cursor_x = (screen_x / std::max(1.0f, screen_w)) * max_tx;
-            g_evdev.cursor_y = (screen_y / std::max(1.0f, screen_h)) * max_ty;
-            io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-        }
-        if (wheel_x != 0.0f || wheel_y != 0.0f) {
-            io.AddMouseWheelEvent(wheel_x, wheel_y);
-        }
-    }
-
-    overlay_imgui_unlock();
-}
-
-bool looksLikeSdl3(const GenericSdlEvent* ev) {
-    uint32_t second_word = 0;
-    std::memcpy(&second_word, ev->raw_bytes + 4, sizeof(second_word));
-    return second_word != 0;
-}
-
-void forwardSdlEventToImGui(const GenericSdlEvent* ev) {
-    if (ev == nullptr || !overlay_installed_here) return;
-    if (ImGui::GetCurrentContext() == nullptr) return;
-
-    overlay_imgui_lock();
-    if (ImGui::GetCurrentContext() == nullptr) {
-        overlay_imgui_unlock();
-        return;
-    }
-    ImGuiIO& io = ImGui::GetIO();
-    bool is_sdl3 = looksLikeSdl3(ev);
-    bool forwarded = false;
-
-    if (ev->type == 0x400) {
-        g_evdev.cursor_x = static_cast<float>(ev->m2.x);
-        g_evdev.cursor_y = static_cast<float>(ev->m2.y);
-        g_evdev.cursor_inited = true;
-        io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-        forwarded = true;
-    } else if (ev->type == 0x300) {
-        if (is_sdl3) {
-            g_evdev.cursor_x = ev->m3.x;
-            g_evdev.cursor_y = ev->m3.y;
-            g_evdev.cursor_inited = true;
-            io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-            forwarded = true;
-        } else {
-            ImGuiKey key = mapScancodeToImGuiKey(static_cast<uint32_t>(ev->k2.scancode));
-            if (key != ImGuiKey_None) {
-                io.AddKeyEvent(key, true);
-                forwarded = true;
-            }
-        }
-    } else if (ev->type == 0x401 || ev->type == 0x402) {
-        bool down = (ev->type == 0x401);
-        int imgui_button = -1;
-        if (ev->b2.button == 1) imgui_button = 0;
-        else if (ev->b2.button == 3) imgui_button = 1;
-        else if (ev->b2.button == 2) imgui_button = 2;
-        if (imgui_button >= 0) {
-            g_evdev.cursor_x = static_cast<float>(ev->b2.x);
-            g_evdev.cursor_y = static_cast<float>(ev->b2.y);
-            g_evdev.cursor_inited = true;
-            io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-            io.AddMouseButtonEvent(imgui_button, down);
-            forwarded = true;
-        }
-    } else if (ev->type == 0x301) {
-        if (is_sdl3) {
-            int imgui_button = -1;
-            if (ev->b3.button == 1) imgui_button = 0;
-            else if (ev->b3.button == 3) imgui_button = 1;
-            else if (ev->b3.button == 2) imgui_button = 2;
-            if (imgui_button >= 0) {
-                g_evdev.cursor_x = ev->b3.x;
-                g_evdev.cursor_y = ev->b3.y;
-                g_evdev.cursor_inited = true;
-                io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-                io.AddMouseButtonEvent(imgui_button, true);
-                forwarded = true;
-            }
-        } else {
-            ImGuiKey key = mapScancodeToImGuiKey(static_cast<uint32_t>(ev->k2.scancode));
-            if (key != ImGuiKey_None) {
-                io.AddKeyEvent(key, false);
-                forwarded = true;
-            }
-        }
-    } else if (ev->type == 0x302) {
-        int imgui_button = -1;
-        if (ev->b3.button == 1) imgui_button = 0;
-        else if (ev->b3.button == 3) imgui_button = 1;
-        else if (ev->b3.button == 2) imgui_button = 2;
-        if (imgui_button >= 0) {
-            g_evdev.cursor_x = ev->b3.x;
-            g_evdev.cursor_y = ev->b3.y;
-            g_evdev.cursor_inited = true;
-            io.AddMousePosEvent(g_evdev.cursor_x, g_evdev.cursor_y);
-            io.AddMouseButtonEvent(imgui_button, false);
-            forwarded = true;
-        }
-    } else if (ev->type == 0x403) {
-        float wx = static_cast<float>(ev->w2.x);
-        float wy = static_cast<float>(ev->w2.y);
-        if (ev->w2.direction == 1) {
-            wx = -wx;
-            wy = -wy;
-        }
-        io.AddMouseWheelEvent(wx, wy);
-        forwarded = true;
-    } else if (ev->type == 0x303) {
-        if (is_sdl3) {
-            float wx = ev->w3.x;
-            float wy = ev->w3.y;
-            if (ev->w3.direction == 1) {
-                wx = -wx;
-                wy = -wy;
-            }
-            io.AddMouseWheelEvent(wx, wy);
-            forwarded = true;
-        } else if (ev->t2.text[0] != '\0') {
-            io.AddInputCharactersUTF8(ev->t2.text);
-            forwarded = true;
-        }
-    } else if (ev->type == 0x200) {
-        ImGuiKey key = mapScancodeToImGuiKey(ev->k3.scancode);
-        if (key != ImGuiKey_None) {
-            io.AddKeyEvent(key, ev->k3.down);
-            forwarded = true;
-        }
-    } else if (ev->type == 0x201) {
-        ImGuiKey key = mapScancodeToImGuiKey(ev->k3.scancode);
-        if (key != ImGuiKey_None) {
-            io.AddKeyEvent(key, false);
-            forwarded = true;
-        }
-    } else if (ev->type == 0x305) {
-        if (ev->t3.text != nullptr && ev->t3.text[0] != '\0') {
-            io.AddInputCharactersUTF8(ev->t3.text);
-            forwarded = true;
-        }
-    }
-
-    if (forwarded && !logged_sdl_input_forwarded) {
-        logged_sdl_input_forwarded = true;
-        logLine("SDL input forwarded to ImGui (sdl3=%d, last_type=0x%x)", is_sdl3 ? 1 : 0, ev->type);
-    }
-    overlay_imgui_unlock();
-}
-
-#endif // !defined(_WIN32)
-
-bool findGraphicsQueue(DeviceDispatch* device, VkQueue* out_queue, uint32_t* out_family) {
-    std::lock_guard<std::mutex> guard(layer_mutex);
-    for (const QueueEntry& entry : device->known_queues) {
-        if (entry.queue != VK_NULL_HANDLE && (entry.flags & VK_QUEUE_GRAPHICS_BIT) != 0) {
-            *out_queue = entry.queue;
-            *out_family = entry.family_index;
-            return true;
-        }
-    }
-    return false;
+    if (length > 0) goggles_overlay_log(line, static_cast<size_t>(length < static_cast<int>(sizeof(line)) ? length : static_cast<int>(sizeof(line)) - 1));
 }
 
 // --------------------------------------------------------------------------------------- the overlay's frames
@@ -1086,6 +214,8 @@ void destroyFrames(SwapchainState* state) {
     state->frames_queue_family = UINT32_MAX;
 }
 
+// The device's render pass for the swapchain's format: it keeps what the game drew (load), and leaves the image
+// ready to present.
 bool ensureRenderPass(DeviceDispatch* device, VkFormat format) {
     if (device->overlay_render_pass != VK_NULL_HANDLE && device->overlay_render_pass_format == format) return true;
     VkAttachmentDescription attachment = {};
@@ -1126,6 +256,7 @@ bool ensureRenderPass(DeviceDispatch* device, VkFormat format) {
     device->overlay_render_pass = render_pass;
     device->overlay_render_pass_format = format;
     if (imgui_backend_device == device) {
+        // ImGui's pipeline belongs to the old render pass: made again for the new one
         ImGui_ImplVulkan_PipelineInfo pipeline_info = {};
         pipeline_info.RenderPass = render_pass;
         pipeline_info.Subpass = 0;
@@ -1168,6 +299,7 @@ bool createFrames(SwapchainState* state, uint32_t queue_family) {
         buffer_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         buffer_info.commandBufferCount = 1;
         if (device->allocate_command_buffers(device->device, &buffer_info, &frame.command_buffer) != VK_SUCCESS) return false;
+        // a dispatchable object the layer made: it needs the loader's dispatch pointer before any call down the chain
         if (device->set_device_loader_data != nullptr) device->set_device_loader_data(device->device, frame.command_buffer);
         VkFenceCreateInfo fence_info = {};
         fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
@@ -1181,6 +313,7 @@ bool createFrames(SwapchainState* state, uint32_t queue_family) {
     return true;
 }
 
+// What ImGui's Vulkan backend reports failing (each kind once: it may fail every frame).
 void logVulkanFailure(VkResult result) {
     static VkResult last_logged = VK_SUCCESS;
     if (result >= 0 || result == last_logged) return;
@@ -1188,6 +321,8 @@ void logVulkanFailure(VkResult result) {
     logLine("ImGui's Vulkan backend: a call failed with VkResult %d", static_cast<int>(result));
 }
 
+// ImGui's Vulkan backend loads its functions here: the next layer's (device first, then instance), except
+// vkAllocateCommandBuffers, which also sets the loader's dispatch pointer on what it allocates.
 VKAPI_ATTR VkResult VKAPI_CALL allocateCommandBuffersForImGui(VkDevice device, const VkCommandBufferAllocateInfo* info, VkCommandBuffer* buffers) {
     DeviceDispatch* dispatch = deviceOf(device);
     if (dispatch == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
@@ -1201,14 +336,17 @@ VKAPI_ATTR VkResult VKAPI_CALL allocateCommandBuffersForImGui(VkDevice device, c
 PFN_vkVoidFunction loadFunctionForImGui(const char* function_name, void* user_data) {
     DeviceDispatch* device = static_cast<DeviceDispatch*>(user_data);
     if (std::strcmp(function_name, "vkAllocateCommandBuffers") == 0) return reinterpret_cast<PFN_vkVoidFunction>(&allocateCommandBuffersForImGui);
+    // instance-level functions (the physical device's and the surfaces', used for windows of their own) only through
+    // the instance: a driver may answer vkGetDeviceProcAddr for them with a function expecting its own handles
     bool instance_level = std::strncmp(function_name, "vkGetPhysicalDevice", 19) == 0 || std::strcmp(function_name, "vkDestroySurfaceKHR") == 0 ||
-    std::strcmp(function_name, "vkDestroyInstance") == 0 || std::strcmp(function_name, "vkEnumeratePhysicalDevices") == 0;
+                          std::strcmp(function_name, "vkDestroyInstance") == 0 || std::strcmp(function_name, "vkEnumeratePhysicalDevices") == 0;
     if (instance_level) return device->instance->next_get_instance_proc_address(device->instance->instance, function_name);
     PFN_vkVoidFunction function = device->next_get_device_proc_address(device->device, function_name);
     if (function == nullptr) function = device->instance->next_get_instance_proc_address(device->instance->instance, function_name);
     return function;
 }
 
+// Starts (or moves) ImGui's Vulkan backend to `device` and `queue` for `state`'s swapchain.
 bool ensureImGuiBackend(SwapchainState* state, VkQueue queue, uint32_t queue_family) {
     DeviceDispatch* device = state->device;
     uint32_t image_count = static_cast<uint32_t>(state->images.size());
@@ -1236,6 +374,8 @@ bool ensureImGuiBackend(SwapchainState* state, VkQueue queue, uint32_t queue_fam
     info.Device = device->device;
     info.QueueFamily = queue_family;
     info.Queue = queue;
+    // one descriptor per texture: the font atlas and every item icon the Items window shows (two copies each,
+    // in color and gray, about 250 in all)
     info.DescriptorPoolSize = 1024;
     info.MinImageCount = state->min_image_count < 2 ? 2 : state->min_image_count;
     info.ImageCount = image_count < info.MinImageCount ? info.MinImageCount : image_count;
@@ -1253,42 +393,44 @@ bool ensureImGuiBackend(SwapchainState* state, VkQueue queue, uint32_t queue_fam
     return true;
 }
 
-bool drawOverlay(SwapchainState* state, VkQueue present_queue, uint32_t image_index, const VkPresentInfoKHR* present_info, VkSemaphore* finished) {
-    if (!overlay_view_prepare(state->native_window)) return false;
-
-    #if !defined(_WIN32)
-    pollEvdevIntoImGui(state->extent.width, state->extent.height);
-    if (!g_overlay_visible) return false;
-    #endif
-
+// Draws the overlay into the image being presented. True when a submit was made that signals `*finished`.
+bool drawOverlay(SwapchainState* state, VkQueue queue, uint32_t image_index, const VkPresentInfoKHR* present_info, VkSemaphore* finished) {
     DeviceDispatch* device = state->device;
-    auto family_found = device->queue_family_of_queue.find(present_queue);
+    auto family_found = device->queue_family_of_queue.find(queue);
     if (family_found == device->queue_family_of_queue.end()) {
         if (!logged_present_without_queue) logLine("the game presents on a queue the overlay didn't see made: it can't draw");
         logged_present_without_queue = true;
         return false;
     }
     uint32_t present_family = family_found->second;
-    VkQueueFlags present_flags = present_family < device->queue_families.size() ? device->queue_families[present_family].queueFlags : 0;
-    VkQueue draw_queue = present_queue;
+    VkQueue draw_queue = queue;
     uint32_t queue_family = present_family;
-    if (present_family >= device->queue_families.size() || (present_flags & VK_QUEUE_GRAPHICS_BIT) == 0) {
-        if (!findGraphicsQueue(device, &draw_queue, &queue_family)) {
-            if (!logged_no_graphics_queue) {
-                logged_no_graphics_queue = true;
-                logLine("drawOverlay skip: present queue family %u lacks VK_QUEUE_GRAPHICS_BIT (flags=0x%x) and no graphics queue is known",
-                        present_family, static_cast<unsigned int>(present_flags));
+    // ImGui draws with a graphics pipeline: a queue without graphics (a compute queue some games present on) can't take
+    // it. The overlay then draws on a graphics queue of its own, after the game's semaphores, and the present waits
+    // for that.
+    bool present_queue_draws = present_family < device->queue_families.size() && (device->queue_families[present_family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0;
+    if (!present_queue_draws) {
+        if (device->overlay_queue == VK_NULL_HANDLE || !state->shared_with_overlay_queue) {
+            if (!logged_overlay_queue_missing) {
+                logged_overlay_queue_missing = true;
+                logLine("the game presents on queue family %u, which can't draw, and the overlay has no graphics queue to use instead: it stays hidden", present_family);
             }
             return false;
         }
-        if (!logged_graphics_fallback) {
-            logged_graphics_fallback = true;
-            logLine("drawOverlay fallback: present queue family %u (flags=0x%x) -> graphics queue family %u",
-                    present_family, static_cast<unsigned int>(present_flags), queue_family);
+        draw_queue = device->overlay_queue;
+        queue_family = device->overlay_queue_family;
+        if (!logged_overlay_queue_used) {
+            logged_overlay_queue_used = true;
+            logLine("the game presents on queue family %u, which can't draw: the overlay draws on %s of family %u", present_family,
+                    device->overlay_queue_is_games ? "the game's own graphics queue, shared with it," : "a queue of its own", queue_family);
         }
     }
+    // the shared queue is the overlay's alone for the whole frame: ImGui's own uploads go through it too
+    std::unique_lock<std::mutex> shared_queue_guard;
+    if (!present_queue_draws) shared_queue_guard = lockSharedQueue(device, draw_queue);
     if (image_index >= state->images.size()) return false;
 
+    if (!overlay_view_prepare(state->native_window)) return false;
     if (!ensureRenderPass(device, state->format)) return false;
     if (state->frames_queue_family != queue_family || state->frames.size() != state->images.size()) {
         if (!createFrames(state, queue_family)) {
@@ -1304,7 +446,6 @@ bool drawOverlay(SwapchainState* state, VkQueue present_queue, uint32_t image_in
     if (draw_data == nullptr) return false;
 
     OverlayFrame& frame = state->frames[image_index];
-    std::lock_guard<std::mutex> submit_guard(device->submit_mutex);
     device->wait_for_fences(device->device, 1, &frame.finished_fence, VK_TRUE, UINT64_MAX);
     device->reset_fences(device->device, 1, &frame.finished_fence);
     device->reset_command_buffer(frame.command_buffer, 0);
@@ -1336,11 +477,8 @@ bool drawOverlay(SwapchainState* state, VkQueue present_queue, uint32_t image_in
         logLine("the overlay's drawing couldn't be submitted");
         return false;
     }
-    if (!logged_first_submit) {
-        logged_first_submit = true;
-        logLine("drawOverlay submitted on graphics queue family %u (cmd_lists=%d)", queue_family, draw_data->CmdListsCount);
-    }
     *finished = frame.finished_semaphore;
+    // the windows dragged outside the game's: their own swapchains, drawn and presented on this queue
     overlay_view_draw_own_windows();
     return true;
 }
@@ -1367,6 +505,7 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateInstance(const VkInstanceCreateInfo* 
     auto* link_info = const_cast<VkLayerInstanceCreateInfo*>(findInstanceLinkInfo(create_info, VK_LAYER_LINK_INFO));
     if (link_info == nullptr || link_info->u.pLayerInfo == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
     PFN_vkGetInstanceProcAddr next_get_instance_proc_address = link_info->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    // the next layer reads its own link from the chain
     link_info->u.pLayerInfo = link_info->u.pLayerInfo->pNext;
     auto next_create_instance = reinterpret_cast<PFN_vkCreateInstance>(next_get_instance_proc_address(VK_NULL_HANDLE, "vkCreateInstance"));
     if (next_create_instance == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
@@ -1384,6 +523,8 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateInstance(const VkInstanceCreateInfo* 
         std::lock_guard<std::mutex> guard(layer_mutex);
         instance_of_dispatch_key[dispatchKeyOf(*instance)] = dispatch;
     }
+    // the model (and its log) start with the game's Vulkan: what goes wrong from here on is written down. A program
+    // without the overlay installed starts nothing.
     std::string folder = overlay_platform_overlay_folder();
     if (!overlay_installed_known) {
         overlay_installed_here = !folder.empty();
@@ -1417,7 +558,7 @@ void loadDeviceFunction(DeviceDispatch* device, Function& function, const char* 
 }
 
 VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_device, const VkDeviceCreateInfo* create_info,
-                                                    const VkAllocationCallbacks* allocator, VkDevice* device) {
+                                                 const VkAllocationCallbacks* allocator, VkDevice* device) {
     InstanceDispatch* instance = instanceOf(physical_device);
     auto* link_info = const_cast<VkLayerDeviceCreateInfo*>(findDeviceLinkInfo(create_info, VK_LAYER_LINK_INFO));
     if (instance == nullptr || link_info == nullptr || link_info->u.pLayerInfo == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
@@ -1426,7 +567,68 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     link_info->u.pLayerInfo = link_info->u.pLayerInfo->pNext;
     auto next_create_device = reinterpret_cast<PFN_vkCreateDevice>(next_get_instance_proc_address(instance->instance, "vkCreateDevice"));
     if (next_create_device == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
-    VkResult result = next_create_device(physical_device, create_info, allocator, device);
+
+    // The queue families first: the overlay may ask for one more queue (see DeviceDispatch::overlay_queue).
+    uint32_t family_count = 0;
+    instance->get_queue_family_properties(physical_device, &family_count, nullptr);
+    std::vector<VkQueueFamilyProperties> families(family_count);
+    instance->get_queue_family_properties(physical_device, &family_count, families.data());
+    std::vector<VkDeviceQueueCreateInfo> queue_infos(create_info->pQueueCreateInfos, create_info->pQueueCreateInfos + create_info->queueCreateInfoCount);
+    std::vector<uint32_t> game_families;
+    for (const VkDeviceQueueCreateInfo& info : queue_infos) {
+        if (std::find(game_families.begin(), game_families.end(), info.queueFamilyIndex) == game_families.end()) game_families.push_back(info.queueFamilyIndex);
+    }
+    VkDeviceCreateInfo changed_info = *create_info;
+    std::vector<float> bumped_priorities;
+    float extra_priority = 1.0f;
+    uint32_t extra_family = UINT32_MAX;
+    uint32_t extra_index = 0;
+    bool share_games_queue = false;
+    if (overlay_installed_here) {
+        auto draws = [&](uint32_t family) { return family < families.size() && (families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) != 0; };
+        // a graphics family the game uses and has a queue to spare in: one more queue there, after the game's own
+        for (VkDeviceQueueCreateInfo& info : queue_infos) {
+            if (!draws(info.queueFamilyIndex) || info.flags != 0 || info.queueCount == 0 || info.queueCount >= families[info.queueFamilyIndex].queueCount) continue;
+            bumped_priorities.assign(info.pQueuePriorities, info.pQueuePriorities + info.queueCount);
+            bumped_priorities.push_back(extra_priority);
+            extra_family = info.queueFamilyIndex;
+            extra_index = info.queueCount;
+            info.queueCount += 1;
+            info.pQueuePriorities = bumped_priorities.data();
+            break;
+        }
+        // otherwise a graphics family the game doesn't use at all
+        if (extra_family == UINT32_MAX) {
+            for (uint32_t family = 0; family < families.size(); family += 1) {
+                if (!draws(family) || families[family].queueCount == 0) continue;
+                if (std::find(game_families.begin(), game_families.end(), family) != game_families.end()) continue;
+                VkDeviceQueueCreateInfo extra = {};
+                extra.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO;
+                extra.queueFamilyIndex = family;
+                extra.queueCount = 1;
+                extra.pQueuePriorities = &extra_priority;
+                queue_infos.push_back(extra);
+                extra_family = family;
+                extra_index = 0;
+                break;
+            }
+        }
+        // else a GPU with one graphics queue that the game already uses (RADV): that queue, shared with the game
+        if (extra_family == UINT32_MAX) {
+            for (const VkDeviceQueueCreateInfo& info : queue_infos) {
+                if (!draws(info.queueFamilyIndex) || info.flags != 0 || info.queueCount == 0) continue;
+                extra_family = info.queueFamilyIndex;
+                extra_index = 0;
+                share_games_queue = true;
+                break;
+            }
+        }
+        if (extra_family != UINT32_MAX) {
+            changed_info.queueCreateInfoCount = static_cast<uint32_t>(queue_infos.size());
+            changed_info.pQueueCreateInfos = queue_infos.data();
+        }
+    }
+    VkResult result = next_create_device(physical_device, &changed_info, allocator, device);
     if (result != VK_SUCCESS) return result;
 
     auto* dispatch = new DeviceDispatch();
@@ -1437,10 +639,8 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     if (const VkLayerDeviceCreateInfo* loader_data = findDeviceLinkInfo(create_info, VK_LOADER_DATA_CALLBACK)) {
         dispatch->set_device_loader_data = loader_data->u.pfnSetDeviceLoaderData;
     }
-    uint32_t family_count = 0;
-    instance->get_queue_family_properties(physical_device, &family_count, nullptr);
-    dispatch->queue_families.resize(family_count);
-    instance->get_queue_family_properties(physical_device, &family_count, dispatch->queue_families.data());
+    dispatch->queue_families = families;
+    dispatch->game_queue_families = game_families;
 
     loadDeviceFunction(dispatch, dispatch->destroy_device, "vkDestroyDevice");
     loadDeviceFunction(dispatch, dispatch->get_device_queue, "vkGetDeviceQueue");
@@ -1450,6 +650,12 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     loadDeviceFunction(dispatch, dispatch->get_swapchain_images, "vkGetSwapchainImagesKHR");
     loadDeviceFunction(dispatch, dispatch->queue_present, "vkQueuePresentKHR");
     loadDeviceFunction(dispatch, dispatch->queue_submit, "vkQueueSubmit");
+    loadDeviceFunction(dispatch, dispatch->queue_wait_idle, "vkQueueWaitIdle");
+    loadDeviceFunction(dispatch, dispatch->queue_bind_sparse, "vkQueueBindSparse");
+#ifdef VK_VERSION_1_3
+    loadDeviceFunction(dispatch, dispatch->queue_submit2, "vkQueueSubmit2");
+    if (dispatch->queue_submit2 == nullptr) loadDeviceFunction(dispatch, dispatch->queue_submit2, "vkQueueSubmit2KHR");
+#endif
     loadDeviceFunction(dispatch, dispatch->device_wait_idle, "vkDeviceWaitIdle");
     loadDeviceFunction(dispatch, dispatch->create_image_view, "vkCreateImageView");
     loadDeviceFunction(dispatch, dispatch->destroy_image_view, "vkDestroyImageView");
@@ -1471,6 +677,32 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateDevice(VkPhysicalDevice physical_devi
     loadDeviceFunction(dispatch, dispatch->reset_fences, "vkResetFences");
     loadDeviceFunction(dispatch, dispatch->create_semaphore, "vkCreateSemaphore");
     loadDeviceFunction(dispatch, dispatch->destroy_semaphore, "vkDestroySemaphore");
+
+    if (extra_family != UINT32_MAX && dispatch->get_device_queue != nullptr) {
+        dispatch->get_device_queue(*device, extra_family, extra_index, &dispatch->overlay_queue);
+        if (dispatch->overlay_queue != VK_NULL_HANDLE) {
+            dispatch->overlay_queue_family = extra_family;
+            dispatch->overlay_queue_is_games = share_games_queue;
+        }
+    }
+
+    if (overlay_installed_here) {
+        // what the GPU offers and what the game took, so a game the overlay can't draw on can be understood from the log
+        std::string offered;
+        for (uint32_t family = 0; family < families.size(); family += 1) {
+            VkQueueFlags flags = families[family].queueFlags;
+            offered += " " + std::to_string(family) + ":" + ((flags & VK_QUEUE_GRAPHICS_BIT) ? "G" : "") + ((flags & VK_QUEUE_COMPUTE_BIT) ? "C" : "") +
+                       ((flags & VK_QUEUE_TRANSFER_BIT) ? "T" : "") + "x" + std::to_string(families[family].queueCount);
+        }
+        std::string taken;
+        for (uint32_t index = 0; index < create_info->queueCreateInfoCount; index += 1) {
+            taken += " " + std::to_string(create_info->pQueueCreateInfos[index].queueFamilyIndex) + "x" + std::to_string(create_info->pQueueCreateInfos[index].queueCount);
+        }
+        logLine("device: queue families (family:flags x queues)%s; the game asked for (family x queues)%s; the overlay's own queue: %s", offered.c_str(),
+                taken.c_str(), dispatch->overlay_queue == VK_NULL_HANDLE ? "none could be added"
+                : dispatch->overlay_queue_is_games ? ("the game's own graphics queue, family " + std::to_string(dispatch->overlay_queue_family) + ", shared").c_str()
+                                                   : ("family " + std::to_string(dispatch->overlay_queue_family)).c_str());
+    }
 
     std::lock_guard<std::mutex> guard(layer_mutex);
     device_of_dispatch_key[dispatchKeyOf(*device)] = dispatch;
@@ -1510,17 +742,8 @@ VKAPI_ATTR void VKAPI_CALL hookedDestroyDevice(VkDevice device, const VkAllocati
 void rememberQueue(VkDevice device, VkQueue queue, uint32_t queue_family) {
     DeviceDispatch* dispatch = deviceOf(device);
     if (dispatch == nullptr || queue == VK_NULL_HANDLE) return;
-    VkQueueFlags flags = queue_family < dispatch->queue_families.size() ? dispatch->queue_families[queue_family].queueFlags : 0;
     std::lock_guard<std::mutex> guard(layer_mutex);
     dispatch->queue_family_of_queue[queue] = queue_family;
-    for (QueueEntry& existing : dispatch->known_queues) {
-        if (existing.queue == queue) {
-            existing.family_index = queue_family;
-            existing.flags = flags;
-            return;
-        }
-    }
-    dispatch->known_queues.push_back(QueueEntry{queue, queue_family, flags});
 }
 
 VKAPI_ATTR void VKAPI_CALL hookedGetDeviceQueue(VkDevice device, uint32_t queue_family, uint32_t queue_index, VkQueue* queue) {
@@ -1542,10 +765,45 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateSwapchain(VkDevice device, const VkSw
     DeviceDispatch* dispatch = deviceOf(device);
     if (dispatch == nullptr) return VK_ERROR_INITIALIZATION_FAILED;
     if (!overlay_installed_here) return dispatch->create_swapchain(device, create_info, allocator, swapchain);
+    // the overlay draws into the swapchain's images: they must allow being drawn into (nearly every game asks for it)
     VkSwapchainCreateInfoKHR changed = *create_info;
     changed.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    // A game that made queues without graphics may present on one of them: the overlay then draws on its own graphics
+    // queue, so the images are shared between the game's families and that one (concurrent sharing: no ownership
+    // transfers are needed). A game whose queues all have graphics is left as it is.
+    std::vector<uint32_t> shared_families;
+    bool shared_with_overlay_queue = false;
+    if (dispatch->overlay_queue != VK_NULL_HANDLE) {
+        bool game_has_queue_without_graphics = false;
+        for (uint32_t family : dispatch->game_queue_families) {
+            if (family < dispatch->queue_families.size() && (dispatch->queue_families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) == 0) game_has_queue_without_graphics = true;
+        }
+        if (game_has_queue_without_graphics) {
+            if (create_info->imageSharingMode == VK_SHARING_MODE_CONCURRENT) {
+                shared_families.assign(create_info->pQueueFamilyIndices, create_info->pQueueFamilyIndices + create_info->queueFamilyIndexCount);
+            } else {
+                shared_families = dispatch->game_queue_families;
+            }
+            if (std::find(shared_families.begin(), shared_families.end(), dispatch->overlay_queue_family) == shared_families.end()) shared_families.push_back(dispatch->overlay_queue_family);
+            if (shared_families.size() >= 2) {
+                changed.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
+                changed.queueFamilyIndexCount = static_cast<uint32_t>(shared_families.size());
+                changed.pQueueFamilyIndices = shared_families.data();
+                shared_with_overlay_queue = true;
+            }
+        }
+    }
     VkResult result = dispatch->create_swapchain(device, &changed, allocator, swapchain);
+    if (result != VK_SUCCESS && shared_with_overlay_queue) {
+        // a driver that doesn't take the shared images: the game's own sharing again, and the overlay may stay hidden
+        shared_with_overlay_queue = false;
+        changed.imageSharingMode = create_info->imageSharingMode;
+        changed.queueFamilyIndexCount = create_info->queueFamilyIndexCount;
+        changed.pQueueFamilyIndices = create_info->pQueueFamilyIndices;
+        result = dispatch->create_swapchain(device, &changed, allocator, swapchain);
+    }
     if (result != VK_SUCCESS) {
+        // why try again unchanged: a driver that can't draw into this surface's images still lets the game run
         result = dispatch->create_swapchain(device, create_info, allocator, swapchain);
         if (result != VK_SUCCESS) return result;
         logLine("the game's swapchain doesn't allow drawing into it: the overlay stays hidden");
@@ -1559,12 +817,14 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateSwapchain(VkDevice device, const VkSw
     state->format = create_info->imageFormat;
     state->extent = create_info->imageExtent;
     state->min_image_count = create_info->minImageCount;
+    state->shared_with_overlay_queue = shared_with_overlay_queue;
     uint32_t image_count = 0;
     dispatch->get_swapchain_images(device, *swapchain, &image_count, nullptr);
     state->images.resize(image_count);
     dispatch->get_swapchain_images(device, *swapchain, &image_count, state->images.data());
-    logLine("swapchain %ux%u, %u images, format %d, window %s", state->extent.width, state->extent.height, image_count, static_cast<int>(state->format),
-            state->native_window != nullptr ? "known" : "unknown (the overlay won't draw on it)");
+    logLine("swapchain %ux%u, %u images, format %d, window %s, images shared with the overlay's queue: %s", state->extent.width, state->extent.height, image_count,
+            static_cast<int>(state->format), state->native_window != nullptr ? "known" : "unknown (the overlay won't draw on it)",
+            shared_with_overlay_queue ? "yes" : "no");
     std::lock_guard<std::mutex> guard(layer_mutex);
     swapchain_states[*swapchain] = state;
     return VK_SUCCESS;
@@ -1607,6 +867,7 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedQueuePresent(VkQueue queue, const VkPresent
         logged_present_without_window = true;
         logLine("the game presents a swapchain whose window the overlay doesn't know: nothing is drawn");
     }
+    // only a swapchain of a window the overlay knows (the game's own, not a helper's)
     if (state != nullptr && state->native_window != nullptr) {
         overlay_imgui_lock();
         bool drew = drawOverlay(state, queue, present_info->pImageIndices[0], present_info, &overlay_finished);
@@ -1616,16 +877,65 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedQueuePresent(VkQueue queue, const VkPresent
             changed.pWaitSemaphores = &overlay_finished;
         }
     }
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
     return dispatch->queue_present(queue, &changed);
 }
 
+// The game's own uses of the queue the overlay shares with it: taken under the queue's lock (only handed to a device
+// that shares its queue, see layerGetDeviceProcAddr).
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueSubmit(VkQueue queue, uint32_t submit_count, const VkSubmitInfo* submits, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_submit(queue, submit_count, submits, fence);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueBindSparse(VkQueue queue, uint32_t bind_count, const VkBindSparseInfo* binds, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_bind_sparse(queue, bind_count, binds, fence);
+}
+
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueWaitIdle(VkQueue queue) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_wait_idle(queue);
+}
+
+#ifdef VK_VERSION_1_3
+VKAPI_ATTR VkResult VKAPI_CALL hookedQueueSubmit2(VkQueue queue, uint32_t submit_count, const VkSubmitInfo2* submits, VkFence fence) {
+    DeviceDispatch* dispatch = deviceOf(queue);
+    if (dispatch == nullptr) return VK_ERROR_DEVICE_LOST;
+    std::unique_lock<std::mutex> shared_queue_guard = lockSharedQueue(dispatch, queue);
+    return dispatch->queue_submit2(queue, submit_count, submits, fence);
+}
+#endif
+
+PFN_vkVoidFunction sharedQueueHook(DeviceDispatch* dispatch, const char* name) {
+    if (std::strcmp(name, "vkQueueSubmit") == 0 && dispatch->queue_submit != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueSubmit);
+    if (std::strcmp(name, "vkQueueBindSparse") == 0 && dispatch->queue_bind_sparse != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueBindSparse);
+    if (std::strcmp(name, "vkQueueWaitIdle") == 0 && dispatch->queue_wait_idle != nullptr) return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueWaitIdle);
+#ifdef VK_VERSION_1_3
+    if ((std::strcmp(name, "vkQueueSubmit2") == 0 || std::strcmp(name, "vkQueueSubmit2KHR") == 0) && dispatch->queue_submit2 != nullptr) {
+        return reinterpret_cast<PFN_vkVoidFunction>(&hookedQueueSubmit2);
+    }
+#endif
+    return nullptr;
+}
+
 PFN_vkVoidFunction deviceHook(const char* name);
+
 PFN_vkVoidFunction instanceHook(const char* name);
 
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL layerGetDeviceProcAddr(VkDevice device, const char* name) {
     if (PFN_vkVoidFunction hook = deviceHook(name)) return hook;
     DeviceDispatch* dispatch = deviceOf(device);
     if (dispatch == nullptr) return nullptr;
+    if (dispatch->overlay_queue_is_games) {
+        if (PFN_vkVoidFunction hook = sharedQueueHook(dispatch, name)) return hook;
+    }
     return dispatch->next_get_device_proc_address(device, name);
 }
 
@@ -1651,7 +961,7 @@ PFN_vkVoidFunction instanceHook(const char* name) {
         {"vkCreateDevice", reinterpret_cast<PFN_vkVoidFunction>(&hookedCreateDevice)},
         {"vkDestroySurfaceKHR", reinterpret_cast<PFN_vkVoidFunction>(&hookedDestroySurface)},
     };
-for (const Hook& hook : hooks) {
+    for (const Hook& hook : hooks) {
         if (std::strcmp(hook.name, name) == 0) return hook.function;
     }
     return nullptr;
@@ -1685,6 +995,7 @@ PFN_vkVoidFunction overlay_layer_next_instance_proc(VkInstance instance, const c
     return dispatch->next_get_instance_proc_address(instance, function_name);
 }
 
+// The loader asks the layer which interface it speaks (version 2: it hands over its GetProcAddr functions here).
 GOGGLES_LAYER_EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* interface_info) {
     if (interface_info == nullptr || interface_info->sType != LAYER_NEGOTIATE_INTERFACE_STRUCT) return VK_ERROR_INITIALIZATION_FAILED;
     if (interface_info->loaderLayerInterfaceVersion > 2) interface_info->loaderLayerInterfaceVersion = 2;
@@ -1694,6 +1005,7 @@ GOGGLES_LAYER_EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterf
     return VK_SUCCESS;
 }
 
+// Older loaders look these up by name.
 GOGGLES_LAYER_EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char* name) {
     return layerGetInstanceProcAddr(instance, name);
 }
@@ -1701,44 +1013,3 @@ GOGGLES_LAYER_EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcA
 GOGGLES_LAYER_EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char* name) {
     return layerGetDeviceProcAddr(device, name);
 }
-
-#if !defined(_WIN32)
-
-extern "C" int SDL_PollEvent(void* event) {
-    static PfnSdlPollEvent real_poll_event = nullptr;
-    if (real_poll_event == nullptr) {
-        real_poll_event = reinterpret_cast<PfnSdlPollEvent>(dlsym(RTLD_NEXT, "SDL_PollEvent"));
-    }
-    if (!logged_sdl_poll_called && overlay_installed_here) {
-        logged_sdl_poll_called = true;
-        logLine("SDL_PollEvent hook reached (resolved=%d)", real_poll_event != nullptr ? 1 : 0);
-    }
-    if (real_poll_event == nullptr) return 0;
-    int polled = real_poll_event(event);
-    if (polled > 0 && event != nullptr) {
-        forwardSdlEventToImGui(static_cast<const GenericSdlEvent*>(event));
-    }
-    return polled;
-}
-
-extern "C" int SDL_PeepEvents(void* events, int numevents, int action, uint32_t minType, uint32_t maxType) {
-    static PfnSdlPeepEvents real_peep_events = nullptr;
-    if (real_peep_events == nullptr) {
-        real_peep_events = reinterpret_cast<PfnSdlPeepEvents>(dlsym(RTLD_NEXT, "SDL_PeepEvents"));
-    }
-    if (!logged_sdl_poll_called && overlay_installed_here) {
-        logged_sdl_poll_called = true;
-        logLine("SDL_PeepEvents hook reached (resolved=%d)", real_peep_events != nullptr ? 1 : 0);
-    }
-    if (real_peep_events == nullptr) return 0;
-    int count = real_peep_events(events, numevents, action, minType, maxType);
-    if (count > 0 && events != nullptr && action == 2) {
-        auto* raw_events = static_cast<const GenericSdlEvent*>(events);
-        for (int index = 0; index < count; index += 1) {
-            forwardSdlEventToImGui(&raw_events[index]);
-        }
-    }
-    return count;
-}
-
-#endif // !defined(_WIN32)

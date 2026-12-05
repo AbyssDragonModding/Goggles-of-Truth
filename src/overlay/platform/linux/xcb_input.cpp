@@ -4,6 +4,9 @@
 // Which window systems: X11, including a game running through XWayland (SDL's x11 video driver). A native Wayland
 // window can't be read from another library in the same program (Wayland gives input only to the code that made the
 // window), so on a Wayland surface the overlay stays hidden unless adapted or run under X11
+// Native Wayland windows are handled by wayland_input.cpp (it binds its own wl_seat on the game's connection); this
+// file keeps the X11 half and picks the half per game window (an X window id, or a handle from
+// overlay_wayland_register_surface).
 // (SDL_VIDEODRIVER=x11 for SDL2, SDL_VIDEO_DRIVER=x11 for SDL3).
 //
 // Why XCB and not Xlib: Xlib reports a failed request (such as grabbing a key another program already grabbed) to one
@@ -40,6 +43,7 @@
 #include "imgui.h"
 #include "../../overlay_model_api.h"
 #include "../../overlay_platform.h"
+#include "linux_wayland.h"
 
 namespace {
 
@@ -237,12 +241,12 @@ namespace {
     struct SurfaceTarget {
         SurfaceKind kind = SurfaceKind::None;
         uint32_t x11_window = 0;
+        // Wayland: the handle overlay_wayland_register_surface made for the surface (what the rest of the overlay holds)
+        void* wayland_window = nullptr;
     };
 
-    constexpr uintptr_t kWaylandNativeWindowToken = static_cast<uintptr_t>(~uintptr_t{0});
-
     bool isWaylandNativeWindow(void* native_window) {
-        return reinterpret_cast<uintptr_t>(native_window) == kWaylandNativeWindowToken;
+        return overlay_wayland_owns(native_window);
     }
 
     uint32_t x11WindowFromNative(void* native_window) {
@@ -255,6 +259,8 @@ namespace {
     // surface -> target window kind and X11 window id (when X11)
     std::unordered_map<uint64_t, SurfaceTarget> target_of_surface;
     bool logged_wayland_surface = false;
+    // the attached game window is a native Wayland one: the input comes from wayland_input.cpp, not from X
+    bool wayland_active = false;
 
     xcb_connection_t* connection = nullptr;
     uint32_t attached_window = 0;
@@ -453,12 +459,33 @@ namespace {
         target_of_surface[reinterpret_cast<uint64_t>(surface)] = SurfaceTarget{SurfaceKind::X11, window};
     }
 
-    void rememberWaylandSurface(VkSurfaceKHR surface) {
+    void rememberWaylandSurface(VkSurfaceKHR surface, void* wayland_window) {
         std::lock_guard<std::mutex> guard(surface_mutex);
-        target_of_surface[reinterpret_cast<uint64_t>(surface)] = SurfaceTarget{SurfaceKind::Wayland, 0};
+        SurfaceTarget target;
+        target.kind = SurfaceKind::Wayland;
+        target.wayland_window = wayland_window;
+        target_of_surface[reinterpret_cast<uint64_t>(surface)] = target;
     }
 
 } // namespace
+
+// ------------------------------------------------------------------------------------------ linux_wayland.h
+// X keysyms are what xkbcommon hands out too, so wayland_input.cpp shares these tables.
+
+ImGuiKey overlay_linux_imgui_key_of(uint32_t keysym) {
+    return imguiKeyOf(keysym);
+}
+
+unsigned int overlay_linux_character_of(uint32_t keysym) {
+    return characterOf(keysym);
+}
+
+uint32_t overlay_linux_hotkey_keysym(const char* key_name, size_t name_length) {
+    for (const NamedKey& key : hotkey_keysyms) {
+        if (std::strlen(key.name) == name_length && std::memcmp(key.name, key_name, name_length) == 0) return key.keysym;
+    }
+    return 0;
+}
 
 // ------------------------------------------------------------------------------------- overlay_platform.h
 
@@ -512,7 +539,15 @@ namespace {
     };
     using CreateXlibSurface = VkResult(VKAPI_PTR*)(VkInstance, const XlibSurfaceCreateInfo*, const VkAllocationCallbacks*, VkSurfaceKHR*);
     using CreateXcbSurface = VkResult(VKAPI_PTR*)(VkInstance, const XcbSurfaceCreateInfo*, const VkAllocationCallbacks*, VkSurfaceKHR*);
-    using CreateWaylandSurface = VkResult(VKAPI_PTR*)(VkInstance, const void*, const VkAllocationCallbacks*, VkSurfaceKHR*);
+    // VkWaylandSurfaceCreateInfoKHR (vulkan_wayland.h), without the Wayland headers
+    struct WaylandSurfaceCreateInfo {
+        VkStructureType sType;
+        const void* pNext;
+        VkFlags flags;
+        void* display;
+        void* surface;
+    };
+    using CreateWaylandSurface = VkResult(VKAPI_PTR*)(VkInstance, const WaylandSurfaceCreateInfo*, const VkAllocationCallbacks*, VkSurfaceKHR*);
 
     VKAPI_ATTR VkResult VKAPI_CALL hookedCreateXlibSurface(VkInstance instance, const XlibSurfaceCreateInfo* create_info, const VkAllocationCallbacks* allocator,
                                                            VkSurfaceKHR* surface) {
@@ -521,30 +556,34 @@ namespace {
         VkResult result = next(instance, create_info, allocator, surface);
         if (result == VK_SUCCESS) rememberX11Surface(*surface, static_cast<uint32_t>(create_info->window));
         return result;
-                                                           }
+    }
 
-                                                           VKAPI_ATTR VkResult VKAPI_CALL hookedCreateXcbSurface(VkInstance instance, const XcbSurfaceCreateInfo* create_info, const VkAllocationCallbacks* allocator,
-                                                                                                                 VkSurfaceKHR* surface) {
-                                                               auto next = reinterpret_cast<CreateXcbSurface>(overlay_layer_next_instance_proc(instance, "vkCreateXcbSurfaceKHR"));
-                                                               if (next == nullptr) return VK_ERROR_EXTENSION_NOT_PRESENT;
-                                                               VkResult result = next(instance, create_info, allocator, surface);
-                                                               if (result == VK_SUCCESS) rememberX11Surface(*surface, create_info->window);
-                                                               return result;
-                                                                                                                 }
+    VKAPI_ATTR VkResult VKAPI_CALL hookedCreateXcbSurface(VkInstance instance, const XcbSurfaceCreateInfo* create_info, const VkAllocationCallbacks* allocator,
+                                                          VkSurfaceKHR* surface) {
+        auto next = reinterpret_cast<CreateXcbSurface>(overlay_layer_next_instance_proc(instance, "vkCreateXcbSurfaceKHR"));
+        if (next == nullptr) return VK_ERROR_EXTENSION_NOT_PRESENT;
+        VkResult result = next(instance, create_info, allocator, surface);
+        if (result == VK_SUCCESS) rememberX11Surface(*surface, create_info->window);
+        return result;
+    }
 
-                                                                                                                 VKAPI_ATTR VkResult VKAPI_CALL hookedCreateWaylandSurface(VkInstance instance, const void* create_info, const VkAllocationCallbacks* allocator, VkSurfaceKHR* surface) {
-                                                                                                                     auto next = reinterpret_cast<CreateWaylandSurface>(overlay_layer_next_instance_proc(instance, "vkCreateWaylandSurfaceKHR"));
-                                                                                                                     if (next == nullptr) return VK_ERROR_EXTENSION_NOT_PRESENT;
-                                                                                                                     VkResult result = next(instance, create_info, allocator, surface);
-                                                                                                                     if (result == VK_SUCCESS) {
-                                                                                                                         rememberWaylandSurface(*surface);
-                                                                                                                         if (!logged_wayland_surface) {
-                                                                                                                             logged_wayland_surface = true;
-                                                                                                                             logPlatformLine("native Wayland surface detected: rendering without XCB input grabs");
-                                                                                                                         }
-                                                                                                                     }
-                                                                                                                     return result;
-                                                                                                                 }
+    VKAPI_ATTR VkResult VKAPI_CALL hookedCreateWaylandSurface(VkInstance instance, const WaylandSurfaceCreateInfo* create_info, const VkAllocationCallbacks* allocator,
+                                                              VkSurfaceKHR* surface) {
+        auto next = reinterpret_cast<CreateWaylandSurface>(overlay_layer_next_instance_proc(instance, "vkCreateWaylandSurfaceKHR"));
+        if (next == nullptr) return VK_ERROR_EXTENSION_NOT_PRESENT;
+        VkResult result = next(instance, create_info, allocator, surface);
+        if (result == VK_SUCCESS && create_info != nullptr) {
+            // the game's own wl_display and wl_surface: wayland_input.cpp reads the input through them
+            if (void* window = overlay_wayland_register_surface(create_info->display, create_info->surface)) {
+                rememberWaylandSurface(*surface, window);
+                if (!logged_wayland_surface) {
+                    logged_wayland_surface = true;
+                    logPlatformLine("native Wayland surface detected: the overlay reads the input through its own wl_seat (wayland_input.cpp)");
+                }
+            }
+        }
+        return result;
+    }
 
 } // namespace
 
@@ -562,24 +601,37 @@ void* overlay_platform_window_of_surface(VkSurfaceKHR surface) {
     if (found->second.kind == SurfaceKind::X11 && found->second.x11_window != 0) {
         return reinterpret_cast<void*>(static_cast<uintptr_t>(found->second.x11_window));
     }
-    if (found->second.kind == SurfaceKind::Wayland) {
-        return reinterpret_cast<void*>(kWaylandNativeWindowToken);
-    }
+    if (found->second.kind == SurfaceKind::Wayland) return found->second.wayland_window;
     return nullptr;
 }
 
 void overlay_platform_forget_surface(VkSurfaceKHR surface) {
-    std::lock_guard<std::mutex> guard(surface_mutex);
-    target_of_surface.erase(reinterpret_cast<uint64_t>(surface));
+    void* wayland_window = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(surface_mutex);
+        auto found = target_of_surface.find(reinterpret_cast<uint64_t>(surface));
+        if (found == target_of_surface.end()) return;
+        wayland_window = found->second.wayland_window;
+        target_of_surface.erase(found);
+    }
+    if (wayland_window != nullptr) overlay_wayland_forget(wayland_window);
 }
 
 void overlay_platform_attach_window(void* native_window) {
+    if (isWaylandNativeWindow(native_window)) {
+        wayland_active = true;
+        releaseGrabs(); // an X window attached before: its grabs go
+        attached_window = 0;
+        overlay_wayland_attach(native_window);
+        return;
+    }
+    wayland_active = false;
     uint32_t window = x11WindowFromNative(native_window);
     if (window == 0) {
         releaseGrabs();
         attached_window = 0;
         ImGuiIO& io = ImGui::GetIO();
-        io.BackendPlatformName = isWaylandNativeWindow(native_window) ? "goggles_overlay_wayland_passive" : "goggles_overlay_none";
+        io.BackendPlatformName = "goggles_overlay_none";
         return;
     }
     if (window == attached_window) return;
@@ -617,6 +669,10 @@ bool overlay_platform_supports_own_windows() {
 }
 
 void overlay_platform_poll_events(void* native_window) {
+    if (wayland_active) {
+        overlay_wayland_poll(overlay_visible);
+        return;
+    }
     if (isWaylandNativeWindow(native_window) || connection == nullptr || attached_window == 0) return;
     followImGuiWants();
     std::vector<xcb_generic_event_t*> events;
@@ -652,6 +708,10 @@ void overlay_platform_new_frame() {
     io.DeltaTime = seconds > 0.0f ? seconds : 1.0f / 1000.0f;
     last_frame_time = now;
     has_last_frame_time = true;
+    if (wayland_active) {
+        overlay_wayland_new_frame();
+        return;
+    }
     if (connection == nullptr || attached_window == 0) return;
     xcb_query_pointer_reply_t* pointer = xcb.query_pointer_reply(connection, xcb.query_pointer(connection, attached_window), nullptr);
     if (pointer == nullptr) return;
@@ -679,6 +739,7 @@ void overlay_platform_window_size(void* native_window, float* width, float* heig
 }
 
 bool overlay_platform_hotkey_pressed(int hotkey_slot, const char* key_name, size_t name_length, void* native_window) {
+    if (wayland_active) return overlay_wayland_hotkey_pressed(hotkey_slot, overlay_linux_hotkey_keysym(key_name, name_length));
     if (isWaylandNativeWindow(native_window)) return false;
     if (hotkey_slot < 0 || hotkey_slot >= overlay_hotkey_slot_count || connection == nullptr || attached_window == 0) return false;
     uint32_t keysym = 0;
