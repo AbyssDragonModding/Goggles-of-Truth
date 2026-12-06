@@ -358,7 +358,8 @@ pub const TunicBlendMode = enum {
     multiply,
     /// Overlay: dark texels multiplied, light ones screened; some of the texture's own hue shows through
     overlay,
-    /// Hue: the color's hue with the texture's own saturation and luminosity (soft colors; grey parts stay grey)
+    /// Hue (the default): the color's hue with the texture's own saturation and luminosity (soft colors; grey parts
+    /// stay grey)
     hue,
 };
 
@@ -530,7 +531,7 @@ pub fn readTomlEntries(allocator: Allocator, entries: []const toml.Entry, warnin
             if (std.meta.stringToEnum(TunicBlendMode, mode_name)) |mode| {
                 cosmetics.tunic_blend_mode = mode;
             } else {
-                try warnings.append(allocator, try std.fmt.allocPrint(allocator, "{s}[cosmetics] {s} must be \"multiply\", \"overlay\" or \"hue\"; \"multiply\" is used.", .{ prefix, entry.key }));
+                try warnings.append(allocator, try std.fmt.allocPrint(allocator, "{s}[cosmetics] {s} must be \"multiply\", \"overlay\" or \"hue\"; \"hue\" is used.", .{ prefix, entry.key }));
             }
             continue;
         }
@@ -620,7 +621,7 @@ test "the [cosmetics] table reads back what was written, and bad values keep the
     const allocator = arena.allocator();
     var cosmetics = Cosmetics{};
     cosmetics.chooseColor(.navi_red_glow, .{ .red = 0x12, .green = 0x34, .blue = 0x56 });
-    cosmetics.tunic_blend_mode = .hue;
+    cosmetics.tunic_blend_mode = .overlay;
     var text: std.ArrayList(u8) = .empty;
     try writeTomlTable(&text, allocator, &cosmetics);
     var bad_line: usize = 0;
@@ -640,7 +641,7 @@ test "the [cosmetics] table reads back what was written, and bad values keep the
     };
     const with_bad = try readTomlEntries(allocator, &bad_entries, &warnings, "");
     try std.testing.expect(with_bad.keepsEveryGameColor());
-    try std.testing.expectEqual(TunicBlendMode.multiply, with_bad.tunic_blend_mode);
+    try std.testing.expectEqual(TunicBlendMode.hue, with_bad.tunic_blend_mode);
     try std.testing.expectEqual(@as(usize, 3), warnings.items.len);
 }
 
@@ -663,7 +664,7 @@ test "hue, saturation and brightness convert both ways" {
 
 test "the tunic blend mode isn't a color: the seed keeps every game color, and Reset All leaves it" {
     var cosmetics = Cosmetics{};
-    try std.testing.expectEqual(TunicBlendMode.multiply, cosmetics.tunic_blend_mode);
+    try std.testing.expectEqual(TunicBlendMode.hue, cosmetics.tunic_blend_mode);
     cosmetics.tunic_blend_mode = .overlay;
     try std.testing.expect(cosmetics.keepsEveryGameColor());
     cosmetics.chooseColor(.zora_tunic, .{ .red = 1, .green = 2, .blue = 3 });

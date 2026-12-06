@@ -1,4 +1,4 @@
-# Cosmetics, tunic blend mode comparison (Multiply (the default)): every tunic part set to a color far from its own, and the
+# Cosmetics, tunic blend mode comparison (Multiply): every tunic part set to a color far from its own, and the
 # hearts and magic meter recolored. The three plans cosmetics_tunic_blend_multiply / _overlay / _hue have the same
 # seed and colors and differ only in the tunics' Blend Mode (the Cosmetics page), so their seeds can be compared
 # side by side. The hearts and magic meter look the same in all three (they always use Overlay).

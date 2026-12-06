@@ -103,7 +103,7 @@ name = "MYTEST1"                 # letters, digits, - and _ only; the seed folde
 # zora_tunic_linens = "#C8B030"       # Zora Tunic Linens
 # hearts = "#2850E6"                  # the life hearts on the screen (their glow and sparkles too)
 # magic_meter = "#E62CB4"             # the magic meter on the screen
-# tunic_blend_mode = "multiply"       # how the tunics take their colors: "multiply" (default), "overlay" or "hue"
+# tunic_blend_mode = "hue"            # how the tunics take their colors: "hue" (default), "multiply" or "overlay"
 
 # ------------------------------------------------------------------------------------- recipe: a cutscene
 # To test a cutscene or a quest conversation, start right before it:

@@ -20,9 +20,10 @@ Same placement version as 0.8.8: your seeds and saves keep working.
 
 ### Changed
 - **Cosmetics: tunic Blend Mode.** A new Blend Mode box under Tunics picks how the tunics take their colors, like a
-  layer's blend mode in an image editor: Multiply (the default: keeps the shading best, a bit darker than the
-  swatch), Overlay (brighter, with some of the tunic's own color showing through) or Hue (soft colors; grey parts
-  stay grey). Tunic colors look different from 0.8.8's: use Rebuild Seed to update a seed's tunics. Not tested
+  layer's blend mode in an image editor: Hue (the default: only the color's hue, with the tunic's own shading, so
+  it looks natural; black, white and grey all come out grey, and grey parts stay grey), Multiply (follows your
+  color closely, dark colors too, a bit darker than the swatch) or Overlay (brighter, with some of the tunic's own
+  color showing through). Tunic colors look different from 0.8.8's: use Rebuild Seed to update a seed's tunics. Not tested
   in-game yet.
 - **Cosmetics: hearts and magic now blend like an image editor's Overlay.** The hearts' and magic meter's own
   color now shows through the chosen color (a blue over the red hearts gives a rose red). Use Rebuild
