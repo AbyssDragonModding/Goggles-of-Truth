@@ -21,16 +21,12 @@
 //! `fade_out_half_width`, and fades out for nearly grey texels too. That keeps the Goron Tunic's gold trim and tan
 //! patches (around 20-40 degrees) and any grey stitching as they are.
 //!
-//! Recoloring a fabric texel keeps its own light and dark (`recolorTexel`): with the tunic's typical texel
-//! (the median hue, saturation and brightness of its fabric) as the reference, the new hue is the chosen hue plus
-//! 0.3 of the texel's hue difference from the typical one (the full difference turned red tunics orange and
-//! magenta in places), the saturation is the chosen one scaled by the square root of the texel's relative
-//! saturation, and the brightness is the texel's scaled by chosen / typical. So the typical texel becomes exactly
-//! the chosen color and the weave, folds and stitching keep their contrast.
-//!
-//! The textures hold unlit colors (the typical Kokiri green is #343E2E), which the game's lighting brightens. The
-//! window shows them twice as bright (`display_brightness`) so the swatch looks like the tunic in play: a chosen
-//! swatch color is halved before it is used.
+//! Recoloring a fabric texel (`Recoloring`) is an image editor's blend: the chosen color is a solid layer over the
+//! texture, set to the Cosmetics page's blend mode (settings/cosmetics.zig TunicBlendMode: Multiply, Overlay or
+//! Hue), with the formulas of the W3C Compositing and Blending spec, which Photoshop and GIMP follow. The texel's
+//! share is that layer's opacity there. The blends keep the weave, folds and stitching, since each texel is blended
+//! on its own. The textures hold dark, unlit colors (the typical Kokiri green is #343E2E) that the game's lighting
+//! brightens, so a blended tunic looks darker in the window's terms than its swatch: Multiply most.
 //!
 //! Writing it back. The game's textures are ASTC (8x8, 10x8, 8x6), which this project reads (formats/astc.zig) but
 //! does not write. The recolored texture is written as BC1 sRGB instead (formats/bc1.zig), as the Playable Linkle
@@ -52,13 +48,12 @@ const bc1 = @import("../formats/bc1.zig");
 const bc3 = @import("../formats/bc3.zig");
 const restbl_mod = @import("../formats/restbl.zig");
 const bntx = @import("../formats/bntx.zig");
+const hud_colors = @import("hud_colors.zig");
 const ColorOptionKey = cosmetics_mod.ColorOptionKey;
 const Cosmetics = cosmetics_mod.Cosmetics;
+const TunicBlendMode = cosmetics_mod.TunicBlendMode;
 const PatchError = patchset.PatchError;
 const Allocator = std.mem.Allocator;
-
-/// How much brighter the window shows a tunic's texture color than the texture holds it (see above).
-pub const display_brightness: f32 = 2.0;
 
 /// A recolored texture written for Link's models only (see above). The names are the same length.
 pub const TextureCopy = struct {
@@ -83,11 +78,7 @@ pub const FabricPart = struct {
     full_strength_half_width: f32,
     /// texels this far from `fabric_hue` (degrees) or further keep their color
     fade_out_half_width: f32,
-    /// how much brighter the window's swatch is than the texture's color (`display_brightness`, but the pale
-    /// linens would pass white, and the child's darker cloth tile is kept darker by dividing by more)
-    display_brightness: f32 = display_brightness,
-    /// every texel is fabric, whatever its hue, and keeps only its brightness: for the nearly grey linens, which
-    /// finding by hue would miss
+    /// every texel is fabric, whatever its hue: for the nearly grey linens, which finding by hue would miss
     whole_texture: bool = false,
 };
 
@@ -110,31 +101,30 @@ pub const tunic_textures = [_]TunicTexture{
     // is BC1 with see-through cut-outs (its jagged thread edges), which stay see-through.
     .{ .file = "Tex/Mt_Cloth_Parts_Player_Child_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_threading, .fabric_hue = 78, .full_strength_half_width = 30, .fade_out_half_width = 50 }} },
     .{ .file = "Tex/Mt_Angin_Acs_Player_Adult_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_threading, .fabric_hue = 72, .full_strength_half_width = 30, .fade_out_half_width = 50 }} },
-    // the plain cloth: tiles in BC3 (an alpha channel, kept), shared with other characters (Link's own copies).
-    // The darker tile's typical texel is 0.8 as bright as the other's (#324221, #3F522A): 2 / 0.8 keeps it so.
+    // the plain cloth: tiles in BC3 (an alpha channel, kept), shared with other characters (Link's own copies)
     .{ .file = "Tex/Angin_Tile_A_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_cloth, .fabric_hue = 88, .full_strength_half_width = 30, .fade_out_half_width = 50 }}, .copy = .{
         .game_texture_name = "Angin_Tile_A_Alb",
         .copy_texture_name = "Angin_Tile_L_Alb",
         .copy_file = "Tex/Angin_Tile_L_Alb.bntx.zs",
     } },
-    .{ .file = "Tex/Angin_Tile_A_Dark_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_cloth, .fabric_hue = 88, .full_strength_half_width = 30, .fade_out_half_width = 50, .display_brightness = 2.5 }}, .copy = .{
+    .{ .file = "Tex/Angin_Tile_A_Dark_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_cloth, .fabric_hue = 88, .full_strength_half_width = 30, .fade_out_half_width = 50 }}, .copy = .{
         .game_texture_name = "Angin_Tile_A_Dark_Alb",
         .copy_texture_name = "Angin_Tile_L_Dark_Alb",
         .copy_file = "Tex/Angin_Tile_L_Dark_Alb.bntx.zs",
     } },
-    // adult Link's linens: a pale beige (#978B76), shown 1.5 times as bright (twice would pass white)
-    .{ .file = "Tex/Mt_Inner_Player_Adult_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_linens, .fabric_hue = 37, .full_strength_half_width = 30, .fade_out_half_width = 60, .display_brightness = 1.5 }} },
+    // adult Link's linens: a pale beige (#978B76)
+    .{ .file = "Tex/Mt_Inner_Player_Adult_Alb.bntx.zs", .parts = &.{.{ .option = .kokiri_tunic_linens, .fabric_hue = 37, .full_strength_half_width = 30, .fade_out_half_width = 60 }} },
     // the Goron and Zora Tunics' own cloth, threading and linens (models Armor_Adult_Goron / Armor_Adult_Zora:
     // materials Mt_Angin, Mt_Angin_Acs, Mt_Inner). The Goron cloth is two parts: its red, and the gold trim and
-    // patterns on it (35-40 degrees, typically #8A7047: shown 1.5 times as bright, the tan would pass white).
+    // patterns on it (35-40 degrees, typically #8A7047).
     .{ .file = "Tex/Mt_Angin_Armor_Adult_Goron_Alb.bntx.zs", .parts = &.{
         .{ .option = .goron_tunic_cloth, .fabric_hue = 357, .full_strength_half_width = 20, .fade_out_half_width = 35 },
-        .{ .option = .goron_tunic_threading, .fabric_hue = 37, .full_strength_half_width = 15, .fade_out_half_width = 25, .display_brightness = 1.5 },
+        .{ .option = .goron_tunic_threading, .fabric_hue = 37, .full_strength_half_width = 15, .fade_out_half_width = 25 },
     } },
     .{ .file = "Tex/Mt_Inner_Armor_Adult_Goron_Alb.bntx.zs", .parts = &.{.{ .option = .goron_tunic_linens, .fabric_hue = 340, .full_strength_half_width = 0, .fade_out_half_width = 1, .whole_texture = true }} },
-    .{ .file = "Tex/Mt_Angin_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic_cloth, .fabric_hue = 218, .full_strength_half_width = 35, .fade_out_half_width = 55, .display_brightness = 1.5 }} },
+    .{ .file = "Tex/Mt_Angin_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic_cloth, .fabric_hue = 218, .full_strength_half_width = 35, .fade_out_half_width = 55 }} },
     .{ .file = "Tex/Mt_Angin_Acs_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic_threading, .fabric_hue = 228, .full_strength_half_width = 35, .fade_out_half_width = 55 }} },
-    .{ .file = "Tex/Mt_Inner_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic_linens, .fabric_hue = 0, .full_strength_half_width = 0, .fade_out_half_width = 1, .whole_texture = true, .display_brightness = 1.5 }} },
+    .{ .file = "Tex/Mt_Inner_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic_linens, .fabric_hue = 0, .full_strength_half_width = 0, .fade_out_half_width = 1, .whole_texture = true }} },
     // narrower: the gold trim and tan patches sit 30-50 degrees from the red
     .{ .file = "Tex/Mt_Vest_Armor_Adult_Goron_Alb.bntx.zs", .parts = &.{.{ .option = .goron_tunic, .fabric_hue = 350, .full_strength_half_width = 20, .fade_out_half_width = 35 }} },
     .{ .file = "Tex/Mt_Vest_Armor_Adult_Zora_Alb.bntx.zs", .parts = &.{.{ .option = .zora_tunic, .fabric_hue = 220, .full_strength_half_width = 35, .fade_out_half_width = 55 }} },
@@ -146,10 +136,6 @@ comptime {
 
 /// Texels at least this saturated count fully as fabric; greyer ones fade out (grey stitching, highlights).
 const fabric_saturation_floor: f32 = 0.12;
-/// How much of a texel's hue difference from the typical fabric texel the recolored texel keeps.
-const kept_hue_spread: f32 = 0.3;
-/// The share above which a texel counts toward the fabric's typical color.
-const typical_fabric_share: f32 = 0.9;
 
 // --------------------------------------------------------------------------------------------- the color math
 
@@ -191,33 +177,82 @@ pub fn fabricShare(texel: Hsv, part: *const FabricPart) f32 {
     return hue_share * saturation_share;
 }
 
-/// The fabric's typical texel and the color it becomes.
+/// A part's chosen color and how it is blended over the texture.
 pub const Recoloring = struct {
-    typical: Hsv,
-    target: Hsv,
-    /// only the texel's brightness is kept (its hue and saturation become the target's): for nearly grey
-    /// textures (`whole_texture`), whose texels' hues are noise that a kept hue spread would turn into speckles
-    keeps_only_brightness: bool = false,
+    blend_mode: TunicBlendMode,
+    /// the chosen swatch color (0-1 each): the blend's top layer
+    swatch: [3]f32,
 
-    /// `texel` (0-1 each) recolored, as 0-1 red, green and blue.
-    pub fn recolorTexel(self: *const Recoloring, texel: [3]f32, texel_hsv: Hsv, share: f32) [3]f32 {
-        if (share <= 0) return texel;
-        const new_hue = if (self.keeps_only_brightness) self.target.hue else self.target.hue + kept_hue_spread * hueDifference(texel_hsv.hue, self.typical.hue);
-        const relative_saturation = if (!self.keeps_only_brightness and self.typical.saturation > 1e-6) texel_hsv.saturation / self.typical.saturation else 1;
-        const new_saturation = std.math.clamp(self.target.saturation * @sqrt(@max(relative_saturation, 0)), 0, 1);
-        const relative_brightness = if (self.typical.brightness > 1e-6) texel_hsv.brightness / self.typical.brightness else 1;
-        const new_brightness = std.math.clamp(self.target.brightness * relative_brightness, 0, 1);
-        const recolored = cosmetics_mod.unitRgbFromHsv(new_hue, new_saturation, new_brightness);
-        var mixed: [3]f32 = undefined;
-        for (0..3) |channel| mixed[channel] = texel[channel] * (1 - share) + recolored[channel] * share;
-        return mixed;
+    /// `texel` (0-1 each, the base layer) with the swatch blended over it, as 0-1 red, green and blue.
+    pub fn blendedTexel(self: *const Recoloring, texel: [3]f32) [3]f32 {
+        return switch (self.blend_mode) {
+            .multiply => self.multipliedTexel(texel),
+            .overlay => self.overlaidTexel(texel),
+            .hue => self.hueBlendedTexel(texel),
+        };
+    }
+
+    /// Multiply, channel by channel: base * top (always darker than both).
+    fn multipliedTexel(self: *const Recoloring, texel: [3]f32) [3]f32 {
+        return .{ texel[0] * self.swatch[0], texel[1] * self.swatch[1], texel[2] * self.swatch[2] };
+    }
+
+    /// Overlay, channel by channel (hud_colors.overlayChannel). The textures hold dark colors (most channels under
+    /// 0.5), so nearly every texel takes the darkening half, 2 * base * top.
+    fn overlaidTexel(self: *const Recoloring, texel: [3]f32) [3]f32 {
+        var overlaid: [3]f32 = undefined;
+        for (0..3) |channel| overlaid[channel] = hud_colors.overlayChannel(texel[channel], self.swatch[channel]);
+        return overlaid;
+    }
+
+    /// Hue: the swatch's hue with the texel's own saturation and luminosity.
+    fn hueBlendedTexel(self: *const Recoloring, texel: [3]f32) [3]f32 {
+        return withLuminosity(withSaturation(self.swatch, saturationOf(texel)), luminosityOf(texel));
     }
 };
 
-/// The texture color a chosen swatch color stands for (the swatch shows it `brightness` times brighter).
-pub fn textureTargetOfSwatch(chosen: cosmetics_mod.Rgb, brightness: f32) Hsv {
-    const unit = chosen.toUnitFloats();
-    return hsvFromUnitRgb(unit[0] / brightness, unit[1] / brightness, unit[2] / brightness);
+// The W3C spec's helpers for its non-separable blends (Hue): luminosity, saturation (largest minus smallest
+// channel), and setting each while keeping the rest.
+
+fn luminosityOf(color: [3]f32) f32 {
+    return 0.3 * color[0] + 0.59 * color[1] + 0.11 * color[2];
+}
+
+fn saturationOf(color: [3]f32) f32 {
+    return @max(color[0], @max(color[1], color[2])) - @min(color[0], @min(color[1], color[2]));
+}
+
+/// The spec's SetLum: `color` moved to luminosity `luminosity`, then ClipColor.
+fn withLuminosity(color: [3]f32, luminosity: f32) [3]f32 {
+    const shift = luminosity - luminosityOf(color);
+    return clippedColor(.{ color[0] + shift, color[1] + shift, color[2] + shift });
+}
+
+/// The spec's ClipColor: a color with channels below 0 or above 1 pulled toward its own luminosity until they fit,
+/// keeping that luminosity. Both tests use the smallest and largest channel from before either pull, as the spec
+/// does. Its divisions can't be by zero: a channel below 0 (or above 1) with all channels equal to the luminosity
+/// would make the luminosity itself below 0 (or above 1), which the colors this file blends never have.
+fn clippedColor(color: [3]f32) [3]f32 {
+    const luminosity = luminosityOf(color);
+    const smallest = @min(color[0], @min(color[1], color[2]));
+    const largest = @max(color[0], @max(color[1], color[2]));
+    var clipped = color;
+    if (smallest < 0 and luminosity > smallest) {
+        for (&clipped) |*channel| channel.* = luminosity + (channel.* - luminosity) * luminosity / (luminosity - smallest);
+    }
+    if (largest > 1 and largest > luminosity) {
+        for (&clipped) |*channel| channel.* = luminosity + (channel.* - luminosity) * (1 - luminosity) / (largest - luminosity);
+    }
+    return clipped;
+}
+
+/// The spec's SetSat: `color` with saturation `saturation`: its smallest channel 0, its largest `saturation`, the
+/// middle one scaled between (all 0 when the color is grey).
+fn withSaturation(color: [3]f32, saturation: f32) [3]f32 {
+    const smallest = @min(color[0], @min(color[1], color[2]));
+    const range = saturationOf(color);
+    if (range <= 0) return .{ 0, 0, 0 };
+    return .{ (color[0] - smallest) * saturation / range, (color[1] - smallest) * saturation / range, (color[2] - smallest) * saturation / range };
 }
 
 // ----------------------------------------------------------------------------------------------- the picture
@@ -352,52 +387,6 @@ fn decodeAstcLevelZero(allocator: Allocator, data: []const u8, texture: bntx.Tex
     return .{ .width = width, .height = height, .texels = texels };
 }
 
-/// The median of values put into 1024 equal bins between `lowest` and `highest`.
-const MedianBins = struct {
-    const bin_count = 1024;
-    lowest: f32,
-    highest: f32,
-    counts: [bin_count]u32 = @splat(0),
-    total: u64 = 0,
-
-    fn add(self: *MedianBins, value: f32) void {
-        const position = (value - self.lowest) / (self.highest - self.lowest) * bin_count;
-        const bin: usize = @intFromFloat(std.math.clamp(position, 0, bin_count - 1));
-        self.counts[bin] += 1;
-        self.total += 1;
-    }
-
-    fn median(self: *const MedianBins) f32 {
-        var seen: u64 = 0;
-        for (self.counts, 0..) |count, bin| {
-            seen += count;
-            if (2 * seen >= self.total) return self.lowest + (@as(f32, @floatFromInt(bin)) + 0.5) / bin_count * (self.highest - self.lowest);
-        }
-        return (self.lowest + self.highest) / 2;
-    }
-};
-
-/// A part's typical texel: the median hue, saturation and brightness of the texels that are clearly that part.
-pub fn typicalFabricTexel(picture: Picture, part: *const FabricPart) Hsv {
-    var hue_differences = MedianBins{ .lowest = -180, .highest = 180 };
-    var saturations = MedianBins{ .lowest = 0, .highest = 1 };
-    var brightnesses = MedianBins{ .lowest = 0, .highest = 1 };
-    for (picture.texels, 0..) |texel, texel_index| {
-        if (picture.isTransparent(texel_index)) continue;
-        const texel_hsv = hsvFromUnitRgb(unitOf(texel[0]), unitOf(texel[1]), unitOf(texel[2]));
-        if (fabricShare(texel_hsv, part) < typical_fabric_share) continue;
-        hue_differences.add(hueDifference(texel_hsv.hue, part.fabric_hue));
-        saturations.add(texel_hsv.saturation);
-        brightnesses.add(texel_hsv.brightness);
-    }
-    if (hue_differences.total == 0) return .{ .hue = part.fabric_hue, .saturation = 0.25, .brightness = 0.25 };
-    return .{
-        .hue = @mod(part.fabric_hue + hue_differences.median(), 360.0),
-        .saturation = saturations.median(),
-        .brightness = brightnesses.median(),
-    };
-}
-
 fn unitOf(channel: u8) f32 {
     return @as(f32, @floatFromInt(channel)) / 255.0;
 }
@@ -409,18 +398,14 @@ fn byteOf(unit: f32) u8 {
 /// Each part's chosen swatch color, index for index with a texture's `parts` (null: the part keeps its color).
 pub const ChosenPartColors = [max_fabric_parts]?cosmetics_mod.Rgb;
 
-/// Recolors `picture` in place: each part of `tunic` toward its chosen color. Every part's share of a texel is
-/// found from the texel's own color (before any part changed it), so one part's new color never makes a texel
-/// count as another part; where two parts' fades overlap, the texel mixes both new colors.
-pub fn recolorPicture(picture: Picture, tunic: *const TunicTexture, chosen_colors: ChosenPartColors) void {
+/// Recolors `picture` in place: each part of `tunic` with its chosen color blended over it. Every part's share of a
+/// texel is found from the texel's own color (before any part changed it), so one part's new color never makes a
+/// texel count as another part; where two parts' fades overlap, the texel mixes both new colors.
+pub fn recolorPicture(picture: Picture, tunic: *const TunicTexture, chosen_colors: ChosenPartColors, blend_mode: TunicBlendMode) void {
     var recolorings: [max_fabric_parts]?Recoloring = @splat(null);
-    for (tunic.parts, 0..) |*part, part_index| {
+    for (0..tunic.parts.len) |part_index| {
         const chosen = chosen_colors[part_index] orelse continue;
-        recolorings[part_index] = .{
-            .typical = typicalFabricTexel(picture, part),
-            .target = textureTargetOfSwatch(chosen, part.display_brightness),
-            .keeps_only_brightness = part.whole_texture,
-        };
+        recolorings[part_index] = .{ .blend_mode = blend_mode, .swatch = chosen.toUnitFloats() };
     }
     for (picture.texels, 0..) |*texel, texel_index| {
         if (picture.isTransparent(texel_index)) continue;
@@ -432,7 +417,7 @@ pub fn recolorPicture(picture: Picture, tunic: *const TunicTexture, chosen_color
             const recoloring = recolorings[part_index] orelse continue;
             const share = fabricShare(texel_hsv, part);
             if (share <= 0) continue;
-            const recolored = recoloring.recolorTexel(unit, texel_hsv, 1);
+            const recolored = recoloring.blendedTexel(unit);
             for (0..3) |channel| recolored_sum[channel] += recolored[channel] * share;
             shares_sum += share;
         }
@@ -480,17 +465,23 @@ fn encodeLevel(allocator: Allocator, picture: Picture) error{OutOfMemory}![]u8 {
     return level;
 }
 
+/// Mip level 0 of single-texture BNTX file `data` (one of `tunic_textures`, unpacked) as a picture. Most of the
+/// game's tunic textures are ASTC; a few are BC1 (the adult's threading) or BC3 (the cloth tiles).
+pub fn decodeLevelZero(allocator: Allocator, data: []const u8) (bntx.BntxError || error{OutOfMemory})!Picture {
+    const texture = try bntx.textureAt(data, 0);
+    return switch (texture.format) {
+        bntx.format_bc1_srgb => decodeBc1LevelZero(allocator, data, texture),
+        bntx.format_bc3_srgb => decodeBc3LevelZero(allocator, data, texture),
+        else => decodeAstcLevelZero(allocator, data, texture),
+    };
+}
+
 /// The BNTX file `original` (one of `tunic_textures`, unpacked) with its parts recolored toward `chosen_colors`,
 /// as BC1 (BC3 when it has alpha).
-pub fn recolorTunicTexture(allocator: Allocator, original: []const u8, tunic: *const TunicTexture, chosen_colors: ChosenPartColors) (bntx.BntxError || error{OutOfMemory})![]u8 {
+pub fn recolorTunicTexture(allocator: Allocator, original: []const u8, tunic: *const TunicTexture, chosen_colors: ChosenPartColors, blend_mode: TunicBlendMode) (bntx.BntxError || error{OutOfMemory})![]u8 {
     const texture = try bntx.textureAt(original, 0);
-    // most of the game's textures are ASTC; a few are BC1 (the adult's threading) or BC3 (the cloth tiles)
-    var picture = switch (texture.format) {
-        bntx.format_bc1_srgb => try decodeBc1LevelZero(allocator, original, texture),
-        bntx.format_bc3_srgb => try decodeBc3LevelZero(allocator, original, texture),
-        else => try decodeAstcLevelZero(allocator, original, texture),
-    };
-    recolorPicture(picture, tunic, chosen_colors);
+    var picture = try decodeLevelZero(allocator, original);
+    recolorPicture(picture, tunic, chosen_colors, blend_mode);
     const level_images = try allocator.alloc([]const u8, texture.mip_count);
     for (level_images, 0..) |*level_image, level| {
         if (level > 0) picture = try picture.halved(allocator);
@@ -524,6 +515,7 @@ fn renameInPlace(data: []u8, old_name: []const u8, new_name: []const u8) usize {
 const RecolorJob = struct {
     tunic: *const TunicTexture,
     chosen_colors: ChosenPartColors,
+    blend_mode: TunicBlendMode,
     original: []const u8,
     /// the job's own memory (page-backed, so threads never share an allocator's state)
     arena: std.heap.ArenaAllocator,
@@ -540,7 +532,7 @@ const RecolorQueue = struct {
             const job_index = self.next_job.fetchAdd(1, .monotonic);
             if (job_index >= self.jobs.len) return;
             const job = &self.jobs[job_index];
-            job.result = recolorTunicTexture(job.arena.allocator(), job.original, job.tunic, job.chosen_colors) catch {
+            job.result = recolorTunicTexture(job.arena.allocator(), job.original, job.tunic, job.chosen_colors, job.blend_mode) catch {
                 job.failed = true;
                 continue;
             };
@@ -574,6 +566,7 @@ pub fn patchTunicColors(patches: *patchset.PatchSet, restbl: *restbl_mod.Restbl,
         jobs.append(allocator, .{
             .tunic = tunic,
             .chosen_colors = chosen_colors,
+            .blend_mode = cosmetics.tunic_blend_mode,
             .original = original.data,
             .arena = std.heap.ArenaAllocator.init(std.heap.page_allocator),
         }) catch return error.OutOfMemory;
@@ -604,7 +597,7 @@ pub fn patchTunicColors(patches: *patchset.PatchSet, restbl: *restbl_mod.Restbl,
         }
         textures_recolored += 1;
     }
-    progress.log("Cosmetics: tunic colors changed ({d} textures)", .{textures_recolored});
+    progress.log("Cosmetics: tunic colors changed ({d} textures, {s} blend)", .{ textures_recolored, @tagName(cosmetics.tunic_blend_mode) });
 }
 
 /// Writes `recolored` as Link's own copy of a shared texture and points Link's models at it. Returns false (with a
@@ -699,19 +692,84 @@ test "a texture's part left at the game color keeps its texels" {
     const picture = Picture{ .width = 2, .height = 1, .texels = texels };
     var chosen_colors: ChosenPartColors = @splat(null);
     chosen_colors[1] = .{ .red = 60, .green = 90, .blue = 220 };
-    recolorPicture(picture, goron_cloth, chosen_colors);
+    recolorPicture(picture, goron_cloth, chosen_colors, .multiply);
     try std.testing.expectEqual(red_texel, picture.texels[0]);
     try std.testing.expect(picture.texels[1][2] > picture.texels[1][0]);
 }
 
-test "the typical fabric texel becomes the chosen color, halved for the texture" {
-    const typical = Hsv{ .hue = 96, .saturation = 0.26, .brightness = 0.24 };
-    const chosen = cosmetics_mod.Rgb{ .red = 200, .green = 40, .blue = 40 };
-    const recoloring = Recoloring{ .typical = typical, .target = textureTargetOfSwatch(chosen, display_brightness) };
-    const typical_rgb = cosmetics_mod.unitRgbFromHsv(typical.hue, typical.saturation, typical.brightness);
-    const recolored = recoloring.recolorTexel(typical_rgb, typical, 1);
-    const expected = chosen.toUnitFloats();
-    for (recolored, expected) |got, wanted| try std.testing.expectApproxEqAbs(wanted / display_brightness, got, 0.01);
+test "every tunic blend mode keeps darker texels darker" {
+    const typical_rgb = [3]f32{ 52.0 / 255.0, 62.0 / 255.0, 46.0 / 255.0 };
+    const darker_rgb = [3]f32{ typical_rgb[0] / 2, typical_rgb[1] / 2, typical_rgb[2] / 2 };
+    const chosen = cosmetics_mod.Rgb{ .red = 40, .green = 60, .blue = 200 };
+    for (std.enums.values(TunicBlendMode)) |blend_mode| {
+        const recoloring = Recoloring{ .blend_mode = blend_mode, .swatch = chosen.toUnitFloats() };
+        const recolored = recoloring.blendedTexel(typical_rgb);
+        try std.testing.expect(luminosityOf(recoloring.blendedTexel(darker_rgb)) < luminosityOf(recolored));
+        // the chosen color shows: blue is the largest channel
+        try std.testing.expect(recolored[2] > recolored[0] and recolored[2] > recolored[1]);
+    }
+}
+
+// Reference values for the image-editor blends, from an independent implementation of the W3C Compositing and
+// Blending spec: Chrome's canvas (globalCompositeOperation "multiply", "overlay" and "hue"; Skia's blending), each
+// base color filled, then each top color filled over it in the mode, the pixel read back. Row `b`, entry `t` is
+// base `blend_reference_bases[b]` under top `blend_reference_tops[t]`. The bases include typical tunic texels
+// (#343E2E, #978B76, #8A7047), bright ones that make Hue's ClipColor pull channels above 1 and below 0, and greys.
+const blend_reference_bases = [8][3]u8{ .{ 52, 62, 46 }, .{ 151, 139, 118 }, .{ 138, 112, 71 }, .{ 106, 28, 32 }, .{ 32, 48, 96 }, .{ 240, 232, 32 }, .{ 16, 16, 16 }, .{ 192, 192, 192 } };
+const blend_reference_tops = [6][3]u8{ .{ 48, 80, 200 }, .{ 216, 192, 64 }, .{ 64, 224, 224 }, .{ 144, 64, 208 }, .{ 255, 255, 0 }, .{ 128, 128, 128 } };
+const BlendReference = struct { blend_mode: TunicBlendMode, blended: [8][6][3]u8 };
+const blend_references = [_]BlendReference{
+    .{ .blend_mode = .multiply, .blended = .{
+        .{ .{ 10, 20, 36 }, .{ 44, 47, 12 }, .{ 13, 55, 41 }, .{ 30, 16, 38 }, .{ 52, 62, 0 }, .{ 26, 31, 23 } },
+        .{ .{ 29, 44, 93 }, .{ 128, 105, 30 }, .{ 38, 122, 104 }, .{ 85, 35, 96 }, .{ 151, 139, 0 }, .{ 76, 70, 59 } },
+        .{ .{ 26, 35, 56 }, .{ 117, 84, 18 }, .{ 35, 98, 63 }, .{ 78, 28, 58 }, .{ 138, 112, 0 }, .{ 69, 56, 36 } },
+        .{ .{ 20, 9, 25 }, .{ 90, 21, 8 }, .{ 27, 25, 28 }, .{ 60, 7, 26 }, .{ 106, 28, 0 }, .{ 53, 14, 16 } },
+        .{ .{ 6, 15, 75 }, .{ 27, 36, 24 }, .{ 8, 42, 84 }, .{ 18, 12, 78 }, .{ 32, 48, 0 }, .{ 16, 24, 48 } },
+        .{ .{ 45, 73, 25 }, .{ 203, 174, 8 }, .{ 60, 203, 28 }, .{ 135, 58, 26 }, .{ 240, 232, 0 }, .{ 120, 116, 16 } },
+        .{ .{ 3, 5, 13 }, .{ 14, 12, 4 }, .{ 4, 14, 14 }, .{ 9, 4, 13 }, .{ 16, 16, 0 }, .{ 8, 8, 8 } },
+        .{ .{ 36, 60, 150 }, .{ 162, 144, 48 }, .{ 48, 168, 168 }, .{ 108, 48, 156 }, .{ 192, 192, 0 }, .{ 96, 96, 96 } },
+    } },
+    .{ .blend_mode = .overlay, .blended = .{
+        .{ .{ 20, 39, 72 }, .{ 88, 93, 23 }, .{ 26, 109, 81 }, .{ 59, 31, 75 }, .{ 104, 124, 0 }, .{ 52, 62, 46 } },
+        .{ .{ 86, 96, 185 }, .{ 223, 197, 59 }, .{ 99, 226, 207 }, .{ 164, 81, 192 }, .{ 255, 255, 0 }, .{ 151, 139, 118 } },
+        .{ .{ 65, 70, 111 }, .{ 219, 168, 36 }, .{ 80, 196, 125 }, .{ 153, 56, 116 }, .{ 255, 224, 0 }, .{ 138, 112, 71 } },
+        .{ .{ 40, 18, 50 }, .{ 179, 42, 16 }, .{ 53, 49, 56 }, .{ 120, 14, 52 }, .{ 212, 56, 0 }, .{ 106, 28, 32 } },
+        .{ .{ 12, 30, 150 }, .{ 54, 72, 48 }, .{ 16, 84, 168 }, .{ 36, 24, 156 }, .{ 64, 96, 0 }, .{ 32, 48, 96 } },
+        .{ .{ 230, 223, 50 }, .{ 250, 243, 16 }, .{ 232, 249, 56 }, .{ 241, 220, 52 }, .{ 255, 255, 0 }, .{ 240, 232, 32 } },
+        .{ .{ 6, 10, 25 }, .{ 27, 24, 8 }, .{ 8, 28, 28 }, .{ 18, 8, 26 }, .{ 32, 32, 0 }, .{ 16, 16, 16 } },
+        .{ .{ 153, 168, 227 }, .{ 235, 223, 160 }, .{ 160, 239, 239 }, .{ 200, 160, 231 }, .{ 255, 255, 129 }, .{ 192, 192, 192 } },
+    } },
+    .{ .blend_mode = .hue, .blended = .{
+        .{ .{ 53, 57, 69 }, .{ 60, 58, 44 }, .{ 46, 62, 62 }, .{ 62, 53, 69 }, .{ 59, 59, 43 }, .{ 57, 57, 57 } },
+        .{ .{ 133, 140, 166 }, .{ 147, 142, 114 }, .{ 117, 150, 150 }, .{ 149, 131, 164 }, .{ 144, 144, 111 }, .{ 140, 140, 140 } },
+        .{ .{ 100, 114, 167 }, .{ 129, 118, 62 }, .{ 68, 135, 135 }, .{ 134, 97, 164 }, .{ 123, 123, 56 }, .{ 115, 115, 115 } },
+        .{ .{ 34, 50, 112 }, .{ 65, 55, 0 }, .{ 0, 74, 74 }, .{ 74, 30, 108 }, .{ 58, 58, 0 }, .{ 52, 52, 52 } },
+        .{ .{ 33, 47, 97 }, .{ 61, 51, 0 }, .{ 4, 68, 68 }, .{ 66, 31, 95 }, .{ 54, 54, 0 }, .{ 48, 48, 48 } },
+        .{ .{ 199, 211, 255 }, .{ 255, 222, 47 }, .{ 113, 255, 255 }, .{ 229, 196, 255 }, .{ 235, 235, 27 }, .{ 212, 212, 212 } },
+        .{ .{ 16, 16, 16 }, .{ 16, 16, 16 }, .{ 16, 16, 16 }, .{ 16, 16, 16 }, .{ 16, 16, 16 }, .{ 16, 16, 16 } },
+        .{ .{ 192, 192, 192 }, .{ 192, 192, 192 }, .{ 192, 192, 192 }, .{ 192, 192, 192 }, .{ 192, 192, 192 }, .{ 192, 192, 192 } },
+    } },
+};
+
+test "the tunic blend modes match the W3C spec's blends (Chrome's canvas as the reference)" {
+    for (blend_references) |reference| {
+        for (blend_reference_bases, reference.blended) |base, blended_row| {
+            for (blend_reference_tops, blended_row) |top, wanted| {
+                const base_unit = [3]f32{ unitOf(base[0]), unitOf(base[1]), unitOf(base[2]) };
+                const top_unit = [3]f32{ unitOf(top[0]), unitOf(top[1]), unitOf(top[2]) };
+                const recoloring = Recoloring{ .blend_mode = reference.blend_mode, .swatch = top_unit };
+                const blended = recoloring.blendedTexel(base_unit);
+                // the reference is 8-bit, so it may round the other way: within 1 of it
+                for (blended, wanted) |got, wanted_byte| {
+                    const difference = @as(i32, byteOf(got)) - @as(i32, wanted_byte);
+                    if (@abs(difference) > 1) {
+                        std.debug.print("{s}: base {any} top {any}: got {any}, Chrome {any}\n", .{ @tagName(reference.blend_mode), base, top, .{ byteOf(blended[0]), byteOf(blended[1]), byteOf(blended[2]) }, wanted });
+                        return error.TestUnexpectedResult;
+                    }
+                }
+            }
+        }
+    }
 }
 
 test "a halved picture keeps a see-through texel only where most of the 2x2 is" {

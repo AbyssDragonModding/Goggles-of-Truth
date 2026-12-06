@@ -84,13 +84,6 @@ pub const VanillaBase = struct {
         base.gpa.destroy(base);
     }
 
-    /// Whether the game has `relative_path` (as a file).
-    pub fn hasFile(base: *VanillaBase, relative_path: []const u8) bool {
-        base.read_lock.lockUncancelable(base.io);
-        defer base.read_lock.unlock(base.io);
-        return base.game.exists(relative_path) and !base.game.isDir(relative_path);
-    }
-
     /// Whether the game has a folder `relative_path` (to tell a mod's romfs folder when an archive has none named).
     pub fn hasFolder(base: *VanillaBase, relative_path: []const u8) bool {
         base.read_lock.lockUncancelable(base.io);

@@ -7,7 +7,9 @@
   Each color is a CosmeticColorOption row of its own, or a CosmeticColorSwatch inside a CosmeticColorRow (several
   colors side by side, randomized together), as settings/cosmetics.zig's color_option_specs (row_id) and
   color_row_specs say, with the same labels and tips (a unit test, src/ui/pagecheck.zig, checks them). The rows
-  are grouped under a heading per group (Navi, Tunics, HUD: each spec's `group`).
+  are grouped under a heading per group (Navi, Tunics, HUD: each spec's `group`). The Tunics heading has the
+  tunics' Blend Mode box: its items are settings/cosmetics.zig's tunic_blend_mode_labels, in order (pagecheck.zig
+  checks it).
 -->
 <VBox Name="cosmetics_page" Spacing="14" Slot.Auto="true">
 	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
@@ -25,6 +27,10 @@
 				<CosmeticColorSwatch Label="Enemy Glow" Tip="Navi's glow when she points out an enemy or Link targets one. It mixes with the game's own warning color, so bright colors show best." GameColor="#FF0707" PickerName="cosmetic_picker_navi_red_glow"/>
 			</CosmeticColorRow>
 			<Label Text="Tunics" TextSize="14" Class="Heading" Slot.Padding="0,10,0,0"/>
+			<HBox Spacing="10">
+				<Label Text="Blend Mode" TextSize="13" Slot.Auto="true" Slot.VAlign="Center" Tooltip="How the tunics take their colors, like a layer's blend mode in an image editor: the chosen color is laid over each tunic as a solid layer."/>
+				<ComboBox Name="cosmetic_tunic_blend_mode" OnChanged="cosmetic.tunic_blend_mode" Items="Multiply|Overlay|Hue" MinWidth="180" Slot.Auto="true" Slot.VAlign="Center" Tooltip="How the tunics take their colors, like a layer's blend mode in an image editor.&#10;Multiply: the tunic's own colors times the chosen color. Keeps the shading best; the tunic comes out darker than the swatch.&#10;Overlay: brighter and stronger, but some of the tunic's own color shows through.&#10;Hue: only the chosen color's hue, with the tunic's own shading and strength of color: soft colors, and grey parts stay grey.&#10;One mode for every tunic."/>
+			</HBox>
 			<CosmeticColorRow Label="Kokiri Tunic" Tip="The parts of Link's Kokiri Tunic, and what adult Link wears under it." RandomizeAction="cosmetic.randomize_row.kokiri_tunic" DefaultAction="cosmetic.default_row.kokiri_tunic">
 				<CosmeticColorSwatch Label="Leather" Tip="Link's green leather vest and his cap. As an adult, his whole Kokiri Tunic." GameColor="#687C5C" PickerName="cosmetic_picker_kokiri_tunic"/>
 				<CosmeticColorSwatch Label="Cloth" Tip="The plain green cloth of Link's Kokiri Tunic: his sleeves, his skirt and his cap, under the threading. Only Link's: Mido, Saria and the Kokiri beds keep theirs." GameColor="#7FA455" PickerName="cosmetic_picker_kokiri_tunic_cloth"/>

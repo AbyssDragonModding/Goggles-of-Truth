@@ -32,7 +32,7 @@
 //! PC ports (Longshot, Triforce), and it and its mods are unpacked into the port's own folder (the one holding the
 //! game program), not into the mods folder: mfplat.dll and hsml/ for HSML itself, mods/<Name>/hsml/<mod>.dll and
 //! mods/<Name>/mod.txt for a mod. The deploy copies a switched-on code mod's files there, by the same path
-//! (`deployCodeMods`; the port folders are found from the mods folder by `portFoldersFor`, the way the checklist
+//! (`deployCodeMods`; the port folders are found from the mods folder by `codeTargetsFor`, the way the checklist
 //! overlay's Install to game finds them). They are libraries, not game files: they are never compared with the game
 //! or merged, and when two code mods have the same file the higher one in the list wins. A file already there that
 //! the manager didn't put there (HSML unpacked by hand, say) is left alone, and only files recorded as

@@ -121,7 +121,7 @@ pub const StatusReporter = struct {
         self.report_phase(self.context, new_phase, line);
     }
 
-    /// updater.downloadAndInstall's lines ("Update: unpacking..."), as phases
+    /// updater.downloadAndInstallWithProgress's lines ("Update: unpacking..."), as phases
     fn updaterLine(context: ?*anyopaque, line: []const u8) void {
         const self: *const StatusReporter = @ptrCast(@alignCast(context orelse return));
         const text = if (std.mem.startsWith(u8, line, "Update: ")) line["Update: ".len..] else line;

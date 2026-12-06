@@ -70,7 +70,7 @@ struct NamedKey {
     int virtual_key;
 };
 const NamedKey hotkey_codes[] = {
-    {"Home", VK_HOME},   {"End", VK_END},     {"Insert", VK_INSERT}, {"Delete", VK_DELETE},
+    {"Home", VK_HOME},   {"End", VK_END},     {"Delete", VK_DELETE},
     {"Page Up", VK_PRIOR}, {"Page Down", VK_NEXT}, {"Pause", VK_PAUSE}, {"Scroll Lock", VK_SCROLL},
     {"F1", VK_F1},       {"F2", VK_F2},       {"F3", VK_F3},         {"F4", VK_F4},
     {"F5", VK_F5},       {"F6", VK_F6},       {"F7", VK_F7},         {"F8", VK_F8},

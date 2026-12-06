@@ -202,13 +202,8 @@ pub fn newerReleaseFromJson(allocator: Allocator, json: []const u8, current_vers
     return null;
 }
 
-/// Asks GitHub for the newest release: the one to install, or null when this program is the newest (or no ZIP is
-/// made for this system). Takes a few seconds; run it away from the window's thread.
-pub fn findNewerRelease(allocator: Allocator, io: Io) UpdateError!?Release {
-    return findReleaseNewerThan(allocator, io, version.version);
-}
-
-/// The same, against another version than this program's.
+/// Asks GitHub for the newest release: the one to install, or null when `current_version` is the newest (or no ZIP
+/// is made for this system). Takes a few seconds; run it away from the window's thread.
 pub fn findReleaseNewerThan(allocator: Allocator, io: Io, current_version: []const u8) UpdateError!?Release {
     const system_name = releaseSystemName() orelse return null;
     var body: Io.Writer.Allocating = .init(allocator);
@@ -252,12 +247,7 @@ const DownloadByteCounter = struct {
 };
 
 /// Downloads `release`'s ZIP and puts it in place of this program's files in `app_folder` (see the top of the file).
-/// `progress` gets a line per step. After it returns, `startProgram` starts the new program.
-pub fn downloadAndInstall(allocator: Allocator, io: Io, release: Release, app_folder: []const u8, progress: *const fn (context: ?*anyopaque, line: []const u8) void, context: ?*anyopaque) UpdateError!void {
-    return downloadAndInstallWithProgress(allocator, io, release, app_folder, progress, context, null);
-}
-
-/// `downloadAndInstall`, also telling `download_progress` how much of the ZIP has arrived.
+/// `progress` gets a line per step; `download_progress` is told how much of the ZIP has arrived.
 pub fn downloadAndInstallWithProgress(allocator: Allocator, io: Io, release: Release, app_folder: []const u8, progress: *const fn (context: ?*anyopaque, line: []const u8) void, context: ?*anyopaque, download_progress: ?DownloadProgress) UpdateError!void {
     var arena_state = std.heap.ArenaAllocator.init(allocator);
     defer arena_state.deinit();
@@ -370,7 +360,7 @@ fn deleteInstallJournal(allocator: Allocator, io: Io, app_folder: []const u8) vo
 
 /// Moves every entry `names` of `release_folder` into `app_folder`, the entry there renamed to <name>.old-update
 /// first. On a failure every name is put back as it was and the journal is deleted. On success the journal stays:
-/// `downloadAndInstall` deletes it once the programs are ready to start.
+/// `downloadAndInstallWithProgress` deletes it once the programs are ready to start.
 fn replaceProgramFiles(allocator: Allocator, io: Io, release_folder: []const u8, app_folder: []const u8, names: []const []const u8) UpdateError!void {
     const cwd = Io.Dir.cwd();
     try writeInstallJournal(allocator, io, app_folder, names);
@@ -498,12 +488,6 @@ pub fn windowStartCommand(allocator: Allocator, app_folder: []const u8) error{Ou
 /// command is the window itself, which keeps running).
 pub const window_start_command_waits: bool = host.host_system == .macos;
 
-/// The file `windowStartCommand` starts (the program, or the .app on macOS), to see whether it is there.
-pub fn windowProgramPath(allocator: Allocator, app_folder: []const u8) error{OutOfMemory}!?[]const u8 {
-    const command = (try windowStartCommand(allocator, app_folder)) orelse return null;
-    return command[command.len - 1];
-}
-
 /// Whether a file or folder is at `path`.
 pub fn pathIsThere(io: Io, path: []const u8) bool {
     return pathExists(io, path);
@@ -564,17 +548,6 @@ pub fn removeLeftovers(allocator: Allocator, io: Io, app_folder: []const u8) voi
         const path = std.fs.path.join(a, &.{ app_folder, name }) catch continue;
         cwd.deleteTree(io, path) catch {};
     }
-}
-
-/// Starts the program at `program_path` (the updated window), detached. The caller then closes itself.
-pub fn startProgram(io: Io, program_path: []const u8) UpdateError!void {
-    _ = std.process.spawn(io, .{
-        .argv = &.{program_path},
-        .cwd = .{ .path = std.fs.path.dirname(program_path) orelse "." },
-        .stdin = .ignore,
-        .stdout = .ignore,
-        .stderr = .ignore,
-    }) catch return error.InstallFailed;
 }
 
 test "a newer release is found for this system's ZIP" {

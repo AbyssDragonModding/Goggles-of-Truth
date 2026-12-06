@@ -1,7 +1,7 @@
 //! Skip Cutscenes (setting key skip_story_scenes; called Skip Story Scenes before 0.7.4; it took in Skip Area Intro
 //! Cutscenes in 0.8.0): the Temple of Time,
-//! Chamber of Sages, sage-awakening and Royal Family's Tomb scenes don't play (and Skip Area Intros
-//! for the intros whose arrival also advances a quest).
+//! Chamber of Sages, sage-awakening and Royal Family's Tomb scenes don't play (and the area intros
+//! whose arrival also advances a quest).
 //!
 //! Story scenes are not started by the place you are in but by a quest flow (DoorOfTime, AllSage, and the shared
 //! boss-reward flow Dm_SY_BancChange_EscapeDungeon), which plays them one after another with
@@ -129,7 +129,7 @@ pub const skips = [_]SkipList{
     .{ .flow = "SacredForestMeadow", .scenes = &.{"Dm_MelodyGet_Saria"}, .song_lessons = true },
 };
 
-/// Skip Area Intros, for the intros whose arrival entry also advances a quest or sets flags: the intro's transition
+/// Skip Cutscenes' area intros, for the intros whose arrival entry also advances a quest or sets flags: the intro's transition
 /// is replaced in its arrival flow like a story scene, so what follows it still runs; the area's name banner, which
 /// marks it visited, becomes its IsVisitLocation flag.
 pub const area_skips = [_]SkipList{
@@ -1189,7 +1189,7 @@ pub fn patchStandaloneSongScenes(world: *World, patches: *PatchSet, progress: *P
     }
 }
 
-/// Skip Area Intros for the intros area_skips and area_standalone list.
+/// Skip Cutscenes' area intros: the intros area_skips and area_standalone list.
 pub fn patchAreaIntros(world: *World, patches: *PatchSet, progress: *Progress) PatchError!void {
     try patchStoryScenes(world, patches, progress, &area_skips, "Skip Cutscenes (area intros)", true);
     const a = patches.allocator;

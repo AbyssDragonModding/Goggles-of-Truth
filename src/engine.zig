@@ -57,6 +57,7 @@ pub const hints = @import("generator/hints.zig");
 pub const teststart = @import("generator/teststart.zig");
 pub const testseed = @import("generator/testseed.zig");
 pub const filecache = @import("generator/filecache.zig");
+pub const tunic_preview = @import("generator/tunic_preview.zig");
 pub const compressor = @import("generator/compressor.zig");
 
 // ---- where the seeds go
@@ -132,6 +133,7 @@ test {
     _ = @import("generator/titlelogo.zig");
     _ = @import("generator/navi_colors.zig");
     _ = @import("generator/tunic_colors.zig");
+    _ = @import("generator/tunic_preview.zig");
     _ = @import("generator/hud_colors.zig");
     _ = @import("settings/cosmetics.zig");
     _ = @import("generator/enemies.zig");

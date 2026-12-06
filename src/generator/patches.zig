@@ -1451,8 +1451,8 @@ fn markPotHoldingRandomItem(a: Allocator, actor: *byml.Dict) PatchError!void {
 /// Shuffle Dampe's Dig Spots: each dig spot check's item, as the tour's flow edit hands it over
 /// (qol.dampePrizeAtShieldGrave); none when the setting is off.
 /// The spots bring nothing up out of the hole: the dig is the game's "nothing found" dig, then the item is handed over.
-/// Why: giving Dampe an actor in each spot's item's model to bring up (pickups.digSpotPrize, listed among the actors he
-/// holds by qol.dampeHeldPrizes) kept Dampe himself from appearing in the Graveyard at all, even with his AI left as
+/// Why: giving Dampe an actor in each spot's item's model to bring up (a copy of his Piece of Heart prize, listed among
+/// the actors he holds) kept Dampe himself from appearing in the Graveyard at all, even with his AI left as
 /// the game's (test reports 0.8.7: FIX087DAMPEHEART and DIAG087DAMPENOAI without him, FIX087DAMPEPOH with his held
 /// actors unchanged and him there). The Piece of Heart spot's prize still rises in its item's model (its own actor,
 /// dressed in place: writePatches).
@@ -1470,7 +1470,7 @@ fn dampeDigSpotGifts(a: Allocator, world: *World, plan: *fill.Plan, locs: []cons
         if (std.mem.startsWith(u8, actor, "Item_Dungeon_")) {
             return progress.fail(error.NotAsExpected, "{s} can't give {s}: it only counts inside its dungeon", .{ l.name, actor });
         }
-        gifts.append(a, .{ .soil = spot.soil, .dug_flag = spot.dug_flag, .actor = actor, .prize_actor = null }) catch return error.OutOfMemory;
+        gifts.append(a, .{ .soil = spot.soil, .dug_flag = spot.dug_flag, .actor = actor }) catch return error.OutOfMemory;
     }
     return gifts.items;
 }

@@ -109,23 +109,6 @@ pub const GameSave = struct {
     }
 };
 
-/// A progress.sav and when it was last written.
-pub const SaveFile = struct {
-    path: []const u8,
-    mtime: i96,
-};
-
-/// The progress.sav of seed `seed_name` written last, among the save folders of `target`, or null when there is
-/// none (the game hasn't saved yet). Allocated with `allocator`.
-pub fn newestProgressFile(allocator: Allocator, env: *const Env, target: saves.Target, seed_name: []const u8) error{OutOfMemory}!?SaveFile {
-    var newest: ?SaveFile = null;
-    for (try progressFilePaths(allocator, env, target, seed_name)) |path| {
-        const written = env.fs.mtime(path) orelse continue;
-        if (newest == null or written > newest.?.mtime) newest = .{ .path = path, .mtime = written };
-    }
-    return newest;
-}
-
 /// Every slot's progress.sav of seed `seed_name` among the save folders of `target` (also ones not written yet).
 /// Allocated with `allocator`.
 pub fn progressFilePaths(allocator: Allocator, env: *const Env, target: saves.Target, seed_name: []const u8) error{OutOfMemory}![]const []const u8 {

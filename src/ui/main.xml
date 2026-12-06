@@ -25,7 +25,7 @@
 			<Button Name="generate" Text="  Generate Mod  " Style="Primary" OnClicked="rando.generate" Slot.Auto="true" Slot.VAlign="Center"/>
 		</HBox>
 		<TabView Name="tabs" Slot.Fill="1" Slot.Padding="18,0,18,0">
-			<!--@@page rom_options@@-->
+			<!--@@page general_settings@@-->
 			<!--@@page world@@-->
 			<!--@@page items@@-->
 			<!--@@page dungeon_items@@-->

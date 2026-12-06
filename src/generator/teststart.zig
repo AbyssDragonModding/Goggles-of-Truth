@@ -788,7 +788,7 @@ pub const Catalog = struct {
     cutscenes: []const EventRow,
     locations: []const []const u8,
     items: []const Item,
-    /// sorted by name (flagNames)
+    /// sorted by name (settableFlags)
     flags: []const Flag,
 };
 

@@ -12,7 +12,24 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 Same placement version as 0.8.8: your seeds and saves keep working.
 
+### Fixed
+- **Triforce: Auto Detect finds the game again after Triforce updates it.** Once the Triforce launcher had updated
+  your game (to v0.9.1 or v0.9.2), Auto Detect stopped finding it unless it was in the default Games folder, so you
+  had to pick its mods folder with Browse. It now finds the game wherever you built it. Tested on a real Triforce
+  v0.9.2 install; nothing in the game itself changed.
+
 ### Changed
+- **Cosmetics: tunic Blend Mode.** A new Blend Mode box under Tunics picks how the tunics take their colors, like a
+  layer's blend mode in an image editor: Multiply (the default: keeps the shading best, a bit darker than the
+  swatch), Overlay (brighter, with some of the tunic's own color showing through) or Hue (soft colors; grey parts
+  stay grey). Tunic colors look different from 0.8.8's: use Rebuild Seed to update a seed's tunics. Not tested
+  in-game yet.
+- **Cosmetics: hearts and magic now blend like an image editor's Overlay.** The hearts' and magic meter's own
+  color now shows through the chosen color (a blue over the red hearts gives a rose red). Use Rebuild
+  Seed to update a seed. Not tested in-game yet.
+- **Cosmetics: tunic preview.** Rest the cursor on a tunic's color for a moment to see the part of the tunic that
+  color changes, with your colors and Blend Mode. While you choose that color, the preview sits beside the color
+  picker and changes as you do. The preview needs your game chosen on the General Settings tab.
 - **Your first seed is made much faster.** With the title screen's subtitle on (the default), the first seed you
   made took several seconds longer than the ones after it. Now it takes about a third of the time. Your next seed after
   updating is a little slower, once, while the randomizer saves its files again. Seeds play the same.

@@ -14,6 +14,11 @@
 //!   tab <page widget name>                      opens the tab of that page ("mm_page": the Mod Manager)
 //!   click <widget> [row N | dialog | chooser_row N]  a left click in the widget's middle
 //!   right_click <widget> [row N]                a right click (a mod row's menu)
+//!   hover <widget>                              moves the mouse onto the widget's middle and leaves it there (a
+//!                                               tooltip, a tunic preview: `wait` for it after)
+//!   click_popup <N> <x> <y>                     a left click in the window's Nth open popup (0: the bottom one), at
+//!                                               x and y as fractions of its width and height (0.5 0.5: its middle;
+//!                                               a color picker's popup has no named widgets)
 //!   menu <item text>                            clicks that item of the menu open now
 //!   drag row N to row M                         drags mod row N by its grip onto row M's place
 //!   type <text>                                 types into the widget that has the keyboard (select_all first)
@@ -182,6 +187,31 @@ fn runStep(app: *App, runner: *Runner, line: []const u8) StepError!void {
         const target = try parseTarget(rest);
         const widget = try findWidget(app, target.name, target.place);
         try queueClick(runner, widget, if (std.mem.eql(u8, command, "click")) .left else .right);
+        return record(runner, true, "{s}", .{line});
+    }
+    if (std.mem.eql(u8, command, "hover")) {
+        const target = try parseTarget(rest);
+        const widget = try findWidget(app, target.name, target.place);
+        const middle = middleOf(widget);
+        const rect = widget.getRect();
+        // from just beside the widget, as with a real mouse, so it sees the pointer arrive
+        try runner.mouse_steps.append(runner.gpa, .{ .move = .{ .x = rect.x - 4, .y = middle.y } });
+        try runner.mouse_steps.append(runner.gpa, .{ .move = .{ .x = middle.x, .y = middle.y } });
+        return record(runner, true, "{s}", .{line});
+    }
+    if (std.mem.eql(u8, command, "click_popup")) {
+        const popup_index = std.fmt.parseInt(i32, words.next() orelse return error.BadStep, 10) catch return error.BadStep;
+        const fraction_x = std.fmt.parseFloat(f32, words.next() orelse return error.BadStep) catch return error.BadStep;
+        const fraction_y = std.fmt.parseFloat(f32, words.next() orelse return error.BadStep) catch return error.BadStep;
+        const popup = app.window.getPopup(popup_index) orelse return error.WidgetNotFound;
+        const rect = popup.getRect();
+        const point_x = rect.x + rect.width * fraction_x;
+        const point_y = rect.y + rect.height * fraction_y;
+        try runner.mouse_steps.append(runner.gpa, .{ .move = .{ .x = point_x, .y = point_y } });
+        try runner.mouse_steps.append(runner.gpa, .{ .move = .{ .x = point_x, .y = point_y } });
+        try runner.mouse_steps.append(runner.gpa, .{ .press = .left });
+        try runner.mouse_steps.append(runner.gpa, .{ .release = .left });
+        runner.wait_ticks = 3;
         return record(runner, true, "{s}", .{line});
     }
     if (std.mem.eql(u8, command, "menu")) {

@@ -7,7 +7,7 @@
 //
 // What it can't do (Wayland has no grabs): the game gets every click and key as well. While the overlay shows, a click
 // on an overlay window also reaches the game, and the two show/hide keys are also seen by the game (choose keys the
-// game doesn't use, such as Home or Insert). Stopping that would mean intercepting the game's own libwayland calls.
+// game doesn't use, such as Home or F9). Stopping that would mean intercepting the game's own libwayland calls.
 //
 // Threading: events are dispatched only from overlay_wayland_poll, on the render thread, with
 // wl_display_dispatch_queue_pending. It never reads the socket itself (a read could wait on the game's own event

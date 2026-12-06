@@ -1913,10 +1913,6 @@ pub const Filler = struct {
         cands.appendSlice(self.allocator, kept.items) catch return error.OutOfMemory;
     }
 
-    fn isProgressionItem(item: ItemId) bool {
-        return logic.isProgression(item);
-    }
-
     pub fn run(self: *Self) FillError!void {
         const plan = self.plan;
         const a = self.allocator;

@@ -127,10 +127,6 @@ pub const Buffer = struct {
         try self.append(&raw);
     }
 
-    pub fn appendI32(self: *Self, value: i32) error{OutOfMemory}!void {
-        try self.appendU32(@bitCast(value));
-    }
-
     pub fn appendU64(self: *Self, value: u64) error{OutOfMemory}!void {
         var raw: [8]u8 = undefined;
         std.mem.writeInt(u64, &raw, value, .little);

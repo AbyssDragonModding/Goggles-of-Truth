@@ -89,4 +89,20 @@
 			<Label Text="{Label}" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
 		</HBox>
 	</Widget>
+	<!-- The tunic preview (src/ui/CosmeticsTab.zig, generator/tunic_preview.zig): the texture a tunic color changes,
+	     with the chosen colors blended in by the Blend Mode. Shown under a tunic's color swatch once the cursor has
+	     rested on it for a second (in place of the swatch's tooltip), and beside the color picker while that color is
+	     being chosen, following it live. The title names the tunic, the part and the Blend Mode; the swatch's tip; the
+	     texture; a status line that says when the textures are still loading or can't be read. Made once while the
+	     window runs. -->
+	<Widget Name="TunicPreviewPopup">
+		<Border Class="PickerPopup" BorderWidth="1" CornerRadius="8" Padding="12,10,12,12" Shadow="16,0,6">
+			<VBox Spacing="8">
+				<Label Name="tunic_preview_title" Text="" TextSize="14" Class="Heading"/>
+				<Label Name="tunic_preview_tip" Text="" TextSize="13" Class="Muted" Wrap="true" MaxWidth="256"/>
+				<Image Name="tunic_preview_image" Width="256" Height="256" Stretch="Fit"/>
+				<Label Name="tunic_preview_status" Text="" TextSize="12" Class="Muted" Wrap="true" MaxWidth="256"/>
+			</VBox>
+		</Border>
+	</Widget>
 </Widgets>
