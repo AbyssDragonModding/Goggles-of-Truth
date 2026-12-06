@@ -149,7 +149,8 @@ pub fn patchTitleSubtitle(world: *World, patches: *patchset.PatchSet, cache: ?*f
 /// Raised whenever the drawing changes in a way the key's other parts don't show (how drawSubtitle or
 /// astc.solidBlock lay out the blocks, which texture is drawn into, the picture checks): old finished archives are
 /// then never reused.
-const finished_archive_version = "1";
+/// ("2": the 244 MB Common archive is compressed on zstd's worker threads, zstd.large_file_size.)
+const finished_archive_version = "2";
 
 /// Everything that decides a finished archive's bytes (finishedArchiveKey).
 pub const FinishedArchiveInputs = struct {

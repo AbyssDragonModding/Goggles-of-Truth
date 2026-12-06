@@ -8,6 +8,16 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.8.9 - 2026-12-05
+
+Same placement version as 0.8.8: your seeds and saves keep working.
+
+### Changed
+- **Your first seed is made much faster.** With the title screen's subtitle on (the default), the first seed you
+  made took several seconds longer than the ones after it. Now it takes about a third of the time. Your next seed after
+  updating is a little slower, once, while the randomizer saves its files again. Seeds play the same.
+
+
 ## 0.8.8 - 2026-12-03
 
 New placement version: a 0.8.7 seed made again with this version places its items differently, so start a new
