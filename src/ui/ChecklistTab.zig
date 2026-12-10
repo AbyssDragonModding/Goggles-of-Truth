@@ -128,6 +128,9 @@ area_filter: std.ArrayList(u8) = .empty,
 /// Track save: which of the game's saves were read and when they were written; timer ticks since the last look
 save_watcher: engine.gamesave.SaveWatcher,
 save_ticks: u32 = 0,
+/// Hardcore's Death Erases the Save for an emulator (Fritchii and the like), which the in-game overlay can't be put
+/// into: the window keeps the run's start and puts the saves back after a death, while it is open
+death_watcher: engine.hardcoresaves.DeathWatcher = .{},
 /// looks since the tab was made (for the retry of a seed that couldn't be loaded)
 save_looks: u32 = 0,
 /// a save couldn't be read: the seed line says so until a save is read again
@@ -313,6 +316,7 @@ pub fn update(app: *App, message: Message) void {
                 if (self.progress_write_failed) self.saveProgress(app);
                 self.followProgressWrittenByOverlay(app);
                 self.followGameSave(app, false);
+                self.followHardcoreDeathOnEmulator(app);
             }
             if (!self.notes_unsaved) return;
             self.notes_quiet_ticks += 1;
@@ -708,6 +712,31 @@ fn saveProgress(self: *ChecklistTab, app: *App) void {
         app.writeFmt("Checklist: couldn't save {s} in {s} ({s}).", .{ seedchecklist.progress_file_name, checklist.seed_folder, @errorName(err) });
         app.reportError("Couldn't save the checklist", context);
     };
+}
+
+/// Hardcore's Death Erases the Save on an emulator (engine.hardcoresaves): when the seed switched on was made with it,
+/// keeps the start of its run and puts its saves back to it after a death. Only for an emulator's mods folder: in
+/// Longshot and Triforce the in-game overlay does it (both at once could copy the same files at the same moment).
+/// Done whether Track save is on or not; what fails is tried again at the next look.
+fn followHardcoreDeathOnEmulator(self: *ChecklistTab, app: *App) void {
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const out = std.mem.trim(u8, app.out_path, " \t");
+    if (out.len == 0) return;
+    const target = (engine.saves.targetFor(s, &app.env, out) catch null) orelse return;
+    if (target.kind != .emulator) return;
+    const seed_folder = activeSeedFolder(app, s) orelse return;
+    const now = std.Io.Timestamp.now(app.env.fs.io, .real).nanoseconds;
+    const result = self.death_watcher.look(s, &app.env, target, seed_folder, now) catch |err| {
+        app.logError(engine.ErrorContext.make(err, "Hardcore: Death Erases the Save", @src()).withDetail(seed_folder));
+        return;
+    };
+    const seed_name = engine.fs.basename(seed_folder);
+    if (result.snapshots_taken > 0) app.writeFmt("Hardcore: the start of {s}'s run is kept. If Link dies, every save of this seed goes back to it.", .{seed_name});
+    if (result.replaced_files > 0) app.writeFmt("Hardcore: Link died. Every save of {s} is back at the start of the run ({d} files).", .{ seed_name, result.replaced_files });
+    if (result.deleted_files > 0) app.writeFmt("Hardcore: Link died. {d} save files of {s} were deleted (no start of the run was kept).", .{ result.deleted_files, seed_name });
+    if (result.failed_files > 0) app.writeFmt("Hardcore: {d} save files of {s} couldn't be put back yet; trying again.", .{ result.failed_files, seed_name });
 }
 
 /// The folder of the seed switched on in the output folder (the newest, if somehow more than one is), or null.

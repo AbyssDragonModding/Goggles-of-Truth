@@ -1,0 +1,33 @@
+# 0.8.9 feature: Hardcore. Start With One Heart, Scarce Heart Drops and Death Erases the Save.
+# Start: child Link in Hyrule Field by the Castle Town drawbridge at night (Stalchildren), with the Kokiri Sword,
+# the Deku Shield, the Fairy Slingshot and an Empty Bottle.
+#
+# The in-game overlay (Install to game) must be installed before the new file is started: it keeps the start of the
+# run (the first autosave) and puts the saves back to it on a death.
+# Check:
+# 1. Link has one heart (one heart container) on the new file. Right after the first autosave, overlay_log.txt says
+#    "the start of ...'s run kept".
+# 2. Make a manual save, then go through a few loading zones (Market and back) so several slots have saves. Spend
+#    some rupees or pick something up, so the run differs from its start.
+# 3. Cut grass and beat Stalchildren for a while: recovery hearts drop much less often than usual.
+# 4. Catch a fairy in the bottle (or don't), then die: the fairy does NOT revive Link.
+# 5. Continue and Quit both go to the title screen (overlay_log.txt: "save files ... put back to the start").
+# 6. Continue / load any save of this seed (autosave or your manual one): Link is back at the start of the run (the
+#    start spot, starting items, one heart, nothing from step 2). If the menu shows old times or places, load anyway.
+name = "FEAT089SNAPSHOT"
+seed = "FEAT089SN1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_one_heart_start = true
+hardcore_scarce_heart_drops = true
+hardcore_delete_save_on_death = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 21
+items = ["Kokiri Sword", "Deku Shield", "Fairy Slingshot", "Empty Bottle"]

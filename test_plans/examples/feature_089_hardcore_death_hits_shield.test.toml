@@ -1,0 +1,35 @@
+# 0.8.9 feature: Hardcore. Death Erases the Save, with Every Hit Costs a Heart Container and Shield Blocks Take Half
+# Damage. Start: child Link in Hyrule Field by the Castle Town drawbridge at night (Stalchildren), with the Kokiri
+# Sword, the Deku Shield and an Empty Bottle, three hearts.
+#
+# The in-game overlay (Install to game) must be installed before the new file is started: it keeps the start of the
+# run (the first autosave) and puts the saves back to it on a death. Its log is overlay_log.txt in the overlay folder.
+# Check:
+# 1. New file, three hearts. After the first autosave, a message at the top of the game says the start of the run is
+#    kept (overlay_log.txt too).
+# 2. Block a Stalchild twice: the full heart empties and its container goes (two hearts left, both full).
+# 3. Take a hit without the shield: another container goes.
+# 4. Make a manual save, go to the Market and back (more autosaves), and pick up some rupees so the run differs from
+#    its start.
+# 5. Catch a fairy in the bottle (or don't), then die: the fairy does NOT revive Link. Continue and Quit both go to
+#    the title screen; a message at the top says every save is back at the start of the run.
+# 6. Continue, or load any save of this seed: Link is back at the start (start spot, three hearts, no rupees).
+# 7. Die again in the same game, and again after restarting the game: each time the saves go back to the start, and a
+#    plain game start (no death) leaves them alone.
+name = "FEAT089HARDCOMBO"
+seed = "FEAT089HC1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_lose_container_per_hit = true
+hardcore_shield_blocks_half_damage = true
+hardcore_delete_save_on_death = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 21
+items = ["Kokiri Sword", "Deku Shield", "Empty Bottle"]

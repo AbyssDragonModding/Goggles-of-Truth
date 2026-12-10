@@ -33,7 +33,7 @@ pub const PageDefinition = struct {
 
 /// Every page of the window, in tab order.
 pub const page_definitions = [_]PageDefinition{
-    .{ .marker_name = "rom_options", .xml = @embedFile("pages/rom_options.xml") },
+    .{ .marker_name = "general_settings", .xml = @embedFile("pages/general_settings.xml") },
     .{ .marker_name = "world", .xml = @embedFile("pages/world.xml") },
     .{ .marker_name = "items", .xml = @embedFile("pages/items.xml") },
     .{ .marker_name = "dungeon_items", .xml = @embedFile("pages/dungeon_items.xml") },

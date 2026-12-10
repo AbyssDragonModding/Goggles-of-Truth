@@ -80,6 +80,11 @@ pub const Key = enum {
     bunny_hood_speed_boost,
     anju_one_cucco,
     big_poe_one,
+    hardcore_one_heart_start,
+    hardcore_scarce_heart_drops,
+    hardcore_lose_container_per_hit,
+    hardcore_shield_blocks_half_damage,
+    hardcore_delete_save_on_death,
     excluded_locations,
     item_restrictions,
     title_subtitle,
@@ -1284,6 +1289,73 @@ pub const specs = [_]Spec{
         ,
     },
     .{
+        .key = .hardcore_one_heart_start,
+        .tab = "Quality of Life",
+        .group = "Hardcore",
+        .label = "Start With One Heart",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\A new game starts with a single heart container instead of three, even when the Starting Inventory
+            \\has Heart Containers or Pieces of Heart: those are left in the world to be found instead. Hearts
+            \\found add as usual. The logic doesn't count hearts, so the seed is still beatable.
+        ,
+    },
+    .{
+        .key = .hardcore_scarce_heart_drops,
+        .tab = "Quality of Life",
+        .group = "Hardcore",
+        .label = "Scarce Heart Drops",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\Recovery hearts from enemies, grass, pots, crates, rocks and trees drop about one tenth as often,
+            \\also while Link's life is low (when the game normally drops more of them).
+            \\Fairies, potions, fairy fountains and the hearts placed in the world still heal as usual.
+        ,
+    },
+    .{
+        .key = .hardcore_lose_container_per_hit,
+        .tab = "Quality of Life",
+        .group = "Hardcore",
+        .label = "Every Hit Costs a Heart Container",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\Every hit that hurts Link also takes away one heart container for good. A hit with only one
+            \\heart container left is the end: Link dies.
+        ,
+        .changes_game_code = true,
+    },
+    .{
+        .key = .hardcore_shield_blocks_half_damage,
+        .tab = "Quality of Life",
+        .group = "Hardcore",
+        .label = "Shield Blocks Take Half Damage",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\Blocking an attack with the shield no longer keeps Link safe: each blocked hit costs half a heart.
+            \\With Every Hit Costs a Heart Container on too, a heart that blocks empty is a heart container lost.
+        ,
+        .changes_game_code = true,
+    },
+    .{
+        .key = .hardcore_delete_save_on_death,
+        .tab = "Quality of Life",
+        .group = "Hardcore",
+        .label = "Death Erases the Save",
+        .kind = .boolean,
+        .default = .{ .boolean = false },
+        .tip =
+            \\When Link dies the run is over: the game goes back to the title screen and every save of the seed,
+            \\autosaves and your own, is put back to the start of the run (its first save, with the starting items).
+            \\A fairy in a bottle does NOT revive Link with this on.
+            \\Longshot and Triforce: the in-game overlay handles the saves, so install it (Install to game) before you start.
+            \\An emulator (like Fritchii): this window handles them, so keep it open while you play.
+        ,
+    },
+    .{
         .key = .excluded_locations,
         .tab = "Exclusions",
         .group = "Excluded",
@@ -1411,6 +1483,11 @@ pub const presets = [_]Preset{
             .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
+            .{ .key = .hardcore_one_heart_start, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_scarce_heart_drops, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_lose_container_per_hit, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_shield_blocks_half_damage, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_delete_save_on_death, .value = .{ .boolean = false } },
         },
     },
     .{
@@ -1494,6 +1571,11 @@ pub const presets = [_]Preset{
             .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
+            .{ .key = .hardcore_one_heart_start, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_scarce_heart_drops, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_lose_container_per_hit, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_shield_blocks_half_damage, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_delete_save_on_death, .value = .{ .boolean = false } },
         },
     },
     .{
@@ -1581,6 +1663,11 @@ pub const presets = [_]Preset{
             .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = false } },
             .{ .key = .big_poe_one, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_one_heart_start, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_scarce_heart_drops, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_lose_container_per_hit, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_shield_blocks_half_damage, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_delete_save_on_death, .value = .{ .boolean = false } },
         },
     },
     .{
@@ -1664,6 +1751,11 @@ pub const presets = [_]Preset{
             .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = false } },
             .{ .key = .big_poe_one, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_one_heart_start, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_scarce_heart_drops, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_lose_container_per_hit, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_shield_blocks_half_damage, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_delete_save_on_death, .value = .{ .boolean = false } },
         },
     },
     .{
@@ -1749,6 +1841,11 @@ pub const presets = [_]Preset{
             .{ .key = .bunny_hood_speed_boost, .value = .{ .choice = "off" } },
             .{ .key = .anju_one_cucco, .value = .{ .boolean = true } },
             .{ .key = .big_poe_one, .value = .{ .boolean = true } },
+            .{ .key = .hardcore_one_heart_start, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_scarce_heart_drops, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_lose_container_per_hit, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_shield_blocks_half_damage, .value = .{ .boolean = false } },
+            .{ .key = .hardcore_delete_save_on_death, .value = .{ .boolean = false } },
         },
     },
 };

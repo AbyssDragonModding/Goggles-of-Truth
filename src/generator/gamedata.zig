@@ -12,6 +12,7 @@ const world_mod = @import("../game/world.zig");
 const logic = @import("../logic/logic.zig");
 const patchset = @import("patchset.zig");
 const great_fairy_rewards = @import("great_fairy_rewards.zig");
+const hardcore = @import("hardcore.zig");
 const Progress = @import("../core/Progress.zig");
 const Allocator = std.mem.Allocator;
 const Settings = settings_mod.Settings;
@@ -314,6 +315,21 @@ pub const GameDataPatcher = struct {
 
     pub fn setInt(self: *Self, name: []const u8, value: i64) PatchError!bool {
         const row = self.get(name, .Int) orelse return false;
+        return self.setIntRowDefault(row, value);
+    }
+
+    /// Like setInt, for an Int entry known only by its hash (the save data names some entries by hash alone, such
+    /// as Link's max life, hardcore.max_life_flag_hash). False, with a warning, when there is no such Int entry.
+    pub fn setIntByHash(self: *Self, flag_hash: u64, value: i64) PatchError!bool {
+        const hit = self.index.get(flag_hash);
+        if (hit == null or hit.?.kind != .Int) {
+            self.progress.log("warning: save entry 0x{x:0>8} not found as Int; skipped", .{flag_hash});
+            return false;
+        }
+        return self.setIntRowDefault(hit.?.row, value);
+    }
+
+    fn setIntRowDefault(self: *Self, row: *byml.Dict, value: i64) PatchError!bool {
         const current = row.get("DefaultValue") orelse byml.Value{ .int = 0 };
         if ((current.asInt() orelse 0) != value) {
             try row.put(self.allocator, "DefaultValue", current.sameIntType(value));
@@ -534,6 +550,36 @@ pub const GameDataPatcher = struct {
         const meta = self.root.getDict("MetaData") orelse return error.InvalidData;
         try growIndexed(meta, "SaveDataSize", file, 8);
         try growIndexed(meta, "SaveDataOffsetPos", file, 8);
+        try growScalar(self.allocator, meta, "AllDataSaveSize", 8);
+        try growScalar(self.allocator, meta, "AllDataSaveOffset", 8);
+        self.changed += 1;
+        return true;
+    }
+
+    /// Adds saved Int flag `name` (default 0) to save file `save_file_index` (MetaData.SaveDirectory: 0 the slot's
+    /// progress.sav, 1 the account's option.sav), shaped like that file's first Int. False when it's already there.
+    pub fn addSavedIntInFile(self: *Self, name: []const u8, save_file_index: usize) PatchError!bool {
+        const flag_hash = mm3(name);
+        if (self.index.contains(flag_hash)) return false;
+        const data = self.root.getDict("Data") orelse return error.InvalidData;
+        const rows = data.getArray("Int") orelse return error.InvalidData;
+        const int_template: *byml.Dict = blk: {
+            for (rows.items.items) |candidate| {
+                const row = candidate.asDict() orelse continue;
+                if ((row.getInt("SaveFileIndex") orelse -1) == @as(i128, save_file_index)) break :blk row;
+            }
+            return error.NotAsExpected;
+        };
+        const row = (try (byml.Value{ .dict = int_template }).clone(self.allocator)).dict;
+        try row.put(self.allocator, "Hash", (int_template.get("Hash") orelse byml.Value{ .uint = 0 }).sameIntType(flag_hash));
+        try row.put(self.allocator, "DefaultValue", (int_template.get("DefaultValue") orelse byml.Value{ .int = 0 }).sameIntType(0));
+        try rows.append(self.allocator, .{ .dict = row });
+        self.index.put(flag_hash, Row{ .kind = .Int, .kind_name = "Int", .row = row }) catch return error.OutOfMemory;
+
+        // one more (hash, value) pair in that file, as addSavedBool
+        const meta = self.root.getDict("MetaData") orelse return error.InvalidData;
+        try growIndexed(meta, "SaveDataSize", save_file_index, 8);
+        try growIndexed(meta, "SaveDataOffsetPos", save_file_index, 8);
         try growScalar(self.allocator, meta, "AllDataSaveSize", 8);
         try growScalar(self.allocator, meta, "AllDataSaveOffset", 8);
         self.changed += 1;
@@ -865,8 +911,9 @@ pub const PotKeyResets = struct {
 };
 
 /// Potsanity: the save keys (Bool64bitKey, placement hashes) of the pots holding items, in one pass over the save data:
-/// - `permanent_keys` (an item lying in its pot's place) stay set for good once set: the resetting bit is cleared, as
-///   a rupee's, so the item stays gone once taken;
+/// - `permanent_keys` (an item lying in its pot's place) stay set for good once set: the resetting bit is cleared and
+///   the key leaves its area's reset group (area_reset_group_field), so its row is a rupee's and the item stays gone
+///   once taken;
 /// - `area_entry_keys` (a pot holding junk or waiting for its item to be owned) reset each time their area is entered
 ///   again, as an enemy's: the supply reset bit is swapped for the enemies' one. Why: a pot thrown into water, lava or
 ///   off the map took its item with it, and the supply reset brings pots back only much later; such a pot now comes
@@ -879,18 +926,28 @@ pub fn changePotKeyResets(world: *world_mod.World, patches: *patchset.PatchSet, 
     var gd = try GameDataPatcher.init(a, rel, original.data, original.dictionary, progress);
     var counts = PotKeyResets{};
     for (permanent_keys) |key| {
-        if (try changeSupplyObjectKeyReset(&gd, key, permanentResetOf, progress)) counts.made_permanent += 1;
+        if (try changeSupplyObjectKeyReset(&gd, key, permanentResetOf, .leave_area_reset_group, progress)) counts.made_permanent += 1;
     }
     for (area_entry_keys) |key| {
-        if (try changeSupplyObjectKeyReset(&gd, key, areaEntryResetOf, progress)) counts.made_area_entry += 1;
+        if (try changeSupplyObjectKeyReset(&gd, key, areaEntryResetOf, .stay_in_area_reset_group, progress)) counts.made_area_entry += 1;
     }
     try gd.finish(patches);
     return counts;
 }
 
-/// Gives save key `key` the ResetTypeValue `newValue` makes of its own, when it has the supply reset bit. Whether it
-/// was changed.
-fn changeSupplyObjectKeyReset(gd: *GameDataPatcher, key: u64, comptime newValue: fn (i128) i128, progress: *Progress) PatchError!bool {
+/// The save data row's field naming the area reset group a supply object's key is in (Bool64bitKey ExtraByte: 23 for
+/// the child Castle Town, 22 for the adult one...). Every pot, crate and grass key has one; nothing that stays gone for
+/// good does (chests, rupees, Gold Skulltulas, freestanding Pieces of Heart). The game clears a whole group's keys at
+/// once, whatever their ResetTypeValue: 0.8.9 test FIX089MKTTOKEN, a save had every child Castle Town pot, crate and
+/// pot reset key cleared together, the token spots' (made 24) with them, and only the keys without a group kept.
+const area_reset_group_field = "ExtraByte";
+
+/// Whether a changed supply object key stays in its area's reset group (area_reset_group_field).
+const AreaResetGroup = enum { stay_in_area_reset_group, leave_area_reset_group };
+
+/// Gives save key `key` the ResetTypeValue `newValue` makes of its own, when it has the supply reset bit, and takes it
+/// out of its area's reset group when asked. Whether it was changed.
+fn changeSupplyObjectKeyReset(gd: *GameDataPatcher, key: u64, comptime newValue: fn (i128) i128, area_reset_group: AreaResetGroup, progress: *Progress) PatchError!bool {
     const hit = gd.index.get(key) orelse {
         progress.log("warning: the save data has no key {d}; that pot keeps the game's own coming back", .{key});
         return false;
@@ -900,6 +957,7 @@ fn changeSupplyObjectKeyReset(gd: *GameDataPatcher, key: u64, comptime newValue:
     const value = reset.asInt() orelse return false;
     if (value & object_key_resets_bit == 0) return false;
     try hit.row.put(gd.allocator, "ResetTypeValue", reset.sameIntType(newValue(value)));
+    if (area_reset_group == .leave_area_reset_group) _ = hit.row.remove(area_reset_group_field);
     gd.changed += 1;
     return true;
 }
@@ -1209,6 +1267,19 @@ pub fn apply(allocator: Allocator, world: *world_mod.World, patches: *patchset.P
             .item => _ = try gd.grantItem(c.flag),
             .new_exp => ok = (try gd.addBoolExpAny(c.flag, c.flags)) or gd.hasFlag(c.flag),
         }
+    }
+    // Hardcore: Start With One Heart. Both the life and the max life a new save starts with (hardcore.zig says which
+    // entries); a test plan's own flags above may still set the life
+    if (st.flag(.hardcore_one_heart_start)) {
+        const max_life_set = try gd.setIntByHash(hardcore.max_life_flag_hash, hardcore.one_heart_start_life);
+        const life_set = try gd.setInt(hardcore.current_life_flag, hardcore.one_heart_start_life);
+        if (!max_life_set or !life_set) return progress.fail(error.NotAsExpected, "Start With One Heart: the save data's life entries aren't as expected", .{});
+    }
+    // Hardcore: Death Erases the Save marks a dead save with a saved flag of its own (hardcore.zig)
+    if (st.flag(.hardcore_delete_save_on_death)) {
+        if (!try gd.addSavedBool(hardcore.save_is_dead_flag, false, null)) return progress.fail(error.NotAsExpected, "the save data already has {s}", .{hardcore.save_is_dead_flag});
+        // and counts the deaths in the account's option.sav, the file the game writes on the way to the title screen
+        if (!try gd.addSavedIntInFile(hardcore.death_count_flag, hardcore.death_count_save_file_index)) return progress.fail(error.NotAsExpected, "the save data already has {s}", .{hardcore.death_count_flag});
     }
     if (!st.is(.rainbow_bridge, "vanilla")) {
         if (!try gd.rainbowBridge(BridgeNeeds.of(st.choice(.rainbow_bridge), st.int(.bridge_medallions), st.int(.bridge_tokens)))) ok = false;

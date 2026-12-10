@@ -92,8 +92,12 @@ pub const ColorOptionKey = enum {
 
 /// Keys of options that no longer exist, skipped without a warning when a [cosmetics] table still has them. Before
 /// 0.8.8 shipped, Navi's colors were four glow-effect options; the game turned out to take her color from her
-/// model's material animation instead (generator/navi_colors.zig), so they were replaced by the two above.
-const retired_option_keys = [_][]const u8{ "navi_idle_inner", "navi_idle_outer", "navi_target_inner", "navi_target_outer" };
+/// model's material animation instead (generator/navi_colors.zig), so they were replaced by the two above. The
+/// tunic_*_tint keys were Debug builds' testing switches for the tunic blend, replaced by `tunic_blend_mode_key`.
+const retired_option_keys = [_][]const u8{
+    "navi_idle_inner",    "navi_idle_outer",     "navi_target_inner", "navi_target_outer",
+    "tunic_overlay_tint", "tunic_multiply_tint", "tunic_hue_tint",
+};
 
 /// Keys renamed before they shipped, read as their new option: "linens" (adult Link's undershirt with the Kokiri
 /// Tunic) became kokiri_tunic_linens when the Goron and Zora Tunics got linens of their own.
@@ -160,9 +164,9 @@ pub const color_option_specs = [_]ColorOptionSpec{
         .game_color = .{ .red = 0xFF, .green = 0x07, .blue = 0x07 },
     },
     // The tunics' game colors are each texture's typical fabric color (Tex/Mt_Vest_*_Alb, Mt_Cloth_Parts_*_Alb)
-    // shown twice as bright,
-    // as it looks in play: the textures hold unlit colors, which the game's lighting brightens
-    // (generator/tunic_colors.zig, `display_brightness`).
+    // shown twice as bright, as it looks in play: the textures hold unlit colors, which the game's lighting
+    // brightens. They are only what the swatch shows before a change: a chosen color is blended over the texture
+    // (`TunicBlendMode`, generator/tunic_colors.zig).
     .{
         .key = .kokiri_tunic,
         .group = "Tunics",
@@ -203,7 +207,7 @@ pub const color_option_specs = [_]ColorOptionSpec{
         .label = "Kokiri Tunic Linens",
         .tip = "Adult Link's undershirt and leggings with the Kokiri Tunic: the pale cloth on his arms and legs.",
         // typical fabric color #978B76 (Tex/Mt_Inner_Player_Adult_Alb), shown 1.5 times as bright (twice would
-        // pass white: generator/tunic_colors.zig)
+        // pass white)
         .game_color = .{ .red = 0xE3, .green = 0xD1, .blue = 0xB1 },
     },
     .{
@@ -313,7 +317,7 @@ pub const color_option_specs = [_]ColorOptionSpec{
 
 comptime {
     for (color_option_specs, 0..) |spec, index| {
-        if (@intFromEnum(spec.key) != index) @compileError("color_option_specs must be in ColorOptionKey order");
+        if (@backingInt(spec.key) != index) @compileError("color_option_specs must be in ColorOptionKey order");
     }
     if (color_option_specs.len != color_option_count) @compileError("every ColorOptionKey needs a color_option_specs entry");
 }
@@ -343,16 +347,46 @@ pub fn isInRow(key: ColorOptionKey, row_index: usize) bool {
 }
 
 pub fn colorOptionSpec(key: ColorOptionKey) *const ColorOptionSpec {
-    return &color_option_specs[@intFromEnum(key)];
+    return &color_option_specs[@backingInt(key)];
 }
+
+/// How the tunics take their chosen colors (generator/tunic_colors.zig): an image editor's blend mode, the chosen
+/// color as a solid layer over the tunic's texture. The Cosmetics page's Blend Mode box lists them in this order
+/// (`tunic_blend_mode_labels`; src/ui/pagecheck.zig checks it). One mode for every tunic.
+pub const TunicBlendMode = enum {
+    /// texture x color: always darker than both, keeps the texture's shading most
+    multiply,
+    /// Overlay: dark texels multiplied, light ones screened; some of the texture's own hue shows through
+    overlay,
+    /// Hue (the default): the color's hue with the texture's own saturation and luminosity (soft colors; grey parts
+    /// stay grey)
+    hue,
+};
+
+/// The Blend Mode box's items, index for index with `TunicBlendMode`.
+pub const tunic_blend_mode_labels = [_][]const u8{ "Multiply", "Overlay", "Hue" };
+
+comptime {
+    if (tunic_blend_mode_labels.len != std.enums.values(TunicBlendMode).len) @compileError("every TunicBlendMode needs a label");
+}
+
+/// The [cosmetics] key of the tunic blend mode; its value is the mode's name ("multiply", "overlay", "hue").
+pub const tunic_blend_mode_key = "tunic_blend_mode";
 
 /// The cosmetic choices: for each color option, a chosen color or null for the game's own.
 pub const Cosmetics = struct {
     chosen_colors: [color_option_count]?Rgb = @splat(null),
+    /// how the tunics take their chosen colors
+    tunic_blend_mode: TunicBlendMode = .hue,
+
+    /// Every color back to the game's own; the tunic blend mode stays as it is (it isn't a color).
+    pub fn resetAllColors(cosmetics: *Cosmetics) void {
+        cosmetics.chosen_colors = @splat(null);
+    }
 
     /// The chosen color, or null when the option keeps the game's own color.
     pub fn chosenColor(cosmetics: *const Cosmetics, key: ColorOptionKey) ?Rgb {
-        return cosmetics.chosen_colors[@intFromEnum(key)];
+        return cosmetics.chosen_colors[@backingInt(key)];
     }
 
     /// The color the game will show: the chosen one or the game's own.
@@ -363,11 +397,11 @@ pub const Cosmetics = struct {
     /// Chooses a color. Choosing exactly the game's own color is the same as going back to the default (so a seed
     /// whose colors all match the game's leaves the game's files alone).
     pub fn chooseColor(cosmetics: *Cosmetics, key: ColorOptionKey, color: Rgb) void {
-        cosmetics.chosen_colors[@intFromEnum(key)] = if (color.eql(colorOptionSpec(key).game_color)) null else color;
+        cosmetics.chosen_colors[@backingInt(key)] = if (color.eql(colorOptionSpec(key).game_color)) null else color;
     }
 
     pub fn resetToGameColor(cosmetics: *Cosmetics, key: ColorOptionKey) void {
-        cosmetics.chosen_colors[@intFromEnum(key)] = null;
+        cosmetics.chosen_colors[@backingInt(key)] = null;
     }
 
     /// A random color for one option: any hue, fairly saturated and bright, so a randomized glow is clearly visible.
@@ -483,6 +517,8 @@ pub fn writeTomlTable(out: *std.ArrayList(u8), allocator: Allocator, cosmetics: 
         }
         try out.appendSlice(allocator, "\"\n");
     }
+    try out.appendSlice(allocator, "# How the tunics take their colors, as an image editor's blend mode: \"multiply\", \"overlay\" or \"hue\" (default).\n");
+    try out.print(allocator, "{s} = \"{s}\"\n", .{ tunic_blend_mode_key, @tagName(cosmetics.tunic_blend_mode) });
 }
 
 /// The cosmetics of a [cosmetics] table's entries. An unknown key or a value that isn't a color is skipped (that
@@ -490,6 +526,15 @@ pub fn writeTomlTable(out: *std.ArrayList(u8), allocator: Allocator, cosmetics: 
 pub fn readTomlEntries(allocator: Allocator, entries: []const toml.Entry, warnings: *std.ArrayList([]const u8), prefix: []const u8) error{OutOfMemory}!Cosmetics {
     var cosmetics = Cosmetics{};
     for (entries) |entry| {
+        if (std.mem.eql(u8, entry.key, tunic_blend_mode_key)) {
+            const mode_name = if (entry.value == .string) entry.value.string else "";
+            if (std.meta.stringToEnum(TunicBlendMode, mode_name)) |mode| {
+                cosmetics.tunic_blend_mode = mode;
+            } else {
+                try warnings.append(allocator, try std.fmt.allocPrint(allocator, "{s}[cosmetics] {s} must be \"multiply\", \"overlay\" or \"hue\"; \"hue\" is used.", .{ prefix, entry.key }));
+            }
+            continue;
+        }
         const key = std.meta.stringToEnum(ColorOptionKey, entry.key) orelse renamedOptionKey(entry.key) orelse {
             if (isRetiredOptionKey(entry.key)) continue;
             try warnings.append(allocator, try std.fmt.allocPrint(allocator, "{s}[cosmetics] {s} is not a cosmetic option; ignored.", .{ prefix, entry.key }));
@@ -576,6 +621,7 @@ test "the [cosmetics] table reads back what was written, and bad values keep the
     const allocator = arena.allocator();
     var cosmetics = Cosmetics{};
     cosmetics.chooseColor(.navi_red_glow, .{ .red = 0x12, .green = 0x34, .blue = 0x56 });
+    cosmetics.tunic_blend_mode = .overlay;
     var text: std.ArrayList(u8) = .empty;
     try writeTomlTable(&text, allocator, &cosmetics);
     var bad_line: usize = 0;
@@ -588,12 +634,15 @@ test "the [cosmetics] table reads back what was written, and bad values keep the
     const bad_entries = [_]toml.Entry{
         .{ .key = "navi_glow", .value = .{ .string = "blue" } },
         .{ .key = "navi_wings", .value = .{ .string = "#000000" } },
-        // an option of an earlier build: skipped without a warning
+        // options of earlier builds: skipped without a warning
         .{ .key = "navi_idle_inner", .value = .{ .string = "#00FF00" } },
+        .{ .key = "tunic_hue_tint", .value = .{ .bool = true } },
+        .{ .key = "tunic_blend_mode", .value = .{ .string = "screen" } },
     };
     const with_bad = try readTomlEntries(allocator, &bad_entries, &warnings, "");
     try std.testing.expect(with_bad.keepsEveryGameColor());
-    try std.testing.expectEqual(@as(usize, 2), warnings.items.len);
+    try std.testing.expectEqual(TunicBlendMode.hue, with_bad.tunic_blend_mode);
+    try std.testing.expectEqual(@as(usize, 3), warnings.items.len);
 }
 
 test "randomized colors are bright enough to see" {
@@ -611,4 +660,15 @@ test "hue, saturation and brightness convert both ways" {
     const hsv = hsvFromUnitRgb(unit[0], unit[1], unit[2]);
     const back = unitRgbFromHsv(hsv.hue_degrees, hsv.saturation, hsv.brightness);
     for (unit, back) |original, converted| try std.testing.expectApproxEqAbs(original, converted, 0.0001);
+}
+
+test "the tunic blend mode isn't a color: the seed keeps every game color, and Reset All leaves it" {
+    var cosmetics = Cosmetics{};
+    try std.testing.expectEqual(TunicBlendMode.hue, cosmetics.tunic_blend_mode);
+    cosmetics.tunic_blend_mode = .overlay;
+    try std.testing.expect(cosmetics.keepsEveryGameColor());
+    cosmetics.chooseColor(.zora_tunic, .{ .red = 1, .green = 2, .blue = 3 });
+    cosmetics.resetAllColors();
+    try std.testing.expect(cosmetics.keepsEveryGameColor());
+    try std.testing.expectEqual(TunicBlendMode.overlay, cosmetics.tunic_blend_mode);
 }

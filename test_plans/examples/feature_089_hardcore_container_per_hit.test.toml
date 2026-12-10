@@ -1,0 +1,29 @@
+# 0.8.9 feature: Hardcore, Every Hit Costs a Heart Container (a game code patch: in Longshot, build the game again
+# in the launcher after making this seed). Scarce Heart Drops is on too.
+# Start: child Link in Hyrule Field by the Castle Town drawbridge at night (Stalchildren), with the Kokiri Sword,
+# the Deku Shield and three Heart Containers (six hearts).
+#
+# Check:
+# 1. Let a Stalchild hit Link: the hit takes its damage AND one heart container (the heart bar gets shorter).
+#    The heart bar ends clean: no heart left half drawn or white, also for a hit when Link isn't at full health.
+#    Later hits and recovery hearts still move the bar (it used to freeze after the first hit).
+# 2. Several hits: one container each. Note whether a fall or burn costs one too (expected: yes).
+# 3. Save, reload: the lost containers stay lost.
+# 4. With one container left, a hit kills Link, also when that last heart is full (it used to leave 1/4 heart).
+# 5. Blocked hits (shield up) don't cost a container.
+name = "FEAT089HARDHIT"
+seed = "FEAT089HH1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_lose_container_per_hit = true
+hardcore_scarce_heart_drops = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 21
+items = ["Kokiri Sword", "Deku Shield", "Heart Container", "Heart Container", "Heart Container"]

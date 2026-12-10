@@ -73,11 +73,6 @@ pub const AssetParams = struct {
         self.present_mask |= @as(u64, 1) << param_index;
         self.value_words[param_index] = value_word;
     }
-
-    /// The record's size in the file: the mask and one u32 per set parameter.
-    pub fn byteLength(self: *const AssetParams) usize {
-        return 8 + 4 * @as(usize, @popCount(self.present_mask));
-    }
 };
 
 /// A value word pointing at direct value `direct_value_index`.

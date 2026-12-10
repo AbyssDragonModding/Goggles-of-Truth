@@ -57,10 +57,6 @@ pub const ModDiff = struct {
     /// whether the diff is known (false until it was computed against the game)
     is_evaluated: bool,
 
-    pub fn isNewAsset(diff: *const ModDiff) bool {
-        return diff.kind == .new_asset;
-    }
-
     pub fn deinit(diff: *ModDiff, allocator: Allocator) void {
         diff.relative_path.deinit();
         diff.mutated_ranges.deinit(allocator);

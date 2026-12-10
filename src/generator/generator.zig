@@ -11,6 +11,8 @@ const fill = @import("fill.zig");
 const hints = @import("hints.zig");
 const patches = @import("patches.zig");
 const bunny_hood_speed = @import("bunny_hood_speed.zig");
+const hardcore = @import("hardcore.zig");
+const hardcoresaves = @import("../platform/hardcoresaves.zig");
 const filecache = @import("filecache.zig");
 const fsmod = @import("../core/fs.zig");
 const hash = @import("../core/hash.zig");
@@ -369,12 +371,28 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     }
 
     // Bunny Hood Speed Boost: a code patch, so it goes to the seed's exefs folder, not its romfs (bunny_hood_speed.zig)
+    // ...and the Hardcore code patches (hardcore.zig) go into the same file: one patch file per executable
+    var executable_replacements: std.ArrayList(bunny_hood_speed.ExecutableByteReplacement) = .empty;
+    var bunny_hood_code_bytes: bunny_hood_speed.BunnyHoodSpeedCode = undefined;
     if (bunny_hood_speed.BunnyHoodSpeedMultiplier.fromSettingValue(st.choice(.bunny_hood_speed_boost))) |speed_multiplier| {
-        const patch_path = bunny_hood_speed.writeBunnyHoodSpeedPatch(a, fs, mod_root, speed_multiplier) catch |err| switch (err) {
+        bunny_hood_code_bytes = bunny_hood_speed.multiplierCodeBytes(speed_multiplier);
+        executable_replacements.appendSlice(a, &bunny_hood_speed.bunnyHoodSpeedReplacements(&bunny_hood_code_bytes)) catch return error.OutOfMemory;
+        progress.log("Bunny Hood Speed Boost ({s}x): in the game code patch", .{st.choice(.bunny_hood_speed_boost)});
+    }
+    if (st.flag(.hardcore_lose_container_per_hit)) {
+        executable_replacements.appendSlice(a, &hardcore.containerLossReplacements()) catch return error.OutOfMemory;
+        progress.log("Every Hit Costs a Heart Container: in the game code patch", .{});
+    }
+    if (st.flag(.hardcore_shield_blocks_half_damage)) {
+        executable_replacements.appendSlice(a, &hardcore.shieldBlockReplacements(st.flag(.hardcore_lose_container_per_hit))) catch return error.OutOfMemory;
+        progress.log("Shield Blocks Take Half Damage: in the game code patch", .{});
+    }
+    if (executable_replacements.items.len > 0) {
+        const patch_path = bunny_hood_speed.writeExecutablePatch(a, fs, mod_root, executable_replacements.items) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            else => return progress.fail(error.GenerationFailed, "couldn't write the Bunny Hood Speed Boost patch to {s} ({s})", .{ mod_root, @errorName(err) }),
+            else => return progress.fail(error.GenerationFailed, "couldn't write the game code patch to {s} ({s})", .{ mod_root, @errorName(err) }),
         };
-        progress.log("Bunny Hood Speed Boost ({s}x): {s} written; Longshot applies it the next time it builds the game", .{ st.choice(.bunny_hood_speed_boost), patch_path });
+        progress.log("Game code patch: {s} written; Longshot applies it the next time it builds the game", .{patch_path});
     }
 
     // every seed has its spoiler log (Create Spoiler Log was a setting until 0.8.6)
@@ -382,6 +400,12 @@ pub fn generate(gpa: Allocator, result_allocator: Allocator, env: *const Env, re
     const settings_txt = settingsText(a, seed, sstr, plan.test_placements_text) catch return error.OutOfMemory;
     fs.writeAll(fsmod.join(a, &.{ mod_root, "settings.txt" }) catch return error.OutOfMemory, settings_txt) catch |err|
         return progress.fail(error.GenerationFailed, "couldn't write settings.txt ({s})", .{@errorName(err)});
+    // Death Erases the Save: tells the overlay and the window this seed's saves go when Link dies (hardcoresaves.zig)
+    const death_marker_path = fsmod.join(a, &.{ mod_root, hardcoresaves.seed_marker }) catch return error.OutOfMemory;
+    if (st.flag(.hardcore_delete_save_on_death)) {
+        fs.writeAll(death_marker_path, hardcoresaves.seed_marker_text) catch |err|
+            return progress.fail(error.GenerationFailed, "couldn't write {s} ({s})", .{ hardcoresaves.seed_marker, @errorName(err) });
+    }
     // the colors and looks this build used (a record: a rebuild uses the window's current cosmetics)
     const cosmetics_text = cosmetics_mod.seedFolderFileText(a, &request.cosmetics) catch return error.OutOfMemory;
     fs.writeAll(fsmod.join(a, &.{ mod_root, cosmetics_mod.file_name_in_seed_folder }) catch return error.OutOfMemory, cosmetics_text) catch |err|
@@ -618,7 +642,7 @@ pub fn placementMismatchMessage(allocator: Allocator, seed_name: []const u8, inf
 /// What every build writes at the top of a mod folder (and checklist.xlsx, which builds before 0.8.5 wrote: a rebuild
 /// removes it). The Checklist tab's checklist.toml isn't one: a rebuild keeps the player's progress. Everything else there (the stored per-seed saves in saves/)
 /// is kept when a seed is made again into its own folder.
-const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder, cosmetics_mod.file_name_in_seed_folder };
+const generated_entries = [_][]const u8{ "romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan.file_name_in_seed_folder, cosmetics_mod.file_name_in_seed_folder, hardcoresaves.seed_marker };
 
 /// Rebuilding a seed into its folder: the earlier build's files go first, so a file the new build no longer changes
 /// doesn't stay behind. Only the entries a build writes are removed.

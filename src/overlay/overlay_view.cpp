@@ -600,6 +600,22 @@ bool overlay_view_prepare(void* native_window) {
     return visible;
 }
 
+// The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds, whether
+// the overlay's windows are shown or not. It takes no clicks.
+void drawNotice() {
+    GogglesOverlayText notice = goggles_overlay_notice_text();
+    if (notice.length == 0) return;
+    const ImGuiViewport* game_view = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(game_view->Pos.x + game_view->Size.x * 0.5f, game_view->Pos.y + game_view->Size.y * 0.06f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.85f);
+    const ImGuiWindowFlags notice_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+        ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
+    if (ImGui::Begin("##goggles_notice", nullptr, notice_flags)) {
+        ImGui::TextUnformatted(notice.bytes, notice.bytes + notice.length);
+    }
+    ImGui::End();
+}
+
 ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_t height) {
     ImGuiIO& io = ImGui::GetIO();
     overlay_platform_new_frame();
@@ -668,6 +684,7 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     if (trackers_visible && settings.show_checks_window) drawChecksWindow(settings, settings_changed);
     if (trackers_visible && settings.show_items_window) drawItemsWindow(settings, settings_changed);
     if (menu_visible && settings_window_open) drawSettingsWindow(settings, settings_changed);
+    drawNotice();
     if (settings_changed) goggles_overlay_set_settings(&settings);
     goggles_overlay_view_end();
     ImGui::Render();

@@ -118,11 +118,6 @@ pub fn chainOfTierItem(key: []const u8) ?*const Chain {
     return null;
 }
 
-/// The line `key` belongs to, as its progressive item or as one of its tiers.
-pub fn chainOfAnyItem(key: []const u8) ?*const Chain {
-    return chainOfProgressiveItem(key) orelse chainOfTierItem(key);
-}
-
 test "every line has two or three tiers and unique keys" {
     for (chains, 0..) |chain, i| {
         try std.testing.expect(chain.tiers.len >= 2 and chain.tiers.len <= 3);

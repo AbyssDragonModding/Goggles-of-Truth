@@ -349,10 +349,6 @@ fn onErrorBoxCopy(self: *App, sender: ?r.Widget, _: [:0]const u8) void {
     if (ErrorBox.onCopyDetails(self.frame.allocator(), sender)) self.write("Error details copied to clipboard.");
 }
 
-fn color(rgba: [4]f32) r.Color {
-    return r.Color.rgba(rgba[0], rgba[1], rgba[2], rgba[3]);
-}
-
 /// A SearchPicker of widgets.xml: its field is `base`, the text in it `base`_label.
 fn searchPicker(gpa: Allocator, root: r.Widget, comptime base: [:0]const u8, placeholder: [:0]const u8) AppError!SearchPicker {
     return SearchPicker.init(gpa, try find(root, r.Widget, base), try find(root, r.Label, base ++ "_label"), placeholder, null, false);
@@ -454,7 +450,7 @@ pub fn run(gpa: Allocator, io: std.Io, env: engine.Env) AppError!void {
         .gen_btn = try find(root, r.Widget, "generate"),
         .test_tab = if (debug_build) try TestSeedsTab.init(gpa, root) else {},
         .checklist_tab = try ChecklistTab.init(gpa, root),
-        .cosmetics_tab = try CosmeticsTab.init(root),
+        .cosmetics_tab = try CosmeticsTab.init(gpa, window, root),
         .mod_manager_tab = try ModManagerTab.init(gpa, io, &env, root),
         .badge_styles = layout.badgeStyles(),
         .st = Settings.defaults(),

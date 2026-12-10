@@ -29,9 +29,11 @@
 //! Triforce (https://triforceproject.com): a recompiled PC build of the game, like Longshot
 //!   The game is built into a folder the player chooses; triforce_version.txt there has "version=v0.9.0". Mods go in
 //!   <game folder>/mods/<ModName>/romfs, the same layout as Longshot ("-"/"_" folders are off; the header of its
-//!   tools/host/mods.c). The chosen folder is written down only in the launcher's build log, as make_game.py's
-//!   "--out <folder>" argument:
-//!     Windows: %LOCALAPPDATA%\Triforce\build\launcher-build.log       (on disk, Triforce v0.9.0)
+//!   tools/host/mods.c). The chosen folder is written down only in the launcher's logs: make_game.py's "--out <folder>"
+//!   for the first build, "--update <folder>" for every update after it (so once the launcher has updated the game,
+//!   its build logs have no "--out" any more: seen with v0.9.1 and v0.9.2), "@@done <folder>" and "play <folder>":
+//!     Windows: %LOCALAPPDATA%\Triforce\build\launcher-build.log (and .old.log), %LOCALAPPDATA%\Triforce\launcher\
+//!              launcher.log, %LOCALAPPDATA%\Programs\Triforce\setup.log   (on disk, Triforce v0.9.0 to v0.9.2)
 //!     Linux:   ${XDG_DATA_HOME:-~/.local/share}/Triforce/build/launcher-build.log (a guess: the Linux build is a
 //!              test AppImage and its site names no folders). <user>/Games/Triforce is looked at too.
 //!   Windows is the only system the site supports; there is no macOS build.
@@ -240,7 +242,6 @@ fn nightlyBuildName(allocator: Allocator, env: *const Env, data_folder: []const 
 // ------------------------------------------------------------------------------------------------------- Triforce
 
 const triforce_version_file = "triforce_version.txt";
-const triforce_out_argument = "--out ";
 
 /// A Triforce game folder: the launcher writes triforce_version.txt there, next to the game.
 fn isTriforceGameFolder(allocator: Allocator, env: *const Env, folder: []const u8) bool {
@@ -248,29 +249,62 @@ fn isTriforceGameFolder(allocator: Allocator, env: *const Env, folder: []const u
     return env.fs.isFile(marker);
 }
 
-/// The launcher's build logs (see the top of this file).
-fn triforceBuildLogs(allocator: Allocator, env: *const Env) error{OutOfMemory}![]const []const u8 {
+/// The launcher's logs that name the game folder (see the top of this file), the most telling first: the newest
+/// build's log, the launcher's own log, the setup's log, then the build log before that one.
+fn triforceLauncherLogs(allocator: Allocator, env: *const Env) error{OutOfMemory}![]const []const u8 {
     var logs: std.ArrayList([]const u8) = .empty;
     const launcher_data = switch (host.host_system) {
         .windows => try env.localAppData(allocator),
         .macos, .other_unix => try env.xdgData(allocator),
     };
     try logs.append(allocator, try fsmod.join(allocator, &.{ launcher_data, "Triforce", "build", "launcher-build.log" }));
+    try logs.append(allocator, try fsmod.join(allocator, &.{ launcher_data, "Triforce", "launcher", "launcher.log" }));
+    if (host.host_system == .windows) {
+        // TriforceSetup.exe installs the launcher into %LOCALAPPDATA%\Programs\Triforce and keeps setup.log there
+        try logs.append(allocator, try fsmod.join(allocator, &.{ launcher_data, "Programs", "Triforce", "setup.log" }));
+    }
+    try logs.append(allocator, try fsmod.join(allocator, &.{ launcher_data, "Triforce", "build", "launcher-build.old.log" }));
     return logs.items;
 }
 
-/// The game folders named by "--out <folder>" in a build log, the newest build first. A folder can have spaces in its
-/// name, so it runs up to the next " --" argument (or the line's end).
-pub fn gameFoldersInTriforceBuildLog(allocator: Allocator, log_text: []const u8) error{OutOfMemory}![]const []const u8 {
+/// How a Triforce log line names the game folder, and where the folder's name ends.
+const TriforceFolderMention = struct {
+    /// the text right before the folder
+    marker: []const u8,
+    /// the text right after the folder ("" for the line's end); a folder can have spaces in its name
+    ends_before: []const u8,
+};
+
+/// Every way the launcher's logs name the game folder (as Triforce v0.9.0 to v0.9.2 write them, December 2026):
+///   make_game.py --nup <game file> --out <folder> --language ...   the first build (build log, setup.log)
+///   make_game.py --update <folder> --fetch-ngx-sdk ...             every update since: once the launcher has updated
+///                                                                  the game, its build logs no longer have --out
+///   @@done <folder>                                                the end of a build or update (build log)
+///   <time>  play <folder>                                          Play pressed (launcher.log)
+const triforce_folder_mentions = [_]TriforceFolderMention{
+    .{ .marker = "--out ", .ends_before = " --" },
+    .{ .marker = "--update ", .ends_before = " --" },
+    .{ .marker = "@@done ", .ends_before = "" },
+    .{ .marker = "  play ", .ends_before = "" },
+};
+
+/// The game folders a Triforce launcher log names (`triforce_folder_mentions`), the newest line first.
+pub fn gameFoldersInTriforceLog(allocator: Allocator, log_text: []const u8) error{OutOfMemory}![]const []const u8 {
     var folders: std.ArrayList([]const u8) = .empty;
     var lines = std.mem.splitScalar(u8, log_text, '\n');
     while (lines.next()) |line| {
-        const argument_start = std.mem.indexOf(u8, line, triforce_out_argument) orelse continue;
-        const value_start = argument_start + triforce_out_argument.len;
-        const value_end = std.mem.indexOfPos(u8, line, value_start, " --") orelse line.len;
-        const folder = std.mem.trim(u8, line[value_start..value_end], " \t\r\"");
-        if (folder.len == 0) continue;
-        try folders.insert(allocator, 0, try allocator.dupe(u8, folder));
+        for (triforce_folder_mentions) |mention| {
+            const marker_start = std.mem.indexOf(u8, line, mention.marker) orelse continue;
+            const value_start = marker_start + mention.marker.len;
+            const value_end = if (mention.ends_before.len > 0)
+                std.mem.indexOfPos(u8, line, value_start, mention.ends_before) orelse line.len
+            else
+                line.len;
+            const folder = std.mem.trim(u8, line[value_start..value_end], " \t\r\"");
+            if (folder.len == 0) continue;
+            try folders.insert(allocator, 0, try allocator.dupe(u8, folder));
+            break;
+        }
     }
     return folders.items;
 }
@@ -286,18 +320,21 @@ fn triforceVersion(allocator: Allocator, env: *const Env, folder: []const u8) []
     return "";
 }
 
-/// Every Triforce game folder found (one with triforce_version.txt): the ones the build log names, then
-/// <user>/Games/Triforce.
+/// Every Triforce game folder found (one with triforce_version.txt): the ones the launcher's logs name, then
+/// <user>/Games/Triforce. Each folder once.
 fn findTriforceGames(allocator: Allocator, env: *const Env) error{OutOfMemory}![]FoundModsFolder {
     var candidates: std.ArrayList([]const u8) = .empty;
-    for (try triforceBuildLogs(allocator, env)) |log_path| {
+    for (try triforceLauncherLogs(allocator, env)) |log_path| {
         const log_text = env.fs.readAll(allocator, log_path) catch continue;
-        try candidates.appendSlice(allocator, try gameFoldersInTriforceBuildLog(allocator, log_text));
+        try candidates.appendSlice(allocator, try gameFoldersInTriforceLog(allocator, log_text));
     }
     try candidates.append(allocator, try fsmod.join(allocator, &.{ env.home(), "Games", "Triforce" }));
     var games: std.ArrayList(FoundModsFolder) = .empty;
-    for (candidates.items) |folder| {
+    candidate_loop: for (candidates.items) |folder| {
         if (!isTriforceGameFolder(allocator, env, folder)) continue;
+        for (games.items) |listed| {
+            if (fsmod.samePath(fsmod.dirname(listed.mods_folder), folder)) continue :candidate_loop;
+        }
         try games.append(allocator, .{
             .launcher = .triforce,
             .version = triforceVersion(allocator, env, folder),
@@ -534,10 +571,47 @@ test "Triforce's build log: the newest build's folder first, spaces kept" {
         \\a line without the argument
         \\# 2026-12-01 make_game.py --nup D:\New.nup --out E:\My Games\Triforce --fsr
     ;
-    const folders = try gameFoldersInTriforceBuildLog(a, log_text);
+    const folders = try gameFoldersInTriforceLog(a, log_text);
     try std.testing.expectEqual(@as(usize, 2), folders.len);
     try std.testing.expectEqualStrings("E:\\My Games\\Triforce", folders[0]);
     try std.testing.expectEqualStrings("D:\\Games\\Triforce", folders[1]);
+}
+
+test "Triforce's logs after an update: the folder from --update, @@done and play" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    // an updated game's build log (Triforce v0.9.2): no --out, the folder after --update and on the @@done line
+    const update_log = "# 2026-12-04 17:05:25  make_game.py --update E:\\My Games\\Triforce --fetch-ngx-sdk --fsr (tools C:\\x)\r\n" ++
+        "@@stage read Reading your game files\r\n" ++
+        "@@done E:\\My Games\\Triforce\r\n";
+    const from_update = try gameFoldersInTriforceLog(a, update_log);
+    try std.testing.expectEqual(@as(usize, 2), from_update.len);
+    for (from_update) |folder| try std.testing.expectEqualStrings("E:\\My Games\\Triforce", folder);
+    // the launcher's own log: Play pressed
+    const launcher_log = "2026-12-01 10:16:59.687  play D:\\Games\\Triforce\r\n2026-12-01 10:17:08.753  the game ended\r\n";
+    const from_launcher = try gameFoldersInTriforceLog(a, launcher_log);
+    try std.testing.expectEqual(@as(usize, 1), from_launcher.len);
+    try std.testing.expectEqualStrings("D:\\Games\\Triforce", from_launcher[0]);
+}
+
+test "a Triforce game updated by its launcher is still found (its build log has no --out)" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const fake = try FakeHome.init(a, &tmp);
+    const triforce_game = try fsmod.join(a, &.{ fake.home, "D", "Triforce" });
+    _ = try fake.write(a, &.{ triforce_game, "triforce_version.txt" }, "version=v0.9.2\nbuilder=x\n");
+    var build_log: std.ArrayList(u8) = .empty;
+    try build_log.print(a, "# 2026-12-04  make_game.py --update {s} --fetch-ngx-sdk --fsr (tools x)\n@@done {s}\n", .{ triforce_game, triforce_game });
+    _ = try fake.write(a, &.{ try fake.localData(a), "Triforce", "build", "launcher-build.log" }, build_log.items);
+    const found = try findModsFolders(a, &fake.env);
+    try std.testing.expectEqual(@as(usize, 1), found.len); // named twice in the log, listed once
+    try std.testing.expectEqual(Launcher.triforce, found[0].launcher);
+    try std.testing.expectEqualStrings("v0.9.2", found[0].version);
+    try std.testing.expect(fsmod.samePath(try fsmod.join(a, &.{ triforce_game, "mods" }), found[0].mods_folder));
 }
 
 test "emulator settings and versions are read" {

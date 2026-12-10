@@ -10,14 +10,13 @@
 //! - Magic: the meter's fill (MpGaugeCenter_00), its glow and flash (MpGaugeGlow_*, MpGaugeFlash_*) and its sparkles
 //!   (MpKiraKira_*). Its frame and grey back (MpGaugeBase*) are not colored.
 //!
-//! Recoloring: an Overlay tint, like an image editor's Overlay blend mode with the chosen color as the top layer
-//! (asked for after the first in-game test, 0.8.8: hearts recolored by hue looked like one flat, solid color). The
-//! base layer is each texel's lightness (`lightnessOf`, the picture turned grey), so its old color doesn't mix in:
-//! per channel, a dark base (below half) is multiplied with the color (2 x base x color) and a light one screened
-//! (1 - 2 x (1 - base) x (1 - color)). Half-light texels become the chosen color itself, darker ones darker (the
-//! heart's swirl and shading), lighter ones paler, and white (glow cores, highlights) and black stay as they are. The
-//! heart and the meter's fill are about half light (0.49, 0.46), so they show about the swatch's color; their glows
-//! and sparkles are lighter, so they show it paler. A texel's alpha is kept.
+//! Recoloring: an image editor's Overlay blend mode, the chosen color as a solid layer over the picture (the W3C
+//! Compositing and Blending spec's Overlay, `overlayChannel`), channel by channel on each texel's own color: a dark
+//! channel (half or below) is multiplied with the color's (2 x base x color) and a light one screened
+//! (1 - 2 x (1 - base) x (1 - color)). Darker texels stay darker (the heart's swirl and shading), and white (glow
+//! cores, highlights) and black stay as they are. The picture's own color shows through, as in an image editor: a
+//! blue over the red heart gives a rose or purple heart. (Until 0.8.9 the blend's base was each texel's lightness,
+//! the picture turned grey, so the old color didn't mix in.) A texel's alpha is kept.
 //!
 //! Writing it back in place. The pictures are ASTC 4x4, which this project reads but does not write. Each is
 //! written as BC3 sRGB instead (formats/bc3.zig: colors and the picture's alpha), which also keeps 4x4 texels in 16
@@ -78,21 +77,23 @@ fn isRewritableInPlace(texture: bntx.Texture) bool {
     return texture.format >> 8 == bntx.format_astc_4x4_type and texture.mip_count == 1;
 }
 
-/// How light a texel looks (0-1): the usual weights of red, green and blue (Rec. 601), on the stored values.
-fn lightnessOf(texel: [3]u8) f32 {
-    return (0.299 * @as(f32, @floatFromInt(texel[0])) + 0.587 * @as(f32, @floatFromInt(texel[1])) + 0.114 * @as(f32, @floatFromInt(texel[2]))) / 255.0;
+/// One channel of the Overlay blend: `base` (0-1) under `top` (0-1). The W3C Compositing and Blending spec's
+/// Overlay(base, top) = HardLight(top, base): Multiply(top, 2 * base) when base <= 0.5, else Screen(top, 2 * base - 1),
+/// which is 1 - 2 * (1 - base) * (1 - top).
+pub fn overlayChannel(base: f32, top: f32) f32 {
+    return if (base <= 0.5) 2 * base * top else 1 - 2 * (1 - base) * (1 - top);
 }
 
-/// One channel of the Overlay blend: `base` (0-1) under `top` (0-1).
-fn overlayChannel(base: f32, top: f32) f32 {
-    return if (base < 0.5) 2 * base * top else 1 - 2 * (1 - base) * (1 - top);
-}
-
-/// `texel` tinted with `tint` (see the file's comment).
+/// `texel` with `tint` overlaid on it (see the file's comment).
 pub fn overlayTintedTexel(texel: [3]u8, tint: cosmetics_mod.Rgb) [3]u8 {
-    const lightness = lightnessOf(texel);
     const top = tint.toUnitFloats();
-    return .{ byteOf(overlayChannel(lightness, top[0])), byteOf(overlayChannel(lightness, top[1])), byteOf(overlayChannel(lightness, top[2])) };
+    var overlaid: [3]u8 = undefined;
+    for (0..3) |channel| overlaid[channel] = byteOf(overlayChannel(unitOf(texel[channel]), top[channel]));
+    return overlaid;
+}
+
+fn unitOf(channel: u8) f32 {
+    return @as(f32, @floatFromInt(channel)) / 255.0;
 }
 
 fn byteOf(unit: f32) u8 {
@@ -188,18 +189,19 @@ test "every HUD part's option is a HUD option" {
     for (hud_parts) |part| try std.testing.expectEqualStrings("HUD", cosmetics_mod.colorOptionSpec(part.option).group);
 }
 
-test "the overlay tint: half-light texels become the color, white and black stay, darker stays darker" {
+test "the overlay tint is an image editor's Overlay: half grey becomes the color, white and black stay, darker stays darker" {
     const blue = cosmetics_mod.Rgb{ .red = 40, .green = 80, .blue = 230 };
-    // a grey of exactly half light becomes the tint (within rounding)
+    // a grey of half light becomes the tint (within rounding)
     const half = overlayTintedTexel(.{ 128, 128, 128 }, blue);
     for (half, [3]u8{ 40, 80, 230 }) |got, wanted| try std.testing.expect(@abs(@as(i32, got) - @as(i32, wanted)) <= 2);
     try std.testing.expectEqual([3]u8{ 255, 255, 255 }, overlayTintedTexel(.{ 255, 255, 255 }, blue));
     try std.testing.expectEqual([3]u8{ 0, 0, 0 }, overlayTintedTexel(.{ 0, 0, 0 }, blue));
-    // the heart's own red-orange and a darker swirl texel: both blue now, the swirl darker
+    // the heart's own red-orange, channel by channel: its light red screened, its dark green and blue multiplied
     const heart = overlayTintedTexel(.{ 230, 87, 44 }, blue);
+    try std.testing.expectEqual([3]u8{ 213, 55, 79 }, heart);
+    // a darker swirl texel stays darker in every channel
     const swirl = overlayTintedTexel(.{ 150, 50, 30 }, blue);
-    try std.testing.expect(heart[2] > heart[0]);
-    try std.testing.expect(lightnessOf(swirl) < lightnessOf(heart));
+    for (swirl, heart) |darker, lighter| try std.testing.expect(darker < lighter);
 }
 
 test "a picture rewritten as BC3 keeps its size and its alpha, and only its format word changes" {
@@ -223,7 +225,9 @@ test "a picture rewritten as BC3 keeps its size and its alpha, and only its form
     try std.testing.expectEqual(@as(u32, bntx.format_bc3_srgb), std.mem.readInt(u32, data[info_offset + 0x1C ..][0..4], .little));
     const decoded = bc3.decodeBlock(data[texture.blockOffset(1, 1)..][0..bc3.block_size]);
     for (decoded.alphas) |alpha| try std.testing.expectEqual(@as(u8, 200), alpha);
-    for (decoded.texels) |texel| try std.testing.expect(texel[2] > texel[0]);
+    // the overlaid heart color (the overlay test's), within BC3's 5-6-5 rounding
+    const overlaid = overlayTintedTexel(.{ 230, 87, 44 }, .{ .red = 40, .green = 80, .blue = 230 });
+    for (decoded.texels) |texel| for (texel, overlaid) |got, wanted| try std.testing.expect(@abs(@as(i32, got) - @as(i32, wanted)) <= 8);
     // nothing outside the BRTI's format word and the picture changed
     try std.testing.expectEqualSlices(u8, before[0 .. info_offset + 0x1C], data[0 .. info_offset + 0x1C]);
     try std.testing.expectEqualSlices(u8, before[info_offset + 0x20 .. data_offset], data[info_offset + 0x20 .. data_offset]);

@@ -61,6 +61,10 @@ checklist: ?SeedChecklist = null,
 status_text: String,
 /// the Track save line
 save_status_text: String,
+/// a short message shown over the game (Hardcore's Death Erases the Save), until `notice_until_nanoseconds`
+notice_text: String,
+/// when the notice goes (Io.Timestamp, .real); 0: none
+notice_until_nanoseconds: i96 = 0,
 /// checklist.toml's modification time when it was last read or written here (another change is the window's)
 known_progress_mtime: ?i96 = null,
 /// the checklist changed here and checklist.toml must be written
@@ -76,6 +80,9 @@ locations_mtime: ?i96 = null,
 
 /// Track save: which of the game's saves were read and when they were written
 save_watcher: engine.gamesave.SaveWatcher,
+/// Hardcore's Death Erases the Save: the temporary save the game writes when Link dies (background thread only)
+/// Hardcore: Death Erases the Save (the overlay is made as the game starts, so init gives it that time)
+death_watcher: engine.hardcoresaves.DeathWatcher,
 /// Track save was switched on in the view: every save is read again (the watcher is the background thread's alone)
 save_watcher_reset_wanted: bool = false,
 /// checklist.toml couldn't be written (said once in the log until a write works again)
@@ -103,9 +110,11 @@ pub fn init(gpa: Allocator, io: std.Io, env: engine.Env, overlay_folder: []const
         .overlay_folder = try gpa.dupe(u8, overlay_folder),
         .status_text = try String.from(gpa, "Goggles of Truth: looking for the seed..."),
         .save_status_text = String.init(gpa),
+        .notice_text = String.init(gpa),
         .save_watcher = engine.gamesave.SaveWatcher.init(gpa),
         .locations_arena = std.heap.ArenaAllocator.init(gpa),
         .view_arena = std.heap.ArenaAllocator.init(gpa),
+        .death_watcher = .{},
     };
 }
 
@@ -233,6 +242,25 @@ fn setStatus(self: *OverlayModel, comptime format: []const u8, args: anytype) er
     try self.status_text.appendFmt(format, args);
 }
 
+/// How long a notice stays over the game.
+const notice_shown_nanoseconds: i96 = 8 * std.time.ns_per_s;
+
+/// Shows a notice over the game for `notice_shown_nanoseconds` (from the background thread: takes the lock).
+fn showNotice(self: *OverlayModel, comptime format: []const u8, args: anytype) void {
+    self.lock();
+    defer self.unlock();
+    self.notice_text.clear();
+    self.notice_text.appendFmt(format, args) catch return;
+    self.notice_until_nanoseconds = std.Io.Timestamp.now(self.io, .real).nanoseconds + notice_shown_nanoseconds;
+}
+
+/// The notice to show now ("" when none, or its time is up). With the lock held.
+pub fn currentNotice(self: *const OverlayModel) []const u8 {
+    if (self.notice_until_nanoseconds == 0) return "";
+    if (std.Io.Timestamp.now(self.io, .real).nanoseconds >= self.notice_until_nanoseconds) return "";
+    return self.notice_text.slice();
+}
+
 fn setSaveStatus(self: *OverlayModel, comptime format: []const u8, args: anytype) void {
     self.save_status_text.clear();
     self.save_status_text.appendFmt(format, args) catch {};
@@ -250,6 +278,7 @@ pub fn followFilesForever(self: *OverlayModel) void {
             self.followLocations();
             self.followSeedAndProgress();
             self.followGameSave();
+            self.followHardcoreDeath();
             self.followSettings();
         }
         self.io.sleep(.fromMilliseconds(follow_interval_ms), .awake) catch |err| {
@@ -514,6 +543,29 @@ fn activeSeedFolder(allocator: Allocator, env: *const engine.Env, mods_folder: [
     const seeds = engine.saves.seeds(allocator, env, target) catch return null;
     for (seeds) |seed| if (seed.on) return seed.folder;
     return null;
+}
+
+/// Hardcore's Death Erases the Save: keeps the start of the seed's run (its first save), and when the seed switched on
+/// was made with it and the game says Link died, puts the seed's save slots back to that start
+/// (engine.hardcoresaves). Done whether Track save is on or not.
+fn followHardcoreDeath(self: *OverlayModel) void {
+    var scratch = std.heap.ArenaAllocator.init(self.gpa);
+    defer scratch.deinit();
+    const s = scratch.allocator();
+    const target = (engine.saves.targetFor(s, &self.env, self.mods_folder) catch null) orelse return;
+    const seed_folder = activeSeedFolder(s, &self.env, self.mods_folder) orelse return;
+    const now = std.Io.Timestamp.now(self.io, .real).nanoseconds;
+    const result = self.death_watcher.look(s, &self.env, target, seed_folder, now) catch |err| {
+        self.log("Death Erases the Save: the saves couldn't be looked at ({s}); trying again", .{@errorName(err)});
+        return;
+    };
+    if (result.snapshots_taken > 0) self.showNotice("Hardcore: the start of this run is kept. If Link dies, every save of this seed goes back to it.", .{});
+    if (result.replaced_files > 0) self.showNotice("Hardcore: Link died. Every save of this seed is back at the start of the run.", .{});
+    if (result.deleted_files > 0) self.showNotice("Hardcore: Link died. This seed's saves were deleted (no start of the run was kept).", .{});
+    if (result.snapshots_taken > 0) self.log("Death Erases the Save: the start of {s}'s run kept ({d} account(s)): a death puts the saves back to it", .{ fsmod.basename(seed_folder), result.snapshots_taken });
+    if (result.replaced_files > 0) self.log("Death Erases the Save: Link died; {d} save files of {s} put back to the start", .{ result.replaced_files, fsmod.basename(seed_folder) });
+    if (result.deleted_files > 0) self.log("Death Erases the Save: Link died; {d} save files of {s} deleted (no start kept for them)", .{ result.deleted_files, fsmod.basename(seed_folder) });
+    if (result.failed_files > 0) self.log("Death Erases the Save: {d} save files of {s} couldn't be done yet; trying again", .{ result.failed_files, fsmod.basename(seed_folder) });
 }
 
 /// Track save: when it is on, reads every save of the seed the game finished writing since the last look and marks

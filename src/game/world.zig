@@ -177,13 +177,6 @@ pub const ItemTable = struct {
     pub fn isJunk(self: *const Self, id: ItemId) bool {
         return isJunkName(self.name(id));
     }
-
-    /// The dungeon of an own-dungeon item ("Dungeon_SmallKey@ForestTemple" -> "ForestTemple"), or null.
-    pub fn dungeonOf(self: *const Self, id: ItemId) ?[]const u8 {
-        const n = self.name(id);
-        const at = std.mem.indexOfScalar(u8, n, '@') orelse return null;
-        return n[at + 1 ..];
-    }
 };
 
 // ------------------------------------------------------------------------------------------------- locations
@@ -563,10 +556,6 @@ fn translateOf(a: *byml.Dict) [3]f64 {
     return out;
 }
 
-fn lessString(_: void, a: []const u8, b: []const u8) bool {
-    return std.mem.order(u8, a, b) == .lt;
-}
-
 // ----------------------------------------------------------------------------------------------- the world
 
 pub const World = struct {
@@ -787,10 +776,6 @@ pub const World = struct {
         return null;
     }
 
-    pub fn actorForId(self: *const Self, allocator: Allocator, id: ItemId, context: Context) error{OutOfMemory}!?[]const u8 {
-        return self.actorFor(allocator, self.items.name(id), context);
-    }
-
     /// Items the randomizer hands out as another item than the one the logic and the spoiler log name: the Weird
     /// Egg as the Cucco that hatches from it. Why: the egg only hatches at one moment of the Hyrule Castle quest
     /// (Goto_HyruleCastle:Step03_01_Npc_Navi_StepStart runs :EggHatch, which swaps Item_WeirdEgg for
@@ -802,7 +787,7 @@ pub const World = struct {
         .{ .item = "WeirdEgg", .given = "AlarmCucco" },
     };
 
-    /// The actor the randomizer writes to hand item `id` out in a placement context: actorForId, but for an item
+    /// The actor the randomizer writes to hand item `id` out in a placement context: actorFor, but for an item
     /// of handed_out_as, the actor of what it is given as. Only for writing patches: the fill and the logic go on
     /// using the item itself, so placements don't change.
     pub fn handedOutActorForId(self: *const Self, allocator: Allocator, id: ItemId, context: Context) error{OutOfMemory}!?[]const u8 {

@@ -143,6 +143,10 @@ export fn goggles_overlay_save_status_text() Text {
     return Text.of(if (checklist.track_save) model.save_status_text.slice() else "");
 }
 
+export fn goggles_overlay_notice_text() Text {
+    return Text.of(model.currentNotice());
+}
+
 export fn goggles_overlay_seed_name() Text {
     const checklist = model.checklist orelse return Text.of("");
     return Text.of(engine.fs.basename(checklist.seed_folder));
