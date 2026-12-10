@@ -517,7 +517,7 @@ pub fn writeTomlTable(out: *std.ArrayList(u8), allocator: Allocator, cosmetics: 
         }
         try out.appendSlice(allocator, "\"\n");
     }
-    try out.appendSlice(allocator, "# How the tunics take their colors, as an image editor's blend mode: \"multiply\" (default), \"overlay\" or \"hue\".\n");
+    try out.appendSlice(allocator, "# How the tunics take their colors, as an image editor's blend mode: \"multiply\", \"overlay\" or \"hue\" (default).\n");
     try out.print(allocator, "{s} = \"{s}\"\n", .{ tunic_blend_mode_key, @tagName(cosmetics.tunic_blend_mode) });
 }
 

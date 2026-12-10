@@ -2,8 +2,8 @@
 # hearts and magic meter recolored. The three plans cosmetics_tunic_blend_multiply / _overlay / _hue have the same
 # seed and colors and differ only in the tunics' Blend Mode (the Cosmetics page), so their seeds can be compared
 # side by side. The hearts and magic meter look the same in all three (they always use Overlay).
-# Start: adult Link in Kokiri Forest by day. Tunics can't be start items: check the Goron and Zora Tunics with a
-# save that has them, or buy them in Goron City and Zora's Domain.
+# Start: adult Link in the Temple of Time (Starting Age: Adult), already owning the Goron and Zora Tunics (put them on
+# in the Equipment menu).
 #
 # Colors:
 # - Kokiri Tunic ... Leather blue (#3050C8), Cloth yellow (#D8C040), Threading red (#C83030), Linens teal (#40A0C0)
@@ -18,13 +18,14 @@ seed = "TUNICTINT1"
 
 [settings]
 random_start_items = "off"
+starting_age = "adult"
+skip_child_zelda = true
 randomize_enemies = false
 randomize_enemy_size = false
 
-[start]
-age = "adult"
-scene = "KokiriForest"
-time = 12
+[flags]
+"IsGet.Armor_Adult_Goron" = true
+"IsGet.Armor_Adult_Zora" = true
 
 [cosmetics]
 tunic_blend_mode = "multiply"
