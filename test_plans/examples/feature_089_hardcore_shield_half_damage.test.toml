@@ -1,0 +1,30 @@
+# 0.8.9 feature: Hardcore, Shield Blocks Take Half Damage, with Every Hit Costs a Heart Container on too.
+# Start: child Link in Hyrule Field by the Castle Town drawbridge at night (Stalchildren come out), with the Kokiri
+# Sword and the Deku Shield, three hearts.
+#
+# Check:
+# 1. Hold the shield up (ZL) and let a Stalchild hit it: Link loses HALF a heart, the heart bar stays three long.
+#    Block a second time: that heart is empty, so its container goes (two hearts left, both full).
+#    Block once more, then pick up a recovery heart: the half-empty heart refills, no container lost.
+# 2. Let a Stalchild hit Link without the shield: a heart container goes, as with Every Hit Costs a Heart Container.
+# 3. A long block against something that keeps pushing on the shield (if you find one): note whether it costs half a
+#    heart once, or keeps draining.
+# 4. With half a heart or less left, a blocked hit kills Link (Game Over as usual).
+# 5. Note anything else that now costs life when it shouldn't (Link's back shield stopping a rock or a Deku Nut, a
+#    perfectly timed block, a Deku Scrub's nut bounced back).
+name = "FEAT089SHIELD"
+seed = "FEAT089SH1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_lose_container_per_hit = true
+hardcore_shield_blocks_half_damage = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 21
+items = ["Kokiri Sword", "Deku Shield"]

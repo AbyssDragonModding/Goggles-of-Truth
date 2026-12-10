@@ -182,10 +182,19 @@ pub fn buildBunnyHoodSpeedPatchFile(allocator: Allocator, multiplier: BunnyHoodS
 /// Writes the Bunny Hood Speed Boost patch for `multiplier` into `seed_folder`/exefs (made if missing). Returns the
 /// patch file's path, allocated with `allocator`.
 pub fn writeBunnyHoodSpeedPatch(allocator: Allocator, fs: Fs, seed_folder: []const u8, multiplier: BunnyHoodSpeedMultiplier) (Ips32Error || fsmod.FsError)![]u8 {
+    const code_bytes = multiplierCodeBytes(multiplier);
+    const replacements = bunnyHoodSpeedReplacements(&code_bytes);
+    return writeExecutablePatch(allocator, fs, seed_folder, &replacements);
+}
+
+/// Writes one IPS32 file of `replacements` (every code patch the seed has: the Bunny Hood's, the Hardcore ones,
+/// hardcore.zig) into `seed_folder`/exefs (made if missing). Why one file: the emulators read one patch file per
+/// executable, named by its build ID. Returns the patch file's path, allocated with `allocator`.
+pub fn writeExecutablePatch(allocator: Allocator, fs: Fs, seed_folder: []const u8, replacements: []const ExecutableByteReplacement) (Ips32Error || fsmod.FsError)![]u8 {
     const exefs_folder = try fsmod.join(allocator, &.{ seed_folder, "exefs" });
     defer allocator.free(exefs_folder);
     try fs.makePath(exefs_folder);
-    const patch_file = try buildBunnyHoodSpeedPatchFile(allocator, multiplier);
+    const patch_file = try buildIps32PatchFile(allocator, replacements);
     defer allocator.free(patch_file);
     const patch_path = try fsmod.join(allocator, &.{ exefs_folder, patch_file_name });
     errdefer allocator.free(patch_path);

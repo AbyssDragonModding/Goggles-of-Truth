@@ -1,0 +1,26 @@
+# 0.8.9 feature: Hardcore, Scarce Heart Drops on its own (no other Hardcore option).
+# Start: child Link in Hyrule Field by the Castle Town drawbridge, with the Kokiri Sword and the Deku Shield.
+# Hearts should drop about a tenth as often as in the normal game, also while Link's life is low (the game normally
+# makes hearts much likelier then, and after a few misses drops one for sure). A drop rate is hard to see in a few
+# minutes, so compare with the control seed below if unsure.
+#
+# Check:
+# 1. Take hits until 1 heart is left (the field's enemies at night, or a Deku Baba).
+# 2. Cut about 30 bushes or patches of grass and kill a few enemies: a recovery heart should be rare (the normal game
+#    gives one within a few cuts at low life). Rupees, seeds and the like drop as usual.
+# 3. Pots in Castle Town Market: hearts rare there too; their other drops as usual.
+name = "FEAT089SCARCE"
+seed = "FEAT089SC1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_scarce_heart_drops = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 12
+items = ["Kokiri Sword", "Deku Shield"]

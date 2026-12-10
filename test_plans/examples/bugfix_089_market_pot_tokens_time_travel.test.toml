@@ -1,0 +1,87 @@
+# 0.8.9 report check: Skulltula Tokens in the Castle Town (Market) pots near the drawbridge came back after the
+# player took them, traveled through time and came back. Potsanity, Tokensanity and an open Door of Time.
+# Start: child Link at the Castle Town entrance (the drawbridge end) by day, with the Kokiri Sword.
+#
+# Placed: a Gold Skulltula Token in every child Castle Town pot (Hyrule Castle Town Child Pot 1 to 50), so the
+# pots by the drawbridge are sure to hold one. With Potsanity a token lies where its pot was.
+#
+# Check:
+# 1. Take a few tokens near the drawbridge: the token count goes up by one each. Note which ones.
+# 2. Leave Castle Town and come back as a child: the taken tokens stay gone (0.8.8 fix).
+# 3. Go to the Temple of Time (the door is open), pull the Master Sword, then put it back to become a child again.
+# 4. Back in Castle Town: are the taken tokens back? Does taking one again raise the count again?
+# 5. Save, reload and look again.
+# 6. (0.8.9 report, seed 2FNTGU59SE) The tokens came back long after they were taken: their save keys were still in
+#    the child Castle Town's reset group, which the game clears all at once (first test: every pot, crate and token
+#    key of the Market went together). Take some tokens, break the 4 crates in the gate room, then play elsewhere
+#    until the crates are back (Kakariko and back did it). The taken tokens stay gone and the count doesn't rise.
+name = "FIX089MKTTOKEN"
+seed = "FIX089MK1"
+
+[settings]
+random_start_items = "off"
+shuffle_pots = true
+tokensanity = "all"
+open_door = "open"
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_fountain_fairies = false
+
+[place]
+"Hyrule Castle Town Child Pot 1" = "Token"
+"Hyrule Castle Town Child Pot 2" = "Token"
+"Hyrule Castle Town Child Pot 3" = "Token"
+"Hyrule Castle Town Child Pot 4" = "Token"
+"Hyrule Castle Town Child Pot 5" = "Token"
+"Hyrule Castle Town Child Pot 6" = "Token"
+"Hyrule Castle Town Child Pot 7" = "Token"
+"Hyrule Castle Town Child Pot 8" = "Token"
+"Hyrule Castle Town Child Pot 9" = "Token"
+"Hyrule Castle Town Child Pot 10" = "Token"
+"Hyrule Castle Town Child Pot 11" = "Token"
+"Hyrule Castle Town Child Pot 12" = "Token"
+"Hyrule Castle Town Child Pot 13" = "Token"
+"Hyrule Castle Town Child Pot 14" = "Token"
+"Hyrule Castle Town Child Pot 15" = "Token"
+"Hyrule Castle Town Child Pot 16" = "Token"
+"Hyrule Castle Town Child Pot 17" = "Token"
+"Hyrule Castle Town Child Pot 18" = "Token"
+"Hyrule Castle Town Child Pot 19" = "Token"
+"Hyrule Castle Town Child Pot 20" = "Token"
+"Hyrule Castle Town Child Pot 21" = "Token"
+"Hyrule Castle Town Child Pot 22" = "Token"
+"Hyrule Castle Town Child Pot 23" = "Token"
+"Hyrule Castle Town Child Pot 24" = "Token"
+"Hyrule Castle Town Child Pot 25" = "Token"
+"Hyrule Castle Town Child Pot 26" = "Token"
+"Hyrule Castle Town Child Pot 27" = "Token"
+"Hyrule Castle Town Child Pot 28" = "Token"
+"Hyrule Castle Town Child Pot 29" = "Token"
+"Hyrule Castle Town Child Pot 30" = "Token"
+"Hyrule Castle Town Child Pot 31" = "Token"
+"Hyrule Castle Town Child Pot 32" = "Token"
+"Hyrule Castle Town Child Pot 33" = "Token"
+"Hyrule Castle Town Child Pot 34" = "Token"
+"Hyrule Castle Town Child Pot 35" = "Token"
+"Hyrule Castle Town Child Pot 36" = "Token"
+"Hyrule Castle Town Child Pot 37" = "Token"
+"Hyrule Castle Town Child Pot 38" = "Token"
+"Hyrule Castle Town Child Pot 39" = "Token"
+"Hyrule Castle Town Child Pot 40" = "Token"
+"Hyrule Castle Town Child Pot 41" = "Token"
+"Hyrule Castle Town Child Pot 42" = "Token"
+"Hyrule Castle Town Child Pot 43" = "Token"
+"Hyrule Castle Town Child Pot 44" = "Token"
+"Hyrule Castle Town Child Pot 45" = "Token"
+"Hyrule Castle Town Child Pot 46" = "Token"
+"Hyrule Castle Town Child Pot 47" = "Token"
+"Hyrule Castle Town Child Pot 48" = "Token"
+"Hyrule Castle Town Child Pot 49" = "Token"
+"Hyrule Castle Town Child Pot 50" = "Token"
+
+[start]
+age = "child"
+scene = "Market_Child"
+start_spot = "Market_Entrance"
+time = 12
+items = ["Kokiri Sword"]

@@ -12,11 +12,35 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 Same placement version as 0.8.8: your seeds and saves keep working.
 
+### Added
+- **Hardcore options.** A new Hardcore card on the QOL/Cosmetics tab, each switch on its own and off by default:
+  - **Start With One Heart:** a new game starts with a single heart instead of three. Heart Containers and Pieces
+    of Heart in the Starting Inventory aren't given at the start with this on; they are left in the world to find.
+  - **Scarce Heart Drops:** enemies, grass, pots, crates, rocks and trees drop recovery hearts about a tenth as often,
+    also while Link's life is low (when the game normally drops more of them). Fairies, potions and fountains still heal.
+  - **Shield Blocks Take Half Damage:** blocking an attack with the shield no longer keeps Link safe: each blocked
+    hit costs half a heart. With Every Hit Costs a Heart Container on too, a heart emptied by blocks
+    is a heart container lost, so two blocks of a full heart cost its container.
+  - **Every Hit Costs a Heart Container:** each hit that hurts Link also takes one heart container for good; a hit
+    with one container left kills him. Burns, falls and drowning count as hits too. This changes the game's code: in
+    Longshot, build the game again in the launcher after making the seed.
+  - **Death Erases the Save:** when Link dies, the run is over. A fairy in a bottle doesn't save him, both Game Over
+    choices go back to the title screen, and every save of the seed, autosaves and your own, goes back to the start
+    of the run (its first save, with your starting items), so Continue starts the seed over. On Longshot and
+    Triforce the in-game overlay does this, so install it (Install to game in the Checklist tab) before you start
+    the seed; a message at the top of the game says when the start of the run is kept, and when the saves go back
+    to it. On an emulator like Fritchii the randomizer window does it, so keep the window open while you play.
+    Only tested on Longshot so far.
+
 ### Fixed
 - **Triforce: Auto Detect finds the game again after Triforce updates it.** Once the Triforce launcher had updated
   your game (to v0.9.1 or v0.9.2), Auto Detect stopped finding it unless it was in the default Games folder, so you
   had to pick its mods folder with Browse. It now finds the game wherever you built it. Tested on a real Triforce
   v0.9.2 install; nothing in the game itself changed.
+- **Potsanity: a Gold Skulltula Token or Piece of Heart lying where a pot was came back again.** Since 0.8.8 it
+  stayed gone when you left and came back, but it reappeared later, when the area's broken pots came back (reported in the
+  Castle Town gate room), and taking it again counted again. It now stays gone for good, anywhere in the game.
+  Rebuild the seed with this version.
 
 ### Changed
 - **Cosmetics: tunic Blend Mode.** A new Blend Mode box under Tunics picks how the tunics take their colors, like a

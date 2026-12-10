@@ -101,6 +101,35 @@
 				</HBox>
 			</VBox>
 		</Border>
+		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<VBox Spacing="10">
+				<HBox Spacing="12">
+					<Label Text="Hardcore" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				</HBox>
+				<HBox Spacing="12">
+					<Checkbox Name="set_hardcore_one_heart_start" Style="Switch" Text="Start With One Heart" OnChanged="set.hardcore_one_heart_start" Slot.Fill="1" Tooltip="A new game starts with a single heart container instead of three, even when the Starting Inventory&#10;has Heart Containers or Pieces of Heart: those are left in the world to be found instead. Hearts&#10;found add as usual. The logic doesn't count hearts, so the seed is still beatable."/>
+					<StableBadge Name="badge_hardcore_one_heart_start" LabelName="badgelab_hardcore_one_heart_start"/>
+				</HBox>
+				<HBox Spacing="12">
+					<Checkbox Name="set_hardcore_scarce_heart_drops" Style="Switch" Text="Scarce Heart Drops" OnChanged="set.hardcore_scarce_heart_drops" Slot.Fill="1" Tooltip="Recovery hearts from enemies, grass, pots, crates, rocks and trees drop about one tenth as often,&#10;also while Link's life is low (when the game normally drops more of them).&#10;Fairies, potions, fairy fountains and the hearts placed in the world still heal as usual."/>
+					<StableBadge Name="badge_hardcore_scarce_heart_drops" LabelName="badgelab_hardcore_scarce_heart_drops"/>
+				</HBox>
+				<HBox Spacing="12">
+					<Checkbox Name="set_hardcore_lose_container_per_hit" Style="Switch" Text="Every Hit Costs a Heart Container" OnChanged="set.hardcore_lose_container_per_hit" Slot.Fill="1" Tooltip="Every hit that hurts Link also takes away one heart container for good. A hit with only one&#10;heart container left is the end: Link dies."/>
+					<ExeFsBadge/>
+					<StableBadge Name="badge_hardcore_lose_container_per_hit" LabelName="badgelab_hardcore_lose_container_per_hit"/>
+				</HBox>
+				<HBox Spacing="12">
+					<Checkbox Name="set_hardcore_shield_blocks_half_damage" Style="Switch" Text="Shield Blocks Take Half Damage" OnChanged="set.hardcore_shield_blocks_half_damage" Slot.Fill="1" Tooltip="Blocking an attack with the shield no longer keeps Link safe: each blocked hit costs half a heart.&#10;With Every Hit Costs a Heart Container on too, a heart that blocks empty is a heart container lost."/>
+					<ExeFsBadge/>
+					<StableBadge Name="badge_hardcore_shield_blocks_half_damage" LabelName="badgelab_hardcore_shield_blocks_half_damage"/>
+				</HBox>
+				<HBox Spacing="12">
+					<Checkbox Name="set_hardcore_delete_save_on_death" Style="Switch" Text="Death Erases the Save" OnChanged="set.hardcore_delete_save_on_death" Slot.Fill="1" Tooltip="When Link dies the run is over: the game goes back to the title screen and every save of the seed,&#10;autosaves and your own, is put back to the start of the run (its first save, with the starting items).&#10;A fairy in a bottle does NOT revive Link with this on.&#10;Longshot and Triforce: the in-game overlay handles the saves, so install it (Install to game) before you start.&#10;An emulator (like Fritchii): this window handles them, so keep it open while you play."/>
+					<StableBadge Name="badge_hardcore_delete_save_on_death" LabelName="badgelab_hardcore_delete_save_on_death"/>
+				</HBox>
+			</VBox>
+		</Border>
 		<!--@@page cosmetics@@-->
 	</VBox>
 </ScrollBox>

@@ -1,0 +1,29 @@
+# CONTROL for FEAT089HARDHIT: the same seed and start WITHOUT the container code patch. Die and choose Continue:
+# if this crashes too, the crash is Retry in a test seed, not the patch.
+# 0.8.9 feature: Hardcore, Every Hit Costs a Heart Container (a game code patch: in Longshot, build the game again
+# in the launcher after making this seed). Scarce Heart Drops is on too.
+# Start: child Link in Hyrule Field by the Castle Town drawbridge at night (Stalchildren), with the Kokiri Sword,
+# the Deku Shield and three Heart Containers (six hearts).
+#
+# Check:
+# 1. Let a Stalchild hit Link: the hit takes its damage AND one heart container (the heart bar gets shorter).
+# 2. Several hits: one container each. Note whether a fall or burn costs one too (expected: yes).
+# 3. Save, reload: the lost containers stay lost.
+# 4. With one container left, a hit kills Link.
+# 5. Blocked hits (shield up) don't cost a container.
+name = "FEAT089HARDHITCTRL"
+seed = "FEAT089HH1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_lose_container_per_hit = false
+hardcore_scarce_heart_drops = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 21
+items = ["Kokiri Sword", "Deku Shield", "Heart Container", "Heart Container", "Heart Container"]

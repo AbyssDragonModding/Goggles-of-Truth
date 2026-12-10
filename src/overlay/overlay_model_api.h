@@ -104,6 +104,8 @@ GogglesOverlayText goggles_overlay_seed_name(void);
 size_t goggles_overlay_done_count(void);
 // The Track save line ("Track save: following slot_00"), empty when it is off.
 GogglesOverlayText goggles_overlay_save_status_text(void);
+// A short message shown over the game for a few seconds (Hardcore's Death Erases the Save), empty when there is none.
+GogglesOverlayText goggles_overlay_notice_text(void);
 bool goggles_overlay_has_checklist(void);
 bool goggles_overlay_track_save(void);
 

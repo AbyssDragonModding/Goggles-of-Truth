@@ -103,6 +103,30 @@ pub const GameSave = struct {
         return self.int_numbers.get(hash.mm3(name));
     }
 
+    /// Sets the Int flag `name` to `value` in a save file's bytes `bytes`, in place (an Int's value is stored in its
+    /// table entry, so the file keeps its size). False when the file has no such Int or isn't a save file.
+    pub fn setNumberInPlace(bytes: []u8, name: []const u8, value: u32) bool {
+        if (bytes.len < table_start) return false;
+        if (std.mem.readInt(u32, bytes[0..4], .little) != save_magic) return false;
+        const data_offset = std.mem.readInt(u32, bytes[8..12], .little);
+        if (data_offset < table_start or data_offset > bytes.len) return false;
+        const wanted_hash = hash.mm3(name);
+        var section: SectionType = @enumFromInt(std.math.maxInt(u32));
+        var pair_at: usize = table_start;
+        while (pair_at + 8 <= data_offset) : (pair_at += 8) {
+            const name_hash = std.mem.readInt(u32, bytes[pair_at..][0..4], .little);
+            if (name_hash == 0) {
+                section = @enumFromInt(std.mem.readInt(u32, bytes[pair_at + 4 ..][0..4], .little));
+                continue;
+            }
+            if (section == .int_number and name_hash == wanted_hash) {
+                std.mem.writeInt(u32, bytes[pair_at + 4 ..][0..4], value, .little);
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Is the placed object with actor hash `key` gone for good (taken, killed)?
     pub fn objectRemoved(self: *const GameSave, key: u64) bool {
         return self.removed_object_keys.contains(key);

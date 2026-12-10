@@ -40,6 +40,7 @@ const basebags = @import("basebags.zig");
 const great_fairy_rewards = @import("great_fairy_rewards.zig");
 const longshot_vines = @import("longshot_vines.zig");
 const enemies = @import("enemies.zig");
+const hardcore = @import("hardcore.zig");
 const progressive = @import("../logic/progressive.zig");
 const progressive_flows = @import("progressive_flows.zig");
 const zstd = @import("../formats/zstd.zig");
@@ -314,6 +315,8 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
         const doc = try byml.load(s, orig.data);
         const root = (doc.root orelse return error.InvalidData).asDict() orelse return error.InvalidData;
         var hits: usize = 0;
+        // this stage file's pots replaced by their item start here in pot_keys.replaced_by_item
+        const first_replaced_pot = pot_keys.replaced_by_item.items.len;
         if (root.getArray("Actors")) |actors| {
             for (actors.items.items) |av| {
                 const actor = av.asDict() orelse continue;
@@ -326,6 +329,8 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
                 }
             }
             try hideBoardsOfSoldShelves(s, actors, edits, world, shop_presences.items);
+            const unlinked = unlinkItemSpotsFromPotResets(actors, pot_keys.replaced_by_item.items[first_replaced_pot..]);
+            if (unlinked > 0) progress.log("Potsanity: {s}: {d} items lying in a pot's place taken off its pot reset", .{ rel, unlinked });
             if (st.flag(.chest_size_matches)) try rememberChestSpots(a, &chest_spots, rel, actors);
         }
         if (hits != edits.len) return progress.fail(error.NotAsExpected, "{s}: expected {d} actors, patched {d}", .{ rel, edits.len, hits });
@@ -698,8 +703,13 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     }
     // the Starting Inventory and a test plan's start items, handed over the same ways, after the start checks' (a
     // progressive one gives the next tier after theirs)
-    const test_start_items: []const ItemId = if (inputs.test_start) |t| t.items else &.{};
-    const all_start_items = std.mem.concat(a, ItemId, &.{ start_check_items.items, plan.start_inventory, test_start_items }) catch return error.OutOfMemory;
+    // (Start With One Heart: a test plan's heart items are left out too, as the Starting Inventory's are in fill)
+    var test_start_items: std.ArrayList(ItemId) = .empty;
+    if (inputs.test_start) |t| for (t.items) |test_item| {
+        if (st.flag(.hardcore_one_heart_start) and fill.isHeartItem(plan.itemName(test_item))) continue;
+        test_start_items.append(a, test_item) catch return error.OutOfMemory;
+    };
+    const all_start_items = std.mem.concat(a, ItemId, &.{ start_check_items.items, plan.start_inventory, test_start_items.items }) catch return error.OutOfMemory;
     for (all_start_items) |placed_item| {
         var item = placed_item;
         if (fill.progressiveChainOf(plan, placed_item)) |chain| {
@@ -906,6 +916,22 @@ pub fn writePatches(gpa: Allocator, allocator: Allocator, inputs: Inputs, progre
     if (st.flag(.big_poe_one)) _ = try qol.patchBigPoeOne(&patches, progress);
     // the small flow edits above each touch one or two files, so they share one step
     patches.endStep();
+
+    // Hardcore: Scarce Heart Drops (hardcore.zig); after the pots and enemies have their own changes, which it keeps
+    if (st.flag(.hardcore_scarce_heart_drops)) {
+        try hardcore.makeHeartDropsScarce(world, &patches, &restbl, progress);
+        patches.endStep();
+    }
+    // Hardcore: Start With One Heart (hardcore.zig): the new game's own Life and MaxLife; the save defaults are set too
+    if (st.flag(.hardcore_one_heart_start)) {
+        try hardcore.patchOneHeartNewGame(&patches, progress);
+        patches.endStep();
+    }
+    // Hardcore: Death Erases the Save (hardcore.zig); its saved flag is added with the save data (gamedata.apply)
+    if (st.flag(.hardcore_delete_save_on_death)) {
+        try hardcore.patchDeathErasesSave(&patches, progress);
+        patches.endStep();
+    }
 
     if (st.flag(.skip_cutscenes)) {
         defer patches.endStep();
@@ -1145,6 +1171,35 @@ fn matchChestOpeningToSize(a: Allocator, chest: *byml.Dict) PatchError!void {
     if (openingSizeOf(own_event, chest_size) == chest_size) return;
     const dyn = try chest.ensureDict(a, "Dynamic");
     try dyn.put(a, "GetEventName", .{ .string = if (chest_size == .big) big_chest_opening else small_chest_opening });
+}
+
+test "an item lying in a pot's place is taken off its stage's pot reset, other pots stay on it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const item_spot_hash: u64 = 4262167623178799478;
+    const plain_pot_hash: u64 = 13260935631141400078;
+    const actors = try byml.Array.create(a);
+    // a pot reset naming an item spot and a plain pot, and an actor of another kind linking to the item spot
+    for ([_][]const u8{ pot_reset_actor_name, "Obj_SomethingElse" }) |gyaml| {
+        const actor = try byml.Dict.create(a);
+        try actor.put(a, "Gyaml", .{ .string = gyaml });
+        const links = try byml.Array.create(a);
+        for ([_]u64{ plain_pot_hash, item_spot_hash }) |dst| {
+            const link = try byml.Dict.create(a);
+            try link.put(a, "Name", .{ .string = "Reference" });
+            try link.put(a, "Dst", .{ .uint64 = dst });
+            try links.append(a, .{ .dict = link });
+        }
+        try actor.put(a, "Links", .{ .array = links });
+        try actors.append(a, .{ .dict = actor });
+    }
+    try std.testing.expectEqual(@as(usize, 0), unlinkItemSpotsFromPotResets(actors, &.{}));
+    try std.testing.expectEqual(@as(usize, 1), unlinkItemSpotsFromPotResets(actors, &.{item_spot_hash}));
+    const reset_links = actors.items.items[0].asDict().?.getArray("Links").?;
+    try std.testing.expectEqual(@as(usize, 1), reset_links.items.items.len);
+    try std.testing.expectEqual(@as(?i128, plain_pot_hash), reset_links.items.items[0].asDict().?.getInt("Dst"));
+    try std.testing.expectEqual(@as(usize, 2), actors.items.items[1].asDict().?.getArray("Links").?.items.items.len);
 }
 
 test "a chest plays the opening of its size" {
@@ -1417,6 +1472,39 @@ const PotSaveKeys = struct {
     /// is kept for good (or added, for the fairies that had none)
     fountain_fairies: std.ArrayList(u64) = .empty,
 };
+
+/// The actor that brings an area's pots back: when one of the pots its Links name is broken it is set off, and later
+/// it clears the save keys of all of them, whatever their ResetTypeValue.
+const pot_reset_actor_name = "SupplyItemResetSystemActor";
+
+/// Potsanity: takes the items lying in a pot's place (`replaced_pot_hashes`) off their stage's pot resets
+/// (pot_reset_actor_name), so no pot reset counts them as its pots. 0.8.9 report: the tokens and Pieces of Heart in the
+/// Castle Town gate room came back long after they were taken and counted again. The main cause was the save key's
+/// area reset group (gamedata.changePotKeyResets takes the key out of it); this keeps the pot resets from naming
+/// spots that are no pots any more. Every pot reset of the game names only pots of its own stage file (checked over
+/// all 160 stage files), so one file at a time is enough. How many links were taken off.
+fn unlinkItemSpotsFromPotResets(actors: *byml.Array, replaced_pot_hashes: []const u64) usize {
+    if (replaced_pot_hashes.len == 0) return 0;
+    var unlinked: usize = 0;
+    for (actors.items.items) |actor_value| {
+        const reset_actor = actor_value.asDict() orelse continue;
+        if (!std.mem.eql(u8, reset_actor.getString("Gyaml") orelse "", pot_reset_actor_name)) continue;
+        const links = reset_actor.getArray("Links") orelse continue;
+        var link_index: usize = 0;
+        while (link_index < links.items.items.len) {
+            const linked_pot: ?u64 = if (links.items.items[link_index].asDict()) |link|
+                if (link.getInt("Dst")) |dst| @as(u64, @truncate(@as(u128, @bitCast(dst)))) else null
+            else
+                null;
+            const is_item_spot = if (linked_pot) |hash| std.mem.indexOfScalar(u64, replaced_pot_hashes, hash) != null else false;
+            if (is_item_spot) {
+                _ = links.items.orderedRemove(link_index);
+                unlinked += 1;
+            } else link_index += 1;
+        }
+    }
+    return unlinked;
+}
 
 /// Potsanity: the flag ("IsGet.<actor>") that hides a pot holding `item` once the item is owned (Plan.ownedOnceActor);
 /// null for any other item. A pot shown under a story condition of its own (its placement's Presence; two in the game)

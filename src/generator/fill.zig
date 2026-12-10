@@ -263,6 +263,11 @@ pub fn isSong(name: []const u8) bool {
     return std.mem.startsWith(u8, name, "Melody_");
 }
 
+/// Heart Container or Piece of Heart (item key): what Start With One Heart keeps out of the start.
+pub fn isHeartItem(name: []const u8) bool {
+    return std.mem.eql(u8, name, "Heart_Container") or std.mem.eql(u8, name, "Heart_Piece");
+}
+
 pub fn isReward(name: []const u8) bool {
     return inList(name, &rewards);
 }
@@ -704,6 +709,9 @@ pub const Plan = struct {
         unknown.appendSlice(allocator, self.start_inventory_unknown) catch return error.OutOfMemory;
 
         for (keys) |key| {
+            // Hardcore: Start With One Heart means one heart, whatever the start brings: the heart items aren't
+            // handed over and stay in the pool, to be found
+            if (self.st.flag(.hardcore_one_heart_start) and isHeartItem(key)) continue;
             const tier_item = self.world.items.lookup(key) orelse blk: {
                 const actor = std.fmt.allocPrint(allocator, "Item_{s}", .{key}) catch return error.OutOfMemory;
                 if (!self.world.actorExists(actor)) {
