@@ -8,7 +8,7 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
-## 0.8.9 - 2026-12-05
+## 0.8.9 - 2026-12-10
 
 Same placement version as 0.8.8: your seeds and saves keep working.
 
