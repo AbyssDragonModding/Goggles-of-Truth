@@ -109,10 +109,6 @@ pub fn keyByName(name: []const u8) ?Key {
     return std.meta.stringToEnum(Key, name);
 }
 
-pub fn keyName(key: Key) []const u8 {
-    return @tagName(key);
-}
-
 /// Settings that were renamed (old name, new name), and settings now part of every seed or removed.
 pub const renamed = [_][2][]const u8{.{ "free_bombs", "bag_bombs_no_bracelet" }};
 /// cache_files (Cache Compressed Files, 0.7.2) is always on since 0.7.3: an old user_settings.toml line is ignored.

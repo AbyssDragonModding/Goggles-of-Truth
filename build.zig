@@ -448,6 +448,7 @@ fn ravenLibraryFor(t: std.Target) ?RavenLibrary {
 
 /// zstd 1.5.7 (vendor/zstd, BSD licence) as a static library: compression and decompression with dictionaries.
 /// The x86-64 assembly decoder is left out (ZSTD_DISABLE_ASM), so the same C builds for every target.
+/// Built with ZSTD_MULTITHREAD (its own threads: Win32 on Windows, pthreads from libc elsewhere).
 fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang.OptimizeMode) *std.Build.Step.Compile {
     const lib = b.addLibrary(.{
         .name = "zstd",
@@ -462,6 +463,8 @@ fn buildZstd(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.lang
     lib.root_module.addIncludePath(b.path("vendor/zstd/lib"));
     lib.root_module.addCMacro("ZSTD_DISABLE_ASM", "1");
     lib.root_module.addCMacro("ZSTD_MULTITHREAD_SUPPORT_DEFAULT", "0");
+    // the multithreaded compressor (zstdmt), for the few very large files (zstd.zig compressLarge)
+    lib.root_module.addCMacro("ZSTD_MULTITHREAD", "1");
     lib.root_module.addCMacro("XXH_NAMESPACE", "ZSTD_");
     lib.root_module.addCSourceFiles(.{
         .root = b.path("vendor/zstd/lib"),

@@ -4,7 +4,7 @@
 //! What it does, as Windows loads the game:
 //! 1. Windows loads this file instead of its own winmm.dll (the game imports winmm.dll and looks next to itself
 //!    first). Every winmm function is a jump into Windows' own winmm.dll (System32), so the game's sound and timers
-//!    work as before. The jumps go through `forwarded_function_addresses`, filled in when this DLL is loaded.
+//!    work as before. The jumps go through `goggles_winmm_forwarded_function_addresses`, filled in when the DLL loads.
 //! 2. When the goggles_overlay folder (with the layer's manifest) is next to it, it sets VK_ADD_LAYER_PATH (that
 //!    folder) and VK_INSTANCE_LAYERS (the overlay's layer) for the game's process only, before the game starts
 //!    Vulkan. The Vulkan loader then loads goggles_overlay.dll as a layer. Without the folder it only passes

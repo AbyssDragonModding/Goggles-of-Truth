@@ -308,15 +308,6 @@ pub const Event = struct {
         };
     }
 
-    /// The cases of a switch or sub-flow switch event, else null.
-    pub fn casesPtr(self: *Event) ?*std.ArrayList(Case) {
-        return switch (self.kind) {
-            .switch_ => |*s| &s.cases,
-            .sub_flow_switch => |*s| &s.cases,
-            else => null,
-        };
-    }
-
     /// The parameters of the event kinds that have them.
     pub fn params(self: *const Event) ?*Container {
         return switch (self.kind) {

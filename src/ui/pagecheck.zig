@@ -24,7 +24,7 @@ const cosmetics = @import("../settings/cosmetics.zig");
 
 /// Every page file, as layout.zig builds them into the window.
 const pages = [_]struct { file: []const u8, xml: []const u8 }{
-    .{ .file = "rom_options.xml", .xml = @embedFile("pages/rom_options.xml") },
+    .{ .file = "general_settings.xml", .xml = @embedFile("pages/general_settings.xml") },
     .{ .file = "world.xml", .xml = @embedFile("pages/world.xml") },
     .{ .file = "items.xml", .xml = @embedFile("pages/items.xml") },
     .{ .file = "dungeon_items.xml", .xml = @embedFile("pages/dungeon_items.xml") },
@@ -235,6 +235,27 @@ test "the overlay key pickers in src/ui/pages/checklist.xml list OverlaySettings
     try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Insert") == null);
     try std.testing.expect(std.mem.indexOf(u8, expected_items.items, "Esc") == null);
     _ = try findOnce("Name=\"cl_overlay_keys_lab\"");
+}
+
+test "the tunic Blend Mode box in src/ui/pages/cosmetics.xml lists cosmetics.tunic_blend_mode_labels" {
+    // src/ui/CosmeticsTab.zig takes the box's item number as the TunicBlendMode
+    var expected_items: std.ArrayList(u8) = .empty;
+    defer expected_items.deinit(std.testing.allocator);
+    for (cosmetics.tunic_blend_mode_labels, 0..) |label, index| {
+        if (index > 0) try expected_items.append(std.testing.allocator, '|');
+        try expected_items.appendSlice(std.testing.allocator, label);
+    }
+    const items_attribute = try std.fmt.allocPrint(std.testing.allocator, "Items=\"{s}\"", .{expected_items.items});
+    defer std.testing.allocator.free(items_attribute);
+    const found = try findOnce("<ComboBox Name=\"cosmetic_tunic_blend_mode\"");
+    try std.testing.expectEqualStrings("cosmetics.xml", found.file);
+    const element_end = std.mem.indexOfScalarPos(u8, found.page, found.at, '>') orelse return error.PageMismatch;
+    const element = found.page[found.at..element_end];
+    if (std.mem.indexOf(u8, element, items_attribute) == null) {
+        std.debug.print("src/ui/pages/cosmetics.xml: cosmetic_tunic_blend_mode needs {s}\n", .{items_attribute});
+        return error.PageMismatch;
+    }
+    if (std.mem.indexOf(u8, element, "OnChanged=\"cosmetic.tunic_blend_mode\"") == null) return error.PageMismatch;
 }
 
 test "every cosmetic color option has its row in src/ui/pages/cosmetics.xml, with its label, tip and game color" {

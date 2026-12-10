@@ -38,8 +38,9 @@ pub const min_size: usize = 32 * 1024;
 /// The cache is kept under this size; when it grows past it, the files used longest ago are deleted until it is
 /// back under three quarters of it (so it isn't trimmed again on every seed).
 pub const size_limit: u64 = 1024 * 1024 * 1024;
-/// Raised when the key's layout changes, so old files are never mistaken for new ones.
-const key_version = "1";
+/// Raised when the key's layout changes, or the same inputs start to compress to other bytes, so old files are never
+/// mistaken for new ones. ("2": files from zstd.large_file_size up are compressed on zstd's worker threads.)
+const key_version = "2";
 
 /// The extension of a finished file (see the top of the file).
 const finished_extension = ".ready";

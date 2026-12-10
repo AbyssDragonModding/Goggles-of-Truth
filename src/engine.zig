@@ -57,6 +57,7 @@ pub const hints = @import("generator/hints.zig");
 pub const teststart = @import("generator/teststart.zig");
 pub const testseed = @import("generator/testseed.zig");
 pub const filecache = @import("generator/filecache.zig");
+pub const tunic_preview = @import("generator/tunic_preview.zig");
 pub const compressor = @import("generator/compressor.zig");
 
 // ---- where the seeds go
@@ -65,6 +66,7 @@ pub const longshot = @import("platform/longshot.zig");
 pub const modsfolders = @import("platform/modsfolders.zig");
 pub const saves = @import("platform/saves.zig");
 pub const gamesave = @import("platform/gamesave.zig");
+pub const hardcoresaves = @import("platform/hardcoresaves.zig");
 pub const overlayinstall = @import("platform/overlayinstall.zig");
 /// the in-game overlay's settings (overlay_settings.toml): read by the overlay, its keys also set in the window
 pub const OverlaySettings = @import("platform/OverlaySettings.zig");
@@ -84,6 +86,7 @@ test {
     _ = seedchecklist;
     _ = mod_manager;
     _ = gamesave;
+    _ = hardcoresaves;
     _ = overlayinstall;
     _ = OverlaySettings;
     _ = testseed;
@@ -132,6 +135,7 @@ test {
     _ = @import("generator/titlelogo.zig");
     _ = @import("generator/navi_colors.zig");
     _ = @import("generator/tunic_colors.zig");
+    _ = @import("generator/tunic_preview.zig");
     _ = @import("generator/hud_colors.zig");
     _ = @import("settings/cosmetics.zig");
     _ = @import("generator/enemies.zig");

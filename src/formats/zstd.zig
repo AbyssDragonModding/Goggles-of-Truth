@@ -6,6 +6,7 @@
 
 const std = @import("std");
 const sarc = @import("sarc.zig");
+const threads = @import("../core/threads.zig");
 
 pub const ZstdError = error{
     InvalidData,
@@ -35,12 +36,14 @@ extern fn ZSTD_freeCDict(cdict: ?*ZSTD_CDict) usize;
 extern fn ZSTD_getDictID_fromDict(dict: ?*const anyopaque, size: usize) c_uint;
 extern fn ZSTD_getDictID_fromFrame(src: ?*const anyopaque, size: usize) c_uint;
 extern fn ZSTD_getFrameContentSize(src: ?*const anyopaque, size: usize) c_ulonglong;
-extern fn ZSTD_DCtx_reset(dctx: ?*ZSTD_DCtx, reset: c_int) usize;
 extern fn ZSTD_DCtx_refDDict(dctx: ?*ZSTD_DCtx, ddict: ?*const ZSTD_DDict) usize;
 extern fn ZSTD_decompressStream(dctx: ?*ZSTD_DCtx, output: *ZSTD_outBuffer, input: *ZSTD_inBuffer) usize;
 extern fn ZSTD_compressBound(size: usize) usize;
 extern fn ZSTD_compressCCtx(cctx: ?*ZSTD_CCtx, dst: ?*anyopaque, cap: usize, src: ?*const anyopaque, size: usize, level: c_int) usize;
 extern fn ZSTD_compress_usingCDict(cctx: ?*ZSTD_CCtx, dst: ?*anyopaque, cap: usize, src: ?*const anyopaque, size: usize, cdict: ?*const ZSTD_CDict) usize;
+extern fn ZSTD_CCtx_setParameter(cctx: ?*ZSTD_CCtx, param: c_int, value: c_int) usize;
+extern fn ZSTD_CCtx_refCDict(cctx: ?*ZSTD_CCtx, cdict: ?*const ZSTD_CDict) usize;
+extern fn ZSTD_compress2(cctx: ?*ZSTD_CCtx, dst: ?*anyopaque, cap: usize, src: ?*const anyopaque, size: usize) usize;
 extern fn ZSTD_isError(code: usize) c_uint;
 extern fn ZSTD_versionNumber() c_uint;
 
@@ -52,10 +55,21 @@ pub fn libraryVersion() u32 {
 
 const content_size_unknown: c_ulonglong = std.math.maxInt(c_ulonglong);
 const content_size_error: c_ulonglong = std.math.maxInt(c_ulonglong) - 1;
-const reset_session_only: c_int = 1;
 
 /// The compression level of patched files (as the Python version wrote them).
 pub const level: c_int = 16;
+
+/// Files at least this large are compressed by zstd's own worker threads (compressLarge).
+///
+/// Why: the title screen's Common texture archive is 244 MB unpacked. On one thread at level 16 it took about 6 s,
+/// long after every other file was done, so it alone set how long a first seed took. zstd splits a file this size
+/// into jobs of a few MB and compresses them at once. The result is still one ordinary zstd frame, a little larger
+/// (the jobs can't refer back past their overlap), and the same bytes for any number of workers.
+pub const large_file_size: usize = 16 * 1024 * 1024;
+
+/// zstd's parameter numbers (ZSTD_cParameter in zstd.h).
+const parameter_compression_level: c_int = 100;
+const parameter_worker_count: c_int = 400;
 
 /// Decompresses one plain zstd stream (no dictionary), allocated with `allocator`.
 pub fn decompressPlain(allocator: std.mem.Allocator, src: []const u8) ZstdError![]u8 {
@@ -99,11 +113,33 @@ pub fn compressPlain(allocator: std.mem.Allocator, src: []const u8) ZstdError![]
 
 /// Like compressPlain, in `reusable`'s context (null: a new one).
 pub fn compressPlainReusing(allocator: std.mem.Allocator, src: []const u8, reusable: ?*ReusableCompression) ZstdError![]u8 {
+    if (src.len >= large_file_size) return compressLarge(allocator, src, null, threads.targetThreadCount());
     const cctx = try takeCompression(reusable);
     defer releaseCompression(reusable, cctx);
     const out = allocator.alloc(u8, ZSTD_compressBound(src.len)) catch return error.OutOfMemory;
     errdefer allocator.free(out);
     const n = ZSTD_compressCCtx(cctx, out.ptr, out.len, src.ptr, src.len, level);
+    if (ZSTD_isError(n) != 0) return error.CompressFailed;
+    return allocator.realloc(out, n) catch out[0..n];
+}
+
+/// Compresses a large file (large_file_size) on `worker_count` of zstd's own threads, with `cdict` (null: none).
+/// `worker_count` changes only the speed: zstd cuts the jobs by the level's settings, not by the worker count.
+/// Its own context, freed after: a multithreaded one keeps a worker pool and job buffers that a per-thread
+/// ReusableCompression has no use for.
+fn compressLarge(allocator: std.mem.Allocator, src: []const u8, cdict: ?*const ZSTD_CDict, worker_count: usize) ZstdError![]u8 {
+    const cctx = ZSTD_createCCtx() orelse return error.OutOfMemory;
+    defer _ = ZSTD_freeCCtx(cctx);
+    if (ZSTD_isError(ZSTD_CCtx_setParameter(cctx, parameter_compression_level, level)) != 0) return error.CompressFailed;
+    // why at least 1: 0 is zstd's one-thread mode, whose bytes differ from the worker mode's
+    const workers: c_int = @intCast(@max(1, @min(worker_count, 64)));
+    if (ZSTD_isError(ZSTD_CCtx_setParameter(cctx, parameter_worker_count, workers)) != 0) return error.CompressFailed;
+    if (cdict) |d| {
+        if (ZSTD_isError(ZSTD_CCtx_refCDict(cctx, d)) != 0) return error.CompressFailed;
+    }
+    const out = allocator.alloc(u8, ZSTD_compressBound(src.len)) catch return error.OutOfMemory;
+    errdefer allocator.free(out);
+    const n = ZSTD_compress2(cctx, out.ptr, out.len, src.ptr, src.len);
     if (ZSTD_isError(n) != 0) return error.CompressFailed;
     return allocator.realloc(out, n) catch out[0..n];
 }
@@ -271,6 +307,7 @@ pub const Context = struct {
         // `prepare` has built every dictionary they use (compressor.zig), so this never runs on two threads at once.
         if (dict.cdict == null) dict.cdict = ZSTD_createCDict(dict.data.ptr, dict.data.len, level);
         const cdict = dict.cdict orelse return error.OutOfMemory;
+        if (data.len >= large_file_size) return compressLarge(allocator, data, cdict, threads.targetThreadCount());
 
         const cctx = try takeCompression(reusable);
         defer releaseCompression(reusable, cctx);
@@ -281,6 +318,23 @@ pub const Context = struct {
         return allocator.realloc(out, n) catch out[0..n];
     }
 };
+
+test "a large file compresses the same on any number of workers and unpacks again" {
+    const allocator = std.testing.allocator;
+    const data = try allocator.alloc(u8, large_file_size + 3 * 1024 * 1024);
+    defer allocator.free(data);
+    var random = std.Random.DefaultPrng.init(86);
+    // compressible but not trivially: short random runs repeated at random distances
+    for (data, 0..) |*b, i| b.* = if (i % 64 < 40) @truncate(i / 64) else random.random().int(u8);
+    const one_worker = try compressLarge(allocator, data, null, 1);
+    defer allocator.free(one_worker);
+    const four_workers = try compressLarge(allocator, data, null, 4);
+    defer allocator.free(four_workers);
+    try std.testing.expectEqualSlices(u8, one_worker, four_workers);
+    const back = try decompressPlain(allocator, four_workers);
+    defer allocator.free(back);
+    try std.testing.expectEqualSlices(u8, data, back);
+}
 
 test "plain round trip" {
     const allocator = std.testing.allocator;

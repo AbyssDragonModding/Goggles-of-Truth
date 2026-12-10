@@ -1,0 +1,24 @@
+# 0.8.9 feature: Hardcore, Start With One Heart on its own (no other Hardcore option).
+# Start: child Link in Hyrule Field by the Castle Town drawbridge, with the Kokiri Sword and the Deku Shield. The
+# plan also asks for a Heart Container and a Piece of Heart at the start, which Start With One Heart must leave out.
+#
+# Check:
+# 1. A NEW file shows exactly ONE heart, and no piece of a second one.
+# 2. Take a hit and pick up a recovery heart: it refills up to one heart only.
+# 3. Save, quit to the title screen and load the save: still one heart.
+# 4. Die on purpose: the usual Game Over (Continue works, a fairy in a bottle revives as usual).
+name = "FEAT089ONEHEART"
+seed = "FEAT089OH1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_one_heart_start = true
+
+[start]
+age = "child"
+scene = "HyruleField_Child"
+start_spot = "HyruleField_FrontOfMarket"
+time = 12
+items = ["Kokiri Sword", "Deku Shield", "Heart Container", "Piece of Heart"]

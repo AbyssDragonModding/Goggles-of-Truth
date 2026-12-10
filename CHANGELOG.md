@@ -8,6 +8,58 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.8.9 - 2026-12-10
+
+Same placement version as 0.8.8: your seeds and saves keep working.
+
+### Added
+- **Hardcore options.** A new Hardcore card on the QOL/Cosmetics tab, each switch on its own and off by default:
+  - **Start With One Heart:** a new game starts with a single heart instead of three. Heart Containers and Pieces
+    of Heart in the Starting Inventory aren't given at the start with this on; they are left in the world to find.
+  - **Scarce Heart Drops:** enemies, grass, pots, crates, rocks and trees drop recovery hearts about a tenth as often,
+    also while Link's life is low (when the game normally drops more of them). Fairies, potions and fountains still heal.
+  - **Shield Blocks Take Half Damage:** blocking an attack with the shield no longer keeps Link safe: each blocked
+    hit costs half a heart. With Every Hit Costs a Heart Container on too, a heart emptied by blocks
+    is a heart container lost, so two blocks of a full heart cost its container.
+  - **Every Hit Costs a Heart Container:** each hit that hurts Link also takes one heart container for good; a hit
+    with one container left kills him. Burns, falls and drowning count as hits too. This changes the game's code: in
+    Longshot, build the game again in the launcher after making the seed.
+  - **Death Erases the Save:** when Link dies, the run is over. A fairy in a bottle doesn't save him, both Game Over
+    choices go back to the title screen, and every save of the seed, autosaves and your own, goes back to the start
+    of the run (its first save, with your starting items), so Continue starts the seed over. On Longshot and
+    Triforce the in-game overlay does this, so install it (Install to game in the Checklist tab) before you start
+    the seed; a message at the top of the game says when the start of the run is kept, and when the saves go back
+    to it. On an emulator like Fritchii the randomizer window does it, so keep the window open while you play.
+    Only tested on Longshot so far.
+
+### Fixed
+- **Triforce: Auto Detect finds the game again after Triforce updates it.** Once the Triforce launcher had updated
+  your game (to v0.9.1 or v0.9.2), Auto Detect stopped finding it unless it was in the default Games folder, so you
+  had to pick its mods folder with Browse. It now finds the game wherever you built it. Tested on a real Triforce
+  v0.9.2 install; nothing in the game itself changed.
+- **Potsanity: a Gold Skulltula Token or Piece of Heart lying where a pot was came back again.** Since 0.8.8 it
+  stayed gone when you left and came back, but it reappeared later, when the area's broken pots came back (reported in the
+  Castle Town gate room), and taking it again counted again. It now stays gone for good, anywhere in the game.
+  Rebuild the seed with this version.
+
+### Changed
+- **Cosmetics: tunic Blend Mode.** A new Blend Mode box under Tunics picks how the tunics take their colors, like a
+  layer's blend mode in an image editor: Hue (the default: only the color's hue, with the tunic's own shading, so
+  it looks natural; black, white and grey all come out grey, and grey parts stay grey), Multiply (follows your
+  color closely, dark colors too, a bit darker than the swatch) or Overlay (brighter, with some of the tunic's own
+  color showing through). Tunic colors look different from 0.8.8's: use Rebuild Seed to update a seed's tunics. Not tested
+  in-game yet.
+- **Cosmetics: hearts and magic now blend like an image editor's Overlay.** The hearts' and magic meter's own
+  color now shows through the chosen color (a blue over the red hearts gives a rose red). Use Rebuild
+  Seed to update a seed. Not tested in-game yet.
+- **Cosmetics: tunic preview.** Rest the cursor on a tunic's color for a moment to see the part of the tunic that
+  color changes, with your colors and Blend Mode. While you choose that color, the preview sits beside the color
+  picker and changes as you do. The preview needs your game chosen on the General Settings tab.
+- **Your first seed is made much faster.** With the title screen's subtitle on (the default), the first seed you
+  made took several seconds longer than the ones after it. Now it takes about a third of the time. Your next seed after
+  updating is a little slower, once, while the randomizer saves its files again. Seeds play the same.
+
+
 ## 0.8.8 - 2026-12-03
 
 New placement version: a 0.8.7 seed made again with this version places its items differently, so start a new

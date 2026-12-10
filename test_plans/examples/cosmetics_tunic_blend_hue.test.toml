@@ -1,0 +1,45 @@
+# Cosmetics, tunic blend mode comparison (Hue (the default)): every tunic part set to a color far from its own, and the
+# hearts and magic meter recolored. The three plans cosmetics_tunic_blend_multiply / _overlay / _hue have the same
+# seed and colors and differ only in the tunics' Blend Mode (the Cosmetics page), so their seeds can be compared
+# side by side. The hearts and magic meter look the same in all three (they always use Overlay).
+# Start: adult Link in the Temple of Time (Starting Age: Adult), already owning the Goron and Zora Tunics (put them on
+# in the Equipment menu).
+#
+# Colors:
+# - Kokiri Tunic ... Leather blue (#3050C8), Cloth yellow (#D8C040), Threading red (#C83030), Linens teal (#40A0C0)
+# - Goron Tunic .... Leather green (#30B050), Cloth blue (#3050C8), Threading cyan (#40E0E0), Linens yellow (#C8B030)
+# - Zora Tunic ..... Leather purple (#9040D0), Cloth red (#C83030), Threading green (#30B050), Linens yellow (#C8B030)
+# - HUD ............ Hearts blue (#3050C8), Magic magenta (#D040D0)
+#
+# Check: how each tunic's colors, folds, knit and stitching look compared with the other two seeds, and the
+# hearts and magic meter (with their glow and sparkles).
+name = "TUNICHUE"
+seed = "TUNICTINT1"
+
+[settings]
+random_start_items = "off"
+starting_age = "adult"
+skip_child_zelda = true
+randomize_enemies = false
+randomize_enemy_size = false
+
+[flags]
+"IsGet.Armor_Adult_Goron" = true
+"IsGet.Armor_Adult_Zora" = true
+
+[cosmetics]
+tunic_blend_mode = "hue"
+kokiri_tunic = "#3050C8"
+kokiri_tunic_cloth = "#D8C040"
+kokiri_tunic_threading = "#C83030"
+kokiri_tunic_linens = "#40A0C0"
+goron_tunic = "#30B050"
+goron_tunic_cloth = "#3050C8"
+goron_tunic_threading = "#40E0E0"
+goron_tunic_linens = "#C8B030"
+zora_tunic = "#9040D0"
+zora_tunic_cloth = "#C83030"
+zora_tunic_threading = "#30B050"
+zora_tunic_linens = "#C8B030"
+hearts = "#3050C8"
+magic_meter = "#D040D0"

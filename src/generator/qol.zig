@@ -839,92 +839,17 @@ const dampe_find_dug_spot_query = "EventQueryMiniGameDiggingHoleFindNearPoint";
 // rewards come out of a lottery per dig with no memory of the spot, and its prize actor can only be one Dampe holds
 // (the rupees, the rock, the Piece of Heart: dampe_dig_prize_actor), so a spot's own item can only be handed over.
 
-/// A dig spot's item: the soil it is buried under, its dug flag, the actor its hand-over names and the actor in its
-/// model Dampe brings up out of the hole first (pickups.digSpotPrize; null: none could be made, nothing comes up).
+/// A dig spot's item: the soil it is buried under, its dug flag and the actor its hand-over names.
 pub const DigSpotGift = struct {
     soil: []const u8,
     dug_flag: []const u8,
     actor: []const u8,
-    prize_actor: ?[]const u8 = null,
 };
-
-/// The entry of Dampe's held actors (his ActorHolderParam) for his Piece of Heart prize: the dig spots' prizes are
-/// listed as copies of it.
-pub const dampe_prize_hold_key = "HeartPiece";
-
-// How Dampé's dig brings an actor up (his AI, AI/Npc_Hylia_Dampe_001.event.root.ainb, read from the game files):
-// the command EventMiniGameDiggingHoleAdventActor sends its ActorName to a string selector with one case per actor
-// the tour uses (Obj_Rupee_Green .. Obj_Rupee_Gold, the rock, Obj_Heart_Piece); each case wakes his held actor under
-// a fixed entry ("RupeeGreen" .. "HeartPiece", OneShotActorHolderTryCancelSleepActor, its Key a constant), and any
-// other name does nothing. So the dig spots' own prizes, listed under entries of their own, never came up (test
-// report: DIAG086DIG, no model at any spot). The rupees' and the rock's cases also unlink the actor from Dampé
-// (OneShotActorHolderDisconnectActorLink), so Link can collect it; the Piece of Heart's case only wakes it, and
-// after the hand-over the command EventMiniGameDiggingHoleRequestDeleteHeartPiece removes it by its entry
-// (OneShotActorHolderRequestDelete, Key "HeartPiece"). A prize woken through an unlinking case stayed in the world,
-// turning, after it was handed over (test report, FEAT086DIG).
-// So the Piece of Heart's case is the one that brings up any actor: its wake and the removal both read the
-// command's ActorName (their Key inputs linked like the selector's own input, to the command's root node's first
-// output, which keeps the last name brought up), and the selector's "anything else" case leads to it. Each prize is
-// held under an entry named after it, and the Piece of Heart under "Obj_Heart_Piece" too (its "HeartPiece" entry
-// stays, in case the game names it elsewhere). Every change is in place: the file keeps its size.
-const dampe_ai_path = "AI/" ++ dampe_actor ++ ".event.root.ainb";
-const dampe_advent_command = "EventMiniGameDiggingHoleAdventActor";
-const dampe_heart_piece_actor = "Obj_Heart_Piece";
-/// the selector's case for any name it doesn't list ("other" in Japanese), which led to OneshotDoNothing
-const dampe_advent_other_case = "\u{305D}\u{306E}\u{4ED6}";
-const dampe_advent_other_node = "OneshotDoNothing";
-const dampe_advent_wake_node = "OneShotActorHolderTryCancelSleepActor";
-/// the selector reads the command's ActorName from its root node's first output
-const dampe_advent_name_output: u16 = 0;
-
-/// Dampé's held actors for Shuffle Dampe's Dig Spots: each of `prize_actors` under an entry of its own name, and his
-/// Piece of Heart prize under its name too (dampeBringsUpHeldActorByName says why).
-pub fn dampeHeldPrizes(allocator: Allocator, prize_actors: []const []const u8) error{OutOfMemory}![]const pickups.PickupCloner.HeldActor {
-    var held: std.ArrayList(pickups.PickupCloner.HeldActor) = .empty;
-    for (prize_actors) |actor| try held.append(allocator, .{ .key = actor, .actor = actor, .like = dampe_prize_hold_key });
-    try held.append(allocator, .{ .key = dampe_heart_piece_actor, .actor = dampe_dig_prize_actor, .like = dampe_prize_hold_key });
-    return held.toOwnedSlice(allocator);
-}
-
-/// The edit of Dampé's AI that lets his dig bring up, and later remove, any actor he holds under its own name (see
-/// above).
-pub const dampe_brings_up_by_name = pickups.PickupCloner.HolderPackEdit{ .path = dampe_ai_path, .edit = dampeBringsUpHeldActorByName };
-
-fn dampeBringsUpHeldActorByName(allocator: Allocator, data: []const u8, progress: *Progress) PatchError![]u8 {
-    const out = allocator.dupe(u8, data) catch return error.OutOfMemory;
-    const root = (ainb.commandRootNode(out, dampe_advent_command) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{})) orelse
-        return progress.fail(error.NotAsExpected, "Dampe's AI has no {s}", .{dampe_advent_command});
-    const heart_case = (ainb.uniqueSelectorCase(out, dampe_heart_piece_actor) catch return progress.fail(error.NotAsExpected, "Dampe's AI names {s} in more than one case", .{dampe_heart_piece_actor})) orelse
-        return progress.fail(error.NotAsExpected, "Dampe's AI has no case for {s}", .{dampe_heart_piece_actor});
-    const heart_node = ainb.nodeName(out, heart_case.target_node) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
-    if (!std.mem.eql(u8, heart_node, dampe_advent_wake_node)) return progress.fail(error.NotAsExpected, "Dampe's AI: {s} leads to {s}", .{ dampe_heart_piece_actor, heart_node });
-    // the "anything else" case: the selector's entry after the Piece of Heart's (its last case)
-    const other = heart_case.at + 16;
-    const other_condition = ainb.selectorCaseCondition(out, other) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
-    if (!std.mem.eql(u8, other_condition, dampe_advent_other_case)) return progress.fail(error.NotAsExpected, "Dampe's AI has no case for other names", .{});
-    const other_target = bytes.u32At(out, other) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
-    const other_node = ainb.nodeName(out, other_target) catch return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
-    if (!std.mem.eql(u8, other_node, dampe_advent_other_node)) return progress.fail(error.NotAsExpected, "Dampe's AI: other names lead to {s}", .{other_node});
-    const linked = ainb.linkStringConstInputs(out, "Key", dampe_prize_hold_key, root, dampe_advent_name_output) catch
-        return progress.fail(error.NotAsExpected, "Dampe's AI can't be read", .{});
-    // why 2: the Piece of Heart's wake and its removal after the hand-over
-    if (linked != 2) return progress.fail(error.NotAsExpected, "Dampe's AI has {d} Piece of Heart keys, not 2", .{linked});
-    ainb.setSelectorCaseTarget(out, other, heart_case.target_node);
-    return out;
-}
-
-const dampe_bring_up_event = "Event82";
-/// the tour's wait while its prize rises out of the hole (EventSystemActor EventWait, 210 frames, right after Event82)
-const dampe_prize_rise_wait_event = "Event45";
-const dampe_delete_prize_event = "Event301";
-const dampe_short_wait_event = "Event644";
 
 const dampe_hand_over_event = "Event628";
 const dampe_close_rupee_display_event = "Event68";
 /// the lottery's "nothing found" result: its dig animation chain is what a dig spot's first dig plays
 const dampe_lottery_nothing_result: u32 = 0;
-/// the step of dampe_nothing_dig_actions after which the soil is dug (ChangeSoilState)
-const dig_step_soil_dug = 2;
 const dampe_nothing_dig_actions = [_][]const u8{
     "EventMiniGameDiggingHoleDigOut",
     "EventMiniGameDiggingHoleWaitASTriggerDig",
@@ -933,9 +858,8 @@ const dampe_nothing_dig_actions = [_][]const u8{
 };
 
 /// The events of a dig spot's first dig (DigSpotGift), returning the first one: a copy of the "nothing" dig
-/// animation with the spot's prize brought up out of the hole once the soil is dug (as a rupee is), the dug flag
-/// set, then the hand-over of `gift.actor` while, after a short wait, Dampe removes the prize (as for his Piece of
-/// Heart: Event628 beside Event644 and Event301), then `after` (the dig's end).
+/// animation, the dug flag set, then the hand-over of `gift.actor`, then `after` (the dig's end). Nothing comes up out
+/// of the hole (patches.dampeDigSpotGifts says why).
 fn addDigSpotGift(allocator: Allocator, fc: *evfl.Flowchart, lottery: u16, hand_over: u16, after: u16, gift: DigSpotGift, progress: *Progress) PatchError!u16 {
     const set_bool = try flows.requireAction(fc, allocator, "GameDataActor", "EventTriggerSetGameDataBool", progress);
     var given = try fc.events.items[hand_over].clone(allocator);
@@ -943,34 +867,7 @@ fn addDigSpotGift(allocator: Allocator, fc: *evfl.Flowchart, lottery: u16, hand_
     given.kind.sub_flow.next = after;
     const given_params = given.kind.sub_flow.params orelse return progress.fail(error.NotAsExpected, "the tour's hand-over has no item", .{});
     try given_params.put(allocator, "ActorName", .{ .string = gift.actor });
-    var give = try fc.addEvent(allocator, given);
-    if (gift.prize_actor != null) {
-        // the hand-over beside a short wait and the prize's removal, then the dig's end
-        const delete_at = fc.eventByName(dampe_delete_prize_event) orelse return progress.fail(error.NotAsExpected, "no removal of the tour's prize", .{});
-        if (!fc.isAction(&fc.events.items[delete_at], dampe_actor, "EventMiniGameDiggingHoleRequestDeleteHeartPiece")) return progress.fail(error.NotAsExpected, "the prize's removal is not as expected", .{});
-        const wait_at = fc.eventByName(dampe_short_wait_event) orelse return progress.fail(error.NotAsExpected, "no wait beside the tour's hand-over", .{});
-        if (fc.events.items[wait_at].kind != .action) return progress.fail(error.NotAsExpected, "the wait beside the tour's hand-over is not as expected", .{});
-        const join = try fc.addEvent(allocator, .{
-            .name = std.fmt.allocPrint(allocator, "RandoDampe_GiveEnd_{s}", .{gift.soil}) catch return error.OutOfMemory,
-            .kind = .{ .join = .{ .next = after } },
-        });
-        fc.events.items[give].kind.sub_flow.next = NONE;
-        var delete = try fc.events.items[delete_at].clone(allocator);
-        delete.name = std.fmt.allocPrint(allocator, "RandoDampe_Remove_{s}", .{gift.soil}) catch return error.OutOfMemory;
-        delete.kind.action.next = NONE;
-        const remove = try fc.addEvent(allocator, delete);
-        var short_wait = try fc.events.items[wait_at].clone(allocator);
-        short_wait.name = std.fmt.allocPrint(allocator, "RandoDampe_Wait_{s}", .{gift.soil}) catch return error.OutOfMemory;
-        short_wait.kind.action.next = remove;
-        const wait = try fc.addEvent(allocator, short_wait);
-        var forks: std.ArrayList(u16) = .empty;
-        forks.append(allocator, give) catch return error.OutOfMemory;
-        forks.append(allocator, wait) catch return error.OutOfMemory;
-        give = try fc.addEvent(allocator, .{
-            .name = std.fmt.allocPrint(allocator, "RandoDampe_GiveFork_{s}", .{gift.soil}) catch return error.OutOfMemory,
-            .kind = .{ .fork = .{ .join = join, .forks = forks } },
-        });
-    }
+    const give = try fc.addEvent(allocator, given);
     const mark = try fc.addEvent(allocator, evfl.makeAction(
         std.fmt.allocPrint(allocator, "RandoDampe_Dug_{s}", .{gift.soil}) catch return error.OutOfMemory,
         set_bool,
@@ -996,26 +893,6 @@ fn addDigSpotGift(allocator: Allocator, fc: *evfl.Flowchart, lottery: u16, hand_
     var k: usize = chain.len;
     while (k > 0) {
         k -= 1;
-        // the prize comes up once the soil is dug (step 2), before the wait for the dig animation's end (step 3)
-        if (k == dig_step_soil_dug + 1) if (gift.prize_actor) |prize| {
-            const bring_up_at = fc.eventByName(dampe_bring_up_event) orelse return progress.fail(error.NotAsExpected, "no bringing up of the tour's prize", .{});
-            if (!fc.isAction(&fc.events.items[bring_up_at], dampe_actor, "EventMiniGameDiggingHoleAdventActor")) return progress.fail(error.NotAsExpected, "the prize's bringing up is not as expected", .{});
-            // then the tour's own wait after its prize comes up (Event45, 210 frames): the bringing up doesn't wait
-            // for the rise, so without it the item was handed over first and its model rose after Link's item get
-            // (test report, FEAT086DIG)
-            const rise_wait_at = fc.eventByName(dampe_prize_rise_wait_event) orelse return progress.fail(error.NotAsExpected, "no wait after the tour's prize comes up", .{});
-            if (!fc.isAction(&fc.events.items[rise_wait_at], "EventSystemActor", "EventWait")) return progress.fail(error.NotAsExpected, "the wait after the tour's prize comes up is not as expected", .{});
-            var rise_wait = try fc.events.items[rise_wait_at].clone(allocator);
-            rise_wait.name = std.fmt.allocPrint(allocator, "RandoDampe_RiseWait_{s}", .{gift.soil}) catch return error.OutOfMemory;
-            rise_wait.kind.action.next = following;
-            following = try fc.addEvent(allocator, rise_wait);
-            var bring_up = try fc.events.items[bring_up_at].clone(allocator);
-            bring_up.name = std.fmt.allocPrint(allocator, "RandoDampe_BringUp_{s}", .{gift.soil}) catch return error.OutOfMemory;
-            bring_up.kind.action.next = following;
-            const bring_up_params = bring_up.kind.action.params orelse return progress.fail(error.NotAsExpected, "the prize's bringing up names no actor", .{});
-            try bring_up_params.put(allocator, "ActorName", .{ .string = prize });
-            following = try fc.addEvent(allocator, bring_up);
-        };
         var step = try fc.events.items[chain[k]].clone(allocator);
         step.name = std.fmt.allocPrint(allocator, "RandoDampe_Dig{d}_{s}", .{ k, gift.soil }) catch return error.OutOfMemory;
         step.kind.action.next = following;

@@ -49,33 +49,6 @@ pub const Kind = enum(u8) {
     addon = 2,
     addon_update = 3,
     system = 4,
-
-    pub fn name(self: Kind) []const u8 {
-        return switch (self) {
-            .base => "base",
-            .update => "update",
-            .addon => "addon",
-            .addon_update => "addon_update",
-            .system => "system",
-        };
-    }
-};
-
-/// Meta TLV record types, numbered as SPEC.md §5 registers them. (The copy of format.py vendored with the Python
-/// randomizer numbered them from 0 with `auto()`; it never read the meta block, so this follows the spec.)
-/// Readers skip unknown types (0x0100-0x7FFF reserved, 0x8000-0xFFFF private to tools).
-pub const Tlv = enum(u16) {
-    npdm = 0x0001,
-    nacp = 0x0002,
-    icon = 0x0003,
-    display_version = 0x0004,
-    title_name = 0x0005,
-    publisher = 0x0006,
-    build_id = 0x0007,
-    source_dump = 0x0008,
-    localized_titles = 0x0009,
-    localized_icons = 0x000A,
-    _,
 };
 
 /// Malformed or nonconforming NUP data (fail closed), or a read that failed.
@@ -144,10 +117,6 @@ pub const PackageInfo = struct {
     meta_offset: u64,
     meta_size: u32,
 
-    /// "major.minor.micro" of the version number, into `buffer`.
-    pub fn versionString(self: PackageInfo, buffer: []u8) []const u8 {
-        return std.fmt.bufPrint(buffer, "{d}.{d}.{d}", .{ self.version >> 16, (self.version >> 8) & 0xFF, self.version & 0xFF }) catch "";
-    }
 };
 
 pub const DirInfo = struct {
@@ -348,10 +317,6 @@ pub const Reader = struct {
         }
     }
 
-    pub fn dirCount(self: *const Self) usize {
-        return self.dirs.len;
-    }
-
     pub fn nodeName(self: *const Self, ref: NodeRef) []const u8 {
         return if (ref.is_dir) self.dirs[ref.index].name else self.files[ref.index].name;
     }
@@ -400,27 +365,6 @@ pub const Reader = struct {
 
     // ------------------------------------------------------------------------------------------- access.py
 
-    /// The first package matching the filters given (null: any).
-    pub fn findPackage(self: *const Self, kind: ?Kind, title_id: ?u64, version: ?u32) ?PackageInfo {
-        for (self.packages) |p| {
-            if (kind != null and p.kind != kind.?) continue;
-            if (title_id != null and p.title_id != title_id.?) continue;
-            if (version != null and p.version != version.?) continue;
-            return p;
-        }
-        return null;
-    }
-
-    /// The children of folder `dir_index`, in their stored (sorted) order. Allocated with `allocator`.
-    pub fn childrenOf(self: *const Self, allocator: Allocator, dir_index: u32) NupError![]NodeRef {
-        if (dir_index >= self.dirs.len) return error.OutOfBounds;
-        const d = self.dirs[dir_index];
-        const out = allocator.alloc(NodeRef, d.child_count) catch return error.OutOfMemory;
-        errdefer allocator.free(out);
-        for (out, 0..) |*ref, k| ref.* = try self.nodeRef(self.children[d.first_child + k]);
-        return out;
-    }
-
     /// The child with node id `id` (a folder below dir_count, else a file).
     pub fn nodeRef(self: *const Self, id: u32) NupError!NodeRef {
         if (id < self.dirs.len) return NodeRef{ .is_dir = true, .index = id, .name = self.dirs[id].name };
@@ -428,114 +372,7 @@ pub const Reader = struct {
         if (file_index >= self.files.len) return error.OutOfBounds;
         return NodeRef{ .is_dir = false, .index = file_index, .name = self.files[file_index].name };
     }
-
-    /// The child named `name` of folder `dir_index`, by binary search (children are sorted by their bytes).
-    pub fn findChild(self: *const Self, dir_index: u32, name: []const u8) NupError!?NodeRef {
-        if (dir_index >= self.dirs.len) return error.OutOfBounds;
-        const d = self.dirs[dir_index];
-        var lo: usize = 0;
-        var hi: usize = d.child_count;
-        while (lo < hi) {
-            const mid = lo + (hi - lo) / 2;
-            const ref = try self.nodeRef(self.children[d.first_child + mid]);
-            switch (std.mem.order(u8, ref.name, name)) {
-                .lt => lo = mid + 1,
-                .gt => hi = mid,
-                .eq => return ref,
-            }
-        }
-        return null;
-    }
-
-    /// Walks a "/"-separated path from the package's root folder (empty parts are skipped).
-    pub fn resolvePath(self: *const Self, pkg: PackageInfo, rel_path: []const u8) NupError!?NodeRef {
-        var current = NodeRef{ .is_dir = true, .index = pkg.root_dir, .name = self.dirs[pkg.root_dir].name };
-        var parts = std.mem.splitScalar(u8, rel_path, '/');
-        while (parts.next()) |part| {
-            if (part.len == 0) continue;
-            if (!current.is_dir) return null;
-            current = (try self.findChild(current.index, part)) orelse return null;
-        }
-        return current;
-    }
-
-    /// The package's meta block (allocated with `allocator`), or an empty slice when it has none.
-    pub fn metaBlock(self: *const Self, allocator: Allocator, pkg: PackageInfo) NupError![]u8 {
-        const block = allocator.alloc(u8, pkg.meta_size) catch return error.OutOfMemory;
-        if (pkg.meta_size == 0) return block;
-        const n = self.file.readPositionalAll(self.io, block, pkg.meta_offset) catch {
-            allocator.free(block);
-            return error.ReadFailed;
-        };
-        if (n != block.len) {
-            allocator.free(block);
-            return error.Truncated;
-        }
-        return block;
-    }
 };
-
-pub const MetaRecord = struct {
-    type: Tlv,
-    payload: []const u8,
-};
-
-/// Every (type, payload) record of a meta block, in order, duplicates kept (payloads point into `block`).
-/// The block ends when the next record header would run past its end.
-pub fn metaRecords(allocator: Allocator, block: []const u8) NupError![]MetaRecord {
-    var out: std.ArrayList(MetaRecord) = .empty;
-    errdefer out.deinit(allocator);
-    var pos: usize = 0;
-    while (pos + 8 <= block.len) {
-        const t = try bytes.u16At(block, pos);
-        const size = try bytes.u32At(block, pos + 4);
-        if (pos + 8 + size > block.len) return error.OutOfBounds;
-        out.append(allocator, MetaRecord{ .type = @enumFromInt(t), .payload = block[pos + 8 .. pos + 8 + size] }) catch return error.OutOfMemory;
-        pos += 8 + size;
-    }
-    return out.toOwnedSlice(allocator) catch return error.OutOfMemory;
-}
-
-/// The payload of the last record of type `t`, or null.
-pub fn metaValue(records: []const MetaRecord, t: Tlv) ?[]const u8 {
-    var found: ?[]const u8 = null;
-    for (records) |r| {
-        if (r.type == t) found = r.payload;
-    }
-    return found;
-}
-
-/// The 32-byte build ID (ModuleId of exefs/main), or null when the package has none.
-pub fn buildId(records: []const MetaRecord) NupError!?[32]u8 {
-    const payload = metaValue(records, .build_id) orelse return null;
-    if (payload.len != 32) return error.Corrupt;
-    return payload[0..32].*;
-}
-
-pub const LocalizedRecord = struct {
-    /// BCP-47 tag, lowercase
-    lang: []const u8,
-    /// UTF-8 title (localized titles) or image bytes (localized icons)
-    data: []const u8,
-};
-
-/// Decodes a localized titles / icons payload (SPEC §5.1): lang_len u8, lang, data_len u32, data, repeated.
-pub fn decodeLocalized(allocator: Allocator, payload: []const u8) NupError![]LocalizedRecord {
-    var out: std.ArrayList(LocalizedRecord) = .empty;
-    errdefer out.deinit(allocator);
-    var pos: usize = 0;
-    while (pos < payload.len) {
-        const lang_len = payload[pos];
-        if (lang_len == 0) return error.Corrupt;
-        const lang = try bytes.sliceAt(payload, pos + 1, pos + 1 + lang_len);
-        const data_len = try bytes.u32At(payload, pos + 1 + lang_len);
-        const data_at = pos + 1 + lang_len + 4;
-        const data = try bytes.sliceAt(payload, data_at, data_at + data_len);
-        out.append(allocator, LocalizedRecord{ .lang = lang, .data = data }) catch return error.OutOfMemory;
-        pos = data_at + data_len;
-    }
-    return out.toOwnedSlice(allocator) catch return error.OutOfMemory;
-}
 
 test "superblock rejects bad magic" {
     var buf: [header_size]u8 = @splat(0);

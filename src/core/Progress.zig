@@ -64,7 +64,3 @@ pub fn setFailure(self: *Progress, comptime format: []const u8, args: anytype) v
 pub fn failureMessage(self: *const Progress) []const u8 {
     return self.failure[0..self.failure_len];
 }
-
-pub fn clearFailure(self: *Progress) void {
-    self.failure_len = 0;
-}
