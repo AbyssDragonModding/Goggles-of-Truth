@@ -43,10 +43,10 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 29 | `src/platform/overlayinstall.zig` | 773 | B | core/fs.zig, formats/toml.zig, platform/Env.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/saves.zig | | todo |
 | 30 | `src/core/mod_manager/manager.zig` | 2661 |  | core/Progress.zig, core/fs.zig, core/hash.zig, core/mod_manager/archive.zig, core/mod_manager/diff_engine.zig, core/mod_manager/diff_index.zig, core/mod_manager/manifest.zig, core/mod_manager/vanilla_cache.zig, core/threads.zig, formats/zstd.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
 | 31 | `src/core/mod_manager/root.zig` | 27 |  | core/mod_manager/archive.zig, core/mod_manager/diff_engine.zig, core/mod_manager/diff_index.zig, core/mod_manager/install_tree.zig, core/mod_manager/manager.zig, core/mod_manager/manifest.zig, core/mod_manager/vanilla_cache.zig | | todo |
-| 32 | `src/core/rng.zig` | 60 |  | core/hash.zig | | todo |
-| 33 | `src/formats/byml.zig` | 762 |  | core/bytes.zig | | todo |
-| 34 | `src/formats/evfl_view.zig` | 360 |  | core/bytes.zig | | todo |
-| 35 | `src/formats/msbt.zig` | 286 |  | core/bytes.zig | | todo |
+| 32 | `src/core/rng.zig` | 60 |  | core/hash.zig | `src/core/rng.c3` (`goggles::core::rng`) | done |
+| 33 | `src/formats/byml.zig` | 762 |  | core/bytes.zig | `src/formats/byml.c3` (`goggles::formats::byml`) | done |
+| 34 | `src/formats/evfl_view.zig` | 360 |  | core/bytes.zig | `src/formats/evfl_view.c3` (`goggles::formats::evfl_view`) | done |
+| 35 | `src/formats/msbt.zig` | 286 |  | core/bytes.zig | `src/formats/msbt.c3` (`goggles::formats::msbt`) | done |
 | 36 | `src/settings/startinventory.zig` | 173 |  | - | | todo |
 | 37 | `src/settings/randomize.zig` | 216 | C | core/rng.zig, settings/settings.zig, settings/startinventory.zig | | todo |
 | 38 | `src/settings/settings.zig` | 734 | C | settings/randomize.zig, settings/startinventory.zig, settings/table.zig | | todo |
@@ -55,7 +55,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 41 | `src/logic/progressive.zig` | 142 |  | - | | todo |
 | 42 | `src/game/event_locations.zig` | 755 | D | game/world.zig | | todo |
 | 43 | `src/game/world.zig` | 1592 | D | core/Progress.zig, core/fs.zig, formats/byml.zig, formats/evfl_view.zig, formats/msbt.zig, formats/sarc.zig, formats/zstd.zig, game/event_locations.zig, game/gamefiles.zig, logic/logic.zig, logic/progressive.zig | | todo |
-| 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | | todo |
+| 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | `src/formats/evfl.c3` (`goggles::formats::evfl`) | done |
 | 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | | todo |
 | 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | | todo |
 | 47 | `src/generator/flows.zig` | 119 |  | core/Progress.zig, formats/evfl.zig, generator/patchset.zig | | todo |
