@@ -1,0 +1,111 @@
+// Tests for goggles::ui::layout (src/ui/layout.c3). The window XML's length and FNV-1a hash, the badge looks, the preset
+// items and the colours are what the frozen Zig layout.zig (0.8.9) gives: in a Debug build (with the Test Seeds tab)
+// and in a ReleaseFast one (without it), for this build's DEBUG_BUILD.
+module goggles::tests::ui::layout;
+import goggles::ui::layout, goggles::settings::settings;
+
+fn ulong fnv1a(String text) @local
+{
+	ulong hash = 0xcbf29ce484222325;
+	foreach (c : text)
+	{
+		hash ^= c;
+		hash *= 0x100000001b3;
+	}
+	return hash;
+}
+
+fn void window_xml_matches_zig() @test
+{
+	String xml = layout::window_xml(mem)!!;
+	defer free(xml);
+	assert(!xml.contains("@@"), "a marker was left in the window XML");
+	if (layout::DEBUG_BUILD)
+	{
+		assert(xml.len == 145432, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0xf45e47ba879ee252, "window XML hash %x", fnv1a(xml));
+		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
+	}
+	else
+	{
+		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
+		assert(xml.len == 135326, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0x4045ea50136f0917, "window XML hash %x", fnv1a(xml));
+	}
+	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
+	assert(xml.contains("are listed after these.&#10;&#10;Beginner: A first randomizer"));
+}
+
+fn void every_page_has_its_marker() @test
+{
+	// each marker is in main.xml or in a page put in before it (cosmetics is inside quality_of_life)
+	DString seen;
+	seen.init(mem);
+	defer seen.free();
+	seen.append(layout::MAIN_XML);
+	foreach (page : layout::PAGE_DEFINITIONS)
+	{
+		assert(seen.str_view().contains(string::tformat("<!--@@page %s@@-->", page.marker_name)), "no marker for %s",
+			page.marker_name);
+		seen.append(page.xml);
+	}
+}
+
+fn void badge_styles_match_zig() @test
+{
+	BadgeStyle[layout::STATUS_COUNT] styles = layout::badge_styles();
+	assert(layout::STATUS_COUNT == 3);
+	assert(layout::badge_tag(STABLE) == "StableBadge");
+	assert(styles[0].text == "Stable" && styles[0].background == "#2E9E5B" && styles[0].foreground == "#FFFFFF");
+	assert(styles[1].text == "In Testing" && styles[1].background == "#E3B230" && styles[1].foreground == "#1E1E1E");
+	assert(styles[2].text == "Experimental" && styles[2].background == "#D64545" && styles[2].foreground == "#FFFFFF");
+}
+
+fn void preset_items_start_with_custom() @test
+{
+	String[layout::PRESET_ITEM_COUNT] items = layout::preset_items();
+	String[*] expected = { "Custom", "Beginner", "Standard", "Expert", "Hell", "Race" };
+	assert(items.len == expected.len);
+	foreach (i, item : items) assert(item == expected[i], "preset item %d: %s", i, item);
+}
+
+fn void attribute_reads_only_the_first_tag() @test
+{
+	String xml = "<Badge Text=\"Stable\" Background=\"#2E9E5B\" Empty=\"\" Broken=\"x>y\"/><Next Text=\"later\" Open=\"no end>";
+	assert(layout::attribute(xml, 0, "Text")!! == "Stable");
+	assert(layout::attribute(xml, 6, "Background")!! == "#2E9E5B");
+	assert(layout::attribute(xml, 0, "Empty")!! == "");
+	assert(@catch(layout::attribute(xml, 0, "Broken")));  // its value runs past the tag's first '>'
+	assert(@catch(layout::attribute(xml, 0, "ext")));     // only whole names, after a space
+	usz next = (usz)xml.index_of("<Next")!!;
+	assert(layout::attribute(xml, next, "Text")!! == "later");
+	assert(@catch(layout::attribute(xml, next, "Open")));
+	assert(@catch(layout::attribute(xml, xml.len - 1, "Text")));
+}
+
+fn void assert_rgba(String hex, uint[4] expected_bits) @local
+{
+	float[4] colour = layout::rgba(hex);
+	foreach (i, channel : colour)
+	{
+		assert(bitcast(channel, uint) == expected_bits[i], "rgba(%s)[%d] = %x, want %x", hex, i, bitcast(channel, uint),
+			expected_bits[i]);
+	}
+}
+
+fn void rgba_matches_zig() @test
+{
+	// float bits from the Zig rgba
+	assert_rgba("", { 0, 0, 0, 0x3f800000 });
+	assert_rgba("#2E9E5B", { 0x3e38b8b9, 0x3f1e9e9f, 0x3eb6b6b7, 0x3f800000 });
+	assert_rgba("2e9e5b", { 0x3e38b8b9, 0x3f1e9e9f, 0x3eb6b6b7, 0x3f800000 });
+	assert_rgba("#12345678", { 0x3d909091, 0x3e50d0d1, 0x3eacacad, 0x3ef0f0f1 });
+	assert_rgba("#123", { 0x3d909091, 0, 0, 0x3f800000 });
+	assert_rgba("###abcdef", { 0x3f2babac, 0x3f4dcdce, 0x3f6feff0, 0x3f800000 });
+	assert_rgba("#GG0011", { 0, 0, 0x3d888889, 0x3f800000 });
+	assert_rgba("#+F+F+F", { 0x3d70f0f1, 0x3d70f0f1, 0x3d70f0f1, 0x3f800000 });
+	assert_rgba("#-0-1", { 0, 0, 0, 0x3f800000 });
+	assert_rgba("#1_2_", { 0, 0, 0, 0x3f800000 });
+	assert_rgba("#abcdefABCDEF", { 0x3f2babac, 0x3f4dcdce, 0x3f6feff0, 0x3f2babac });
+	assert_rgba("#0x1234", { 0, 0x3d909091, 0x3e50d0d1, 0x3f800000 });
+}
