@@ -1,0 +1,3 @@
+# The window pages and widgets are built into the programs byte for byte as the Zig reference stores them (LF);
+# a CRLF checkout would change the embedded XML and the tests that pin it, so Git never converts these files.
+*.xml -text
