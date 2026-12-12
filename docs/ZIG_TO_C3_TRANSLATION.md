@@ -95,3 +95,11 @@ Before closing a module's translation thread and committing to `c3-rewrite`:
   `zig-out/windows/goggles_cli.exe generate --game <game> --out <dir> --seed <S> [--settings <string>] --dump-placement <file.json>`
   plus the spoiler log each seed writes. The baseline corpus lives in `C:\Users\Brenn\Documents\0. Programming\C3\seed-baseline`.
 - `placement_version` is renamed `logic_version` in C3 (same value, "0.8.8").
+- Build: `c3c build` makes the Debug target (`build/debug/`), `c3c build release` the O3 release (`build/release/`),
+  `c3c test` runs `test/`. Sources live in one folder per Zig area (`src/core`, `formats`, `game`, `generator`,
+  `logic`, `platform`, `settings`, `ui`, `overlay`); a module's name follows its path: `src/core/rng.c3` is
+  `module goggles::core::rng;`. Tests go under `test/<area>/`.
+- Baseline: `python scripts/baseline_generate.py` makes the 75-seed corpus with the Zig reference (seed list and
+  notes in `docs/BASELINE.md`); `python scripts/baseline_diff.py` runs the C3 `build/release/goggles_cli.exe` with the
+  same arguments into `seed-baseline/c3/` and fails on any difference. The C3 command-line tool must therefore take the
+  same `generate` arguments as the Zig one.
