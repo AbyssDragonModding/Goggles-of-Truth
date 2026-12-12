@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reusable widgets for the randomizer's window, in Raven's XML layout (https://github.com/oscar-soirey/Raven).
+  rando/gui_glass.py registers these (Rxml_register_widgets_from_file) before it loads main.xml, so main.xml and the
+  generated settings rows can use the tags declared here. A <Widget>'s attributes are its parameters, with their
+  defaults; {Parameter} in the element it stands for is replaced by the value given where the tag is used. Name and
+  Slot.* given where it's used go to that element itself.
+
+  Status badges: a pill (rounded rectangle) with the status name centred on its colour. Every setting row has one
+  (rando/settings.py split_status). gui_glass.py also reads Text / Background / Foreground of the three status
+  badges below to recolour a drop-down's badge when another option is chosen, so the colours live only here.
+-->
+<Widgets>
+	<!-- The pill itself. LabelName names the label inside, so the window can change its text. -->
+	<Widget Name="Badge" Text="Badge" Background="#2E9E5B" Foreground="#FFFFFF" LabelName="">
+		<Border Background="{Background}" CornerRadius="11" Padding="12,3,12,3" Slot.Auto="true" Slot.VAlign="Center">
+			<Label Name="{LabelName}" Text="{Text}" TextSize="12" Color="{Foreground}" TextAlign="Center"/>
+		</Border>
+	</Widget>
+	<!-- Confirmed in-game -->
+	<Widget Name="StableBadge" LabelName="">
+		<Badge LabelName="{LabelName}" Text="Stable" Background="#2E9E5B" Foreground="#FFFFFF"/>
+	</Widget>
+	<!-- Partly confirmed in-game -->
+	<Widget Name="TestingBadge" LabelName="">
+		<Badge LabelName="{LabelName}" Text="In Testing" Background="#E3B230" Foreground="#1E1E1E"/>
+	</Widget>
+	<!-- Not confirmed yet -->
+	<Widget Name="ExperimentalBadge" LabelName="">
+		<Badge LabelName="{LabelName}" Text="Experimental" Background="#D64545" Foreground="#FFFFFF"/>
+	</Widget>
+	<!-- A drop-down whose list can be searched (src/ui/SearchPicker.zig; the Test Seeds tab's pickers). FaceName names
+	     the field (a click opens the search popup under it), LabelName the text in it. -->
+	<Widget Name="SearchPicker" FaceName="" LabelName="" Placeholder="Choose...">
+		<Border Name="{FaceName}" Class="PickerFace" BorderWidth="1" CornerRadius="6" Padding="10,5,10,5">
+			<HBox Spacing="8">
+				<Label Name="{LabelName}" Text="{Placeholder}" TextSize="13" Slot.Fill="1" Slot.VAlign="Center"/>
+				<Label Text="▾" TextSize="13" Slot.Auto="true" Slot.VAlign="Center"/>
+			</HBox>
+		</Border>
+	</Widget>
+	<!-- The popup a SearchPicker opens: a search field over the list (made once by src/ui/SearchPicker.zig). -->
+	<Widget Name="SearchPopup" InputName="" ListName="">
+		<Border Class="PickerPopup" BorderWidth="1" CornerRadius="8" Padding="8,8,8,8" Shadow="16,0,6">
+			<VBox Spacing="6">
+				<TextInput Name="{InputName}" Placeholder="Type to search..."/>
+				<ListView Name="{ListName}" MinHeight="260" Slot.Auto="true"/>
+			</VBox>
+		</Border>
+	</Widget>
+	<!-- Beside a setting's status badge when the setting changes the game's code (exefs) rather than its data files
+	     (settings.Spec.changes_game_code; the page check test checks every such row has it) -->
+	<Widget Name="ExeFsBadge" LabelName="">
+		<Badge LabelName="{LabelName}" Text="exeFS change" Background="#7B4FD6" Foreground="#FFFFFF"/>
+	</Widget>
+	<!-- One cosmetic color option of the Cosmetics tab (src/ui/pages/cosmetics.xml, src/ui/CosmeticsTab.zig): its label,
+	     a swatch that opens the color picker in a popup, the color's code, a Randomize button and a Default button
+	     (back to the game's own color). Key is the option's settings/cosmetics.zig ColorOptionKey: the tab finds the
+	     picker and the code label by these names and binds the two actions. GameColor is the game's own color, shown
+	     until the window loads the saved one. -->
+	<Widget Name="CosmeticColorOption" Label="Color" Tip="" GameColor="#FFFFFF" PickerName="" CodeName="" RandomizeAction="" DefaultAction="">
+		<HBox Spacing="12">
+			<Label Text="{Label}" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<ColorPicker Name="{PickerName}" Value="{GameColor}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Click to choose this color."/>
+			<Label Name="{CodeName}" Text="{GameColor}" TextSize="13" Class="Muted" MinWidth="150" Slot.Auto="true" Slot.VAlign="Center"/>
+			<Button Text="  Randomize  " Style="Flat" OnClicked="{RandomizeAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="A random bright color for this option."/>
+			<Button Text="  Default  " Style="Flat" OnClicked="{DefaultAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Back to the game's own color."/>
+		</HBox>
+	</Widget>
+	<!-- A row of several cosmetic colors (src/ui/pages/cosmetics.xml, src/ui/CosmeticsTab.zig): the row's label, its
+	     CosmeticColorSwatch children side by side, and a Randomize and a Default button for the whole row. The
+	     actions end in the row's settings/cosmetics.zig color_row_specs id (cosmetic.randomize_row.<id>,
+	     cosmetic.default_row.<id>); which colors are in which row is that file's row_id. -->
+	<Widget Name="CosmeticColorRow" Label="Colors" Tip="" RandomizeAction="" DefaultAction="">
+		<HBox Spacing="16">
+			<Label Text="{Label}" TextSize="14" MinWidth="170" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<Children/>
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Randomize  " Style="Flat" OnClicked="{RandomizeAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="A random bright color for every color in this row."/>
+			<Button Text="  Default  " Style="Flat" OnClicked="{DefaultAction}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Every color in this row back to the game's own."/>
+		</HBox>
+	</Widget>
+	<!-- One color of a CosmeticColorRow: a swatch that opens the color picker in a popup (its "previous" color is the
+	     game's own, to go back to one color alone) and the color's short name. PickerName is
+	     cosmetic_picker_<ColorOptionKey>; GameColor is the game's own color, shown until the saved one loads. -->
+	<Widget Name="CosmeticColorSwatch" Label="Color" Tip="" GameColor="#FFFFFF" PickerName="">
+		<HBox Spacing="6" Slot.Auto="true" Slot.VAlign="Center">
+			<ColorPicker Name="{PickerName}" Value="{GameColor}" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+			<Label Text="{Label}" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="{Tip}"/>
+		</HBox>
+	</Widget>
+	<!-- The tunic preview (src/ui/CosmeticsTab.zig, generator/tunic_preview.zig): the texture a tunic color changes,
+	     with the chosen colors blended in by the Blend Mode. Shown under a tunic's color swatch once the cursor has
+	     rested on it for a second (in place of the swatch's tooltip), and beside the color picker while that color is
+	     being chosen, following it live. The title names the tunic, the part and the Blend Mode; the swatch's tip; the
+	     texture; a status line that says when the textures are still loading or can't be read. Made once while the
+	     window runs. -->
+	<Widget Name="TunicPreviewPopup">
+		<Border Class="PickerPopup" BorderWidth="1" CornerRadius="8" Padding="12,10,12,12" Shadow="16,0,6">
+			<VBox Spacing="8">
+				<Label Name="tunic_preview_title" Text="" TextSize="14" Class="Heading"/>
+				<Label Name="tunic_preview_tip" Text="" TextSize="13" Class="Muted" Wrap="true" MaxWidth="256"/>
+				<Image Name="tunic_preview_image" Width="256" Height="256" Stretch="Fit"/>
+				<Label Name="tunic_preview_status" Text="" TextSize="12" Class="Muted" Wrap="true" MaxWidth="256"/>
+			</VBox>
+		</Border>
+	</Widget>
+</Widgets>

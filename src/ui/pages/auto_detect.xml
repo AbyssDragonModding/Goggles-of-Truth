@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The Auto Detect box: what the window shows when Auto Detect (next to the output folder's Browse, on the General
+  Settings tab) finds more than one game or emulator mods folder on the computer. In Raven's XML layout like the
+  window's pages (src/ui/main.xml).
+
+  src/ui/AutoDetectBox.zig makes it from this file each time (Raven shows it as a dialog of the window and deletes it
+  when it closes), finds the widgets below by Name and fills them in:
+    auto_detect_list    one row per mods folder found: launcher, version or profile, and the folder. The rows are the
+                        only part made in code, because they depend on what is installed.
+  The actions are bound by src/ui/App.zig: auto_detect.use (the button, or a double-click on a row) puts the chosen
+  folder in the output folder field, auto_detect.cancel closes the box and changes nothing.
+
+  The root is the dialog's content, not a <Window>.
+-->
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="640">
+	<VBox Spacing="10">
+		<Label Text="Choose where your seeds go" TextSize="20" Class="Heading" Slot.Auto="true"/>
+		<Label Text="More than one game or emulator was found on this computer. Pick the one you play on: the seed is written to its mods folder." TextSize="14" Wrap="true" Slot.Auto="true"/>
+		<ListView Name="auto_detect_list" OnActivated="auto_detect.use" Slot.Auto="true" MinHeight="180" Tooltip="Each game or emulator found, with its version or profile and its mods folder. Double-click one to use it."/>
+		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
+			<Label Text="" Slot.Fill="1"/>
+			<Button Text="  Cancel  " Style="Flat" OnClicked="auto_detect.cancel" Slot.Auto="true" Tooltip="Close this and keep the output folder as it is."/>
+			<Button Text="  Use This Folder  " Style="Primary" OnClicked="auto_detect.use" Slot.Auto="true" Tooltip="Write seeds to the mods folder of the one selected above."/>
+		</HBox>
+	</VBox>
+</Border>
