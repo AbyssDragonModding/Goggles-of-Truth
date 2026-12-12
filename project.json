@@ -74,6 +74,56 @@
       "opt": "O3",
       "debug-info": "none",
     },
+    // goggles_launcher for the command-line only releases (src/launcher.c3; the Zig build's console launcher,
+    // build.zig addLauncher with src/launcher.zig): the launcher's steps as console lines. Only the folders it needs,
+    // without Raven or the randomizer's own main (src/main.c3); the GOGGLES_CONSOLE_LAUNCHER feature turns on its
+    // `main`. `c3c build launcher` (Debug, as `debug`) and `c3c build launcher-release` (as `release`).
+    "launcher": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/debug",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CONSOLE_LAUNCHER" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "launcher-release": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/release",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CONSOLE_LAUNCHER" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // winmm.dll, the overlay's loader (src/overlay/platform/windows/winmm_proxy.c3; the Zig build's "winmm" library):
+    // that one file, without Raven or zstd, as a Windows x64 DLL whose exports and ordinals winmm_proxy.def pins.
+    // The GOGGLES_WINMM_PROXY_DLL feature turns on its exported part (DllMain and the winmm jump stubs), which the
+    // randomizer's own program never has. `c3c build winmm`; optimized like the release, as it runs in the game.
+    "winmm": {
+      "type": "dynamic-lib",
+      "name": "winmm",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/overlay/platform/windows/winmm_proxy.c3" ],
+      "dependencies-override": [ ],
+      "c-sources-override": [ ],
+      "c-include-dirs-override": [ ],
+      "cflags-override": "",
+      "features": [ "GOGGLES_WINMM_PROXY_DLL" ],
+      "windef": "src/overlay/platform/windows/winmm_proxy.def",
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay/winmm.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
   },
   // Global settings.
   // CPU name, used for optimizations in the LLVM backend.
