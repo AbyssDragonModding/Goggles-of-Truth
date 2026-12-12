@@ -1,0 +1,26 @@
+// Tests for goggles::version (src/version.c3).
+module goggles::tests::version @test;
+import goggles::version;
+
+fn void logic_version_matches_the_zig_reference_for_seed_parity()
+{
+	// why: LOGIC_VERSION goes into every seed's random stream; until parity is reached it must be the Zig
+	// reference's placement_version, or no seed of the baseline corpus can match
+	assert(version::LOGIC_VERSION == "0.8.8");
+}
+
+fn void release_and_name_match_the_spoiler_log_header()
+{
+	// the first line of every spoiler.txt and settings.txt in the baseline is "<name> <release>"
+	assert(version::RANDOMIZER_NAME == "Goggles of Truth Randomizer");
+	assert(version::RELEASE_VERSION == "0.8.9");
+}
+
+fn void semantic_versions_compare_by_number_not_by_text()
+{
+	$assert version::@semantic_version_order("0.8.10", "0.8.9") == 1;
+	$assert version::@semantic_version_order("0.8.9", "0.8.10") == -1;
+	$assert version::@semantic_version_order("1.0.0", "0.99.99") == 1;
+	$assert version::@semantic_version_order("0.8.8", "0.8.8") == 0;
+	$assert version::@semantic_version_part("12.34.56", 1) == 34;
+}
