@@ -1,6 +1,8 @@
 // Tests for goggles::ui::layout (src/ui/layout.c3). The window XML's length and FNV-1a hash, the badge looks, the preset
 // items and the colours are what the frozen Zig layout.zig (0.8.9) gives: in a Debug build (with the Test Seeds tab)
-// and in a ReleaseFast one (without it), for this build's DEBUG_BUILD.
+// and in a ReleaseFast one (without it), for this build's DEBUG_BUILD. The window XML is measured with every '\r'
+// taken out, so the pinned values hold whatever line endings the XML files were checked out with (the Zig values are
+// from CRLF files, with their '\r's removed).
 module goggles::tests::ui::layout;
 import goggles::ui::layout, goggles::settings::settings;
 
@@ -15,22 +17,35 @@ fn ulong fnv1a(String text) @local
 	return hash;
 }
 
+<* `text` without its carriage returns, in `allocator`. *>
+fn String without_carriage_returns(Allocator allocator, String text) @local
+{
+	DString kept;
+	kept.init(allocator);
+	foreach (c : text) if (c != '\r') kept.append_char(c);
+	String result = kept.copy_str(allocator);
+	kept.free();
+	return result;
+}
+
 fn void window_xml_matches_zig() @test
 {
-	String xml = layout::window_xml(mem)!!;
+	String raw_xml = layout::window_xml(mem)!!;
+	defer free(raw_xml);
+	String xml = without_carriage_returns(mem, raw_xml);
 	defer free(xml);
 	assert(!xml.contains("@@"), "a marker was left in the window XML");
 	if (layout::DEBUG_BUILD)
 	{
-		assert(xml.len == 145432, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0xf45e47ba879ee252, "window XML hash %x", fnv1a(xml));
+		assert(xml.len == 144136, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0x9a51f9ab429a2e10, "window XML hash %x", fnv1a(xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 	}
 	else
 	{
 		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
-		assert(xml.len == 135326, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0x4045ea50136f0917, "window XML hash %x", fnv1a(xml));
+		assert(xml.len == 134169, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0x5a1005cb1c14cd76, "window XML hash %x", fnv1a(xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("are listed after these.&#10;&#10;Beginner: A first randomizer"));

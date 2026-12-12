@@ -25,6 +25,7 @@ preset tooltip filled in, plus the status-badge looks and colour parsing. Pure (
 - main.xml has no `@@preset_items@@` marker (the drop-down's items are set from code by App); Zig's replace of it was a
   no-op too, and so is C3's. Only `@@preset_tip@@` is filled.
 - `rgba` reads each pair as Zig's `parseInt(u8, pair, 16) catch 0` did: "+F" is 15, "_F"/"F_"/"-1" are 0.
-- Checked against the frozen Zig `windowXml` in a Debug build (145432 bytes, with Test Seeds) and a ReleaseFast one
-  (135326 bytes, without): byte for byte identical, as are the badges, the preset items, 21 colour strings and 60
-  attribute lookups. The tests pin the length and FNV-1a hash of both.
+- Checked against the frozen Zig `windowXml` in a Debug build (with Test Seeds) and a ReleaseFast one (without): byte
+  for byte identical, as are the badges, the preset items, 21 colour strings and 60 attribute lookups. The tests pin
+  the length and FNV-1a hash of both with every '\r' taken out (Debug 144136 bytes, release 134169), so they hold for
+  LF or CRLF checkouts; the repo keeps the XML files LF (`.gitattributes`: `*.xml -text`).
