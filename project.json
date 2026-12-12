@@ -152,6 +152,37 @@
       "opt": "O3",
       "debug-info": "none",
     },
+    // goggles_cli, the randomizer without a window (src/cli.c3; the Zig build's goggles_cli from src/cli.zig, on every
+    // target): the engine's folders (src/engine.c3 maps them) without Raven, the window (src/ui), the overlay, the
+    // launchers' programs or the window's own main (src/main.c3). The launcher's model and flow are in because
+    // generator/patches.c3 prints its numbers with launcher_splash_model::append_zig_f64_decimal. The GOGGLES_CLI
+    // feature turns on its `main`. `c3c build cli` (Debug, as `debug`) and `c3c build cli-release` (as `release`;
+    // scripts/baseline_diff.py runs build/release/goggles_cli).
+    "cli": {
+      "type": "executable",
+      "name": "goggles_cli",
+      "output": "build/debug",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CLI" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "cli-release": {
+      "type": "executable",
+      "name": "goggles_cli",
+      "output": "build/release",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CLI" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
     // winmm.dll, the overlay's loader (src/overlay/platform/windows/winmm_proxy.c3; the Zig build's "winmm" library):
     // that one file, without Raven or zstd, as a Windows x64 DLL whose exports and ordinals winmm_proxy.def pins.
     // The GOGGLES_WINMM_PROXY_DLL feature turns on its exported part (DllMain and the winmm jump stubs), which the
