@@ -28,7 +28,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | | todo |
 | 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | `src/formats/sarc.c3` (`goggles::formats::sarc`) | done |
 | 16 | `src/formats/zstd.zig` | 347 |  | core/threads.zig, formats/sarc.zig | `src/formats/zstd.c3` (`goggles::formats::zstd`) | done |
-| 17 | `src/formats/nup.zig` | 383 |  | core/bytes.zig, core/hash.zig, formats/zstd.zig | | todo |
+| 17 | `src/formats/nup.zig` | 383 |  | core/bytes.zig, core/hash.zig, formats/zstd.zig | `src/formats/nup.c3` (`goggles::formats::nup`) | done |
 | 18 | `src/game/gamefiles.zig` | 474 |  | core/Progress.zig, core/fs.zig, core/hash.zig, formats/nup.zig, platform/host.zig | | todo |
 | 19 | `src/core/mod_manager/vanilla_cache.zig` | 141 |  | core/Progress.zig, core/fs.zig, core/hash.zig, core/mod_manager/diff_index.zig, formats/zstd.zig, game/gamefiles.zig | | todo |
 | 20 | `src/core/mod_manager/install_tree.zig` | 220 |  | core/mod_manager/archive.zig, core/mod_manager/vanilla_cache.zig | | todo |
@@ -48,19 +48,19 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 34 | `src/formats/evfl_view.zig` | 360 |  | core/bytes.zig | `src/formats/evfl_view.c3` (`goggles::formats::evfl_view`) | done |
 | 35 | `src/formats/msbt.zig` | 286 |  | core/bytes.zig | `src/formats/msbt.c3` (`goggles::formats::msbt`) | done |
 | 36 | `src/settings/startinventory.zig` | 173 |  | - | `src/settings/startinventory.c3` (`goggles::settings::startinventory`) | done |
-| 37 | `src/settings/randomize.zig` | 216 | C | core/rng.zig, settings/settings.zig, settings/startinventory.zig | | todo |
-| 38 | `src/settings/settings.zig` | 734 | C | settings/randomize.zig, settings/startinventory.zig, settings/table.zig | | todo |
-| 39 | `src/settings/table.zig` | 1851 | C | settings/settings.zig | | todo |
+| 37 | `src/settings/randomize.zig` | 216 | C | core/rng.zig, settings/settings.zig, settings/startinventory.zig | `src/settings/randomize.c3` (`goggles::settings::randomize`) | done |
+| 38 | `src/settings/settings.zig` | 734 | C | settings/randomize.zig, settings/startinventory.zig, settings/table.zig | `src/settings/settings.c3` (`goggles::settings::settings`) | done |
+| 39 | `src/settings/table.zig` | 1851 | C | settings/settings.zig | `src/settings/table.c3` (`goggles::settings::table`) | done |
 | 40 | `src/logic/logic.zig` | 1383 |  | settings/settings.zig | | todo |
 | 41 | `src/logic/progressive.zig` | 142 |  | - | `src/logic/progressive.c3` (`goggles::logic::progressive`) | done |
 | 42 | `src/game/event_locations.zig` | 755 | D | game/world.zig | | todo |
 | 43 | `src/game/world.zig` | 1592 | D | core/Progress.zig, core/fs.zig, formats/byml.zig, formats/evfl_view.zig, formats/msbt.zig, formats/sarc.zig, formats/zstd.zig, game/event_locations.zig, game/gamefiles.zig, logic/logic.zig, logic/progressive.zig | | todo |
 | 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | `src/formats/evfl.c3` (`goggles::formats::evfl`) | done |
-| 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | | todo |
+| 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | `src/generator/filecache.c3` (`goggles::generator::filecache`) | done |
 | 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | | todo |
 | 47 | `src/generator/flows.zig` | 119 |  | core/Progress.zig, formats/evfl.zig, generator/patchset.zig | | todo |
 | 48 | `src/generator/great_fairy_rewards.zig` | 334 |  | core/Progress.zig, formats/evfl.zig, game/event_locations.zig, generator/flows.zig, generator/patchset.zig | | todo |
-| 49 | `src/formats/ainb.zig` | 80 |  | core/bytes.zig | | todo |
+| 49 | `src/formats/ainb.zig` | 80 |  | core/bytes.zig | `src/formats/ainb.c3` (`goggles::formats::ainb`) | done |
 | 50 | `src/formats/restbl.zig` | 121 |  | core/bytes.zig, core/hash.zig | `src/formats/restbl.c3` (`goggles::formats::restbl`) | done |
 | 51 | `src/generator/bunny_hood_speed.zig` | 304 |  | core/fs.zig, settings/settings.zig | | todo |
 | 52 | `src/platform/gamesave.zig` | 550 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/saves.zig | | todo |
