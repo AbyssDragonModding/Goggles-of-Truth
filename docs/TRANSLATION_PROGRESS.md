@@ -58,7 +58,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | `src/formats/evfl.c3` (`goggles::formats::evfl`) | done |
 | 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | `src/generator/filecache.c3` (`goggles::generator::filecache`) | done |
 | 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | `src/generator/patchset.c3` (`goggles::generator::patchset`) | done |
-| 47 | `src/generator/flows.zig` | 119 |  | core/Progress.zig, formats/evfl.zig, generator/patchset.zig | | todo |
+| 47 | `src/generator/flows.zig` | 119 |  | core/Progress.zig, formats/evfl.zig, generator/patchset.zig | `src/generator/flows.c3` (`goggles::generator::flows`) | done |
 | 48 | `src/generator/great_fairy_rewards.zig` | 334 |  | core/Progress.zig, formats/evfl.zig, game/event_locations.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 49 | `src/formats/ainb.zig` | 80 |  | core/bytes.zig | `src/formats/ainb.c3` (`goggles::formats::ainb`) | done |
 | 50 | `src/formats/restbl.zig` | 121 |  | core/bytes.zig, core/hash.zig | `src/formats/restbl.c3` (`goggles::formats::restbl`) | done |
@@ -78,20 +78,20 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 64 | `src/game/itemicons.zig` | 294 |  | core/Progress.zig, core/fs.zig, core/threads.zig, formats/astc.zig, formats/bntx.zig, formats/png.zig, game/world.zig | | todo |
 | 65 | `src/generator/basebags.zig` | 221 |  | core/Progress.zig, formats/evfl.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 66 | `src/generator/compressor.zig` | 118 |  | core/threads.zig, formats/zstd.zig, generator/filecache.zig | `src/generator/compressor.c3` (`goggles::generator::compressor`) | done |
-| 67 | `src/generator/enemies.zig` | 705 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | | todo |
-| 68 | `src/generator/door.zig` | 147 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, generator/patchset.zig | | todo |
+| 67 | `src/generator/enemies.zig` | 705 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | `src/generator/enemies.c3` (`goggles::generator::enemies`) | done |
+| 68 | `src/generator/door.zig` | 147 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, generator/patchset.zig | `src/generator/door.c3` (`goggles::generator::door`) | done |
 | 69 | `src/generator/faststart.zig` | 545 |  | core/Progress.zig, formats/evfl.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 70 | `src/formats/bc1.zig` | 248 |  | - | `src/formats/bc1.c3` (`goggles::formats::bc1`) | done |
 | 71 | `src/formats/bc3.zig` | 117 |  | formats/bc1.zig | `src/formats/bc3.c3` (`goggles::formats::bc3`) | done |
 | 72 | `src/settings/cosmetics.zig` | 674 |  | core/fs.zig, formats/toml.zig | `src/settings/cosmetics.c3` (`goggles::settings::cosmetics`) | done |
-| 73 | `src/generator/hud_colors.zig` | 234 |  | core/Progress.zig, formats/astc.zig, formats/bc1.zig, formats/bc3.zig, formats/bntx.zig, generator/patchset.zig, settings/cosmetics.zig | | todo |
+| 73 | `src/generator/hud_colors.zig` | 234 |  | core/Progress.zig, formats/astc.zig, formats/bc1.zig, formats/bc3.zig, formats/bntx.zig, generator/patchset.zig, settings/cosmetics.zig | `src/generator/hud_colors.c3` (`goggles::generator::hud_colors`) | done |
 | 74 | `src/generator/pickups.zig` | 1946 |  | core/Progress.zig, formats/ainb.zig, formats/byml.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/flows.zig, generator/patchset.zig, logic/progressive.zig | | todo |
 | 75 | `src/generator/progressive_flows.zig` | 250 |  | core/Progress.zig, formats/evfl.zig, formats/evfl_view.zig, generator/flows.zig, generator/patchset.zig, logic/progressive.zig | | todo |
 | 76 | `src/generator/textpatches.zig` | 518 |  | core/Progress.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/flows.zig, generator/gamedata.zig, generator/patchset.zig, generator/progressive_flows.zig, settings/settings.zig | | todo |
 | 77 | `src/generator/keyitems.zig` | 269 |  | core/Progress.zig, formats/evfl.zig, formats/msbt.zig, game/world.zig, generator/flows.zig, generator/gamedata.zig, generator/patchset.zig, generator/pickups.zig, generator/textpatches.zig, logic/logic.zig | | todo |
-| 78 | `src/generator/longshot_vines.zig` | 64 |  | core/Progress.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | | todo |
+| 78 | `src/generator/longshot_vines.zig` | 64 |  | core/Progress.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | `src/generator/longshot_vines.c3` (`goggles::generator::longshot_vines`) | done |
 | 79 | `src/formats/elink.zig` | 353 |  | core/bytes.zig, core/hash.zig | `src/formats/elink.c3` (`goggles::formats::elink`) | done |
-| 80 | `src/generator/navi_colors.zig` | 287 |  | core/Progress.zig, formats/elink.zig, generator/patchset.zig, settings/cosmetics.zig | | todo |
+| 80 | `src/generator/navi_colors.zig` | 287 |  | core/Progress.zig, formats/elink.zig, generator/patchset.zig, settings/cosmetics.zig | `src/generator/navi_colors.c3` (`goggles::generator::navi_colors`) | done |
 | 81 | `src/generator/npcdialogs.zig` | 193 |  | formats/evfl.zig, game/world.zig, generator/gamedata.zig, generator/patchset.zig | | todo |
 | 82 | `src/generator/npc_tables.zig` | 108 | E | generator/npcrewards.zig | | todo |
 | 83 | `src/generator/npcrewards.zig` | 408 | E | core/Progress.zig, core/bytes.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/fill.zig, generator/flows.zig, generator/npc_tables.zig, generator/patchset.zig, generator/progressive_flows.zig, logic/logic.zig, logic/progressive.zig | | todo |
