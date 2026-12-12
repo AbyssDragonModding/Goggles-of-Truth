@@ -26,7 +26,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
 | 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | `src/core/mod_manager/diff_engine.c3` (`goggles::core::mod_manager::diff_engine`) | done |
 | 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | | todo |
-| 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | | todo |
+| 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | `src/formats/sarc.c3` (`goggles::formats::sarc`) | done |
 | 16 | `src/formats/zstd.zig` | 347 |  | core/threads.zig, formats/sarc.zig | | todo |
 | 17 | `src/formats/nup.zig` | 383 |  | core/bytes.zig, core/hash.zig, formats/zstd.zig | | todo |
 | 18 | `src/game/gamefiles.zig` | 474 |  | core/Progress.zig, core/fs.zig, core/hash.zig, formats/nup.zig, platform/host.zig | | todo |
