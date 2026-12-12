@@ -122,10 +122,10 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 108 | `src/ui/themes.zig` | 159 |  | - | `src/ui/themes.c3` (`goggles::ui::themes`) | done |
 | 109 | `src/ui/wallpaper.zig` | 87 |  | - | `src/ui/wallpaper.c3` (`goggles::ui::wallpaper`) | done |
 | 110 | `src/launcher_window.zig` | 278 |  | formats/toml.zig, launcher_flow.zig, launcher_splash_model.zig, ui/themes.zig, ui/wallpaper.zig, version.zig | `src/launcher_window.c3` (`goggles::launcher_window`) | done |
-| 111 | `src/ui/AutoDetectBox.zig` | 70 |  | engine.zig | | todo |
-| 112 | `src/ui/ErrorBox.zig` | 142 |  | engine.zig | | todo |
+| 111 | `src/ui/AutoDetectBox.zig` | 70 |  | engine.zig | `src/ui/auto_detect_box.c3` (`goggles::ui::auto_detect_box`) | done |
+| 112 | `src/ui/ErrorBox.zig` | 142 |  | engine.zig | `src/ui/error_box.c3` (`goggles::ui::error_box`) | done |
 | 113 | `src/ui/SearchPicker.zig` | 330 |  | ui/themes.zig | `src/ui/search_picker.c3` (`goggles::ui::search_picker`) | done |
-| 114 | `src/ui/layout.zig` | 175 |  | engine.zig | | todo |
+| 114 | `src/ui/layout.zig` | 175 |  | engine.zig | `src/ui/layout.c3` (`goggles::ui::layout`) | done |
 | 115 | `src/ui/App.zig` | 2261 | F | engine.zig, ui/AutoDetectBox.zig, ui/ChecklistTab.zig, ui/CosmeticsTab.zig, ui/ErrorBox.zig, ui/ModManagerTab.zig, ui/SearchPicker.zig, ui/TestSeedsTab.zig, ui/UiScript.zig, ui/layout.zig, ui/themes.zig, ui/wallpaper.zig | | todo |
 | 116 | `src/ui/ChecklistTab.zig` | 1077 | F | engine.zig, ui/App.zig, ui/themes.zig | | todo |
 | 117 | `src/ui/CosmeticsTab.zig` | 438 | F | engine.zig, ui/App.zig, ui/TunicPreviewPopup.zig | | todo |
@@ -135,6 +135,6 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 121 | `src/ui/TunicPreviewPopup.zig` | 282 | F | engine.zig, ui/App.zig | | todo |
 | 122 | `src/ui/UiScript.zig` | 540 | F | engine.zig, ui/App.zig | | todo |
 | 123 | `src/main.zig` | 69 |  | engine.zig, ui/App.zig | | todo |
-| 124 | `src/overlay/OverlayModel.zig` | 692 |  | engine.zig | | todo |
-| 125 | `src/overlay/overlay_library.zig` | 318 |  | engine.zig, overlay/OverlayModel.zig | | todo |
+| 124 | `src/overlay/OverlayModel.zig` | 692 |  | engine.zig | `src/overlay/overlay_model.c3` (`goggles::overlay::overlay_model`) | done |
+| 125 | `src/overlay/overlay_library.zig` | 318 |  | engine.zig, overlay/OverlayModel.zig | `src/overlay/overlay_library.c3` (`goggles::overlay::overlay_library`) | done |
 | 126 | `src/overlay/platform/windows/winmm_proxy.zig` | 203 |  | - | `src/overlay/platform/windows/winmm_proxy.c3` (`goggles::overlay::platform::windows::winmm_proxy`) | done |
