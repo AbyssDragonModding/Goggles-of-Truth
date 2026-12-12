@@ -14,6 +14,40 @@
   // Sources compiled for all targets: one folder per area, as in the Zig src/ (core, formats, game, generator,
   // logic, platform, settings, ui, overlay). Module names follow the folders: src/core/rng.c3 is goggles::core::rng.
   "sources": [ "src/**" ],
+  // zstd 1.5.7 (vendor/zstd, BSD licence), compiled from C for every target, as the Zig build did (build.zig buildZstd):
+  // the same files and the same macros, so compressed files come out byte for byte the same (src/formats/zstd.c3).
+  // No assembly decoder (ZSTD_DISABLE_ASM), so the same C builds everywhere; ZSTD_MULTITHREAD for zstd's own worker
+  // threads on very large files. Always optimized: a debug zstd makes scanning the game many times slower.
+  "c-sources": [
+    "vendor/zstd/lib/common/debug.c",
+    "vendor/zstd/lib/common/entropy_common.c",
+    "vendor/zstd/lib/common/error_private.c",
+    "vendor/zstd/lib/common/fse_decompress.c",
+    "vendor/zstd/lib/common/pool.c",
+    "vendor/zstd/lib/common/threading.c",
+    "vendor/zstd/lib/common/xxhash.c",
+    "vendor/zstd/lib/common/zstd_common.c",
+    "vendor/zstd/lib/compress/fse_compress.c",
+    "vendor/zstd/lib/compress/hist.c",
+    "vendor/zstd/lib/compress/huf_compress.c",
+    "vendor/zstd/lib/compress/zstd_compress.c",
+    "vendor/zstd/lib/compress/zstd_compress_literals.c",
+    "vendor/zstd/lib/compress/zstd_compress_sequences.c",
+    "vendor/zstd/lib/compress/zstd_compress_superblock.c",
+    "vendor/zstd/lib/compress/zstd_double_fast.c",
+    "vendor/zstd/lib/compress/zstd_fast.c",
+    "vendor/zstd/lib/compress/zstd_lazy.c",
+    "vendor/zstd/lib/compress/zstd_ldm.c",
+    "vendor/zstd/lib/compress/zstd_opt.c",
+    "vendor/zstd/lib/compress/zstd_preSplit.c",
+    "vendor/zstd/lib/compress/zstdmt_compress.c",
+    "vendor/zstd/lib/decompress/huf_decompress.c",
+    "vendor/zstd/lib/decompress/zstd_ddict.c",
+    "vendor/zstd/lib/decompress/zstd_decompress.c",
+    "vendor/zstd/lib/decompress/zstd_decompress_block.c",
+  ],
+  "c-include-dirs": [ "vendor/zstd/lib" ],
+  "cflags": "-O2 -DZSTD_DISABLE_ASM=1 -DZSTD_MULTITHREAD_SUPPORT_DEFAULT=0 -DZSTD_MULTITHREAD=1 -DXXH_NAMESPACE=ZSTD_",
   // Test sources compiled for all targets (c3c test).
   "test-sources": [ "test/**" ],
   // Build location, relative to project file.
