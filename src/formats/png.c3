@@ -1,0 +1,207 @@
+// goggles::formats::png: writing PNG pictures (the Checklist tab's item icons, cached by Scan Game) and reading them
+// back (the in-game overlay, which has no picture library). Port of src/formats/png.zig.
+//
+// Writing: 8-bit RGBA, not interlaced, every row with filter 0 (none), the pixels in one zlib stream in one IDAT chunk.
+// The zlib stream is Zig's `std.compress.flate.Compress` at level `.default`, through the bit-exact port in
+// formats/flate.c3, so the files are the same bytes the Zig build wrote.
+// Reading (`decode_rgba`): 8-bit RGBA, not interlaced, any row filter.
+//
+// The format (PNG specification): the 8-byte signature, then chunks of a big-endian length, a 4-byte type, the data and
+// a CRC-32 of type and data: IHDR (width, height, bit depth 8, colour type 6 = RGBA, compression 0, filter 0,
+// interlace 0), IDAT, IEND.
+module goggles::formats::png;
+import goggles::formats::flate;
+import std::collections::list;
+import std::hash::crc32;
+
+<* Not a PNG, or cut short (Zig: error.NotPng). *>
+excuse NOT_PNG;
+<* A PNG of another colour type, bit depth, interlacing or row filter (Zig: error.UnsupportedPng). *>
+excuse UNSUPPORTED_PNG;
+
+const char[8] SIGNATURE = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n' };
+const usz BYTES_PER_PIXEL = 4;
+<* Colour type 6: red, green, blue and alpha. *>
+const char COLOR_TYPE_RGBA = 6;
+<* Why a limit when reading: the icons are small, and a broken header must not ask for gigabytes. *>
+const uint MAX_DECODED_SIDE = 4096;
+
+<* An RGBA picture read from a PNG file: `pixels` holds `width` x `height` x 4 bytes, rows top to bottom. *>
+struct DecodedPicture
+{
+	uint width;
+	uint height;
+	char[] pixels;
+}
+
+<* Frees the pixels (allocated with `allocator`, the one given to `decode_rgba`). *>
+fn void DecodedPicture.free(&self, Allocator allocator)
+{
+	alloc::free(allocator, self.pixels);
+	self.pixels = {};
+}
+
+// -------------------------------------------------------------------------------------------------------- writing
+
+<*
+ The PNG file of the `width` x `height` RGBA picture `rgba` (rows top to bottom), allocated with `allocator`.
+
+ @require rgba.len == (usz)width * height * BYTES_PER_PIXEL : "rgba must hold width x height x 4 bytes"
+*>
+fn char[] encode_rgba(Allocator allocator, char[] rgba, uint width, uint height)
+{
+	// the rows, each after its filter byte (0: none)
+	usz row_bytes = (usz)width * BYTES_PER_PIXEL;
+	usz filtered_row_bytes = row_bytes + 1;
+	char[] filtered_rows = alloc::new_array(allocator, char, (sz)(filtered_row_bytes * height));
+	defer alloc::free(allocator, filtered_rows);
+	for (usz row = 0; row < height; row++)
+	{
+		filtered_rows[row * filtered_row_bytes] = 0;
+		filtered_rows[row * filtered_row_bytes + 1 : row_bytes] = rgba[row * row_bytes : row_bytes];
+	}
+	char[] compressed = flate::compress(allocator, filtered_rows, ZLIB, flate::DEFAULT);
+	defer alloc::free(allocator, compressed);
+
+	List{char} out;
+	out.init(allocator, SIGNATURE.len + 3 * 12 + 13 + compressed.len);
+	defer out.free();
+	out.push_all(&SIGNATURE);
+	char[13] header;
+	write_u32_big(header[0:4], width);
+	write_u32_big(header[4:4], height);
+	header[8] = 8; // bits per channel
+	header[9] = COLOR_TYPE_RGBA;
+	header[10] = 0; // deflate
+	header[11] = 0; // adaptive filtering (each row says its filter)
+	header[12] = 0; // not interlaced
+	append_chunk(&out, "IHDR", &header);
+	append_chunk(&out, "IDAT", compressed);
+	append_chunk(&out, "IEND", {});
+	return out.to_array(allocator);
+}
+
+fn void append_chunk(List{char}* out, char[4] chunk_type, char[] data) @local
+{
+	char[4] length;
+	write_u32_big(&length, (uint)data.len);
+	out.push_all(&length);
+	out.push_all(&chunk_type);
+	out.push_all(data);
+	Crc32 checksum;
+	checksum.init();
+	checksum.update(&chunk_type);
+	checksum.update(data);
+	char[4] checksum_bytes;
+	write_u32_big(&checksum_bytes, checksum.final());
+	out.push_all(&checksum_bytes);
+}
+
+fn void write_u32_big(char[] target, uint value) @local
+{
+	target[0] = (char)(value >> 24);
+	target[1] = (char)(value >> 16);
+	target[2] = (char)(value >> 8);
+	target[3] = (char)value;
+}
+
+fn uint read_u32_big(char[] source) @local
+{
+	return (uint)source[0] << 24 | (uint)source[1] << 16 | (uint)source[2] << 8 | (uint)source[3];
+}
+
+// -------------------------------------------------------------------------------------------------------- reading
+
+<*
+ The pixels of PNG file `file`, which must be 8-bit RGBA and not interlaced (what `encode_rgba` writes; any row filter
+ is undone), allocated with `allocator` (free with `DecodedPicture.free`).
+
+ @return? NOT_PNG : "not a PNG, cut short, a broken zlib stream, or a size of 0 or over 4096"
+ @return? UNSUPPORTED_PNG : "another colour type, bit depth, interlacing, or an unknown row filter"
+*>
+fn DecodedPicture? decode_rgba(Allocator allocator, char[] file)
+{
+	if (file.len < SIGNATURE.len || !mem::equals(file[:SIGNATURE.len], SIGNATURE[..])) return NOT_PNG~;
+	uint width = 0;
+	uint height = 0;
+	List{char} compressed;
+	compressed.init(allocator);
+	defer compressed.free();
+	usz offset = SIGNATURE.len;
+	while (offset + 12 <= file.len)
+	{
+		uint length = read_u32_big(file[offset:4]);
+		char[] chunk_type = file[offset + 4:4];
+		if (offset + 12 + (usz)length > file.len) return NOT_PNG~;
+		char[] data = file[offset + 8:length];
+		if (mem::equals(chunk_type, (char[])"IHDR"))
+		{
+			if (data.len < 13) return NOT_PNG~;
+			width = read_u32_big(data[0:4]);
+			height = read_u32_big(data[4:4]);
+			if (data[8] != 8 || data[9] != COLOR_TYPE_RGBA || data[12] != 0) return UNSUPPORTED_PNG~;
+		}
+		else if (mem::equals(chunk_type, (char[])"IDAT"))
+		{
+			compressed.push_all(data);
+		}
+		else if (mem::equals(chunk_type, (char[])"IEND"))
+		{
+			break;
+		}
+		offset += 12 + (usz)length;
+	}
+	if (width == 0 || height == 0 || width > MAX_DECODED_SIDE || height > MAX_DECODED_SIDE) return NOT_PNG~;
+
+	usz row_bytes = (usz)width * BYTES_PER_PIXEL;
+	usz filtered_row_bytes = row_bytes + 1;
+	// Zig reads exactly the rows' bytes from the stream (readSliceAll); more output than that is ignored, less is NotPng.
+	char[]? unpacked = flate::decompress(allocator, compressed.array_view(), ZLIB);
+	if (catch unpacked) return NOT_PNG~;
+	defer alloc::free(allocator, unpacked);
+	if (unpacked.len < filtered_row_bytes * height) return NOT_PNG~;
+	char[] filtered_rows = unpacked[:filtered_row_bytes * height];
+
+	char[] pixels = alloc::new_array(allocator, char, (sz)(row_bytes * height));
+	defer catch alloc::free(allocator, pixels);
+	for (usz row = 0; row < height; row++)
+	{
+		char filter = filtered_rows[row * filtered_row_bytes];
+		char[] source = filtered_rows[row * filtered_row_bytes + 1 : row_bytes];
+		char[] target = pixels[row * row_bytes : row_bytes];
+		bool has_row_above = row > 0;
+		char[] above = has_row_above ? pixels[(row - 1) * row_bytes : row_bytes] : {};
+		for (usz i = 0; i < row_bytes; i++)
+		{
+			char left = i >= BYTES_PER_PIXEL ? target[i - BYTES_PER_PIXEL] : 0;
+			char up = has_row_above ? above[i] : 0;
+			char up_left = has_row_above && i >= BYTES_PER_PIXEL ? above[i - BYTES_PER_PIXEL] : 0;
+			char predicted;
+			switch (filter)
+			{
+				case 0: predicted = 0;
+				case 1: predicted = left;
+				case 2: predicted = up;
+				case 3: predicted = (char)(((ushort)left + up) / 2);
+				case 4: predicted = paeth_predictor(left, up, up_left);
+				default: return UNSUPPORTED_PNG~;
+			}
+			target[i] = source[i] + predicted; // wraps, as Zig's +%
+		}
+	}
+	return { .width = width, .height = height, .pixels = pixels };
+}
+
+<* PNG's Paeth filter: whichever of left, up and up-left is nearest to left + up - up-left. *>
+fn char paeth_predictor(char left, char up, char up_left)
+{
+	short estimate = (short)left + up - up_left;
+	short left_distance = abs_short(estimate - left);
+	short up_distance = abs_short(estimate - up);
+	short up_left_distance = abs_short(estimate - up_left);
+	if (left_distance <= up_distance && left_distance <= up_left_distance) return left;
+	if (up_distance <= up_left_distance) return up;
+	return up_left;
+}
+
+fn short abs_short(short value) @local => value < 0 ? -value : value;
