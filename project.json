@@ -74,11 +74,42 @@
       "opt": "O3",
       "debug-info": "none",
     },
-    // goggles_launcher for the command-line only releases (src/launcher.c3; the Zig build's console launcher,
-    // build.zig addLauncher with src/launcher.zig): the launcher's steps as console lines. Only the folders it needs,
-    // without Raven or the randomizer's own main (src/main.c3); the GOGGLES_CONSOLE_LAUNCHER feature turns on its
-    // `main`. `c3c build launcher` (Debug, as `debug`) and `c3c build launcher-release` (as `release`).
+    // goggles_launcher for the releases with the window (src/launcher_window.c3; the Zig build's addLauncher with
+    // src/launcher_window.zig where Raven has a library): a splash screen with the launcher's steps. Only the folders it
+    // needs (no generator, overlay or the randomizer's own main, src/main.c3), with Raven and the two ui files of the
+    // splash screen; the GOGGLES_SPLASH_LAUNCHER feature turns on its `main` (a Windows GUI program, no console window,
+    // as Zig's subsystem windows). `c3c build launcher` (Debug, as `debug`) and `c3c build launcher-release` (as
+    // `release`).
     "launcher": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/debug",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/launcher_splash_model.c3",
+        "src/launcher_window.c3", "src/ui/themes.c3", "src/ui/wallpaper.c3" ],
+      "features": [ "GOGGLES_SPLASH_LAUNCHER" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "launcher-release": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/release",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/launcher_splash_model.c3",
+        "src/launcher_window.c3", "src/ui/themes.c3", "src/ui/wallpaper.c3" ],
+      "features": [ "GOGGLES_SPLASH_LAUNCHER" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_launcher for the command-line only releases (src/launcher.c3; the Zig build's console launcher,
+    // build.zig addLauncher with src/launcher.zig where Raven has no library): the launcher's steps as console lines.
+    // Only the folders it needs, without Raven or the randomizer's own main (src/main.c3); the GOGGLES_CONSOLE_LAUNCHER
+    // feature turns on its `main`. `c3c build launcher-console` (Debug) and `c3c build launcher-console-release`.
+    "launcher-console": {
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/debug",
@@ -91,7 +122,7 @@
       "safe": true,
       "debug-info": "full",
     },
-    "launcher-release": {
+    "launcher-console-release": {
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/release",

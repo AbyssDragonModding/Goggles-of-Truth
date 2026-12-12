@@ -5,9 +5,10 @@ where Raven has no library): launcher_flow's steps as console lines. The release
 launcher (launcher_window, row 110) instead; which one a release ships is the release build's choice, as in build.zig.
 
 ## Building
-`project.json` has two targets for it (added with this module; the existing ones are unchanged):
-`c3c build launcher` (Debug, `build/debug/goggles_launcher[.exe]`) and `c3c build launcher-release` (O3,
-`build/release/`). Their `sources-override` takes only what the launcher needs (core, formats, game, logic, platform,
+`project.json` has two targets for it: `c3c build launcher-console` (Debug, `build/debug/goggles_launcher[.exe]`) and
+`c3c build launcher-console-release` (O3, `build/release/`). (They were `launcher` / `launcher-release` until the
+splash launcher, row 110, took those names, as Zig's `zig build launcher` builds the splash launcher wherever Raven
+has a library.) Their `sources-override` takes only what the launcher needs (core, formats, game, logic, platform,
 settings, version.c3 and the launcher files: no Raven, no generator/ui/overlay, not src/main.c3) and
 `dependencies-override` drops Raven. The feature `GOGGLES_CONSOLE_LAUNCHER` turns on `main` (a `@feat` section at the
 end of launcher.c3), so the randomizer's program and `c3c test` never have a second `main`. A new folder the
