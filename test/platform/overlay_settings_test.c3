@@ -1,0 +1,275 @@
+// Tests for goggles::platform::overlay_settings (src/platform/overlay_settings.c3).
+//
+// The first two tests are the Zig module's own tests (same cases, same expectations). The others compare against what
+// the frozen Zig src/platform/OverlaySettings.zig (release 0.8.9, Zig 0.17.1) produced, printed by a throwaway Zig
+// program into overlay_settings_zig_values.c3: the settings read from 38 overlay_settings.toml texts, the files written
+// for 15 settings (byte for byte), 162 key choices, and Zig's float printing (`{d:.2}`, `{d}`) on chosen values and on
+// strided runs of f32 bit patterns. Nothing here touches the user's real overlay_settings.toml: only texts in memory.
+module goggles::tests::platform::overlay_settings;
+import goggles::platform::overlay_settings, goggles::tests::platform::overlay_settings_zig_values;
+import std::hash::sha256;
+
+fn OverlaySettings settings_of(ZigSettings zig) @local
+{
+	return {
+		.show_checks_window = zig.show_checks_window,
+		.show_items_window = zig.show_items_window,
+		.hotkey_index = zig.hotkey_index,
+		.menu_hotkey_index = zig.menu_hotkey_index,
+		.icon_size = bitcast(zig.icon_size_bits, float),
+		.window_opacity = bitcast(zig.window_opacity_bits, float),
+		.visible_at_start = zig.visible_at_start,
+		.windows_leave_game = zig.windows_leave_game,
+	};
+}
+
+fn bool same_settings(OverlaySettings settings, ZigSettings zig) @local
+{
+	return settings.show_checks_window == zig.show_checks_window
+		&& settings.show_items_window == zig.show_items_window
+		&& settings.hotkey_index == zig.hotkey_index
+		&& settings.menu_hotkey_index == zig.menu_hotkey_index
+		&& bitcast(settings.icon_size, uint) == zig.icon_size_bits
+		&& bitcast(settings.window_opacity, uint) == zig.window_opacity_bits
+		&& settings.visible_at_start == zig.visible_at_start
+		&& settings.windows_leave_game == zig.windows_leave_game;
+}
+
+fn String hex_of(char[] bytes) @local
+{
+	DString text;
+	text.tinit();
+	foreach (b : bytes) text.appendf("%02x", b);
+	return text.str_view();
+}
+
+fn bool is_fault(fault actual, String refusal_name) @local
+{
+	switch (refusal_name)
+	{
+		case "OVERLAY_KEY_OPENS_LONGSHOT_MENU": return actual == overlay_settings::OVERLAY_KEY_OPENS_LONGSHOT_MENU;
+		case "OVERLAY_KEYS_THE_SAME": return actual == overlay_settings::OVERLAY_KEYS_THE_SAME;
+		case "OVERLAY_KEY_UNKNOWN": return actual == overlay_settings::OVERLAY_KEY_UNKNOWN;
+		default: return false;
+	}
+}
+
+// ---------------------------------------------------------------------------------------------------- Zig's tests
+
+fn void overlay_settings_are_read_back_as_they_were_written() @test
+{
+	@pool()
+	{
+		OverlaySettings changed = overlay_settings::DEFAULTS;
+		changed.show_checks_window = false;
+		changed.hotkey_index = 10;
+		changed.menu_hotkey_index = 5;
+		changed.icon_size = 48;
+		changed.window_opacity = 0.5f;
+		changed.visible_at_start = true;
+		changed.windows_leave_game = false;
+		DString text = changed.to_text(mem);
+		defer text.free();
+		OverlaySettings read_back = overlay_settings::from_text(tmem, text.str_view());
+		assert(read_back.show_checks_window == false);
+		assert(read_back.show_items_window == true);
+		assert(read_back.hotkey_index == 10);
+		assert(read_back.menu_hotkey_index == 5);
+		assert(read_back.icon_size == 48);
+		assert(read_back.window_opacity == 0.5f);
+		assert(read_back.visible_at_start == true);
+		assert(read_back.windows_leave_game == false);
+		// a broken file gives the defaults
+		OverlaySettings defaults = overlay_settings::from_text(tmem, "[overlay\nhotkey = ");
+		assert(defaults.hotkey_index == overlay_settings::DEFAULT_HOTKEY_INDEX);
+		assert(defaults.menu_hotkey_index == overlay_settings::DEFAULT_MENU_HOTKEY_INDEX);
+	};
+}
+
+fn void the_overlays_keys_parsed_saved_and_kept_off_longshots_menu_keys() @test
+{
+	@pool()
+	{
+		// the defaults stay clear of Longshot's menu (Insert, Esc) and of each other
+		assert(overlay_settings::HOTKEY_NAMES[overlay_settings::DEFAULT_HOTKEY_INDEX].str_view() == "Home");
+		assert(overlay_settings::HOTKEY_NAMES[overlay_settings::DEFAULT_MENU_HOTKEY_INDEX].str_view() == "F9");
+		foreach (name : overlay_settings::HOTKEY_NAMES)
+		{
+			usz other = overlay_settings::hotkey_index_of(name.str_view())!!;
+			AcceptedHotkey? refused = overlay_settings::check_hotkey_choice("Insert", other);
+			if (catch problem = refused)
+			{
+				assert(problem == overlay_settings::OVERLAY_KEY_OPENS_LONGSHOT_MENU);
+			}
+			else
+			{
+				assert(false, "Insert was accepted");
+			}
+		}
+
+		// parse: an old file with the bar on Insert gets the new default (F9); key names in any case
+		OverlaySettings old_file = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"end\"\nmenu_hotkey = \"Insert\"\n");
+		assert(old_file.hotkey_name(TRACKERS).str_view() == "End");
+		assert(old_file.hotkey_name(MENU).str_view() == "F9");
+		assert(overlay_settings::names_longshot_menu_key(tmem, "[overlay]\nhotkey = \"end\"\nmenu_hotkey = \"Insert\"\n"));
+		assert(!overlay_settings::names_longshot_menu_key(tmem, "[overlay]\nhotkey = \"end\"\nmenu_hotkey = \"F9\"\n"));
+		// Esc, a key that doesn't exist, and both keys the same are never taken from a file
+		OverlaySettings hand_edited = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"Escape\"\nmenu_hotkey = \"Shift\"\n");
+		assert(hand_edited.hotkey_index == overlay_settings::DEFAULT_HOTKEY_INDEX);
+		assert(hand_edited.menu_hotkey_index == overlay_settings::DEFAULT_MENU_HOTKEY_INDEX);
+		OverlaySettings same_twice = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"F5\"\nmenu_hotkey = \"F5\"\n");
+		assert(same_twice.hotkey_name(TRACKERS).str_view() == "F5");
+		assert(same_twice.hotkey_name(MENU).str_view() == "F9");
+		OverlaySettings same_as_default = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"F9\"\nmenu_hotkey = \"F9\"\n");
+		assert(same_as_default.hotkey_index != same_as_default.menu_hotkey_index);
+
+		// the conflict check: Longshot's menu keys and the other key refused, Longshot's other keys warned about
+		OverlaySettings settings = overlay_settings::DEFAULTS;
+		assert(@catch(settings.with_hotkey(MENU, "Insert")) == overlay_settings::OVERLAY_KEY_OPENS_LONGSHOT_MENU);
+		assert(@catch(settings.with_hotkey(TRACKERS, "esc")) == overlay_settings::OVERLAY_KEY_OPENS_LONGSHOT_MENU);
+		assert(@catch(settings.with_hotkey(TRACKERS, "Escape")) == overlay_settings::OVERLAY_KEY_OPENS_LONGSHOT_MENU);
+		assert(@catch(settings.with_hotkey(MENU, "Home")) == overlay_settings::OVERLAY_KEYS_THE_SAME);
+		assert(@catch(settings.with_hotkey(MENU, "Caps Lock")) == overlay_settings::OVERLAY_KEY_UNKNOWN);
+		HotkeyChange with_f1 = settings.with_hotkey(MENU, "F1")!!;
+		assert(with_f1.warning.len > 0);
+		assert(with_f1.settings.hotkey_name(MENU).str_view() == "F1");
+		HotkeyChange with_end = settings.with_hotkey(TRACKERS, "End")!!;
+		assert(with_end.warning == "");
+
+		// save: the chosen keys are written and read back, the other settings kept
+		OverlaySettings changed = overlay_settings::DEFAULTS;
+		changed.icon_size = 64;
+		changed.hotkey_index = with_end.settings.hotkey_index;
+		changed.menu_hotkey_index = with_f1.settings.menu_hotkey_index;
+		DString text = changed.to_text(mem);
+		defer text.free();
+		assert(text.str_view().contains("hotkey = \"End\"\n"));
+		assert(text.str_view().contains("menu_hotkey = \"F1\"\n"));
+		OverlaySettings read_back = overlay_settings::from_text(tmem, text.str_view());
+		assert(read_back.hotkey_name(TRACKERS).str_view() == "End");
+		assert(read_back.hotkey_name(MENU).str_view() == "F1");
+		assert(read_back.icon_size == 64);
+	};
+}
+
+// ------------------------------------------------------------------------------------------ against the Zig values
+
+fn void settings_read_from_files_match_zig() @test
+{
+	foreach (index, test_case : overlay_settings_zig_values::FROM_TEXT_CASES)
+	{
+		@pool()
+		{
+			OverlaySettings settings = overlay_settings::from_text(tmem, test_case.text);
+			assert(same_settings(settings, test_case.settings), "from_text case %d", index);
+			assert(overlay_settings::names_longshot_menu_key(tmem, test_case.text) == test_case.names_longshot_menu_key,
+				"names_longshot_menu_key case %d", index);
+		};
+	}
+}
+
+fn void written_files_match_zig_byte_for_byte() @test
+{
+	foreach (index, test_case : overlay_settings_zig_values::TO_TEXT_CASES)
+	{
+		DString text = settings_of(test_case.settings).to_text(mem);
+		defer text.free();
+		assert(text.str_view() == test_case.text, "to_text case %d:\n%s\nZig:\n%s", index, text, test_case.text);
+	}
+}
+
+fn void key_choices_match_zig() @test
+{
+	foreach (index, test_case : overlay_settings_zig_values::HOTKEY_CHOICE_CASES)
+	{
+		AcceptedHotkey? accepted = overlay_settings::check_hotkey_choice(test_case.name, test_case.other_hotkey_index);
+		if (catch problem = accepted)
+		{
+			assert(is_fault(problem, test_case.refusal), "check_hotkey_choice case %d", index);
+		}
+		else
+		{
+			assert(test_case.refusal == "", "check_hotkey_choice case %d accepted", index);
+			assert(accepted.index == test_case.index && accepted.warning == test_case.warning, "check_hotkey_choice case %d", index);
+		}
+
+		// with_hotkey is the same check with the other slot's key as the other key
+		if (test_case.other_hotkey_index >= overlay_settings::HOTKEY_NAMES.len) continue;
+		OverlaySettings settings = overlay_settings::DEFAULTS;
+		settings.hotkey_index = test_case.other_hotkey_index == 0 ? 1 : 0;
+		settings.menu_hotkey_index = test_case.other_hotkey_index;
+		HotkeyChange? change = settings.with_hotkey(TRACKERS, test_case.name);
+		if (catch problem = change)
+		{
+			assert(is_fault(problem, test_case.refusal), "with_hotkey case %d", index);
+		}
+		else
+		{
+			assert(test_case.refusal == "", "with_hotkey case %d accepted", index);
+			assert(change.settings.hotkey_index == test_case.index && change.warning == test_case.warning);
+			assert(change.settings.menu_hotkey_index == test_case.other_hotkey_index);
+		}
+	}
+}
+
+fn void float_printing_matches_zig() @test
+{
+	foreach (test_case : overlay_settings_zig_values::FLOAT_TEXT_CASES)
+	{
+		@pool()
+		{
+			float value = bitcast(test_case.bits, float);
+			DString two_places;
+			two_places.tinit();
+			overlay_settings::append_zig_f32_decimal(&two_places, value, 2);
+			assert(two_places.str_view() == test_case.two_places, "{d:.2} of 0x%08x: %s, Zig %s", test_case.bits, two_places, test_case.two_places);
+			DString plain;
+			plain.tinit();
+			overlay_settings::append_zig_f32_decimal(&plain, value, -1);
+			assert(plain.str_view() == test_case.plain, "{d} of 0x%08x: %s, Zig %s", test_case.bits, plain, test_case.plain);
+		};
+	}
+}
+
+<* SHA-256 of the f32s from `first` to `last` (bit patterns, every `step`th), each printed "{d:.2}\n" (and "{d}\n"). *>
+fn String float_text_digest(ulong first, ulong last, ulong step, bool with_plain) @local
+{
+	Sha256 hasher;
+	hasher.init();
+	DString line;
+	line.init(mem, 128);
+	defer line.free();
+	for (ulong bits = first; bits <= last; bits += step)
+	{
+		float value = bitcast((uint)bits, float);
+		line.clear();
+		overlay_settings::append_zig_f32_decimal(&line, value, 2);
+		line.append_char('\n');
+		if (with_plain)
+		{
+			overlay_settings::append_zig_f32_decimal(&line, value, -1);
+			line.append_char('\n');
+		}
+		hasher.update(line.str_view());
+	}
+	char[32] digest = hasher.final();
+	return hex_of(&digest);
+}
+
+fn void window_opacities_print_as_zig_prints_them() @test
+{
+	@pool()
+	{
+		ulong low = bitcast(0.2f, uint);
+		ulong high = bitcast(1.0f, uint);
+		assert(float_text_digest(low, high, 97, false) == overlay_settings_zig_values::OPACITY_STEP_97_DIGEST);
+	};
+}
+
+fn void all_kinds_of_f32_print_as_zig_prints_them() @test
+{
+	@pool()
+	{
+		assert(float_text_digest(0, 0xFFFF_FFFF, 65537, true) == overlay_settings_zig_values::ALL_F32_STEP_65537_DIGEST);
+	};
+}
