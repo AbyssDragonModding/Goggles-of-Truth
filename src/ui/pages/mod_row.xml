@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  One row of the Mod Manager's list of installed mods (src/ui/pages/mod_manager.xml). The rows are the only part of the
+  tab made at run time, since they depend on what is installed: src/ui/ModManagerTab.zig makes one from this file per
+  mod, puts it into mm_mod_rows (highest priority first) and fills it in:
+    mm_row             the row: its background shows the selected row, its outline where a dragged mod would land
+    mm_row_check       on or off, with the mod's name
+    mm_row_info        how many files the mod has, a seed, and a conflict to resolve
+    mm_row_*_icon      the buttons' icons (src/ui/icons/mod_*.svg, drawn in the text's colour)
+  The buttons on the right act on their own row (mm.row.up, mm.row.down, mm.row.delete: the row's index rides on each
+  button). Dragging a row up or down (anywhere but its checkbox and buttons) moves the mod's priority; right-clicking
+  it opens its menu (Rename, Move Up, Move Down, Delete).
+  The root is the row itself, not a <Window>.
+-->
+<Border Name="mm_row" CornerRadius="10" Padding="10,4,6,4">
+	<HBox Spacing="10">
+		<Label Name="mm_row_grip" Text="&#x2261;" TextSize="18" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Drag a mod up or down to change its priority: higher mods win when two change the same part of a file."/>
+		<Checkbox Name="mm_row_check" Text="" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Tick to put the mod into the game, untick to take it out (it stays installed)."/>
+		<Label Text="" Slot.Fill="1"/>
+		<Label Name="mm_row_info" Text="" TextSize="12" Class="Muted" Slot.Auto="true" Slot.VAlign="Center"/>
+		<HBox Spacing="2" Slot.Auto="true" Slot.VAlign="Center">
+			<Button Name="mm_row_up" Style="Flat" OnClicked="mm.row.up" Slot.Auto="true" Tooltip="Move up: a higher priority (wins when two mods change the same part of a file).">
+				<Image Name="mm_row_up_icon"/>
+			</Button>
+			<Button Name="mm_row_down" Style="Flat" OnClicked="mm.row.down" Slot.Auto="true" Tooltip="Move down: a lower priority.">
+				<Image Name="mm_row_down_icon"/>
+			</Button>
+			<Button Name="mm_row_delete" Style="Flat" OnClicked="mm.row.delete" Slot.Auto="true" Tooltip="Uninstall this mod (a seed only leaves the Mod Manager's list; the seed itself stays).">
+				<Image Name="mm_row_delete_icon"/>
+			</Button>
+		</HBox>
+	</HBox>
+</Border>

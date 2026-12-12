@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  The conflict resolver: what the window shows when two switched-on mods change the same part of a file (after
+  installing or switching on a mod, from the Mod Manager tab's Resolve Conflicts, or when Generate Mod is stopped by
+  such a conflict). In Raven's XML layout like the window's pages (src/ui/main.xml).
+
+  src/ui/ModManagerTab.zig makes it from this file each time (Raven shows it as a dialog of the window and deletes it
+  when it closes), finds the widgets below by Name and fills them in:
+    mm_resolver_description  what the conflicts are (and that a seed waits for them, when Generate was stopped)
+    mm_resolver_detail       the selected file down to the bytes (offsets and hexadecimal values of the game and both mods)
+    mm_resolver_list         one row per unresolved file: the file, the mod that was there first and the newer one;
+                             the rows are the only part made in code, as they depend on the mods installed
+  The buttons are named after the mods by ModManagerTab.showResolverButtonNames: "Prioritize <mod>" for the selected
+  row, "Prioritize <mod> for All" when every row is between the same two mods (a seed the randomizer made shows as
+  "Randomizer"); the texts below are what they say before that.
+  The actions are bound by ModManagerTab.bindActions: mm.resolve_existing / mm.resolve_incoming settle the selected row
+  (the existing mod is the lower one in the list, the new mod the higher one), mm.resolve_all_existing /
+  mm.resolve_all_incoming settle every row the same way, mm.resolver_close closes the box.
+
+  The root is the dialog's content, not a <Window>.
+-->
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="820">
+	<VBox Spacing="10">
+		<Label Text="Mod Conflict Detected" TextSize="20" Class="Heading" Slot.Auto="true"/>
+		<Label Name="mm_resolver_description" Text="The following mods modify the same part of a file:" TextSize="14" Wrap="true" Slot.Auto="true"/>
+		<ListView Name="mm_resolver_list" Slot.Auto="true" MinHeight="140" Tooltip="Each file two of your mods change in the same place: the mod that was there first, then the newer one. Select one and choose which mod wins."/>
+		<TextEditor Name="mm_resolver_detail" Slot.Auto="true" MinHeight="220" Tooltip="The selected file down to the bytes: what each mod writes, where they write the same bytes, and the game's and each mod's bytes there (hexadecimal)."/>
+		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
+			<Button Name="mm_resolve_all_existing" Text="  Prioritize Older Mods for All  " Style="Flat" OnClicked="mm.resolve_all_existing" Slot.Auto="true" Tooltip="For every file in this list, the mod that was there first (the lower one in the Mod Manager's list) wins."/>
+			<Button Name="mm_resolve_all_incoming" Text="  Prioritize Newer Mods for All  " Style="Flat" OnClicked="mm.resolve_all_incoming" Slot.Auto="true" Tooltip="For every file in this list, the newer mod (the higher one in the Mod Manager's list) wins."/>
+			<Label Text="" Slot.Fill="1"/>
+			<Button Name="btn_resolve_prioritize_existing" Text="  Prioritize Existing Mod  " OnClicked="mm.resolve_existing" Slot.Auto="true" Tooltip="For the selected file, the mod that was there first wins."/>
+			<Button Name="btn_resolve_prioritize_incoming" Text="  Prioritize New Mod  " Style="Primary" OnClicked="mm.resolve_incoming" Slot.Auto="true" Tooltip="For the selected file, the newer mod wins."/>
+			<Button Text="  Close  " Style="Flat" OnClicked="mm.resolver_close" Slot.Auto="true" Tooltip="Close this. Conflicts left unresolved keep the mods out of the game and stop Generate Mod until they are settled."/>
+		</HBox>
+	</VBox>
+</Border>

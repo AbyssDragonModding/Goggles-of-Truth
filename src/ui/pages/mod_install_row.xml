@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  One row of the install chooser (src/ui/pages/mod_install_chooser.xml): a folder or a file of the mod's archive.
+  src/ui/ModInstallChooser.zig makes one from this file per row shown (the files of a folded folder aren't shown),
+  indents it by its depth (the row's left padding) and fills it in:
+    mi_row_expand   a folder's arrow: unfold or fold it (mi.row.expand; hidden on a file)
+    mi_row_check    the folder's or file's name; ticked: the file goes into the mod (a folder: all its files)
+    mi_row_info     a folder: how many of its files are ticked; a file: the game file it becomes, or that it is none
+  The row's index rides on the arrow and the checkbox.
+  The root is the row itself, not a <Window>.
+-->
+<Border Name="mi_row" CornerRadius="6" Padding="8,1,8,1">
+	<HBox Spacing="6">
+		<Button Name="mi_row_expand" Text="&#x25B8;" Style="Flat" OnClicked="mi.row.expand" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Unfold or fold this folder."/>
+		<Checkbox Name="mi_row_check" Text="" Slot.Auto="true" Slot.VAlign="Center"/>
+		<Label Text="" Slot.Fill="1"/>
+		<Label Name="mi_row_info" Text="" TextSize="12" Class="Muted" Slot.Auto="true" Slot.VAlign="Center"/>
+	</HBox>
+</Border>
