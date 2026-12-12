@@ -1,0 +1,172 @@
+// Tests for goggles::platform::saves (src/platform/saves.c3): the three tests of Zig's saves.zig, same cases and
+// expectations.
+//
+// Every test works in a fresh folder under the system's temporary folder with an empty fake environment: the user's
+// real game and emulator save folders are never read or written. (switch_saves and keep_saves_for_rebuild list the
+// running programs, as Zig's did: a running emulator, as in Zig, makes the rebuild test fail.)
+module goggles::tests::platform::saves;
+import goggles::platform::saves, goggles::platform::env, goggles::core::fs;
+import std::io, std::time;
+
+<* A new empty folder under the system's temporary folder (absolute), allocated in scratch memory. *>
+fn String make_scratch_folder(String test_name) @local
+{
+	Path temporary_root = path::temp_directory(tmem)!!;
+	String folder = fs::join(tmem, (String)temporary_root,
+		string::tformat("goggles_saves_test_%s_%d", test_name, (long)time::now()));
+	fs::delete_tree(folder)!!;
+	fs::make_path(folder)!!;
+	return fs::absolute(tmem, folder)!!;
+}
+
+<* Test helper: a file with `text` at `folder`/`name` (folders made as needed). Zig: `writeTestFile`. *>
+fn void write_test_file(String folder, String name, String text) @local
+{
+	String path = fs::join(tmem, folder, name);
+	fs::make_path(fs::dirname(path))!!;
+	fs::write_all(path, text)!!;
+}
+
+<* The text of `folder`/`name`, or NOT_FOUND-like fault when it can't be read. Zig: `readTestFile`. *>
+fn String? read_test_file(String folder, String name) @local
+{
+	return (String)fs::read_all(tmem, fs::join(tmem, folder, name));
+}
+
+fn void seed_names() @test
+{
+	assert(saves::seed_name("_GogglesOfTruth_X (2)") == "GogglesOfTruth_X");
+	assert(saves::seed_name("GogglesOfTruth_X") == "GogglesOfTruth_X");
+	assert(saves::is_slot_name("slot_03"));
+	assert(!saves::is_slot_name("slot_x"));
+}
+
+fn void a_rebuild_keeps_the_seeds_saves() @test => @pool()
+{
+	String root = make_scratch_folder("rebuild");
+	defer (void)fs::delete_tree(root);
+	EnvironmentVariables variables;
+	variables.init(tmem);
+	ProgramEnvironment environment = { .variables = &variables, .app_dir = root };
+	String mods = fs::join(tmem, root, "mods");
+	String game_saves = fs::join(tmem, root, "save", "0000000000000001");
+	String[] save_dirs = { game_saves };
+	SaveTarget target = { .kind = EMULATOR, .mods = mods, .save_dirs = save_dirs };
+	String seed = "GogglesOfTruth_REBUILT";
+	String other = "GogglesOfTruth_OTHER";
+	String settings_text = "Goggles of Truth Randomizer 0.7.4\nPlacement version: 0.7.3\nSeed: REBUILT\nSettings string: eNqX\n";
+	write_test_file(fs::join(tmem, mods, seed), "settings.txt", settings_text);
+	write_test_file(fs::join(tmem, mods, other), "settings.txt",
+		"Goggles of Truth Randomizer 0.7.4\nPlacement version: 0.7.3\nSeed: OTHER\nSettings string: eNqY\n");
+
+	// 1. slots no seed owns (a seed copied in by hand and played): they stay in the game, now the seed's
+	write_test_file(game_saves, "slot_00/progress.sav", "my playthrough");
+	write_test_file(game_saves, "account.sav", "account");
+	SaveMessages messages;
+	messages.init(tmem);
+	saves::keep_saves_for_rebuild(tmem, &environment, target, seed, &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my playthrough");
+	assert(saves::owner(tmem, game_saves)!! == seed);
+	assert(fs::is_dir(fs::join(tmem, root, "save_backups")));
+
+	// 2. the seed's own slots: untouched
+	saves::keep_saves_for_rebuild(tmem, &environment, target, seed, &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my playthrough");
+
+	// 3. another seed's slots in the game: stored with that seed, and the rebuilt seed's stored slots come back
+	//    (stored by an older release with the same placements: they still fit)
+	write_test_file(game_saves, saves::MARKER, "GogglesOfTruth_OTHER\n");
+	String stored = fs::join(tmem, mods, seed, "saves", "0000000000000001");
+	fs::delete_tree(fs::join(tmem, game_saves, "slot_00"))!!;
+	write_test_file(game_saves, "slot_01/progress.sav", "other seed's save");
+	write_test_file(stored, "slot_00/progress.sav", "my playthrough");
+	write_test_file(stored, saves::IDENTITY_FILE, "Goggles of Truth Randomizer 0.7.3\nSeed: REBUILT\nSettings string: eNqX\n");
+	saves::keep_saves_for_rebuild(tmem, &environment, target, seed, &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my playthrough");
+	assert(!@ok(read_test_file(game_saves, "slot_01/progress.sav")));
+	String other_stored = fs::join(tmem, mods, other, "saves", "0000000000000001");
+	assert(read_test_file(other_stored, "slot_01/progress.sav")!! == "other seed's save");
+	assert(saves::owner(tmem, game_saves)!! == seed);
+
+	// 4. storing never deletes an older stored copy: the game has no slots of OTHER now, OTHER's stored slot_01 is
+	//    moved to save_backups instead of being replaced by nothing
+	write_test_file(game_saves, saves::MARKER, "GogglesOfTruth_OTHER\n");
+	fs::delete_tree(fs::join(tmem, game_saves, "slot_00"))!!;
+	saves::switch_saves(tmem, &environment, target, seed, &messages)!!;
+	String[] backup_names = fs::list_dir(tmem, fs::join(tmem, root, "save_backups"))!!;
+	bool older_copy_found = false;
+	foreach (name : backup_names)
+	{
+		if (!name.contains("older stored saves")) continue;
+		String folder = fs::join(tmem, root, "save_backups", name);
+		if (try text = read_test_file(folder, "slot_01/progress.sav")) older_copy_found = text == "other seed's save";
+	}
+	assert(older_copy_found);
+}
+
+fn void longshot_nightly_profiles_and_triforce_games_keep_their_saves_next_to_their_mods_folder() @test => @pool()
+{
+	String root = make_scratch_folder("nightly_triforce");
+	defer (void)fs::delete_tree(root);
+	EnvironmentVariables variables;
+	variables.init(tmem);
+	ProgramEnvironment environment = { .variables = &variables, .app_dir = root };
+	String account = "5a3c9e1f0b7d24680000000000000001";
+
+	// a Nightly profile: <profile>/mods and <profile>/saves/save/<account>; save-work is the game's working copy
+	String profile = fs::join(tmem, root, "data", "profiles", "p-0a1b2c3d");
+	write_test_file(profile, "profile.json", `{"name":"Randomizer"}`);
+	write_test_file(fs::join(tmem, profile, "saves", "save", account), "option.sav", "o");
+	write_test_file(fs::join(tmem, profile, "saves", "save-work", account), "option.sav", "o");
+	String profile_mods = fs::join(tmem, profile, "mods");
+	write_test_file(fs::join(tmem, profile_mods, "GogglesOfTruth_OLD", "romfs"), "x", "x");
+	write_test_file(fs::join(tmem, profile_mods, "GogglesOfTruth_NEW", "romfs"), "x", "x");
+	SaveTarget nightly = saves::target_for(tmem, &environment, profile_mods)!!;
+	assert(nightly.kind == LONGSHOT_NIGHTLY);
+	assert(nightly.save_dirs.len == 1);
+	assert(fs::same_path(fs::absolute(tmem, fs::join(tmem, profile, "saves", "save", account))!!, nightly.save_dirs[0]));
+	// Play This Seed switches the other seed off by renaming it, as in Longshot stable
+	SaveMessages messages;
+	messages.init(tmem);
+	saves::switch_on(tmem, nightly, "GogglesOfTruth_NEW", &messages)!!;
+	assert(fs::is_dir(fs::join(tmem, profile_mods, "_GogglesOfTruth_OLD")));
+
+	// a Triforce game: <game>/mods and <game>/user/save/<account>
+	String game = fs::join(tmem, root, "Triforce");
+	write_test_file(game, "triforce_version.txt", "version=v0.9.0\n");
+	write_test_file(fs::join(tmem, game, "user", "save", account, "slot_00"), "progress.sav", "p");
+	String game_mods = fs::join(tmem, game, "mods");
+	fs::make_path(game_mods)!!;
+	SaveTarget triforce = saves::target_for(tmem, &environment, game_mods)!!;
+	assert(triforce.kind == TRIFORCE);
+	assert(triforce.save_dirs.len == 1);
+	assert(fs::same_path(fs::absolute(tmem, fs::join(tmem, game, "user", "save", account))!!, triforce.save_dirs[0]));
+	assert(triforce.kind.switches_seeds_off_by_renaming());
+
+	// a folder named mods that belongs to neither: not a target
+	String plain_mods = fs::join(tmem, root, "Other", "mods");
+	fs::make_path(plain_mods)!!;
+	assert(!@ok(saves::target_for(tmem, &environment, plain_mods)));
+}
+
+// Not in Zig: the running-program check finds this test program by its file name in a portable emulator's folder
+// (Windows only: tasklist lists programs by .exe name; ps names have no .exe, so elsewhere only "" is checked).
+extern fn uint get_module_file_name_w(void* module_handle, Char16* file_name, uint size) @cname("GetModuleFileNameW") @feat(WIN32);
+
+fn void a_running_program_in_a_portable_emulators_folder_is_found() @test => @pool()
+{
+	String root = make_scratch_folder("running");
+	defer (void)fs::delete_tree(root);
+	SaveTarget longshot_target = { .kind = LONGSHOT, .mods = root };
+	$if env::WIN32:
+		Char16[1024] program_path;
+		uint length = get_module_file_name_w(null, &program_path[0], program_path.len);
+		String program_name = fs::basename(string::from_utf16(tmem, program_path[:length])!!);
+		write_test_file(root, program_name, "x");
+		SaveTarget target = { .kind = EMULATOR, .mods = root, .exe_dir = root };
+		String running = saves::game_running(tmem, target)!!;
+		assert(running == program_name.to_lower_copy(tmem), "found [%s]", running);
+	$endif
+	// this program isn't the game
+	if (try running_game = saves::game_running(tmem, longshot_target)) assert(running_game == "");
+}
