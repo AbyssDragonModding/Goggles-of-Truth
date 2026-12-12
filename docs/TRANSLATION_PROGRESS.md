@@ -15,7 +15,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 1 | `src/core/Progress.zig` | 66 |  | - | `src/core/progress.c3` (`goggles::core::progress`) | done |
 | 2 | `src/core/bytes.zig` | 176 |  | - | `src/core/bytes.c3` (`goggles::core::bytes`) | done |
 | 3 | `src/version.zig` | 30 |  | - | `src/version.c3` (`goggles::version`) | done |
-| 4 | `src/core/crashlog.zig` | 142 |  | version.zig | | todo |
+| 4 | `src/core/crashlog.zig` | 142 |  | version.zig | `src/core/crashlog.c3` (`goggles::core::crashlog`), OS hooks in `src/platform/crash_hooks.c3` | done |
 | 5 | `src/core/error_context.zig` | 37 |  | - | `src/core/error_context.c3` (`goggles::core::error_context`) | done |
 | 6 | `src/core/error_log.zig` | 122 |  | core/crashlog.zig, core/error_context.zig, version.zig | | todo |
 | 7 | `src/core/error_messages.zig` | 267 |  | - | `src/core/error_messages.c3` (`goggles::core::error_messages`) | done |
@@ -35,7 +35,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 21 | `src/core/mod_manager/manifest.zig` | 527 |  | core/fs.zig, core/hash.zig, core/mod_manager/diff_engine.zig | | todo |
 | 22 | `src/platform/Env.zig` | 51 |  | core/fs.zig | | todo |
 | 23 | `src/platform/longshot.zig` | 666 |  | core/fs.zig, platform/Env.zig | | todo |
-| 24 | `src/core/seedinfo.zig` | 154 |  | - | | todo |
+| 24 | `src/core/seedinfo.zig` | 154 |  | - | `src/core/seedinfo.c3` (`goggles::core::seedinfo`) | done |
 | 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | | todo |
 | 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | | todo |
 | 27 | `src/formats/toml.zig` | 334 |  | - | | todo |
