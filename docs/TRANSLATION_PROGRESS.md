@@ -126,15 +126,15 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 112 | `src/ui/ErrorBox.zig` | 142 |  | engine.zig | `src/ui/error_box.c3` (`goggles::ui::error_box`) | done |
 | 113 | `src/ui/SearchPicker.zig` | 330 |  | ui/themes.zig | `src/ui/search_picker.c3` (`goggles::ui::search_picker`) | done |
 | 114 | `src/ui/layout.zig` | 175 |  | engine.zig | `src/ui/layout.c3` (`goggles::ui::layout`) | done |
-| 115 | `src/ui/App.zig` | 2261 | F | engine.zig, ui/AutoDetectBox.zig, ui/ChecklistTab.zig, ui/CosmeticsTab.zig, ui/ErrorBox.zig, ui/ModManagerTab.zig, ui/SearchPicker.zig, ui/TestSeedsTab.zig, ui/UiScript.zig, ui/layout.zig, ui/themes.zig, ui/wallpaper.zig | | todo |
-| 116 | `src/ui/ChecklistTab.zig` | 1077 | F | engine.zig, ui/App.zig, ui/themes.zig | | todo |
-| 117 | `src/ui/CosmeticsTab.zig` | 438 | F | engine.zig, ui/App.zig, ui/TunicPreviewPopup.zig | | todo |
-| 118 | `src/ui/ModInstallChooser.zig` | 305 | F | engine.zig, ui/App.zig, ui/themes.zig | | todo |
-| 119 | `src/ui/ModManagerTab.zig` | 1576 | F | engine.zig, ui/App.zig, ui/ModInstallChooser.zig, ui/themes.zig | | todo |
-| 120 | `src/ui/TestSeedsTab.zig` | 1016 | F | engine.zig, ui/App.zig, ui/SearchPicker.zig | | todo |
+| 115 | `src/ui/App.zig` | 2261 | F | engine.zig, ui/AutoDetectBox.zig, ui/ChecklistTab.zig, ui/CosmeticsTab.zig, ui/ErrorBox.zig, ui/ModManagerTab.zig, ui/SearchPicker.zig, ui/TestSeedsTab.zig, ui/UiScript.zig, ui/layout.zig, ui/themes.zig, ui/wallpaper.zig | `src/ui/app.c3` (`goggles::ui::app`) | done |
+| 116 | `src/ui/ChecklistTab.zig` | 1077 | F | engine.zig, ui/App.zig, ui/themes.zig | `src/ui/checklist_tab.c3` (`goggles::ui::checklist_tab`) | stub |
+| 117 | `src/ui/CosmeticsTab.zig` | 438 | F | engine.zig, ui/App.zig, ui/TunicPreviewPopup.zig | `src/ui/cosmetics_tab.c3` (`goggles::ui::cosmetics_tab`) | stub |
+| 118 | `src/ui/ModInstallChooser.zig` | 305 | F | engine.zig, ui/App.zig, ui/themes.zig | `src/ui/mod_install_chooser.c3` (`goggles::ui::mod_install_chooser`) | stub |
+| 119 | `src/ui/ModManagerTab.zig` | 1576 | F | engine.zig, ui/App.zig, ui/ModInstallChooser.zig, ui/themes.zig | `src/ui/mod_manager_tab.c3` (`goggles::ui::mod_manager_tab`) | stub |
+| 120 | `src/ui/TestSeedsTab.zig` | 1016 | F | engine.zig, ui/App.zig, ui/SearchPicker.zig | `src/ui/test_seeds_tab.c3` (`goggles::ui::test_seeds_tab`) | stub |
 | 121 | `src/ui/TunicPreviewPopup.zig` | 282 | F | engine.zig, ui/App.zig | | todo |
-| 122 | `src/ui/UiScript.zig` | 540 | F | engine.zig, ui/App.zig | | todo |
-| 123 | `src/main.zig` | 69 |  | engine.zig, ui/App.zig | | todo |
+| 122 | `src/ui/UiScript.zig` | 540 | F | engine.zig, ui/App.zig | `src/ui/ui_script.c3` (`goggles::ui::ui_script`) | done |
+| 123 | `src/main.zig` | 69 |  | engine.zig, ui/App.zig | `src/main.c3` (`goggles`) | done |
 | 124 | `src/overlay/OverlayModel.zig` | 692 |  | engine.zig | `src/overlay/overlay_model.c3` (`goggles::overlay::overlay_model`) | done |
 | 125 | `src/overlay/overlay_library.zig` | 318 |  | engine.zig, overlay/OverlayModel.zig | `src/overlay/overlay_library.c3` (`goggles::overlay::overlay_library`) | done |
 | 126 | `src/overlay/platform/windows/winmm_proxy.zig` | 203 |  | - | `src/overlay/platform/windows/winmm_proxy.c3` (`goggles::overlay::platform::windows::winmm_proxy`) | done |
