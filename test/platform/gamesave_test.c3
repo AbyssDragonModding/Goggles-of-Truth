@@ -4,7 +4,7 @@
 // The Track save tests work in a fresh folder under the system's temporary folder: the user's real game and emulator
 // save folders are never read or written.
 module goggles::tests::platform::gamesave;
-import goggles::platform::gamesave, goggles::platform::saves, goggles::platform::native_files;
+import goggles::platform::gamesave, goggles::platform::saves, goggles::platform::wall_clock;
 import goggles::core::fs, goggles::core::hash, goggles::core::bytes;
 import std::io, std::os, std::time, std::thread, std::atomic, std::collections::list;
 
@@ -233,27 +233,6 @@ fn void track_save_every_slot_is_followed_so_a_copy_of_all_the_slots_doesnt_hide
 
 // ------------------------------------------------------------------------- a game that writes its save in pieces
 
-extern fn void win32_get_system_time_precise_as_file_time(Win32_FILETIME* time)
-	@cname("GetSystemTimePreciseAsFileTime") @feat(WIN32);
-
-<*
- The wall clock in nanoseconds since 1970, as precise as the system keeps it (Zig: Io.Timestamp.now(.real)).
- time::now() is not used: on Windows it reads the clock only to the system tick (up to ~16 ms behind), which makes
- a just-written file look ahead of the clock.
-*>
-fn int128 wall_clock_nanoseconds() @local
-{
-	$if env::WIN32:
-		Win32_FILETIME now;
-		win32_get_system_time_precise_as_file_time(&now);
-		return native_files::nanoseconds_from_file_time(now);
-	$else
-		TimeSpec now;
-		posix::clock_gettime(posix::CLOCK_REALTIME, &now);
-		return (int128)now.s * 1_000_000_000 + (int128)now.ns;
-	$endif
-}
-
 struct GameImitation
 {
 	String path;
@@ -324,7 +303,7 @@ fn void track_save_a_save_the_game_rewrites_many_times_in_pieces_is_never_taken_
 	{
 		@pool()
 		{
-			SaveLook found = watcher.look(tmem, folder.target(), "GogglesOfTruth_TEST", wall_clock_nanoseconds());
+			SaveLook found = watcher.look(tmem, folder.target(), "GogglesOfTruth_TEST", wall_clock::now_nanoseconds());
 			foreach (written : found.written_saves)
 			{
 				uint version = written.save.number("Test.Version")!!;

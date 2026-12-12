@@ -141,9 +141,9 @@ struct DeathWatcher
 
 <*
  One look for seed `seed_folder` (switched on) in `target`. `now_nanoseconds`: the wall clock (nanoseconds since
- 1970; on Windows take a precise clock, not time::now(), see docs/api/gamesave.md): a save file is read only once it
- held still for gamesave::SAVE_QUIET_NANOSECONDS (the game writes it in pieces). `scratch` holds everything allocated
- here. Zig: `DeathWatcher.look`.
+ 1970; take wall_clock::now_nanoseconds(), not time::now(), see docs/api/wall_clock.md): a save file is read only
+ once it held still for gamesave::SAVE_QUIET_NANOSECONDS (the game writes it in pieces). `scratch` holds everything
+ allocated here. Zig: `DeathWatcher.look`.
 *>
 fn DeathLook DeathWatcher.look(&self, Allocator scratch, SaveTarget target, String seed_folder, int128 now_nanoseconds)
 {

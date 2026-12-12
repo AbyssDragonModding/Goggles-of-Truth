@@ -65,45 +65,47 @@ struct WindowsPathCase @local
 
 fn void clean_path_and_normalize_path_match_zig_on_windows() @test => @pool()
 {
-	// why: the drive-letter and separator rules only apply on Windows (host::PATHS_HAVE_DRIVE_PREFIX)
-	if (!host::PATHS_HAVE_DRIVE_PREFIX) return;
-	WindowsPathCase[] cases = {
-		{ "\\Pack//./ZsDic.pack.zs", "\\Pack\\ZsDic.pack.zs", "\\Pack\\ZsDic.pack.zs" },
-		{ ".", ".", "." },
-		{ "/", "\\", "\\" },
-		{ "a/b/../c", "a\\c", "a\\c" },
-		{ "  \"D:\\Games\\romfs\\\"  ", "D:\\Games\\romfs", "  \"D:\\Games\\romfs\\\"  " },
-		{ "file:///D:/My%20Games/romfs", "D:\\My Games\\romfs", "file:\\D:\\My%20Games\\romfs" },
-		{ "FILE://host/D:/x%2", "D:\\x%2", "FILE:\\host\\D:\\x%2" },
-		{ "file:///home/x%41%+1%-0%-1%_1%zz%4", "\\home\\xA\x01\x00%-1%_1%zz%4", "file:\\home\\x%41%+1%-0%-1%_1%zz%4" },
-		{ "\\\\?\\D:\\x\\y\\", "D:\\x\\y", "\\\\?\\D:\\x\\y" },
-		{ "//?/D:/x", "D:\\x", "\\\\?\\D:\\x" },
-		{ "\\\\server\\share\\x\\..\\..\\..", "\\\\", "\\\\" },
-		{ "D:", "D:", "D:" },
-		{ "D:x\\..\\..", "D:..", "D:.." },
-		{ "C:\\a\\.\\b\\\\", "C:\\a\\b", "C:\\a\\b" },
-		{ "../../a", "..\\..\\a", "..\\..\\a" },
-		{ "a/../..", "..", ".." },
-		{ "'x'", "x", "'x'" },
-		{ "\x00 y \x00", "y", "\x00 y \x00" },
-		{ "/a/b/../../..", "\\..", "\\.." },
-		{ "D:/romfs/Banc/", "D:\\romfs\\Banc", "D:\\romfs\\Banc" },
-		{ "file:/x", "file:\\x", "file:\\x" },
-		{ "file://", "", "file:" },
-		{ "file:///", "\\", "file:" },
-		{ " ' \" a \" ' ", "\" a \"", " ' \" a \" ' " },
-		{ "a\\.\\..\\..\\b", "..\\b", "..\\b" },
-		{ "//", "\\\\", "\\\\" },
-		{ "C:/..", "C:\\..", "C:\\.." },
-		{ "/..", "\\..", "\\.." },
-	};
-	foreach (test_case : cases)
-	{
-		assert(gamefiles::clean_path(tmem, test_case.typed) == test_case.cleaned, "clean_path(%s)", test_case.typed);
-		assert(gamefiles::normalize_path(tmem, test_case.typed) == test_case.normalized, "normalize_path(%s)", test_case.typed);
-	}
-	assert(gamefiles::clean_path(tmem, "") == "");
-	assert(gamefiles::clean_path(tmem, " \"\" ") == "");
+	// why: the drive-letter and separator rules only apply on Windows (host::PATHS_HAVE_DRIVE_PREFIX); decided at
+	// compile time, so the other systems don't warn about unreachable cases
+	$if host::PATHS_HAVE_DRIVE_PREFIX:
+		WindowsPathCase[] cases = {
+			{ "\\Pack//./ZsDic.pack.zs", "\\Pack\\ZsDic.pack.zs", "\\Pack\\ZsDic.pack.zs" },
+			{ ".", ".", "." },
+			{ "/", "\\", "\\" },
+			{ "a/b/../c", "a\\c", "a\\c" },
+			{ "  \"D:\\Games\\romfs\\\"  ", "D:\\Games\\romfs", "  \"D:\\Games\\romfs\\\"  " },
+			{ "file:///D:/My%20Games/romfs", "D:\\My Games\\romfs", "file:\\D:\\My%20Games\\romfs" },
+			{ "FILE://host/D:/x%2", "D:\\x%2", "FILE:\\host\\D:\\x%2" },
+			{ "file:///home/x%41%+1%-0%-1%_1%zz%4", "\\home\\xA\x01\x00%-1%_1%zz%4", "file:\\home\\x%41%+1%-0%-1%_1%zz%4" },
+			{ "\\\\?\\D:\\x\\y\\", "D:\\x\\y", "\\\\?\\D:\\x\\y" },
+			{ "//?/D:/x", "D:\\x", "\\\\?\\D:\\x" },
+			{ "\\\\server\\share\\x\\..\\..\\..", "\\\\", "\\\\" },
+			{ "D:", "D:", "D:" },
+			{ "D:x\\..\\..", "D:..", "D:.." },
+			{ "C:\\a\\.\\b\\\\", "C:\\a\\b", "C:\\a\\b" },
+			{ "../../a", "..\\..\\a", "..\\..\\a" },
+			{ "a/../..", "..", ".." },
+			{ "'x'", "x", "'x'" },
+			{ "\x00 y \x00", "y", "\x00 y \x00" },
+			{ "/a/b/../../..", "\\..", "\\.." },
+			{ "D:/romfs/Banc/", "D:\\romfs\\Banc", "D:\\romfs\\Banc" },
+			{ "file:/x", "file:\\x", "file:\\x" },
+			{ "file://", "", "file:" },
+			{ "file:///", "\\", "file:" },
+			{ " ' \" a \" ' ", "\" a \"", " ' \" a \" ' " },
+			{ "a\\.\\..\\..\\b", "..\\b", "..\\b" },
+			{ "//", "\\\\", "\\\\" },
+			{ "C:/..", "C:\\..", "C:\\.." },
+			{ "/..", "\\..", "\\.." },
+		};
+		foreach (test_case : cases)
+		{
+			assert(gamefiles::clean_path(tmem, test_case.typed) == test_case.cleaned, "clean_path(%s)", test_case.typed);
+			assert(gamefiles::normalize_path(tmem, test_case.typed) == test_case.normalized, "normalize_path(%s)", test_case.typed);
+		}
+		assert(gamefiles::clean_path(tmem, "") == "");
+		assert(gamefiles::clean_path(tmem, " \"\" ") == "");
+	$endif
 }
 
 // ------------------------------------------------------------------------------------------- an extracted romfs

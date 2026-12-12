@@ -772,22 +772,27 @@ fn void set_executable(String path) @local
 *>
 fn String[] window_start_command(Allocator allocator, String app_folder)
 {
-	if (!RELEASE_HAS_WINDOW) return {};
-	$switch host::HOST_SYSTEM:
-		$case MACOS:
-			String[] command = alloc::alloc_array(allocator, String, 2);
-			command[0] = "open".copy(allocator);
-			command[1] = fs::join(allocator, app_folder, APP_BUNDLE_NAME);
-			return command;
-		$case WINDOWS:
-			String[] command = alloc::alloc_array(allocator, String, 1);
-			command[0] = fs::join(allocator, app_folder, "goggles_of_truth_rando.exe");
-			return command;
-		$default:
-			String[] command = alloc::alloc_array(allocator, String, 1);
-			command[0] = fs::join(allocator, app_folder, "goggles_of_truth_rando");
-			return command;
-	$endswitch
+	// why: decided at compile time, so the targets without a window (linux-aarch64, windows-aarch64) don't warn about
+	// the code after the return
+	$if !RELEASE_HAS_WINDOW:
+		return {};
+	$else
+		$switch host::HOST_SYSTEM:
+			$case MACOS:
+				String[] command = alloc::alloc_array(allocator, String, 2);
+				command[0] = "open".copy(allocator);
+				command[1] = fs::join(allocator, app_folder, APP_BUNDLE_NAME);
+				return command;
+			$case WINDOWS:
+				String[] command = alloc::alloc_array(allocator, String, 1);
+				command[0] = fs::join(allocator, app_folder, "goggles_of_truth_rando.exe");
+				return command;
+			$default:
+				String[] command = alloc::alloc_array(allocator, String, 1);
+				command[0] = fs::join(allocator, app_folder, "goggles_of_truth_rando");
+				return command;
+		$endswitch
+	$endif
 }
 
 fn void free_window_start_command(Allocator allocator, String[] command)

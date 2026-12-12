@@ -43,5 +43,5 @@ freed piecewise, as in Zig. Out of memory panics, so Zig's `error{OutOfMemory}!`
 
 ## Gotchas
 - `now_nanoseconds` must be the precise wall clock on Windows (see docs/api/gamesave.md: not `time::now()`). This
-  module only takes it as a parameter; the caller (overlay / Checklist tab) needs the precise clock helper, which is
-  still in `test/platform/gamesave_test.c3`.
+  module only takes it as a parameter; the caller (overlay / Checklist tab) passes `wall_clock::now_nanoseconds()`
+  (docs/api/wall_clock.md).

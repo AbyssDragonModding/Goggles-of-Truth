@@ -80,8 +80,14 @@ fn void the_report_names_the_program_and_what_crashed() => @pool()
 	assert(text.starts_with(expected_start), "report starts:\n%s", text);
 	assert(text.contains("\nTime:     2024-02-29 01:02:03 UTC\n\nCrash: Segmentation fault at address 0x10\n\nWhere:\n"),
 	       "report:\n%s", text);
-	// `c3c test` builds in safe mode without optimization
-	assert(crashlog::BUILD_MODE_NAME == "Debug");
+	$if env::COMPILER_SAFE_MODE && env::COMPILER_OPT_LEVEL == O0:
+		// `c3c test` builds in safe mode without optimization
+		assert(crashlog::BUILD_MODE_NAME == "Debug");
+	$else
+		// why: an optimized run (`c3c test -O3`) names its mode as the release builds do; a plain runtime check would
+		// be a constant that is always false there, which the compiler refuses
+		assert(crashlog::BUILD_MODE_NAME == (env::COMPILER_SAFE_MODE ? "ReleaseSafe" : "ReleaseFast"));
+	$endif
 }
 
 fn void a_panic_report_says_where_c3_found_it() => @pool()

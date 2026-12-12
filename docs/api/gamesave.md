@@ -48,12 +48,12 @@ hardcore). Read only: nothing here writes a save file (`set_number_in_place` cha
 ## Differences from Zig
 - `SaveLook.newest_slot_name` / `unreadable_path` are "" where Zig had null (C3 struct fields can't be optional).
 - The in-pieces test's game thread writes with `File.write` + `flush` (sequential pieces, the same offsets Zig wrote
-  positionally) and takes the wall clock from GetSystemTimePreciseAsFileTime / clock_gettime(REALTIME).
+  positionally) and takes the wall clock from `wall_clock::now_nanoseconds()` (GetSystemTimePreciseAsFileTime /
+  clock_gettime(REALTIME)).
 
 ## Gotchas
 - **Callers passing `now_nanoseconds`: don't use `time::now()` on Windows.** It reads GetSystemTimeAsFileTime, which
   is only as fine as the system tick (up to ~16 ms behind), so a just-written save looks "ahead of the clock" and is
-  read after two looks instead of after the quiet time (Zig used the precise clock). The test file has a
-  `wall_clock_nanoseconds()` helper (precise on both systems) to copy into a platform module when the window or
-  overlay needs it.
+  read after two looks instead of after the quiet time (Zig used the precise clock). Use
+  `wall_clock::now_nanoseconds()` (src/platform/wall_clock.c3, docs/api/wall_clock.md), precise on every system.
 - `std::os` must be imported for `Win32_FILETIME`.

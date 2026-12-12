@@ -300,7 +300,7 @@ fn void SaveWatcher.forget(&self)
 
 <*
  One look at seed `seed_name`'s saves in `target`. `now_nanoseconds`: the wall clock, nanoseconds since 1970 (Zig:
- Io.Timestamp, .real). The result lives in `scratch`. Zig: `SaveWatcher.look` (its `env` only carried the file system).
+ Io.Timestamp, .real; take wall_clock::now_nanoseconds(), not time::now()). The result lives in `scratch`. Zig: `SaveWatcher.look` (its `env` only carried the file system).
 *>
 fn SaveLook SaveWatcher.look(&self, Allocator scratch, SaveTarget target, String seed_name, int128 now_nanoseconds)
 {
