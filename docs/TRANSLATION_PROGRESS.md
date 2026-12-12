@@ -14,7 +14,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 |---|---|---|---|---|---|---|
 | 1 | `src/core/Progress.zig` | 66 |  | - | | todo |
 | 2 | `src/core/bytes.zig` | 176 |  | - | | todo |
-| 3 | `src/version.zig` | 30 |  | - | | todo |
+| 3 | `src/version.zig` | 30 |  | - | `src/version.c3` (`goggles::version`) | done |
 | 4 | `src/core/crashlog.zig` | 142 |  | version.zig | | todo |
 | 5 | `src/core/error_context.zig` | 37 |  | - | | todo |
 | 6 | `src/core/error_log.zig` | 122 |  | core/crashlog.zig, core/error_context.zig, version.zig | | todo |
