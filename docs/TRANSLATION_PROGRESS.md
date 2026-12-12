@@ -25,7 +25,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 11 | `src/core/threads.zig` | 34 |  | - | `src/core/threads.c3` | done |
 | 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
 | 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | `src/core/mod_manager/diff_engine.c3` (`goggles::core::mod_manager::diff_engine`) | done |
-| 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | | todo |
+| 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | `src/core/mod_manager/diff_index.c3` (`goggles::core::mod_manager::diff_index`) | done |
 | 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | `src/formats/sarc.c3` (`goggles::formats::sarc`) | done |
 | 16 | `src/formats/zstd.zig` | 347 |  | core/threads.zig, formats/sarc.zig | `src/formats/zstd.c3` (`goggles::formats::zstd`) | done |
 | 17 | `src/formats/nup.zig` | 383 |  | core/bytes.zig, core/hash.zig, formats/zstd.zig | `src/formats/nup.c3` (`goggles::formats::nup`) | done |
@@ -36,8 +36,8 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 22 | `src/platform/Env.zig` | 51 |  | core/fs.zig | `src/platform/env.c3` (`goggles::platform::env`) | done |
 | 23 | `src/platform/longshot.zig` | 666 |  | core/fs.zig, platform/Env.zig | `src/platform/longshot.c3` + `src/platform/longshot_json.c3` (`goggles::platform::longshot`) | done |
 | 24 | `src/core/seedinfo.zig` | 154 |  | - | `src/core/seedinfo.c3` (`goggles::core::seedinfo`) | done |
-| 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | | todo |
-| 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | | todo |
+| 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | `src/platform/modsfolders.c3` (`goggles::platform::modsfolders`) | done |
+| 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | `src/platform/saves.c3` (`goggles::platform::saves`) | done |
 | 27 | `src/formats/toml.zig` | 334 |  | - | `src/formats/toml.c3` (`goggles::formats::toml`) | done |
 | 28 | `src/platform/launcher.zig` | 539 | B | core/fs.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
 | 29 | `src/platform/overlayinstall.zig` | 773 | B | core/fs.zig, formats/toml.zig, platform/Env.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/saves.zig | | todo |
@@ -53,8 +53,8 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 39 | `src/settings/table.zig` | 1851 | C | settings/settings.zig | `src/settings/table.c3` (`goggles::settings::table`) | done |
 | 40 | `src/logic/logic.zig` | 1383 |  | settings/settings.zig | `src/logic/logic.c3` (`goggles::logic::logic`) | done |
 | 41 | `src/logic/progressive.zig` | 142 |  | - | `src/logic/progressive.c3` (`goggles::logic::progressive`) | done |
-| 42 | `src/game/event_locations.zig` | 755 | D | game/world.zig | | todo |
-| 43 | `src/game/world.zig` | 1592 | D | core/Progress.zig, core/fs.zig, formats/byml.zig, formats/evfl_view.zig, formats/msbt.zig, formats/sarc.zig, formats/zstd.zig, game/event_locations.zig, game/gamefiles.zig, logic/logic.zig, logic/progressive.zig | | todo |
+| 42 | `src/game/event_locations.zig` | 755 | D | game/world.zig | `src/game/event_locations.c3` (`goggles::game::event_locations`) | done |
+| 43 | `src/game/world.zig` | 1592 | D | core/Progress.zig, core/fs.zig, formats/byml.zig, formats/evfl_view.zig, formats/msbt.zig, formats/sarc.zig, formats/zstd.zig, game/event_locations.zig, game/gamefiles.zig, logic/logic.zig, logic/progressive.zig | `src/game/world.c3` (`goggles::game::world`) | done |
 | 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | `src/formats/evfl.c3` (`goggles::formats::evfl`) | done |
 | 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | `src/generator/filecache.c3` (`goggles::generator::filecache`) | done |
 | 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | | todo |
@@ -71,7 +71,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 57 | `src/generator/hints.zig` | 815 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/fill.zig, generator/flows.zig, generator/patchset.zig, logic/logic.zig | | todo |
 | 58 | `src/core/seedchecklist.zig` | 1486 |  | core/fs.zig, core/hash.zig, formats/toml.zig, game/event_locations.zig, generator/hints.zig, logic/logic.zig, platform/gamesave.zig | | todo |
 | 59 | `src/core/testplan.zig` | 390 |  | core/fs.zig, core/seedinfo.zig, formats/toml.zig | `src/core/testplan.c3` (`goggles::core::testplan`) | done |
-| 60 | `src/formats/astc.zig` | 801 |  | - | | todo |
+| 60 | `src/formats/astc.zig` | 801 |  | - | `src/formats/astc.c3` (`goggles::formats::astc`) | done |
 | 61 | `src/formats/bntx.zig` | 236 |  | core/bytes.zig | | todo |
 | 62 | `src/formats/png.zig` | 193 |  | - | | todo |
 | 63 | `src/game/gamecheck.zig` | 163 |  | core/Progress.zig, core/fs.zig, core/hash.zig, game/gamefiles.zig | `src/game/gamecheck.c3` (`goggles::game::gamecheck`) | done |
@@ -81,7 +81,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 67 | `src/generator/enemies.zig` | 705 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | | todo |
 | 68 | `src/generator/door.zig` | 147 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, generator/patchset.zig | | todo |
 | 69 | `src/generator/faststart.zig` | 545 |  | core/Progress.zig, formats/evfl.zig, generator/flows.zig, generator/patchset.zig | | todo |
-| 70 | `src/formats/bc1.zig` | 248 |  | - | | todo |
+| 70 | `src/formats/bc1.zig` | 248 |  | - | `src/formats/bc1.c3` (`goggles::formats::bc1`) | done |
 | 71 | `src/formats/bc3.zig` | 117 |  | formats/bc1.zig | | todo |
 | 72 | `src/settings/cosmetics.zig` | 674 |  | core/fs.zig, formats/toml.zig | `src/settings/cosmetics.c3` (`goggles::settings::cosmetics`) | done |
 | 73 | `src/generator/hud_colors.zig` | 234 |  | core/Progress.zig, formats/astc.zig, formats/bc1.zig, formats/bc3.zig, formats/bntx.zig, generator/patchset.zig, settings/cosmetics.zig | | todo |
