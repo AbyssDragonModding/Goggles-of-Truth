@@ -146,45 +146,46 @@ fn void groups_are_told_apart() @test
 // The baseline: every one of the 75 Zig seeds wrote this cosmetics.toml (seed-baseline/zig/seed_*/cosmetics.toml, all
 // the same bytes).
 
-const String BASELINE_COSMETICS_TOML = `# The cosmetics this seed was built with (a record: the window's Cosmetics tab decides what a rebuild uses).
-[cosmetics]
-# How things look in the game. Cosmetics never change where items are.
-# Each color is "#RRGGBB" or "default" (the game's own color).
-# Navi: Glow (game color #BAAD99)
-navi_glow = "default"
-# Navi: Enemy Glow (game color #FF0707)
-navi_red_glow = "default"
-# Tunics: Kokiri Tunic Leather (game color #687C5C)
-kokiri_tunic = "default"
-# Tunics: Kokiri Tunic Cloth (game color #7FA455)
-kokiri_tunic_cloth = "default"
-# Tunics: Kokiri Tunic Threading (game color #96B257)
-kokiri_tunic_threading = "default"
-# Tunics: Kokiri Tunic Linens (game color #E3D1B1)
-kokiri_tunic_linens = "default"
-# Tunics: Goron Tunic Leather (game color #705258)
-goron_tunic = "default"
-# Tunics: Goron Tunic Cloth (game color #BC2D34)
-goron_tunic_cloth = "default"
-# Tunics: Goron Tunic Threading (game color #CFA86A)
-goron_tunic_threading = "default"
-# Tunics: Goron Tunic Linens (game color #825E6A)
-goron_tunic_linens = "default"
-# Tunics: Zora Tunic Leather (game color #4E6498)
-zora_tunic = "default"
-# Tunics: Zora Tunic Cloth (game color #5D8ADB)
-zora_tunic_cloth = "default"
-# Tunics: Zora Tunic Threading (game color #596AB4)
-zora_tunic_threading = "default"
-# Tunics: Zora Tunic Linens (game color #D5D5D5)
-zora_tunic_linens = "default"
-# HUD: Hearts (game color #E6572C)
-hearts = "default"
-# HUD: Magic Meter (game color #2BA158)
-magic_meter = "default"
-# How the tunics take their colors, as an image editor's blend mode: "multiply", "overlay" or "hue" (default).
-tunic_blend_mode = "hue"
-`;
+// Escaped line by line, not a raw string: a Windows checkout (core.autocrlf) would put "\r" into a raw one.
+const String BASELINE_COSMETICS_TOML =
+	"# The cosmetics this seed was built with (a record: the window's Cosmetics tab decides what a rebuild uses).\n"
+	"[cosmetics]\n"
+	"# How things look in the game. Cosmetics never change where items are.\n"
+	"# Each color is \"#RRGGBB\" or \"default\" (the game's own color).\n"
+	"# Navi: Glow (game color #BAAD99)\n"
+	"navi_glow = \"default\"\n"
+	"# Navi: Enemy Glow (game color #FF0707)\n"
+	"navi_red_glow = \"default\"\n"
+	"# Tunics: Kokiri Tunic Leather (game color #687C5C)\n"
+	"kokiri_tunic = \"default\"\n"
+	"# Tunics: Kokiri Tunic Cloth (game color #7FA455)\n"
+	"kokiri_tunic_cloth = \"default\"\n"
+	"# Tunics: Kokiri Tunic Threading (game color #96B257)\n"
+	"kokiri_tunic_threading = \"default\"\n"
+	"# Tunics: Kokiri Tunic Linens (game color #E3D1B1)\n"
+	"kokiri_tunic_linens = \"default\"\n"
+	"# Tunics: Goron Tunic Leather (game color #705258)\n"
+	"goron_tunic = \"default\"\n"
+	"# Tunics: Goron Tunic Cloth (game color #BC2D34)\n"
+	"goron_tunic_cloth = \"default\"\n"
+	"# Tunics: Goron Tunic Threading (game color #CFA86A)\n"
+	"goron_tunic_threading = \"default\"\n"
+	"# Tunics: Goron Tunic Linens (game color #825E6A)\n"
+	"goron_tunic_linens = \"default\"\n"
+	"# Tunics: Zora Tunic Leather (game color #4E6498)\n"
+	"zora_tunic = \"default\"\n"
+	"# Tunics: Zora Tunic Cloth (game color #5D8ADB)\n"
+	"zora_tunic_cloth = \"default\"\n"
+	"# Tunics: Zora Tunic Threading (game color #596AB4)\n"
+	"zora_tunic_threading = \"default\"\n"
+	"# Tunics: Zora Tunic Linens (game color #D5D5D5)\n"
+	"zora_tunic_linens = \"default\"\n"
+	"# HUD: Hearts (game color #E6572C)\n"
+	"hearts = \"default\"\n"
+	"# HUD: Magic Meter (game color #2BA158)\n"
+	"magic_meter = \"default\"\n"
+	"# How the tunics take their colors, as an image editor's blend mode: \"multiply\", \"overlay\" or \"hue\" (default).\n"
+	"tunic_blend_mode = \"hue\"\n";
 
 fn void the_default_cosmetics_write_the_baseline_file() @test => @pool()
 {
