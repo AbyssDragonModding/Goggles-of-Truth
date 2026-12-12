@@ -13,7 +13,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | # | Zig module | Lines | Group | Imports (project) | C3 file | Status |
 |---|---|---|---|---|---|---|
 | 1 | `src/core/Progress.zig` | 66 |  | - | `src/core/progress.c3` (`goggles::core::progress`) | done |
-| 2 | `src/core/bytes.zig` | 176 |  | - | | todo |
+| 2 | `src/core/bytes.zig` | 176 |  | - | `src/core/bytes.c3` (`goggles::core::bytes`) | done |
 | 3 | `src/version.zig` | 30 |  | - | `src/version.c3` (`goggles::version`) | done |
 | 4 | `src/core/crashlog.zig` | 142 |  | version.zig | | todo |
 | 5 | `src/core/error_context.zig` | 37 |  | - | | todo |
