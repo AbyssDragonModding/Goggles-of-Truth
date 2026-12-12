@@ -22,7 +22,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 8 | `src/platform/host.zig` | 49 |  | - | | todo |
 | 9 | `src/core/fs.zig` | 280 |  | platform/host.zig | | todo |
 | 10 | `src/core/hash.zig` | 94 |  | - | | todo |
-| 11 | `src/core/threads.zig` | 34 |  | - | | todo |
+| 11 | `src/core/threads.zig` | 34 |  | - | `src/core/threads.c3` | done |
 | 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
 | 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | | todo |
 | 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | | todo |
