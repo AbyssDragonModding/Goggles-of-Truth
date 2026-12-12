@@ -23,7 +23,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 9 | `src/core/fs.zig` | 280 |  | platform/host.zig | `src/core/fs.c3` + `src/core/fs_paths.c3` (`goggles::core::fs`), `src/platform/native_files.c3` | done |
 | 10 | `src/core/hash.zig` | 94 |  | - | `src/core/hash.c3` (`goggles::core::hash`) | done |
 | 11 | `src/core/threads.zig` | 34 |  | - | `src/core/threads.c3` | done |
-| 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
+| 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | `src/core/mod_manager/archive.c3` (`goggles::core::mod_manager::archive`) | done |
 | 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | `src/core/mod_manager/diff_engine.c3` (`goggles::core::mod_manager::diff_engine`) | done |
 | 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | `src/core/mod_manager/diff_index.c3` (`goggles::core::mod_manager::diff_index`) | done |
 | 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | `src/formats/sarc.c3` (`goggles::formats::sarc`) | done |
@@ -32,7 +32,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 18 | `src/game/gamefiles.zig` | 474 |  | core/Progress.zig, core/fs.zig, core/hash.zig, formats/nup.zig, platform/host.zig | `src/game/gamefiles.c3` (`goggles::game::gamefiles`) | done |
 | 19 | `src/core/mod_manager/vanilla_cache.zig` | 141 |  | core/Progress.zig, core/fs.zig, core/hash.zig, core/mod_manager/diff_index.zig, formats/zstd.zig, game/gamefiles.zig | | todo |
 | 20 | `src/core/mod_manager/install_tree.zig` | 220 |  | core/mod_manager/archive.zig, core/mod_manager/vanilla_cache.zig | | todo |
-| 21 | `src/core/mod_manager/manifest.zig` | 527 |  | core/fs.zig, core/hash.zig, core/mod_manager/diff_engine.zig | | todo |
+| 21 | `src/core/mod_manager/manifest.zig` | 527 |  | core/fs.zig, core/hash.zig, core/mod_manager/diff_engine.zig | `src/core/mod_manager/manifest.c3` (`goggles::core::mod_manager::manifest`) | done |
 | 22 | `src/platform/Env.zig` | 51 |  | core/fs.zig | `src/platform/env.c3` (`goggles::platform::env`) | done |
 | 23 | `src/platform/longshot.zig` | 666 |  | core/fs.zig, platform/Env.zig | `src/platform/longshot.c3` + `src/platform/longshot_json.c3` (`goggles::platform::longshot`) | done |
 | 24 | `src/core/seedinfo.zig` | 154 |  | - | `src/core/seedinfo.c3` (`goggles::core::seedinfo`) | done |
@@ -57,7 +57,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 43 | `src/game/world.zig` | 1592 | D | core/Progress.zig, core/fs.zig, formats/byml.zig, formats/evfl_view.zig, formats/msbt.zig, formats/sarc.zig, formats/zstd.zig, game/event_locations.zig, game/gamefiles.zig, logic/logic.zig, logic/progressive.zig | `src/game/world.c3` (`goggles::game::world`) | done |
 | 44 | `src/formats/evfl.zig` | 1509 |  | core/bytes.zig | `src/formats/evfl.c3` (`goggles::formats::evfl`) | done |
 | 45 | `src/generator/filecache.zig` | 412 |  | core/fs.zig, core/hash.zig, formats/zstd.zig | `src/generator/filecache.c3` (`goggles::generator::filecache`) | done |
-| 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | | todo |
+| 46 | `src/generator/patchset.zig` | 169 |  | game/world.zig, generator/filecache.zig | `src/generator/patchset.c3` (`goggles::generator::patchset`) | done |
 | 47 | `src/generator/flows.zig` | 119 |  | core/Progress.zig, formats/evfl.zig, generator/patchset.zig | | todo |
 | 48 | `src/generator/great_fairy_rewards.zig` | 334 |  | core/Progress.zig, formats/evfl.zig, game/event_locations.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 49 | `src/formats/ainb.zig` | 80 |  | core/bytes.zig | `src/formats/ainb.c3` (`goggles::formats::ainb`) | done |
@@ -72,7 +72,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 58 | `src/core/seedchecklist.zig` | 1486 |  | core/fs.zig, core/hash.zig, formats/toml.zig, game/event_locations.zig, generator/hints.zig, logic/logic.zig, platform/gamesave.zig | | todo |
 | 59 | `src/core/testplan.zig` | 390 |  | core/fs.zig, core/seedinfo.zig, formats/toml.zig | `src/core/testplan.c3` (`goggles::core::testplan`) | done |
 | 60 | `src/formats/astc.zig` | 801 |  | - | `src/formats/astc.c3` (`goggles::formats::astc`) | done |
-| 61 | `src/formats/bntx.zig` | 236 |  | core/bytes.zig | | todo |
+| 61 | `src/formats/bntx.zig` | 236 |  | core/bytes.zig | `src/formats/bntx.c3` (`goggles::formats::bntx`) | done |
 | 62 | `src/formats/png.zig` | 193 |  | - | | todo |
 | 63 | `src/game/gamecheck.zig` | 163 |  | core/Progress.zig, core/fs.zig, core/hash.zig, game/gamefiles.zig | `src/game/gamecheck.c3` (`goggles::game::gamecheck`) | done |
 | 64 | `src/game/itemicons.zig` | 294 |  | core/Progress.zig, core/fs.zig, core/threads.zig, formats/astc.zig, formats/bntx.zig, formats/png.zig, game/world.zig | | todo |
@@ -82,7 +82,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 68 | `src/generator/door.zig` | 147 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, generator/patchset.zig | | todo |
 | 69 | `src/generator/faststart.zig` | 545 |  | core/Progress.zig, formats/evfl.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 70 | `src/formats/bc1.zig` | 248 |  | - | `src/formats/bc1.c3` (`goggles::formats::bc1`) | done |
-| 71 | `src/formats/bc3.zig` | 117 |  | formats/bc1.zig | | todo |
+| 71 | `src/formats/bc3.zig` | 117 |  | formats/bc1.zig | `src/formats/bc3.c3` (`goggles::formats::bc3`) | done |
 | 72 | `src/settings/cosmetics.zig` | 674 |  | core/fs.zig, formats/toml.zig | `src/settings/cosmetics.c3` (`goggles::settings::cosmetics`) | done |
 | 73 | `src/generator/hud_colors.zig` | 234 |  | core/Progress.zig, formats/astc.zig, formats/bc1.zig, formats/bc3.zig, formats/bntx.zig, generator/patchset.zig, settings/cosmetics.zig | | todo |
 | 74 | `src/generator/pickups.zig` | 1946 |  | core/Progress.zig, formats/ainb.zig, formats/byml.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/flows.zig, generator/patchset.zig, logic/progressive.zig | | todo |
