@@ -90,7 +90,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 76 | `src/generator/textpatches.zig` | 518 |  | core/Progress.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/flows.zig, generator/gamedata.zig, generator/patchset.zig, generator/progressive_flows.zig, settings/settings.zig | | todo |
 | 77 | `src/generator/keyitems.zig` | 269 |  | core/Progress.zig, formats/evfl.zig, formats/msbt.zig, game/world.zig, generator/flows.zig, generator/gamedata.zig, generator/patchset.zig, generator/pickups.zig, generator/textpatches.zig, logic/logic.zig | | todo |
 | 78 | `src/generator/longshot_vines.zig` | 64 |  | core/Progress.zig, formats/byml.zig, game/world.zig, generator/patchset.zig | | todo |
-| 79 | `src/formats/elink.zig` | 353 |  | core/bytes.zig, core/hash.zig | | todo |
+| 79 | `src/formats/elink.zig` | 353 |  | core/bytes.zig, core/hash.zig | `src/formats/elink.c3` (`goggles::formats::elink`) | done |
 | 80 | `src/generator/navi_colors.zig` | 287 |  | core/Progress.zig, formats/elink.zig, generator/patchset.zig, settings/cosmetics.zig | | todo |
 | 81 | `src/generator/npcdialogs.zig` | 193 |  | formats/evfl.zig, game/world.zig, generator/gamedata.zig, generator/patchset.zig | | todo |
 | 82 | `src/generator/npc_tables.zig` | 108 | E | generator/npcrewards.zig | | todo |
