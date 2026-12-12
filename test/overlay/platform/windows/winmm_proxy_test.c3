@@ -78,7 +78,7 @@ fn void every_jump_stub_matches_its_name() @test => @pool()
 	foreach (index, name : winmm_proxy::FORWARDED_FUNCTION_NAMES)
 	{
 		String stub = string::tformat(
-			"fn void forward_%s() @naked @export(\"%s\") { asm(\"jmpq *goggles_winmm_forwarded_function_addresses+%d(%%rip)\"); }\n",
+			"fn void forward_%s() @naked @export(\"%s\") { asm(\"jmpq *goggles_winmm_forwarded_function_addresses+%d(%%rip)\"); }",
 			name, name, index * 8);
 		assert(PROXY_SOURCE.contains(stub), "no stub for %s at slot %d", name, index);
 	}
