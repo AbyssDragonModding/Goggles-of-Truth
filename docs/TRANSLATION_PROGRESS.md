@@ -17,7 +17,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 3 | `src/version.zig` | 30 |  | - | `src/version.c3` (`goggles::version`) | done |
 | 4 | `src/core/crashlog.zig` | 142 |  | version.zig | `src/core/crashlog.c3` (`goggles::core::crashlog`), OS hooks in `src/platform/crash_hooks.c3` | done |
 | 5 | `src/core/error_context.zig` | 37 |  | - | `src/core/error_context.c3` (`goggles::core::error_context`) | done |
-| 6 | `src/core/error_log.zig` | 122 |  | core/crashlog.zig, core/error_context.zig, version.zig | | todo |
+| 6 | `src/core/error_log.zig` | 122 |  | core/crashlog.zig, core/error_context.zig, version.zig | `src/core/error_log.c3` (`goggles::core::error_log`) | done |
 | 7 | `src/core/error_messages.zig` | 267 |  | - | `src/core/error_messages.c3` (`goggles::core::error_messages`) | done |
 | 8 | `src/platform/host.zig` | 49 |  | - | `src/platform/host.c3` (`goggles::platform::host`) | done |
 | 9 | `src/core/fs.zig` | 280 |  | platform/host.zig | `src/core/fs.c3` + `src/core/fs_paths.c3` (`goggles::core::fs`), `src/platform/native_files.c3` | done |
@@ -62,7 +62,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 48 | `src/generator/great_fairy_rewards.zig` | 334 |  | core/Progress.zig, formats/evfl.zig, game/event_locations.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 49 | `src/formats/ainb.zig` | 80 |  | core/bytes.zig | `src/formats/ainb.c3` (`goggles::formats::ainb`) | done |
 | 50 | `src/formats/restbl.zig` | 121 |  | core/bytes.zig, core/hash.zig | `src/formats/restbl.c3` (`goggles::formats::restbl`) | done |
-| 51 | `src/generator/bunny_hood_speed.zig` | 304 |  | core/fs.zig, settings/settings.zig | | todo |
+| 51 | `src/generator/bunny_hood_speed.zig` | 304 |  | core/fs.zig, settings/settings.zig | `src/generator/bunny_hood_speed.c3` (`goggles::generator::bunny_hood_speed`) | done |
 | 52 | `src/platform/gamesave.zig` | 550 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/saves.zig | | todo |
 | 53 | `src/platform/hardcoresaves.zig` | 536 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/gamesave.zig, platform/saves.zig | | todo |
 | 54 | `src/generator/hardcore.zig` | 1044 |  | core/Progress.zig, core/bytes.zig, formats/ainb.zig, formats/byml.zig, formats/evfl.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/bunny_hood_speed.zig, generator/flows.zig, generator/patchset.zig, platform/hardcoresaves.zig | | todo |
@@ -74,7 +74,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 60 | `src/formats/astc.zig` | 801 |  | - | | todo |
 | 61 | `src/formats/bntx.zig` | 236 |  | core/bytes.zig | | todo |
 | 62 | `src/formats/png.zig` | 193 |  | - | | todo |
-| 63 | `src/game/gamecheck.zig` | 163 |  | core/Progress.zig, core/fs.zig, core/hash.zig, game/gamefiles.zig | | todo |
+| 63 | `src/game/gamecheck.zig` | 163 |  | core/Progress.zig, core/fs.zig, core/hash.zig, game/gamefiles.zig | `src/game/gamecheck.c3` (`goggles::game::gamecheck`) | done |
 | 64 | `src/game/itemicons.zig` | 294 |  | core/Progress.zig, core/fs.zig, core/threads.zig, formats/astc.zig, formats/bntx.zig, formats/png.zig, game/world.zig | | todo |
 | 65 | `src/generator/basebags.zig` | 221 |  | core/Progress.zig, formats/evfl.zig, generator/flows.zig, generator/patchset.zig | | todo |
 | 66 | `src/generator/compressor.zig` | 118 |  | core/threads.zig, formats/zstd.zig, generator/filecache.zig | `src/generator/compressor.c3` (`goggles::generator::compressor`) | done |
@@ -111,7 +111,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 97 | `src/generator/tunic_preview.zig` | 327 |  | core/Progress.zig, core/fs.zig, core/threads.zig, formats/zstd.zig, game/gamefiles.zig, generator/tunic_colors.zig, settings/cosmetics.zig | | todo |
 | 98 | `src/platform/OverlaySettings.zig` | 310 |  | formats/toml.zig | | todo |
 | 99 | `src/platform/updater.zig` | 639 |  | platform/host.zig, version.zig | | todo |
-| 100 | `src/settings/custompresets.zig` | 232 |  | core/fs.zig, formats/toml.zig, platform/Env.zig, settings/settings.zig | | todo |
+| 100 | `src/settings/custompresets.zig` | 232 |  | core/fs.zig, formats/toml.zig, platform/Env.zig, settings/settings.zig | `src/settings/custompresets.c3` (`goggles::settings::custompresets`) | done |
 | 101 | `src/ui/pagecheck.zig` | 332 |  | core/seedchecklist.zig, platform/OverlaySettings.zig, settings/cosmetics.zig, settings/settings.zig | | todo |
 | 102 | `src/engine.zig` | 151 |  | core/Progress.zig, core/bytes.zig, core/crashlog.zig, core/error_context.zig, core/error_log.zig, core/error_messages.zig, core/fs.zig, core/hash.zig, core/mod_manager/root.zig, core/rng.zig, core/seedchecklist.zig, core/seedinfo.zig, core/testplan.zig, core/threads.zig, formats/ainb.zig, formats/astc.zig, formats/bntx.zig, formats/byml.zig, formats/evfl.zig, formats/evfl_view.zig, formats/msbt.zig, formats/nup.zig, formats/png.zig, formats/restbl.zig, formats/sarc.zig, formats/toml.zig, formats/zstd.zig, game/event_locations.zig, game/gamecheck.zig, game/gamefiles.zig, game/itemicons.zig, game/world.zig, generator/basebags.zig, generator/bunny_hood_speed.zig, generator/compressor.zig, generator/enemies.zig, generator/filecache.zig, generator/fill.zig, generator/gamedata.zig, generator/generator.zig, generator/great_fairy_rewards.zig, generator/hints.zig, generator/hud_colors.zig, generator/navi_colors.zig, generator/npcdialogs.zig, generator/npcrewards.zig, generator/ocarina_handover.zig, generator/patches.zig, generator/patchset.zig, generator/pedestal.zig, generator/progressive_flows.zig, generator/progressive_pickups.zig, generator/storyskip.zig, generator/testseed.zig, generator/teststart.zig, generator/textpatches.zig, generator/titlelogo.zig, generator/tunic_colors.zig, generator/tunic_preview.zig, logic/logic.zig, logic/progressive.zig, platform/Env.zig, platform/OverlaySettings.zig, platform/gamesave.zig, platform/hardcoresaves.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/modsfolders.zig, platform/overlayinstall.zig, platform/saves.zig, platform/updater.zig, settings/cosmetics.zig, settings/custompresets.zig, settings/settings.zig, settings/usersettings.zig, ui/pagecheck.zig, version.zig | | todo |
 | 103 | `src/cli.zig` | 655 |  | engine.zig | | todo |
