@@ -38,7 +38,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 24 | `src/core/seedinfo.zig` | 154 |  | - | `src/core/seedinfo.c3` (`goggles::core::seedinfo`) | done |
 | 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | | todo |
 | 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | | todo |
-| 27 | `src/formats/toml.zig` | 334 |  | - | | todo |
+| 27 | `src/formats/toml.zig` | 334 |  | - | `src/formats/toml.c3` (`goggles::formats::toml`) | done |
 | 28 | `src/platform/launcher.zig` | 539 | B | core/fs.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
 | 29 | `src/platform/overlayinstall.zig` | 773 | B | core/fs.zig, formats/toml.zig, platform/Env.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/saves.zig | | todo |
 | 30 | `src/core/mod_manager/manager.zig` | 2661 |  | core/Progress.zig, core/fs.zig, core/hash.zig, core/mod_manager/archive.zig, core/mod_manager/diff_engine.zig, core/mod_manager/diff_index.zig, core/mod_manager/manifest.zig, core/mod_manager/vanilla_cache.zig, core/threads.zig, formats/zstd.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
