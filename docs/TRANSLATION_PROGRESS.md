@@ -20,7 +20,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 6 | `src/core/error_log.zig` | 122 |  | core/crashlog.zig, core/error_context.zig, version.zig | | todo |
 | 7 | `src/core/error_messages.zig` | 267 |  | - | `src/core/error_messages.c3` (`goggles::core::error_messages`) | done |
 | 8 | `src/platform/host.zig` | 49 |  | - | `src/platform/host.c3` (`goggles::platform::host`) | done |
-| 9 | `src/core/fs.zig` | 280 |  | platform/host.zig | | todo |
+| 9 | `src/core/fs.zig` | 280 |  | platform/host.zig | `src/core/fs.c3` + `src/core/fs_paths.c3` (`goggles::core::fs`), `src/platform/native_files.c3` | done |
 | 10 | `src/core/hash.zig` | 94 |  | - | `src/core/hash.c3` (`goggles::core::hash`) | done |
 | 11 | `src/core/threads.zig` | 34 |  | - | `src/core/threads.c3` | done |
 | 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
