@@ -34,7 +34,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 20 | `src/core/mod_manager/install_tree.zig` | 220 |  | core/mod_manager/archive.zig, core/mod_manager/vanilla_cache.zig | | todo |
 | 21 | `src/core/mod_manager/manifest.zig` | 527 |  | core/fs.zig, core/hash.zig, core/mod_manager/diff_engine.zig | | todo |
 | 22 | `src/platform/Env.zig` | 51 |  | core/fs.zig | `src/platform/env.c3` (`goggles::platform::env`) | done |
-| 23 | `src/platform/longshot.zig` | 666 |  | core/fs.zig, platform/Env.zig | | todo |
+| 23 | `src/platform/longshot.zig` | 666 |  | core/fs.zig, platform/Env.zig | `src/platform/longshot.c3` + `src/platform/longshot_json.c3` (`goggles::platform::longshot`) | done |
 | 24 | `src/core/seedinfo.zig` | 154 |  | - | `src/core/seedinfo.c3` (`goggles::core::seedinfo`) | done |
 | 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | | todo |
 | 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | | todo |
