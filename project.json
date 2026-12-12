@@ -204,6 +204,30 @@
       "opt": "O3",
       "debug-info": "none",
     },
+    // goggles_overlay_model, the overlay library's C3 part (src/overlay/overlay_model.c3 + overlay_library.c3; the Zig
+    // build's overlayModelModule, which Zig linked into goggles_overlay.dll with the C++ Vulkan layer, view and Dear
+    // ImGui). A DLL / shared library exporting the goggles_overlay_* functions of overlay_model_api.h. The C++ half is
+    // not in this repo yet, so this is not the goggles_overlay.dll "Install to game" copies (a layer without the vk*
+    // entry points would stop the game's Vulkan from starting). The engine's folders as `cli` (seedchecklist needs the
+    // generator) without Raven; the GOGGLES_OVERLAY_LIBRARY feature turns on the exported part. `c3c build
+    // overlay-model`; optimized like the release, as it runs in the game. Windows x64 only for now, as Zig's Windows overlay
+    // (the games are x64 programs); Zig also built a Linux .so, which needs a target of its own (no /IMPLIB there).
+    "overlay-model": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay_model",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY" ],
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay/goggles_overlay_model.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
   },
   // Global settings.
   // CPU name, used for optimizations in the LLVM backend.

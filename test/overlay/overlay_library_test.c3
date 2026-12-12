@@ -1,0 +1,152 @@
+// Tests for goggles::overlay::overlay_library (src/overlay/overlay_library.c3): Zig's test of overlay_library.zig, the C
+// layout overlay_model_api.h gives the view, and the exported functions' bodies on a model of the test's own (made
+// under the system's temporary folder; no real game or save folder is touched). The exported functions themselves
+// are only in the overlay-model DLL; the parity driver in the side-session notes ran them against Zig's DLL.
+module goggles::tests::overlay::overlay_library;
+import goggles::overlay::overlay_library, goggles::overlay::overlay_model, goggles::core::fs, goggles::core::seedchecklist;
+import goggles::platform::env, goggles::platform::overlay_settings;
+import std::io, std::time;
+
+fn void maps_compasses_and_keys_know_their_dungeon() @test
+{
+	assert(overlay_library::tracker_dungeon_of("map_InsideTheDekuTree")!!.name == "Deku Tree");
+	assert(overlay_library::tracker_dungeon_of("compass_InsideTheDekuTree")!!.rank == 0);
+	// a dungeon's keys go with its map and compass
+	assert(overlay_library::tracker_dungeon_of("map_ForestTemple")!!.rank == overlay_library::tracker_dungeon_of("small_keys_ForestTemple")!!.rank);
+	assert(overlay_library::tracker_dungeon_of("map_ForestTemple")!!.rank == overlay_library::tracker_dungeon_of("boss_key_ForestTemple")!!.rank);
+	assert(overlay_library::tracker_dungeon_of("small_keys_InsideGanonCastle")!!.rank > overlay_library::tracker_dungeon_of("map_IceCavern")!!.rank);
+	assert(!@ok(overlay_library::tracker_dungeon_of("hookshot")));
+	foreach (entry : seedchecklist::TRACKER_ENTRIES)
+	{
+		if (entry.group == DUNGEON_ITEMS) assert(@ok(overlay_library::tracker_dungeon_of(entry.id)));
+	}
+	// Gerudo Training Ground and Ganon's Castle come after the ten map dungeons, at 10 + their place in
+	// logic::KEY_DUNGEONS (as Zig ranks them: 16 and 17, not 10 and 11)
+	assert(overlay_library::tracker_dungeon_of("small_keys_GerudoTrainingGround")!!.rank == 16);
+	assert(overlay_library::tracker_dungeon_of("boss_key_InsideGanonCastle")!!.rank == 17);
+	assert(!@ok(overlay_library::tracker_dungeon_of("map_Nowhere")));
+}
+
+fn usz offset_in(void* value, void* member) @local => (usz)member - (usz)value;
+
+fn void the_c_types_have_the_layout_the_view_reads() @test
+{
+	$if usz::size == 8:
+		overlay_library::Settings settings;
+		assert(overlay_library::Settings::size == 32);
+		assert(offset_in(&settings, &settings.menu_hotkey_index) == 16);
+		assert(offset_in(&settings, &settings.window_opacity) == 28);
+		assert(offset_in(&settings, &settings.windows_leave_game) == 3);
+		overlay_library::TrackerEntry entry;
+		assert(overlay_library::TrackerEntry::size == 88);
+		assert(offset_in(&entry, &entry.group) == 52);
+		assert(offset_in(&entry, &entry.dungeon_rank) == 80);
+		assert(offset_in(&entry, &entry.icon_gray) == 48);
+		assert(offset_in(&entry, &entry.level) == 56 && offset_in(&entry, &entry.max) == 57);
+		assert(offset_in(&entry, &entry.corner_count) == 60 && offset_in(&entry, &entry.dungeon_name) == 64);
+		overlay_library::Area area;
+		assert(overlay_library::Area::size == 48 && offset_in(&area, &area.collapsed) == 40);
+		overlay_library::Check check;
+		assert(overlay_library::Check::size == 40 && offset_in(&check, &check.done) == 32);
+	$endif
+}
+
+fn void messages_decode_as_overlay_model_api_numbers_them() @test
+{
+	assert(overlay_library::message_of(0, 4, false)!!.kind == TOGGLE_CHECK);
+	assert(overlay_library::message_of(0, 4, false)!!.index == 4);
+	assert(overlay_library::message_of(1, 2, false)!!.kind == TOGGLE_AREA);
+	assert(overlay_library::message_of(2, 9, false)!!.kind == TRACKER_STEP_UP);
+	assert(overlay_library::message_of(3, 9, false)!!.kind == TRACKER_STEP_BACK);
+	assert(overlay_library::message_of(4, 0, false)!!.kind == COLLAPSE_ALL);
+	assert(overlay_library::message_of(5, 0, false)!!.kind == EXPAND_ALL);
+	assert(overlay_library::message_of(6, 0, true)!!.kind == SET_TRACK_SAVE);
+	assert(overlay_library::message_of(6, 0, true)!!.on);
+	assert(overlay_library::message_of(7, 0, false)!!.kind == RELOAD);
+	assert(!@ok(overlay_library::message_of(8, 0, false)));
+	assert(!@ok(overlay_library::message_of(-1, 0, false)));
+}
+
+fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test
+{
+	String nothing;
+	overlay_library::Text text = overlay_library::text_of(nothing);
+	assert(text.bytes != null && text.length == 0);
+	assert(overlay_library::hotkey_name_text(0).length == (usz)overlay_settings::HOTKEY_NAMES[0].len());
+	overlay_library::Text past = overlay_library::hotkey_name_text(overlay_settings::HOTKEY_NAMES.len);
+	assert(past.bytes != null && past.length == 0);
+	overlay_library::Settings from_view = {
+		.show_checks_window = true, .windows_leave_game = true, .hotkey_index = 3, .menu_hotkey_index = 4,
+		.icon_size = 50, .window_opacity = 0.5f };
+	overlay_settings::OverlaySettings back = overlay_library::overlay_settings_from(&from_view);
+	assert(back.show_checks_window && !back.show_items_window && back.windows_leave_game && back.hotkey_index == 3);
+	assert(back.menu_hotkey_index == 4 && back.icon_size == 50 && back.window_opacity == 0.5f);
+}
+
+fn String text_string(overlay_library::Text text) @local => (String)text.bytes[:text.length];
+
+fn void the_view_reads_the_model_through_the_c_types() @test => @pool()
+{
+	Path temporary_root = path::temp_directory(tmem)!!;
+	String root = fs::join(tmem, (String)temporary_root, string::tformat("goggles_overlay_library_test_%d", (long)time::now()));
+	defer (void)fs::delete_tree(root);
+	String seed_folder = fs::join(tmem, root, "GogglesOfTruth_LIB");
+	fs::make_path(seed_folder)!!;
+	fs::write_all(fs::join(tmem, seed_folder, "spoiler.json"),
+		"{\"seed\": \"1\", \"locations\": {\"KF Midos Top Left Chest\": \"Small Key (Forest Temple)\", \"Song from Saria\": \"Bow\"}}")!!;
+	EnvironmentVariables variables;
+	variables.init(mem);
+	defer variables.free();
+	OverlayModel model;
+	model.init(mem, { .variables = &variables, .app_dir = root }, root)!!;
+	defer model.free();
+
+	// no checklist: empty texts and counts, `out` untouched, every tracker button at 0 of 1
+	assert(text_string(overlay_library::seed_name_of(&model)) == "");
+	assert(text_string(overlay_library::save_status_text_of(&model)) == "");
+	assert(text_string(overlay_library::notes_of(&model)) == "");
+	assert(overlay_library::area_count_of(&model) == 0 && overlay_library::check_count_of(&model) == 0);
+	assert(overlay_library::done_count_of(&model) == 0 && !overlay_library::track_save_of(&model));
+	overlay_library::Area area = { .check_start = 777 };
+	overlay_library::area_of(&model, 0, &area);
+	assert(area.check_start == 777);
+	overlay_library::TrackerEntry entry;
+	overlay_library::tracker_entry_of(&model, 0, &entry);
+	assert(entry.level == 0 && entry.max == 1 && entry.dungeon_rank == -1);
+
+	model.checklist = seedchecklist::load_from_seed_folder(mem, seed_folder, null)!!;
+	model.has_checklist = true;
+	model.refresh_status();
+	assert(text_string(overlay_library::status_text_of(&model)) == "GogglesOfTruth_LIB   ·   0 / 2 checks done   (scan the game in the randomizer to sort every check into its area)");
+	assert(text_string(overlay_library::seed_name_of(&model)) == "GogglesOfTruth_LIB");
+	assert(overlay_library::check_count_of(&model) == 2 && overlay_library::area_count_of(&model) == model.checklist.areas.len);
+	overlay_library::Check check;
+	overlay_library::check_of(&model, 1, &check);
+	assert(text_string(check.location_name) == model.checklist.checks[1].location_name && !check.done);
+	overlay_library::Check untouched = { .done = true };
+	overlay_library::check_of(&model, 2, &untouched);
+	assert(untouched.done && untouched.location_name.bytes == null);
+	// Track save is on for a new seed: its line shows (empty until a look)
+	assert(overlay_library::track_save_of(&model));
+	model.save_status_text.append("Track save: following slot_00");
+	assert(text_string(overlay_library::save_status_text_of(&model)) == "Track save: following slot_00");
+	model.update(overlay_library::message_of(6, 0, false)!!);
+	assert(text_string(overlay_library::save_status_text_of(&model)) == "");
+
+	// the Forest Temple's small keys: a dungeon button with a count
+	usz keys_index = seedchecklist::tracker_entry_index("small_keys_ForestTemple")!!;
+	model.update(overlay_library::message_of(2, keys_index, false)!!);
+	overlay_library::tracker_entry_of(&model, keys_index, &entry);
+	assert(entry.level == 1 && entry.group == (CInt)seedchecklist::TrackerGroup.DUNGEON_ITEMS.ordinal);
+	assert(text_string(entry.dungeon_name) == "Forest Temple" && entry.dungeon_rank == 3);
+	assert(entry.corner_count == 1);
+	assert(text_string(entry.state_text) == string::tformat("%s 1/%d", text_string(entry.label), (int)entry.max));
+	// past the last entry: untouched
+	overlay_library::TrackerEntry past = { .level = 99 };
+	overlay_library::tracker_entry_of(&model, seedchecklist::TRACKER_ENTRY_COUNT, &past);
+	assert(past.level == 99);
+
+	overlay_library::Settings settings = overlay_library::settings_of(&model);
+	assert(settings.hotkey_index == overlay_settings::DEFAULT_HOTKEY_INDEX && settings.icon_size == overlay_settings::DEFAULTS.icon_size);
+	assert(settings.show_checks_window == overlay_settings::DEFAULTS.show_checks_window);
+}
