@@ -39,8 +39,8 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 25 | `src/platform/modsfolders.zig` | 626 | A | core/fs.zig, game/gamefiles.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/saves.zig | `src/platform/modsfolders.c3` (`goggles::platform::modsfolders`) | done |
 | 26 | `src/platform/saves.zig` | 749 | A | core/fs.zig, core/seedinfo.zig, game/gamefiles.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig | `src/platform/saves.c3` (`goggles::platform::saves`) | done |
 | 27 | `src/formats/toml.zig` | 334 |  | - | `src/formats/toml.c3` (`goggles::formats::toml`) | done |
-| 28 | `src/platform/launcher.zig` | 539 | B | core/fs.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
-| 29 | `src/platform/overlayinstall.zig` | 773 | B | core/fs.zig, formats/toml.zig, platform/Env.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/saves.zig | | todo |
+| 28 | `src/platform/launcher.zig` | 539 | B | core/fs.zig, platform/Env.zig, platform/host.zig, platform/longshot.zig, platform/overlayinstall.zig, platform/saves.zig | `src/platform/launcher.c3` (`goggles::platform::launcher`) | done |
+| 29 | `src/platform/overlayinstall.zig` | 773 | B | core/fs.zig, formats/toml.zig, platform/Env.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/saves.zig | `src/platform/overlayinstall.c3` (`goggles::platform::overlayinstall`) | done |
 | 30 | `src/core/mod_manager/manager.zig` | 2661 |  | core/Progress.zig, core/fs.zig, core/hash.zig, core/mod_manager/archive.zig, core/mod_manager/diff_engine.zig, core/mod_manager/diff_index.zig, core/mod_manager/manifest.zig, core/mod_manager/vanilla_cache.zig, core/threads.zig, formats/zstd.zig, platform/Env.zig, platform/longshot.zig, platform/modsfolders.zig, platform/overlayinstall.zig, platform/saves.zig | | todo |
 | 31 | `src/core/mod_manager/root.zig` | 27 |  | core/mod_manager/archive.zig, core/mod_manager/diff_engine.zig, core/mod_manager/diff_index.zig, core/mod_manager/install_tree.zig, core/mod_manager/manager.zig, core/mod_manager/manifest.zig, core/mod_manager/vanilla_cache.zig | | todo |
 | 32 | `src/core/rng.zig` | 60 |  | core/hash.zig | `src/core/rng.c3` (`goggles::core::rng`) | done |
@@ -66,7 +66,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 52 | `src/platform/gamesave.zig` | 550 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/saves.zig | `src/platform/gamesave.c3` (`goggles::platform::gamesave`) | done |
 | 53 | `src/platform/hardcoresaves.zig` | 536 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/gamesave.zig, platform/saves.zig | `src/platform/hardcoresaves.c3` (`goggles::platform::hardcoresaves`) | done |
 | 54 | `src/generator/hardcore.zig` | 1044 |  | core/Progress.zig, core/bytes.zig, formats/ainb.zig, formats/byml.zig, formats/evfl.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/bunny_hood_speed.zig, generator/flows.zig, generator/patchset.zig, platform/hardcoresaves.zig | `src/generator/hardcore.c3` (`goggles::generator::hardcore`) | done |
-| 55 | `src/generator/gamedata.zig` | 1342 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, game/world.zig, generator/great_fairy_rewards.zig, generator/hardcore.zig, generator/patchset.zig, logic/logic.zig, settings/settings.zig | | todo |
+| 55 | `src/generator/gamedata.zig` | 1342 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, game/world.zig, generator/great_fairy_rewards.zig, generator/hardcore.zig, generator/patchset.zig, logic/logic.zig, settings/settings.zig | `src/generator/gamedata.c3` (`goggles::generator::gamedata`) | done |
 | 56 | `src/generator/fill.zig` | 2294 |  | core/Progress.zig, core/hash.zig, core/rng.zig, core/seedinfo.zig, game/world.zig, generator/gamedata.zig, logic/logic.zig, logic/progressive.zig, settings/settings.zig | | todo |
 | 57 | `src/generator/hints.zig` | 815 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/fill.zig, generator/flows.zig, generator/patchset.zig, logic/logic.zig | | todo |
 | 58 | `src/core/seedchecklist.zig` | 1486 |  | core/fs.zig, core/hash.zig, formats/toml.zig, game/event_locations.zig, generator/hints.zig, logic/logic.zig, platform/gamesave.zig | | todo |
@@ -121,7 +121,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 107 | `src/launcher.zig` | 83 |  | launcher_flow.zig, launcher_splash_model.zig, version.zig | `src/launcher.c3` (`goggles::launcher`) | done |
 | 108 | `src/ui/themes.zig` | 159 |  | - | `src/ui/themes.c3` (`goggles::ui::themes`) | done |
 | 109 | `src/ui/wallpaper.zig` | 87 |  | - | `src/ui/wallpaper.c3` (`goggles::ui::wallpaper`) | done |
-| 110 | `src/launcher_window.zig` | 278 |  | formats/toml.zig, launcher_flow.zig, launcher_splash_model.zig, ui/themes.zig, ui/wallpaper.zig, version.zig | | todo |
+| 110 | `src/launcher_window.zig` | 278 |  | formats/toml.zig, launcher_flow.zig, launcher_splash_model.zig, ui/themes.zig, ui/wallpaper.zig, version.zig | `src/launcher_window.c3` (`goggles::launcher_window`) | done |
 | 111 | `src/ui/AutoDetectBox.zig` | 70 |  | engine.zig | | todo |
 | 112 | `src/ui/ErrorBox.zig` | 142 |  | engine.zig | | todo |
 | 113 | `src/ui/SearchPicker.zig` | 330 |  | ui/themes.zig | `src/ui/search_picker.c3` (`goggles::ui::search_picker`) | done |
