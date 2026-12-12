@@ -24,7 +24,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 10 | `src/core/hash.zig` | 94 |  | - | `src/core/hash.c3` (`goggles::core::hash`) | done |
 | 11 | `src/core/threads.zig` | 34 |  | - | `src/core/threads.c3` | done |
 | 12 | `src/core/mod_manager/archive.zig` | 562 |  | core/fs.zig, core/threads.zig | | todo |
-| 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | | todo |
+| 13 | `src/core/mod_manager/diff_engine.zig` | 412 |  | - | `src/core/mod_manager/diff_engine.c3` (`goggles::core::mod_manager::diff_engine`) | done |
 | 14 | `src/core/mod_manager/diff_index.zig` | 235 |  | core/fs.zig, core/mod_manager/diff_engine.zig | | todo |
 | 15 | `src/formats/sarc.zig` | 217 |  | core/bytes.zig, core/hash.zig | | todo |
 | 16 | `src/formats/zstd.zig` | 347 |  | core/threads.zig, formats/sarc.zig | | todo |
