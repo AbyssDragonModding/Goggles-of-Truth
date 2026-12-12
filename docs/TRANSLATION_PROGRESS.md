@@ -65,7 +65,7 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 51 | `src/generator/bunny_hood_speed.zig` | 304 |  | core/fs.zig, settings/settings.zig | `src/generator/bunny_hood_speed.c3` (`goggles::generator::bunny_hood_speed`) | done |
 | 52 | `src/platform/gamesave.zig` | 550 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/saves.zig | `src/platform/gamesave.c3` (`goggles::platform::gamesave`) | done |
 | 53 | `src/platform/hardcoresaves.zig` | 536 |  | core/fs.zig, core/hash.zig, platform/Env.zig, platform/gamesave.zig, platform/saves.zig | `src/platform/hardcoresaves.c3` (`goggles::platform::hardcoresaves`) | done |
-| 54 | `src/generator/hardcore.zig` | 1044 |  | core/Progress.zig, core/bytes.zig, formats/ainb.zig, formats/byml.zig, formats/evfl.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/bunny_hood_speed.zig, generator/flows.zig, generator/patchset.zig, platform/hardcoresaves.zig | | todo |
+| 54 | `src/generator/hardcore.zig` | 1044 |  | core/Progress.zig, core/bytes.zig, formats/ainb.zig, formats/byml.zig, formats/evfl.zig, formats/restbl.zig, formats/sarc.zig, game/world.zig, generator/bunny_hood_speed.zig, generator/flows.zig, generator/patchset.zig, platform/hardcoresaves.zig | `src/generator/hardcore.c3` (`goggles::generator::hardcore`) | done |
 | 55 | `src/generator/gamedata.zig` | 1342 |  | core/Progress.zig, core/hash.zig, formats/byml.zig, game/world.zig, generator/great_fairy_rewards.zig, generator/hardcore.zig, generator/patchset.zig, logic/logic.zig, settings/settings.zig | | todo |
 | 56 | `src/generator/fill.zig` | 2294 |  | core/Progress.zig, core/hash.zig, core/rng.zig, core/seedinfo.zig, game/world.zig, generator/gamedata.zig, logic/logic.zig, logic/progressive.zig, settings/settings.zig | | todo |
 | 57 | `src/generator/hints.zig` | 815 |  | core/Progress.zig, core/rng.zig, formats/byml.zig, formats/evfl.zig, formats/msbt.zig, formats/sarc.zig, game/world.zig, generator/fill.zig, generator/flows.zig, generator/patchset.zig, logic/logic.zig | | todo |
@@ -116,15 +116,15 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 102 | `src/engine.zig` | 151 |  | core/Progress.zig, core/bytes.zig, core/crashlog.zig, core/error_context.zig, core/error_log.zig, core/error_messages.zig, core/fs.zig, core/hash.zig, core/mod_manager/root.zig, core/rng.zig, core/seedchecklist.zig, core/seedinfo.zig, core/testplan.zig, core/threads.zig, formats/ainb.zig, formats/astc.zig, formats/bntx.zig, formats/byml.zig, formats/evfl.zig, formats/evfl_view.zig, formats/msbt.zig, formats/nup.zig, formats/png.zig, formats/restbl.zig, formats/sarc.zig, formats/toml.zig, formats/zstd.zig, game/event_locations.zig, game/gamecheck.zig, game/gamefiles.zig, game/itemicons.zig, game/world.zig, generator/basebags.zig, generator/bunny_hood_speed.zig, generator/compressor.zig, generator/enemies.zig, generator/filecache.zig, generator/fill.zig, generator/gamedata.zig, generator/generator.zig, generator/great_fairy_rewards.zig, generator/hints.zig, generator/hud_colors.zig, generator/navi_colors.zig, generator/npcdialogs.zig, generator/npcrewards.zig, generator/ocarina_handover.zig, generator/patches.zig, generator/patchset.zig, generator/pedestal.zig, generator/progressive_flows.zig, generator/progressive_pickups.zig, generator/storyskip.zig, generator/testseed.zig, generator/teststart.zig, generator/textpatches.zig, generator/titlelogo.zig, generator/tunic_colors.zig, generator/tunic_preview.zig, logic/logic.zig, logic/progressive.zig, platform/Env.zig, platform/OverlaySettings.zig, platform/gamesave.zig, platform/hardcoresaves.zig, platform/host.zig, platform/launcher.zig, platform/longshot.zig, platform/modsfolders.zig, platform/overlayinstall.zig, platform/saves.zig, platform/updater.zig, settings/cosmetics.zig, settings/custompresets.zig, settings/settings.zig, settings/usersettings.zig, ui/pagecheck.zig, version.zig | | todo |
 | 103 | `src/cli.zig` | 655 |  | engine.zig | | todo |
 | 104 | `src/platform/elevation.zig` | 290 |  | platform/host.zig | `src/platform/elevation.c3` (`goggles::platform::elevation`) | done |
-| 105 | `src/launcher_flow.zig` | 348 |  | platform/elevation.zig, platform/updater.zig, version.zig | | todo |
-| 106 | `src/launcher_splash_model.zig` | 112 |  | launcher_flow.zig | | todo |
-| 107 | `src/launcher.zig` | 83 |  | launcher_flow.zig, launcher_splash_model.zig, version.zig | | todo |
+| 105 | `src/launcher_flow.zig` | 348 |  | platform/elevation.zig, platform/updater.zig, version.zig | `src/launcher_flow.c3` (`goggles::launcher_flow`) | done |
+| 106 | `src/launcher_splash_model.zig` | 112 |  | launcher_flow.zig | `src/launcher_splash_model.c3` (`goggles::launcher_splash_model`) | done |
+| 107 | `src/launcher.zig` | 83 |  | launcher_flow.zig, launcher_splash_model.zig, version.zig | `src/launcher.c3` (`goggles::launcher`) | done |
 | 108 | `src/ui/themes.zig` | 159 |  | - | `src/ui/themes.c3` (`goggles::ui::themes`) | done |
 | 109 | `src/ui/wallpaper.zig` | 87 |  | - | `src/ui/wallpaper.c3` (`goggles::ui::wallpaper`) | done |
 | 110 | `src/launcher_window.zig` | 278 |  | formats/toml.zig, launcher_flow.zig, launcher_splash_model.zig, ui/themes.zig, ui/wallpaper.zig, version.zig | | todo |
 | 111 | `src/ui/AutoDetectBox.zig` | 70 |  | engine.zig | | todo |
 | 112 | `src/ui/ErrorBox.zig` | 142 |  | engine.zig | | todo |
-| 113 | `src/ui/SearchPicker.zig` | 330 |  | ui/themes.zig | | todo |
+| 113 | `src/ui/SearchPicker.zig` | 330 |  | ui/themes.zig | `src/ui/search_picker.c3` (`goggles::ui::search_picker`) | done |
 | 114 | `src/ui/layout.zig` | 175 |  | engine.zig | | todo |
 | 115 | `src/ui/App.zig` | 2261 | F | engine.zig, ui/AutoDetectBox.zig, ui/ChecklistTab.zig, ui/CosmeticsTab.zig, ui/ErrorBox.zig, ui/ModManagerTab.zig, ui/SearchPicker.zig, ui/TestSeedsTab.zig, ui/UiScript.zig, ui/layout.zig, ui/themes.zig, ui/wallpaper.zig | | todo |
 | 116 | `src/ui/ChecklistTab.zig` | 1077 | F | engine.zig, ui/App.zig, ui/themes.zig | | todo |
@@ -137,4 +137,4 @@ Status: `todo`, `done`, `stub` (placeholder only), `n/a` (not needed in C3, with
 | 123 | `src/main.zig` | 69 |  | engine.zig, ui/App.zig | | todo |
 | 124 | `src/overlay/OverlayModel.zig` | 692 |  | engine.zig | | todo |
 | 125 | `src/overlay/overlay_library.zig` | 318 |  | engine.zig, overlay/OverlayModel.zig | | todo |
-| 126 | `src/overlay/platform/windows/winmm_proxy.zig` | 203 |  | - | | todo |
+| 126 | `src/overlay/platform/windows/winmm_proxy.zig` | 203 |  | - | `src/overlay/platform/windows/winmm_proxy.c3` (`goggles::overlay::platform::windows::winmm_proxy`) | done |
