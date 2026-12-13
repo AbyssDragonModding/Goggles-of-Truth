@@ -269,10 +269,14 @@ fn void assert_same_lines(String[] made_lines, String[] expected_lines) @local
 	assert(made_lines.len == expected_lines.len, "C3 made %d lines, Zig %d", made_lines.len, expected_lines.len);
 }
 
+<* The Zig dump. *>
+// why without '\r': the dump is a raw string, and a Windows checkout (core.autocrlf) puts "\r" into it
+fn String zig_dump() @local => test_seeds_tab_zig_values::TEST_SEEDS_DUMP.treplace("\r", "");
+
 <* The Zig dump's lines up to the first plan: the part that needs no plan files. *>
 fn String[] zig_lines_without_plans() @local
 {
-	String[] lines = test_seeds_tab_zig_values::TEST_SEEDS_DUMP.tsplit("\n");
+	String[] lines = zig_dump().tsplit("\n");
 	foreach (index, line : lines)
 	{
 		if (line.starts_with("plan ")) return lines[:index];
@@ -300,7 +304,7 @@ fn void the_example_plans_read_back_and_make_the_same_requests_as_zigs() @test =
 	append_form_dump(&out);
 	append_plan_dump(&out, EXAMPLE_PLANS);
 	String[] made = out.str_view().tsplit("\n");
-	String[] expected = test_seeds_tab_zig_values::TEST_SEEDS_DUMP.tsplit("\n");
+	String[] expected = zig_dump().tsplit("\n");
 	assert_same_lines(made, expected);
 }
 
