@@ -129,7 +129,7 @@ This document outlines the mandatory architecture, coding standards, performance
   `c3c compile-run --output-dir build scripts/copy_raven_libs.c3`, which copies it into `build/debug` and `build/release`.
   Without it they exit at once with a missing `raven.dll`. (`build/` is not in git, so a clean copy never has it.)
 - **Build everything:** `c3c compile-run --output-dir build scripts/build_all.c3` builds every program (debug and release,
-  both launchers, the CLI, and on Windows the overlay DLLs) for each platform, copies Raven's library next to them, and
+  both launchers, the CLI, and on Windows the in-game overlay through `scripts/build_overlay.c3`) for each platform, copies Raven's library next to them, and
   runs the test build for this platform. Other platforms need their cross tools (`--cc`, `--linux-crt` /
   `--linux-crtbegin`, `--macos-sdk`) or are skipped with the reason; the options are at the top of the script.
 - **Game data (read-only):** decoded dump in `C:\Users\Brenn\Documents\OOT Remake Rando Research` (its `exefs\` has the decoded

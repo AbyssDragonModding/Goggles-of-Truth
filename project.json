@@ -206,9 +206,9 @@
     },
     // goggles_overlay_model, the overlay library's C3 part (src/overlay/overlay_model.c3 + overlay_library.c3; the Zig
     // build's overlayModelModule, which Zig linked into goggles_overlay.dll with the C++ Vulkan layer, view and Dear
-    // ImGui). A DLL / shared library exporting the goggles_overlay_* functions of overlay_model_api.h. The C++ half is
-    // not in this repo yet, so this is not the goggles_overlay.dll "Install to game" copies (a layer without the vk*
-    // entry points would stop the game's Vulkan from starting). The engine's folders as `cli` (seedchecklist needs the
+    // ImGui). A DLL / shared library exporting the goggles_overlay_* functions of overlay_model_api.h. It is not the
+    // goggles_overlay.dll "Install to game" copies (that is the `overlay` target below, with the C++ half): a layer
+    // without the vk* entry points would stop the game's Vulkan from starting. The engine's folders as `cli` (seedchecklist needs the
     // generator) without Raven; the GOGGLES_OVERLAY_LIBRARY feature turns on the exported part. `c3c build
     // overlay-model`; optimized like the release, as it runs in the game. Windows x64 only for now, as Zig's Windows overlay
     // (the games are x64 programs); Zig also built a Linux .so, which needs a target of its own (no /IMPLIB there).
@@ -225,6 +225,30 @@
       "features": [ "GOGGLES_OVERLAY_LIBRARY" ],
       // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
       "link-args": [ "/IMPLIB:build/overlay/goggles_overlay_model.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_overlay.dll, the in-game checklist overlay that "Install to game" copies (src/platform/overlayinstall.c3;
+    // the Zig build's addGameOverlay): the C3 model of overlay-model (feature GOGGLES_OVERLAY_LIBRARY) linked with the
+    // overlay's C++ half (the Vulkan layer, the view, the Windows input and Dear ImGui), which
+    // scripts/build_overlay.c3 compiles with clang++ into build/overlay_cpp/goggles_overlay_cpp.lib first: c3c 0.8.6
+    // compiles only C files. So build it with that script, which also runs this target and puts the layer's manifest
+    // next to the DLL:  c3c compile-run --output-dir build scripts/build_overlay.c3
+    // The libraries are the Windows ones the input and ImGui's Win32 backend use. Windows x64 only for now.
+    "overlay": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY" ],
+      "linked-libraries": [ "user32", "gdi32", "imm32", "dwmapi" ],
+      // the C++ half, then the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "build/overlay_cpp/goggles_overlay_cpp.lib", "/IMPLIB:build/overlay/goggles_overlay.lib" ],
       "opt": "O3",
       "debug-info": "none",
     },

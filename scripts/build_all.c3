@@ -23,7 +23,7 @@
      this platform     build/debug, build/release (the project.json folders, as `c3c build` uses)
      other platforms   build/<platform>/debug, build/<platform>/release (objects in build/<platform>/obj)
      console launcher  <that folder>/console (it has the same name as the window launcher)
-     Windows overlay   build/overlay, or build/windows-x64/overlay from another platform (winmm.dll and the overlay model)
+     Windows overlay   build/overlay, and an overlay folder next to the programs (scripts/build_overlay.c3; Windows only)
 
  Each platform's own programs can only be tested on that platform, so the test build runs for this platform only.
 
@@ -48,8 +48,6 @@ const String[] DEBUG_FOLDER_TARGETS = { "debug", "launcher", "cli" };
 const String[] RELEASE_FOLDER_TARGETS = { "release", "launcher-release", "cli-release" };
 const String DEBUG_CONSOLE_LAUNCHER_TARGET = "launcher-console";
 const String RELEASE_CONSOLE_LAUNCHER_TARGET = "launcher-console-release";
-<* Windows-only targets: they pin `"target": "windows-x64"` in project.json, as the game's overlay is a Windows x64 DLL. *>
-const String[] WINDOWS_OVERLAY_TARGETS = { "winmm", "overlay-model" };
 
 struct BuildOptions
 {
@@ -271,10 +269,17 @@ fn void build_platform(String platform, BuildOptions* options)
 		copy_raven_shared_library_and_record(platform, release_folder);
 	}
 
-	if (platform == "windows-x64")
+	if (platform == "windows-x64" && host_platform_name() == "windows-x64")
 	{
-		String overlay_folder = string::tformat("%s/overlay", platform_root);
-		foreach (project_target : WINDOWS_OVERLAY_TARGETS) build_target_into_folder(project_target, platform, overlay_folder, options);
+		// scripts/build_overlay.c3: the C++ half with clang++, winmm and overlay into build/overlay, then the three files
+		// into an overlay folder next to the programs (where Install to game looks for them)
+		List{String} command_line;
+		command_line.tinit();
+		command_line.push_all({ "c3c", "compile-run", "--output-dir", "build", "scripts/build_overlay.c3", "--", debug_folder });
+		if (options.build_release) command_line.push(string::tformat("%s/release", platform_root));
+		bool built = run_command_and_report(command_line.array_view());
+		record_step("windows-x64: the in-game overlay (scripts/build_overlay.c3)", built ? PASSED : FAILED,
+			built ? "" : "the overlay didn't build (see its output above)");
 	}
 }
 

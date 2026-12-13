@@ -26,8 +26,8 @@ string make exactly the same mod as 0.8.9.
 - **Command-line tool: `scan` printed nonsense counts** at the end of its list. It now prints the right numbers.
 
 ### Known issues
-- **The in-game overlay isn't included in this version yet.** Keep the 0.8.9 overlay installed for now; Death Erases
-  the Save on Longshot and Triforce needs it.
+- **The in-game overlay (Longshot and Triforce) hasn't been tried in a game yet with this version.** Use Install to
+  game in the Checklist tab again after updating, and report anything that looks different from 0.8.9.
 - On Windows, the program has no icon in File Explorer yet.
 
 ## 0.8.9 - 2026-12-10

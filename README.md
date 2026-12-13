@@ -696,6 +696,18 @@ library next to them, and the unit tests):
 c3c compile-run --output-dir build scripts/build_all.c3
 ```
 
+The in-game overlay (Windows x64, for Longshot and Triforce) is half C++: its Vulkan layer and view use Dear ImGui
+(`vendor/imgui`) and the Vulkan headers (`vendor/Vulkan-Headers`). c3c compiles only C, so the overlay has its own
+script, which needs [LLVM](https://releases.llvm.org) (`clang++` and `llvm-lib`) and Visual Studio's C++ tools:
+
+```bash
+c3c compile-run --output-dir build scripts/build_overlay.c3
+```
+
+It builds `winmm.dll`, `goggles_overlay.dll` and `goggles_overlay_layer.json` into `build/overlay`, and copies them
+into an `overlay` folder next to the programs in `build/debug` and `build/release`, where **Install to game** looks for
+them. The overlay needs the Visual C++ runtime, which almost every Windows PC has. `build_all.c3` runs this script too.
+
 Other systems need their cross tools (`--cc`, `--linux-crt` / `--linux-crtbegin`, `--macos-sdk`) or are skipped with
 the reason; the options are listed at the top of `scripts/build_all.c3`. Raven has no prebuilt library for ARM yet,
 so ARM systems get the command-line tool only.
@@ -719,8 +731,8 @@ The C3 version has no GitHub Actions workflow yet.
 | `src/platform` | Longshot, emulator folders and per-seed saves, updates from GitHub (`updater.c3`), administrator rights for the launcher (`elevation.c3`) |
 | `src/ui` | The window: `main.xml`, `widgets.xml` and one XML file per tab in `pages` (every widget, the setting rows too: `pagecheck.c3` tests them against the setting table), and `app.c3` |
 | `src/cli.c3`, `src/main.c3`, `src/launcher_window.c3` | The three programs: command-line tool, window, launcher (its splash screen is `src/ui/launcher_splash.xml`; `launcher_flow.c3` holds its steps, `launcher.c3` is the console version for the ARM command-line builds) |
-| `src/overlay` | The in-game overlay's settings and model (the Windows overlay DLLs) |
-| `lib`, `vendor` | Raven (GUI) in `lib/raven.c3l`, zstd 1.5.7 in `vendor` |
+| `src/overlay` | The in-game overlay: its model in C3, its Vulkan layer and view in C++ (`vulkan_layer.cpp`, `overlay_view.cpp`), the input for each system (`platform`), and the Windows loader (`platform/windows/winmm_proxy.c3`) |
+| `lib`, `vendor` | Raven (GUI) in `lib/raven.c3l`; zstd 1.5.7, Dear ImGui 1.93.0 docking and the Vulkan headers 1.4.357 in `vendor` |
 | `test` | The unit tests (`c3c test`), one folder per `src` folder |
 
 Coding rules for this repository are in [AGENTS.md](AGENTS.md). In short: plain, explicit code that's easy to edit by
