@@ -7,7 +7,8 @@
 // so every result here must match Zig bit for bit. Zig's wrapping operators (*%, +%) map to plain C3 unsigned math,
 // which wraps (it never traps, also in safe builds).
 module goggles::core::hash;
-import std::hash::crc32, std::hash::sha256, std::hash::blake3, std::bits;
+import std::hash::crc32, std::bits;
+import goggles::core::blake3_tree, goggles::platform::sha256_hardware;
 
 const DIGEST_SIZE = 32;
 
@@ -75,15 +76,16 @@ fn uint sarc_name_hash(char[] name, uint multiplier)
 fn uint crc32_checksum(char[] data) => crc32::hash(data);
 
 <*
- SHA-256 of `data`.
+ SHA-256 of `data`: with the processor's SHA instructions when it has them (platform/sha256_hardware; the same digest,
+ about ten times faster), else the standard library's code.
 *>
-fn char[DIGEST_SIZE] sha256_digest(char[] data) => sha256::hash(data);
+fn char[DIGEST_SIZE] sha256_digest(char[] data) => sha256_hardware::sha256_digest(data);
 
 <*
  BLAKE3 of `data`: for large files (the file cache's finished files). Several times faster than SHA-256 on a CPU
- without SHA instructions.
+ without SHA instructions. Inputs of 4 MB and more are hashed on every core (core/blake3_tree; the same digest).
 *>
-fn char[DIGEST_SIZE] blake3_digest(char[] data) => blake3::hash(data);
+fn char[DIGEST_SIZE] blake3_digest(char[] data) => blake3_tree::digest(data);
 
 <*
  Lower-case hexadecimal of a digest.

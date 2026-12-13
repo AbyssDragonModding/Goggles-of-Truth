@@ -21,6 +21,8 @@ string make exactly the same mod as 0.8.9.
   that looks different from 0.8.9.
 - **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
+- **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
+  Seeds come out the same.
 
 ### Fixed
 - **Damaged mod archives no longer crash the Mod Manager.** Installing a broken or unsafe .zip mod now just shows

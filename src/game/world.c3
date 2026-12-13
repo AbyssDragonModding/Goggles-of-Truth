@@ -823,6 +823,8 @@ struct World
 
 <* Size of the world arena's pages. *>
 const sz WORLD_ARENA_PAGE_SIZE @private = 1024 * 1024;
+<* Pages of the stage scan's per-file memory: the largest stage file and its tree fit in a few. *>
+const sz STAGE_FILE_MEMORY_PAGE_SIZE @private = 4 * 1024 * 1024;
 
 <*
  Opens the game and scans it. `progress` gets what is being scanned and, on failure, why. Release with `free`.
@@ -1329,6 +1331,12 @@ struct StageScan @private
 	<* the fountain fairies, kept apart so they go after every other location (append_fountain_fairies says why) *>
 	MergedList fountain_fairies;
 	SavedKeySet saved_object_keys;
+	<*
+	 One stage file's decompressed bytes and parsed tree, emptied after each file. Why one arena for every file: its
+	 pages are reused, where fresh memory for each of the ~100 files (scratch memory or a new arena) took three times as
+	 long as the parsing itself (~80 ms of the scan, now ~25 ms).
+	*>
+	DynamicArenaAllocator* stage_file_memory;
 }
 
 fn void? World.scan_stages(&self, Progress* progress)
@@ -1339,7 +1347,10 @@ fn void? World.scan_stages(&self, Progress* progress)
 	defer keep_arena.free();
 	Allocator keep = &keep_arena;
 
-	StageScan scan = { .keep = keep };
+	DynamicArenaAllocator stage_file_memory;
+	stage_file_memory.init(self.gpa, STAGE_FILE_MEMORY_PAGE_SIZE);
+	defer stage_file_memory.free();
+	StageScan scan = { .keep = keep, .stage_file_memory = &stage_file_memory };
 	scan.merged.init(keep);
 	scan.all.init(keep);
 	scan.fountain_fairies.init(keep);
@@ -1501,9 +1512,12 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		ages = { .child = true, .adult = true };
 	}
 
-	zstd::Decompressed? decompressed = self.read_zs(tmem, rel);
+	// the file and its tree are gone after this file (the strings kept below are copied to the world's arena)
+	Allocator stage_file_memory = scan.stage_file_memory;
+	defer scan.stage_file_memory.reset();
+	zstd::Decompressed? decompressed = self.read_zs(stage_file_memory, rel);
 	if (catch decompressed) return progress.fail(bytes::INVALID_DATA, "%s couldn't be read.", rel)~;
-	Dict*? root = byml::load_dict(tmem, decompressed.data);
+	Dict*? root = byml::load_dict(stage_file_memory, decompressed.data);
 	if (catch root) return progress.fail(bytes::INVALID_DATA, "%s is not as expected.", rel)~;
 	Array*? actors = root.get_array("Actors");
 	if (catch actors) return;

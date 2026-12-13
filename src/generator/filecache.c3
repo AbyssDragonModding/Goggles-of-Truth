@@ -25,7 +25,8 @@
 // used by the other.
 module goggles::generator::filecache;
 import goggles::core::fs, goggles::core::hash, goggles::core::bytes, goggles::formats::zstd;
-import std::hash::sha256, std::thread, std::atomic::types, std::collections::list, std::sort, std::io;
+import goggles::platform::sha256_hardware;
+import std::thread, std::atomic::types, std::collections::list, std::sort, std::io;
 
 <* The cache's folder inside the program's folder. *>
 const String FOLDER_NAME = "cache";
@@ -424,7 +425,8 @@ fn void FileCache.trim(&self)
 *>
 fn CacheKey key_of(char[] data, String dictionary)
 {
-	Sha256 hasher;
+	// the SHA instructions when the processor has them: this hashes every cached file (32 KB and up), the largest 244 MB
+	Sha256Hasher hasher;
 	hasher.init();
 	// The longest head is 17 + 1 ("2") + 7 + 11 (any CInt level) + 6 + 10 (any uint version) + 6 = 58 bytes, under
 	// the buffer's 64, so this never fails: the `!!` can't trigger.
