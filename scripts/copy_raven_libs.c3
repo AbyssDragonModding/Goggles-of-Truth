@@ -1,0 +1,101 @@
+<*
+ Copies Raven's shared library for this platform (lib/raven.c3l/linked-libs/<platform>/) next to the programs in
+ build/debug and build/release, so the window program, the splash launcher and the test runner (testrun) can find
+ raven.dll / libraven.so / libraven.dylib when they start.
+
+ Run it from the project folder after building:
+
+     c3c compile-run --output-dir build scripts/copy_raven_libs.c3
+
+ Other folders can be given after `--`, in place of build/debug and build/release:
+
+     c3c compile-run --output-dir build scripts/copy_raven_libs.c3 -- some/other/folder
+
+ Why a script and not a project.json `exec` step: c3c 0.8.6 runs `exec` scripts only with `--trust=full` on every
+ build, and on Windows it fails to start them at all ('__c3exec__' is not recognized).
+*>
+module copy_raven_libs;
+import std::io, std::io::file, std::io::path;
+
+const String RAVEN_LINKED_LIBS_FOLDER = "lib/raven.c3l/linked-libs";
+const String[] DEFAULT_DESTINATION_FOLDERS = { "build/debug", "build/release" };
+
+faultdef UNSUPPORTED_PLATFORM;
+
+<* The linked-libs subfolder that holds Raven's shared library for the platform this script is built for. *>
+fn String? raven_platform_folder_name()
+{
+	$if env::ARCH_TYPE != ArchType.X86_64:
+		return UNSUPPORTED_PLATFORM~;
+	$else
+		$switch:
+			$case env::WIN32: return "windows-x64";
+			$case env::DARWIN: return "macos-x64";
+			$case env::LINUX: return "linux-x64";
+			$default: return UNSUPPORTED_PLATFORM~;
+		$endswitch
+	$endif
+}
+
+<*
+ True for the files a program loads when it starts: raven.dll, libraven.so (and its .so.0 / .so.0.3.0 names) and
+ libraven*.dylib. raven.lib is only the linker's import library, and .gitkeep only keeps the folder in git.
+*>
+fn bool is_loaded_shared_library(String file_name)
+{
+	return file_name.ends_with(".dll") || file_name.ends_with(".dylib") || file_name.contains(".so");
+}
+
+<* Copies the shared library files of `source_folder` into `destination_folder`, making the folder if needed. *>
+fn usz? copy_shared_library_files(String source_folder, String destination_folder) => @pool()
+{
+	path::mkdir(destination_folder, recursive: true)!;
+	PathList library_files = path::ls(tmem, path::tnew(source_folder)!, no_dirs: true)!;
+	usz copied_file_count = 0;
+	foreach (library_file : library_files)
+	{
+		String file_name = library_file.basename();
+		if (!is_loaded_shared_library(file_name)) continue;
+		String source_file = string::tformat("%s/%s", source_folder, file_name);
+		String destination_file = string::tformat("%s/%s", destination_folder, file_name);
+		char[] library_bytes = file::load_temp(source_file)!;
+		file::save(destination_file, library_bytes)!;
+		io::printfn("  %s -> %s", source_file, destination_file);
+		copied_file_count++;
+	}
+	return copied_file_count;
+}
+
+fn int main(String[] args)
+{
+	String? platform_folder_name = raven_platform_folder_name();
+	if (catch platform_folder_name)
+	{
+		io::eprintn("Raven only comes prebuilt for x64 Windows, Linux and macOS; there is no library to copy here.");
+		return 1;
+	}
+	String source_folder = string::tformat("%s/%s", RAVEN_LINKED_LIBS_FOLDER, platform_folder_name);
+	if (!path::is_dir(path::tnew(source_folder)!!))
+	{
+		io::eprintfn("Can't find %s. Run this from the project folder (the one with project.json).", source_folder);
+		return 1;
+	}
+
+	// args[0] is the script's own program; anything after `--` replaces the default folders.
+	String[] destination_folders = args.len > 1 ? args[1..] : DEFAULT_DESTINATION_FOLDERS;
+	foreach (destination_folder : destination_folders)
+	{
+		usz? copied_file_count = copy_shared_library_files(source_folder, destination_folder);
+		if (catch copy_fault = copied_file_count)
+		{
+			io::eprintfn("Couldn't copy Raven's library into %s: %s", destination_folder, copy_fault);
+			return 1;
+		}
+		if (copied_file_count == 0)
+		{
+			io::eprintfn("%s has no library files to copy.", source_folder);
+			return 1;
+		}
+	}
+	return 0;
+}
