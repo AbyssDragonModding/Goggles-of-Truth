@@ -36,7 +36,7 @@
 // BC1 file is somewhat bigger than the game's ASTC one (the size table grows with it); the four textures add a few MB
 // to a seed.
 //
-// The textures are recolored on several threads (about 75% of the CPU cores, AGENTS.md), one texture each; every
+// The textures are recolored on several threads (every CPU core, AGENTS.md), one texture each; every
 // texture's bytes depend only on its own inputs, so the thread count never changes the output.
 // Cosmetics never change where items are (settings/cosmetics).
 //

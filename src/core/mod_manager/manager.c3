@@ -798,7 +798,7 @@ fn void ModManager.apply_cached_diffs_without_game(&self)
 	}
 }
 
-<* Diffs every installed mod against the game (from the diff index when it holds them), on about 75% of the CPU cores. *>
+<* Diffs every installed mod against the game (from the diff index when it holds them), on every CPU core. *>
 fn void? ModManager.evaluate_all_mod_diffs(&self, VanillaBase* vanilla, Progress* progress)
 {
 	for (sz mod_index = 0; mod_index < self.mods.len(); mod_index++)
@@ -1738,7 +1738,7 @@ struct DeployJob @local
 }
 
 <*
- Puts the switched-on mods into `mods_folder` (see the top of this file), on about 75% of the CPU cores. Files already
+ Puts the switched-on mods into `mods_folder` (see the top of this file), on every CPU core. Files already
  there from the last deploy are kept when unchanged; files no longer wanted are removed (only ones the manager put
  there). `vanilla`: the game, needed only when files must be merged (null: no game chosen). `code_targets`: where HSML
  code mods go (`code_targets_for(mods_folder)`). Refuses while conflicts are unresolved.

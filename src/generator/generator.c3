@@ -8,7 +8,7 @@
 //
 // Memory: everything a seed needs lives in one arena over `gpa`, freed when `generate` returns; the Result's strings are
 // copied to the caller's `result_allocator`. `gpa` must be thread-safe (the program's heap is): the mod's files are
-// compressed on several threads (patches, compressor; 75% of the cores, as in Zig).
+// compressed on several threads (patches, compressor; every core).
 module goggles::generator::generator;
 import goggles::game::world, goggles::game::gamecheck;
 import goggles::logic::logic;
@@ -143,13 +143,13 @@ fn void Result.free(&self, Allocator allocator)
 const String SEED_ALPHABET @local = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 <*
- A random 10-character seed name, written into `buffer`. Zig drew the bytes from the OS's random source (std.Io.random);
- this draws them from C3's `random::entropy()` (time, addresses and a counter, hashed), which is enough for a seed
- name: nothing depends on it being unpredictable. Zig: randomSeed.
+ A random 10-character seed name, written into `buffer`, from the OS's random source as Zig's (std.Io.random).
+ Zig: randomSeed.
 *>
 fn String random_seed(char[10]* buffer)
 {
-	char[32] raw = random::entropy();
+	char[10] raw;
+	rng::fill_from_os_random(&raw);
 	foreach (index, &character : *buffer) *character = SEED_ALPHABET[raw[index] % SEED_ALPHABET.len];
 	return (String)(*buffer)[..];
 }

@@ -9,7 +9,7 @@
 // fabric shares and blend, with every color the texture holds.
 //
 // Cost and caching (AGENTS.md). Reading and decoding the textures takes a moment (about 15 million texels of ASTC
-// in all), so `PreviewPictures.load` does it once, on several threads (about 75% of the cores, one texture each),
+// in all), so `PreviewPictures.load` does it once, on several threads (every core, one texture each),
 // and keeps each texture halved down to about TILE_SIZE: blending a tile afterwards takes well under a millisecond.
 // The window keeps the loaded pictures until the game it points at changes.
 //

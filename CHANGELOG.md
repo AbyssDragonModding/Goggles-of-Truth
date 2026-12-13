@@ -19,11 +19,17 @@ string make exactly the same mod as 0.8.9.
   checklists and per-seed saves carry over as they are. The new version was checked against 0.8.9 on 75 seeds with
   many different settings, and made the very same files every time. Not tested in-game yet: please report anything
   that looks different from 0.8.9.
+- **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
+  Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 
 ### Fixed
-- **Mod Manager: putting mods into the game could crash when it failed partway**, or when reading the list of files
-  in a mod's zip. These no longer crash.
-- **Command-line tool: `scan` printed nonsense counts** at the end of its list. It now prints the right numbers.
+- **Damaged mod archives no longer crash the Mod Manager.** Installing a broken or unsafe .zip mod now just shows
+  an error saying the mod can't be installed, instead of crashing the randomizer or making it act up afterwards.
+- **A mod file that can't be copied no longer breaks the Mod Manager.** When one of your mods' files couldn't be
+  put into the mods folder, the Mod Manager could crash or lose track of the mods it had already put there. Now it
+  shows the error and keeps working, and the next time you apply your mods it cleans up properly.
+- **The command-line game scan shows the right shop and fairy counts.** It printed nonsense numbers for how many
+  shop items and fairy spots your game has. Seeds were never affected.
 
 ### Known issues
 - **The in-game overlay (Longshot and Triforce) hasn't been tried in a game yet with this version.** Use Install to

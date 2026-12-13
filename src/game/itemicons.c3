@@ -16,7 +16,7 @@
 // up to 341 pixels square, which would take ~150 MB as textures.
 //
 // The files are read and unpacked on the calling thread (the game's file access is shared); the decoding, scaling and
-// PNG packing run on about 75% of the CPU cores (core/threads, AGENTS.md). Every icon is one job whose PNGs are kept
+// PNG packing run on every CPU core (core/threads, AGENTS.md). Every icon is one job whose PNGs are kept
 // in the job's own slot, so the files are the same whatever the thread count. A marker file says the folder is
 // complete, so later scans don't extract again; FORMAT_VERSION changes when what is written changes.
 module goggles::game::itemicons;
@@ -352,7 +352,7 @@ fn usz? extract_item_icons_on_threads(Allocator gpa, World* game_world, String f
 	}
 	if (jobs.len() == 0) return bytes::INVALID_DATA~;
 
-	// decode on ~75% of the cores (never more threads than icons); the calling thread works too
+	// decode on every core (never more threads than icons); the calling thread works too
 	JobQueue queue = { .jobs = jobs.array_view(), .allocator = gpa, .max_side = max_side };
 	usz used_thread_count = min(thread_count, (usz)jobs.len());
 	Thread[] worker_threads = alloc::alloc_array(&arena, Thread, (sz)max(used_thread_count, (usz)1));

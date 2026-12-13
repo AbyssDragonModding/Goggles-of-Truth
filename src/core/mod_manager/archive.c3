@@ -17,7 +17,7 @@
 // with allow_backslashes, Entry.extractTo), with the same checks in the same order, so the same archives are accepted
 // and refused and the same bytes come out. Stored and deflate entries (what mod archives use). The deflate data is
 // inflated as it is read, straight into the output file, as Zig's streaming Decompress did. The files are unpacked on
-// several threads, about 75% of the CPU cores (core/threads), each with its own handle on the archive.
+// several threads, every CPU core (core/threads), each with its own handle on the archive.
 module goggles::core::mod_manager::archive;
 import goggles::core::fs;
 import goggles::core::threads;
@@ -318,7 +318,7 @@ struct ExtractionItem
 
 <*
  Unpacks every file of `files` under `romfs_root` into `destination_romfs` (keeping the path below the root), on
- about 75% of the CPU cores. `allocator` must be thread-safe. Zig: extractZipFilesUnder.
+ every CPU core. `allocator` must be thread-safe. Zig: extractZipFilesUnder.
 *>
 fn ExtractionSummary? extract_zip_files_under(Allocator allocator, String archive_path, ArchiveFile[] files,
 	RomfsRoot romfs_root, String destination_romfs)
@@ -337,7 +337,7 @@ fn ExtractionSummary? extract_zip_files_under(Allocator allocator, String archiv
 }
 
 <*
- Unpacks each item to `destination_root`/<its relative path>, on about 75% of the CPU cores. `allocator` must be
+ Unpacks each item to `destination_root`/<its relative path>, on every CPU core. `allocator` must be
  thread-safe. A file that fails stops nothing already running: the first failure is returned once every thread is
  done (files written before it stay). Zig: extractZipItems.
 *>
@@ -458,7 +458,7 @@ struct WorkerStart @local
 }
 
 <*
- Runs `work(context)` on about 75% of the CPU cores (never more threads than `job_count`); this thread works too.
+ Runs `work(context)` on every CPU core (never more threads than `job_count`); this thread works too.
  Each call of `work` takes jobs until none is left. Without memory for the thread handles it all runs here. The
  threads started here have scratch memory (`tmem`) set up; the calling thread must have its own. Zig:
  runOnWorkerThreads.

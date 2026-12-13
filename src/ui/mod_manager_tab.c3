@@ -9,7 +9,7 @@
 // - Update: `update` takes a `ModManagerMessage` (a checkbox ticked, a row dragged to a new place, a button, the timer,
 //   a choice in the resolver), changes the model and starts a job when files must be read or written. Jobs (install,
 //   compare with the game, deploy, uninstall) run on the tab's own worker thread (the engine spreads the files over
-//   about 75% of the CPU cores); the timer collects their log lines and their outcome. While a job runs the manager
+//   every CPU core); the timer collects their log lines and their outcome. While a job runs the manager
 //   belongs to it alone.
 // - View: `show_all` writes the labels and the conflict list; the mod rows (made from src/ui/pages/mod_row.xml, one per
 //   mod: the rows are the only widgets made at run time) are made again on the next timer tick, never inside one of

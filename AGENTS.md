@@ -45,12 +45,13 @@ This document outlines the mandatory architecture, coding standards, performance
 
 - **Multithreading & Core Utilization (PRIORITY):**
   - Concurrency must be utilized wherever possible (seed generation, logic checking, asset processing) via `std::thread`.
-  - Do not hardcode fixed thread limits. Dynamically calculate CPU threads to utilize approximately **75% of available CPU cores**:
+  - Do not hardcode fixed thread limits. Dynamically calculate CPU threads to utilize **all available CPU cores**, for
+    full performance (`core/threads.c3`; every parallel step asks it, none picks its own number):
     ```c3
-    usize cpu_count = os::num_cpu();
-    usize target_threads = max((usize)1, (usize)((float)cpu_count * 0.75f));
+    usz cpu_count = os::num_cpu();
+    usz target_threads = max((usz)1, cpu_count);
     ```
-  - Leave ~25% headroom to maintain system responsiveness during intensive generation.
+  - (Until 0.9.0 the rule was about 75% of the cores, leaving ~25% headroom; the thread count never changes a seed.)
 
 - **Caching Strategy (PRIORITY):**
   - Implement aggressive memoization and cache layers for repetitive operations (world reachability graphs, parsed XML layout trees, static ROM tables).

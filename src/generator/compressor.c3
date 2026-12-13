@@ -48,7 +48,7 @@ struct Compressor
 }
 
 <*
- Compresses every job (through `cache` when it isn't null). Uses about 75% of the CPU cores
+ Compresses every job (through `cache` when it isn't null). Uses every CPU core
  (threads::target_thread_count, AGENTS.md), never more threads than jobs; with one thread, or if no thread can be
  started, all of it runs on this one. Each working thread holds a level-16 zstd context (a few dozen MB).
  Fails (before compressing anything) only when a job names a dictionary the Context doesn't have, or zstd can't build

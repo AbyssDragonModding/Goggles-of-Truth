@@ -2,15 +2,16 @@
 module goggles::tests::core::threads @test;
 import goggles::core::threads;
 
-fn void about_75_percent_of_the_cores_at_least_one()
+fn void every_core_at_least_one()
 {
 	assert(threads::thread_count_for_cores(0) == 1);
 	assert(threads::thread_count_for_cores(1) == 1);
-	assert(threads::thread_count_for_cores(2) == 1);
-	assert(threads::thread_count_for_cores(4) == 3);
-	assert(threads::thread_count_for_cores(8) == 6);
-	assert(threads::thread_count_for_cores(16) == 12);
-	assert(threads::thread_count_for_cores(64) == 48);
+	assert(threads::thread_count_for_cores(2) == 2);
+	assert(threads::thread_count_for_cores(4) == 4);
+	assert(threads::thread_count_for_cores(8) == 8);
+	assert(threads::thread_count_for_cores(16) == 16);
+	assert(threads::thread_count_for_cores(32) == 32);
+	assert(threads::thread_count_for_cores(64) == 64);
 }
 
 fn void this_computer_gets_at_least_one_thread()
