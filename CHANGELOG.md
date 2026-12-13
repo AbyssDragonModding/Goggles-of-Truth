@@ -14,7 +14,7 @@ Same placement version as 0.8.9 (0.8.8): your seeds and saves keep working, and 
 string make exactly the same mod as 0.8.9.
 
 ### Changed
-- **The randomizer has been rewritten in a new programming language (C3).** The window, its tabs and settings, the
+- **The randomizer has been rewritten in a new programming language, C3.** The window, its tabs and settings, the
   launcher and the command-line tool work as in 0.8.9. Your `user_settings.toml`, custom presets,
   checklists and per-seed saves carry over as they are. The new version was checked against 0.8.9 on 75 seeds with
   many different settings, and made the very same files every time. Not tested in-game yet: please report anything
@@ -803,7 +803,7 @@ Bug fixes only. Items stay in the same places, so you can rebuild any 0.7.3 or 0
 
 ### Changed
 - **Generate Mod always makes a new seed.** If the seed number in the box was already used, it picks a new one.
-  (This worked in the Python version but was lost in the move to Zig.)
+  (This worked in the Python version but was lost in the move away from Python.)
 - **Beginner, Standard and Expert presets** were updated to better match their difficulty.
 - **The Not Supported tab** no longer lists hints, keysanity and scrubsanity, since they're all supported now.
 - **The file cache is always on.** It makes seeds faster and doesn't change them.
@@ -833,14 +833,14 @@ Bug fixes only. Items stay in the same places, so you can rebuild any 0.7.3 or 0
 
 ## 0.7.0 - 2026-11-21
 
-The randomizer has been rewritten in Zig.
+The randomizer has been rewritten as a compiled program; it no longer needs Python.
 
-### The Zig rewrite
+### The rewrite
 - **One small program, nothing to install.** No more Python or setup scripts: unzip it and run it, on Windows,
   Linux or macOS.
 - **Seeds are made 2–3× faster.**
 - **A seed number gives a different seed** than it did in the Python version.
-- **Settings strings still work** between the Python and Zig versions.
+- **Settings strings still work** between the Python and new versions.
 - **Updating:** download the new version and copy your `user_settings.toml` into its folder.
 
 ### Deprecated

@@ -23,7 +23,7 @@ mod folders.
 ## Contents
 
 - [Features](#features)
-- [Why Zig?](#why-zig)
+- [Why C3?](#why-c3)
 - [What you need](#what-you-need)
 - [Getting the randomizer](#getting-the-randomizer)
 - [Making a seed](#making-a-seed)
@@ -173,13 +173,12 @@ When only some choices of an option have a different status, they're named in th
 Options the randomizer doesn't support yet include the entrance randomizer, cows and ice traps. The
 [changelog](CHANGELOG.md) says which version each setting was confirmed in.
 
-## Why Zig?
+## Why C3?
 
-Since 0.9 the randomizer is written in [C3](https://c3-lang.org), translated from the Zig version: it makes the
-same seeds, byte for byte, and keeps the speed below. The history of the Zig version follows.
-
-Up to 0.6.2 the randomizer was a Python program. It is now written in [Zig](https://ziglang.org): one small program
-per system, with nothing to install, that opens straight away and makes seeds 9–14× faster, Insane speed gains due to zigs compiled nature and adding multi-threading (uses multiple cpu cores to generate seeds) and caching.
+Up to 0.6.2 the randomizer was a Python program. It is now written in [C3](https://c3-lang.org): one small program
+per system, with nothing to install, that opens straight away and makes seeds 9–14× faster. Insane speed gains due to
+C3's compiled nature, multi-threading (it uses several CPU cores to make a seed) and caching. Since 0.9 it makes the
+same seeds as 0.8.9, byte for byte.
 
 The Python version is deprecated and no longer updated. Its last state is kept under the tag
 [`python-legacy`](https://github.com/AbyssDragonModding/Goggles-of-Truth/tree/python-legacy).
@@ -189,7 +188,7 @@ The Python version is deprecated and no longer updated. Its last state is kept u
 The same settings, the same game files and the same machine, every generator making a complete mod folder
 (including the spoiler log).
 
-> **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The Zig versions spread
+> **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The compiled versions spread
 > the compressing over the CPU's cores (0.7.3 uses about 75% of them: 24 threads here), so on a CPU with fewer cores
 > the results may vary: seeds take longer, and the gain over Python is smaller.
 
@@ -197,7 +196,7 @@ The same settings, the same game files and the same machine, every generator mak
 
 Each cell is **first seed / each seed after it**:
 
-| Game files | Settings | Python 0.6.2 window | Zig 0.7.2 command line | Zig 0.7.2 window | Zig 0.7.3 window | Zig 0.7.3 window vs. Python window |
+| Game files | Settings | Python 0.6.2 window | 0.7.2 command line | 0.7.2 window | 0.7.3 window | 0.7.3 window vs. Python window |
 |---|---|---|---|---|---|---|
 | Extracted romfs | Defaults | 12.4 s / 11.3 s | 1.5 s / 1.5 s | 1.2 s / 1.1 s | **1.2 s / 1.2 s** | **9.7× faster** |
 | Extracted romfs | Expert preset | 20.8 s / 18.9 s | 2.1 s / 2.1 s | 2.6 s / 2.2 s | **1.5 s / 1.4 s** | **13.3× faster** |
@@ -205,9 +204,9 @@ Each cell is **first seed / each seed after it**:
 | `.nup` package | Expert preset | 24.1 s / 22.7 s | 2.8 s / 2.5 s | 2.6 s / 2.8 s | **1.9 s / 2.0 s** | **11.4× faster** |
 
 - **Window, first seed:** reading (scanning) the game plus the seed, as right after opening the window. Both windows
-  scan the game once, keep it, and make every seed on a background thread; later seeds skip the scan. The Zig
-  window's cache starts empty.
-- **Window, each seed after it:** the game is already scanned, and for Zig the cache holds what the earlier seeds
+  scan the game once, keep it, and make every seed on a background thread; later seeds skip the scan. The
+  compiled window's cache starts empty.
+- **Window, each seed after it:** the game is already scanned, and for the compiled versions the cache holds what the earlier seeds
   of the same settings compressed.
 - **Command line:** a whole `goggles_cli generate` run per seed (start, version check, scan, seed). The first run
   starts with an empty cache.
@@ -218,8 +217,8 @@ Each cell is **first seed / each seed after it**:
   of 8. "Expert preset" is the Expert preset of 0.7.2 in every column (0.7.3 changed the presets), so all columns
   make the same seeds' worth of work.
 
-In Zig the scan takes well under a second, so the window and the command line are about as fast; the differences
-between them in the table are within how much the runs varied (up to ±0.5 s for Zig, and up to ±4 s for the
+In the compiled versions the scan takes well under a second, so the window and the command line are about as fast; the differences
+between them in the table are within how much the runs varied (up to ±0.5 s for them, and up to ±4 s for the
 Python romfs runs). Python saves 1–2 s per seed by keeping the game in its window.
 
 <sub>The window times come from each window's own seed code (scan once with `_ensure_world` / `ensureWorld`, keep
@@ -231,14 +230,14 @@ case, each seed with its own number; times are averaged.</sub>
 
 Three runs per case, each with its own seed; times are wall-clock from start to exit, averaged.
 
-| Game files | Settings | Python 0.6.2 | Zig 0.7.0 | Zig 0.7.2 | Zig 0.7.2, cache filled | Zig 0.7.3 (empty / filled cache) | Faster than Python |
+| Game files | Settings | Python 0.6.2 | 0.7.0 | 0.7.2 | 0.7.2, cache filled | 0.7.3 (empty / filled cache) | Faster than Python |
 |---|---|---|---|---|---|---|---|
 | Extracted romfs | Defaults | 11.6 s | 3.8 s | 1.3 s | 1.4 s | **1.3 s / 1.3 s** | **9.1×** |
 | Extracted romfs | Expert preset | 17.5 s | 4.8 s | 1.6 s | 1.7 s | **1.6 s / 1.7 s** | **10.7×** |
 | `.nup` package | Defaults | 18.5 s | 8.9 s | 2.1 s | 1.5 s | **1.7 s / 1.4 s** | **13.5×** |
 | `.nup` package | Expert preset | 24.0 s | 10.3 s | 2.5 s | 2.5 s | **2.0 s / 2.0 s** | **12.0×** |
 
-"Zig 0.7.2" is a seed with an empty cache (or `goggles_cli --no-cache`: the same within ±0.05 s). "Cache filled"
+"0.7.2" is a seed with an empty cache (or `goggles_cli --no-cache`: the same within ±0.05 s). "Cache filled"
 means one seed with the same settings (and another seed number) was made before, as when you make several seeds in a
 row. (These runs were on a quieter machine than the window runs above, so they came out slightly faster.)
 "Faster than Python" compares Python with the faster of the two 0.7.3 times. In 0.7.3 the cache is always on, so its
@@ -265,28 +264,28 @@ extracted romfs used here only has English.
 Peak memory use (RAM). Compressing several files at once takes more memory than one at a time, and 0.7.3 compresses
 more at once than 0.7.2 (24 threads instead of 8 on this CPU; fewer cores use fewer threads and less memory):
 
-| Game files | Settings | Python 0.6.2 window | Zig 0.7.0 command line | Zig 0.7.2 command line | Zig 0.7.2 window | Zig 0.7.3 command line | Zig 0.7.3 window |
+| Game files | Settings | Python 0.6.2 window | 0.7.0 command line | 0.7.2 command line | 0.7.2 window | 0.7.3 command line | 0.7.3 window |
 |---|---|---|---|---|---|---|---|
 | Extracted romfs | Defaults / Expert | 213 / 234 MB | 172 / 236 MB | 308 / 354 MB | 309 / 357 MB | 384 / 424 MB | 366 / 420 MB |
 | `.nup` package | Defaults / Expert | 408 / 442 MB | 326 / 441 MB | 573 / 689 MB | 573 / 690 MB | 934 / 1054 MB | 934 / 1057 MB |
 
 <sub>Test machine: AMD Ryzen 9 9950X (16 cores), 64 GB RAM, Windows 11, game files on a local drive. Python 3.15.0
-with the 0.6.2 Python randomizer; Zig 0.17.1 `ReleaseFast` builds of 0.7.3 and 0.7.2 (and of 0.7.0 from its tag).
-With fewer cores the Zig versions use fewer threads, and the gain is smaller. Python 0.6.2 crashes in its small-chest patch (`qol.py`),
-so the Python runs used an in-memory fix of that one function (the same fix the Zig version has). The game files
+with the 0.6.2 Python randomizer; release builds of 0.7.3 and 0.7.2 (and of 0.7.0 from its tag).
+With fewer cores the compiled versions use fewer threads, and the gain is smaller. Python 0.6.2 crashes in its small-chest patch (`qol.py`),
+so the Python runs used an in-memory fix of that one function (the same fix the compiled version has). The game files
 and the Python source were not changed.</sub>
 
 ### What else changed for players
 
-| | Python version | Zig version |
+| | Python version | C3 version |
 |---|---|---|
 | Install | Python 3.14+, four pip packages, a setup script | Nothing. Unzip and run. |
 | Download | Python (~100 MB installed) + packages | About 5.7 MB on Windows (the program and `raven.dll`) |
 | Start | A script checks Python and packages first | Opens straight away |
-| Systems | Windows, Linux (macOS untested) | Windows, Linux, macOS (Intel and Apple Silicon) |
+| Systems | Windows, Linux (macOS untested) | Windows, Linux, macOS (Intel) |
 | Settings strings | | Work in both versions, in both directions |
 
-The same version, seed and settings string still always makes the same mod, but the Zig version picks items with a
+The same version, seed and settings string still always makes the same mod, but the C3 version picks items with a
 different random number generator, so **a seed number makes a different seed than it did in the Python version**.
 
 ## What you need
