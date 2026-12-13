@@ -48,7 +48,9 @@ fn String shown_names(ModInstallChooser* chooser) @local
 
 fn void the_name_field_starts_with_the_archives_stem_as_zigs_path_stem_gives_it() @test
 {
-	assert(mod_install_chooser::archive_stem("C:\\Downloads\\Fierce Deity Pack.zip") == "Fierce Deity Pack");
+	// `\` separates folders only on Windows, as in Zig's std.fs.path.stem: elsewhere it is part of the name
+	String windows_path_stem = env::WIN32 ? "Fierce Deity Pack" : "C:\\Downloads\\Fierce Deity Pack";
+	assert(mod_install_chooser::archive_stem("C:\\Downloads\\Fierce Deity Pack.zip") == windows_path_stem);
 	assert(mod_install_chooser::archive_stem("/home/player/mods/pack.v2.zip") == "pack.v2");
 	assert(mod_install_chooser::archive_stem("mods/NoExtension") == "NoExtension");
 	// a name that is only an extension keeps it, as std.fs.path.stem does

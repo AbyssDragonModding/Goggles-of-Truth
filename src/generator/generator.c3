@@ -143,13 +143,13 @@ fn void Result.free(&self, Allocator allocator)
 const String SEED_ALPHABET @local = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 <*
- A random 10-character seed name, written into `buffer`. Zig drew the bytes from the OS's random source (std.Io.random);
- this draws them from C3's `random::entropy()` (time, addresses and a counter, hashed), which is enough for a seed
- name: nothing depends on it being unpredictable. Zig: randomSeed.
+ A random 10-character seed name, written into `buffer`, from the OS's random source as Zig's (std.Io.random).
+ Zig: randomSeed.
 *>
 fn String random_seed(char[10]* buffer)
 {
-	char[32] raw = random::entropy();
+	char[10] raw;
+	rng::fill_from_os_random(&raw);
 	foreach (index, &character : *buffer) *character = SEED_ALPHABET[raw[index] % SEED_ALPHABET.len];
 	return (String)(*buffer)[..];
 }

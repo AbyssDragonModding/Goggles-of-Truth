@@ -330,7 +330,8 @@ fn void the_dump_comes_out_as_zigs() @test => @pool()
 	DString out;
 	out.init(tmem, 300 * 1024);
 	dump_static(&out);
-	dump_spoiler(&out, checklist_tab_zig_values::SPOILER_TEXT, "C:\\mods\\seed_4242");
+	// the seed's name shown is the folder's last part: a Windows path has none elsewhere, so each system uses its own
+	dump_spoiler(&out, checklist_tab_zig_values::SPOILER_TEXT, env::WIN32 ? "C:\\mods\\seed_4242" : "/mods/seed_4242");
 	String text = out.str_view();
 	assert(line_count(text) == checklist_tab_zig_values::DUMP_LINES, "%d lines, Zig %d", line_count(text), checklist_tab_zig_values::DUMP_LINES);
 	assert(text.len == checklist_tab_zig_values::DUMP_LENGTH, "%d bytes, Zig %d", text.len, checklist_tab_zig_values::DUMP_LENGTH);

@@ -21,7 +21,8 @@
  Where things go:
 
      this platform     build/debug, build/release (the project.json folders, as `c3c build` uses)
-     other platforms   build/<platform>/debug, build/<platform>/release (objects in build/<platform>/obj)
+     other platforms   build/<platform>/debug, build/<platform>/release
+     object files      <that platform's folder>/obj/<target>
      console launcher  <that folder>/console (it has the same name as the window launcher)
      Windows overlay   build/overlay, and an overlay folder next to the programs (scripts/build_overlay.c3; Windows only)
 
@@ -136,9 +137,11 @@ fn String[] build_command(String project_target, String platform, String output_
 	List{String} command_line;
 	command_line.tinit();
 	command_line.push_all({ "c3c", "build", project_target, "--output-dir", output_folder });
+	// Each target gets its own object folder (<platform root>/obj/<target>). c3c compiles zstd's C files into a temporary
+	// folder inside it and deletes that folder afterwards; with one shared folder a release build once linked after the
+	// files were gone ("could not open ...zstd_decompress.obj"). c3c rebuilds every time, so nothing is lost.
 	String platform_root = platform_build_root(platform, options);
-	// A platform with its own folder gets its own object folder too, so its objects never mix with another platform's.
-	if (platform_root != "build") command_line.push_all({ "--build-dir", string::tformat("%s/obj", platform_root) });
+	command_line.push_all({ "--build-dir", string::tformat("%s/obj/%s", platform_root, project_target) });
 	if (platform != host_platform_name())
 	{
 		command_line.push_all({ "--target", platform, "--cc", options.c_compiler });
@@ -154,6 +157,8 @@ fn String[] build_command(String project_target, String platform, String output_
 fn void build_target_into_folder(String project_target, String platform, String output_folder, BuildOptions* options)
 {
 	path::mkdir(output_folder, recursive: true) ?? false;
+	// c3c can't make a nested build folder itself ("Failed to create build directory").
+	path::mkdir(string::tformat("%s/obj/%s", platform_build_root(platform, options), project_target), recursive: true) ?? false;
 	String description = string::tformat("%s: %s -> %s", platform, project_target, output_folder);
 	bool built = run_command_and_report(build_command(project_target, platform, output_folder, options));
 	record_step(description, built ? PASSED : FAILED, built ? "" : "c3c build failed (see its output above)");
@@ -298,7 +303,8 @@ fn void run_test_build(BuildOptions* options)
 	command_line.push_all({ "c3c", "test" });
 	if (platform_root != "build")
 	{
-		command_line.push_all({ "--build-dir", string::tformat("%s/obj", platform_root), "--output-dir", debug_folder });
+		path::mkdir(string::tformat("%s/obj/test", platform_root), recursive: true) ?? false;
+		command_line.push_all({ "--build-dir", string::tformat("%s/obj/test", platform_root), "--output-dir", debug_folder });
 	}
 	bool passed = run_command_and_report(command_line.array_view());
 	record_step(string::tformat("%s: test build (c3c test)", platform), passed ? PASSED : FAILED,

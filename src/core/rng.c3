@@ -16,7 +16,37 @@
 // Every Zig wrapping operator (+%, *%, -%) maps to plain C3 unsigned math, which wraps (it never traps, also in safe
 // builds). Every non-wrapping Zig `+`/`-` here is proven not to overflow (see the comments at each one).
 module goggles::core::rng;
-import goggles::core::hash, std::bits;
+import goggles::core::hash, std::bits, std::crypto::entropy, std::math::random;
+
+// ---------------------------------------------------------------------------------------------------------------
+// The operating system's random source: for what must differ every time (seed names, the window's Randomize
+// buttons), never for a seed's own choices, which come from its text.
+// ---------------------------------------------------------------------------------------------------------------
+
+<*
+ Fills `buffer` from the operating system's random source (Zig: std.Io.random). C3's random::entropy() is not enough
+ here: its first bytes are the build time and two memory addresses, which on Linux are the same on every call, so two
+ seed names in a row came out the same. If the OS source ever fails, it falls back to random::entropy() with its
+ per-call bytes (a counter and the clock, bytes 16..23) folded into every byte, so calls still differ.
+*>
+fn void fill_from_os_random(char[] buffer)
+{
+	if (catch entropy::fill(buffer))
+	{
+		char[32] fallback_bytes = random::entropy();
+		foreach (index, &byte : buffer) *byte = fallback_bytes[index % 32] ^ fallback_bytes[16 + index % 8];
+	}
+}
+
+<* 8 bytes of the OS's random source as a little-endian number: the seed of a Randomize button's stream. *>
+fn ulong os_random_seed_number()
+{
+	char[8] random_bytes;
+	fill_from_os_random(&random_bytes);
+	ulong seed_number = 0;
+	foreach (index, byte : random_bytes) seed_number |= (ulong)byte << (8 * index);
+	return seed_number;
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // SplitMix64: extends the 64-bit seed into Xoshiro's 256 bits of state.

@@ -1291,11 +1291,8 @@ fn void on_randomize(App* self, Widget sender, String action) @local
 {
 	RandomizeScope? scope = randomize_scope_of_action(action);
 	if (catch scope) return;
-	// Zig drew 8 bytes from the system's random source; C3's random::entropy() is enough for a roll of the settings
-	char[32] raw = random::entropy();
-	ulong seed = 0;
-	for (usz index = 0; index < 8; index++) seed |= (ulong)raw[index] << (8 * index);
-	Rng stream = rng::from_seed(seed);
+	// 8 bytes of the system's random source, as Zig
+	Rng stream = rng::from_seed(rng::os_random_seed_number());
 	alloc::Allocator frame_memory = &self.frame;
 	Settings current = self.current_settings(frame_memory);
 	usz changed = randomize::randomize_settings(&current, &stream, scope);

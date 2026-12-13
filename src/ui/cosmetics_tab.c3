@@ -472,10 +472,7 @@ excuse NO_HOVERED_TUNIC;
 *>
 fn Xoshiro256 window_random_source() @local
 {
-	char[32] raw = random::entropy();
-	ulong seed = 0;
-	for (usz index = 0; index < 8; index++) seed |= (ulong)raw[index] << (8 * index);
-	return rng::xoshiro256_from_seed(seed);
+	return rng::xoshiro256_from_seed(rng::os_random_seed_number());
 }
 
 // ------------------------------------------------------------------------------------------------------- view

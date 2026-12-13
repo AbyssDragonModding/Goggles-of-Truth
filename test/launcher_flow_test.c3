@@ -211,6 +211,18 @@ fn String without_free_calls(String expected) @local
 	return kept.str_view();
 }
 
+<*
+ `zig_text` as it reads on this system: the Zig simulations were recorded on Windows x64, so their download is
+ "...-windows-x64.zip"; on another system the updater rightly asks for that system's ZIP (updater::release_system_name).
+ Only for the simulations: the update cases' fake releases always name windows-x64.
+*>
+fn String with_this_systems_zip(String zig_text)
+{
+	DString adjusted = dstring::temp(zig_text);
+	adjusted.replace("-windows-x64.zip", string::tformat("-%s.zip", updater::release_system_name()));
+	return adjusted.str_view();
+}
+
 fn void assert_same_transcript(String name, String expected, String got) @local
 {
 	if (expected == got) return;
@@ -291,7 +303,7 @@ fn void every_simulation_matches_zig() @test => @pool()
 		LaunchOptions options = launcher_flow::parse_launch_options(zig_case.arguments)!!;
 		UpdateOutcome outcome = launcher_flow::run_update_using(mem, RECORDER, options, "L", "F", fake_system(true));
 		log_line("outcome %d %s\n", outcome.install_only_exit_code.exit_code, outcome.needs_attention);
-		assert_same_transcript(string::tformat("simulation %d", index), zig_case.transcript, transcript.str_view());
+		assert_same_transcript(string::tformat("simulation %d", index), with_this_systems_zip(zig_case.transcript), transcript.str_view());
 	}
 }
 

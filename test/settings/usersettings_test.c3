@@ -132,7 +132,9 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 
 		Loaded loaded = usersettings::load(tmem, &environment);
 		String messages = joined_lines(loaded.messages, home_folder);
-		assert(messages == zig_case.messages, "case %d (%s) messages:\n%s", index, zig_case.name, messages);
+		// (recorded on Windows: elsewhere the path to the old json file has this system's separator)
+		String expected_messages = env::WIN32 ? zig_case.messages : zig_case.messages.treplace("<HOME>\\", "<HOME>/");
+		assert(messages == expected_messages, "case %d (%s) messages:\n%s", index, zig_case.name, messages);
 		String written = usersettings::dumps(tmem, &loaded.settings, loaded.paths, loaded.app);
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"case %d (%s) written:\n%s", index, zig_case.name, written);
