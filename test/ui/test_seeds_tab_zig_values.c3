@@ -477,7 +477,7 @@ V Off (false)|false
 G Quality of Life: Shield Blocks Take Half Damage | hardcore_shield_blocks_half_damage
 V On (true)|true
 V Off (false)|false
-G Quality of Life: Death Erases the Save | hardcore_delete_save_on_death
+G Quality of Life: Death Resets the Save | hardcore_delete_save_on_death
 V On (true)|true
 V Off (false)|false
 G General Settings: Title Screen Subtitle | title_subtitle

@@ -16,6 +16,7 @@ from __future__ import annotations
 from typing import Any, ClassVar
 
 from BaseClasses import CollectionState, Item, ItemClassification, Location, LocationProgressType, Region
+from Fill import fill_restrictive
 from Options import OptionError
 from worlds.AutoWorld import WebWorld, World
 
@@ -28,6 +29,12 @@ GAME_NAME = WORLD_DATA.game
 
 #: An event item holding a fixed location's item is named "<item name> (fixed)"; the logic counts both.
 FIXED_SUFFIX = " (fixed)"
+
+#: An item of this player's goes in before the shared fill (pre_fill) when fewer than this share of the world's
+#: locations may hold it: a dungeon's keys, map and compass, songs at song spots... Left to the shared fill, such an
+#: item can find all its few spots already taken ("No more spots to place"); items refused at only a few spots
+#: (progressive items kept out of big chests) stay in the shared fill, so they can still go to other worlds.
+PRE_FILL_SHARE = 0.5
 
 #: A location's index in the world data, by its name.
 LOCATION_INDEX: dict[str, int] = {location["name"]: index for index, location in enumerate(WORLD_DATA.locations)}
@@ -153,6 +160,62 @@ class GogglesOfTruthWorld(World):
                 location.item_rule = self._item_rule(self.plan.forbidden[index])
         win = self._rule({"rule": "derived.win"})
         self.multiworld.completion_condition[self.player] = win
+
+    # ------------------------------------------------------------------------------------------ the fill
+
+    def _allowed_locations(self, item_name: str, locations: list[Location]) -> list[Location]:
+        """The locations of `locations` the randomizer's limits let hold this player's item `item_name`."""
+        allowed = []
+        for location in locations:
+            refused = self.plan.forbidden.get(LOCATION_INDEX[location.name], frozenset())
+            if not any(WORLD_DATA.item_by_key[key]["name"] == item_name for key in refused):
+                allowed.append(location)
+        return allowed
+
+    def pre_fill(self) -> None:
+        """Places this player's items that only a few of its locations may hold (PRE_FILL_SHARE), before the shared
+        fill: the fewest allowed spots first, and in each group the items the logic reads before the others (which
+        alone may go to excluded spots). The rest of the pool counts as found meanwhile, as Archipelago's own worlds
+        place dungeon items."""
+        own_locations = [location for location in self.multiworld.get_region("Hyrule", self.player).locations
+                         if location.address is not None]
+        limit = len(own_locations) * PRE_FILL_SHARE
+        allowed_by_name: dict[str, list[Location]] = {}
+        groups: dict[frozenset[str], list[Item]] = {}
+        for item in list(self.multiworld.itempool):
+            if item.player != self.player:
+                continue
+            if item.name not in allowed_by_name:
+                allowed_by_name[item.name] = self._allowed_locations(item.name, own_locations)
+            allowed = allowed_by_name[item.name]
+            if len(allowed) >= limit:
+                continue
+            self.multiworld.itempool.remove(item)
+            groups.setdefault(frozenset(location.name for location in allowed), []).append(item)
+        if not groups:
+            return
+        # every item still to be placed counts as found; each group's own items are taken out again for its fill
+        everything_found = self.multiworld.get_all_state(False)
+        for items in groups.values():
+            for item in items:
+                everything_found.collect(item)
+        for spot_names, items in sorted(groups.items(), key=lambda group: (len(group[0]), sorted(group[0]))):
+            items.sort(key=lambda item: item.name)
+            self.random.shuffle(items)
+            state = everything_found.copy()
+            for item in items:
+                state.remove(item)
+            spots = [location for location in own_locations if location.name in spot_names and location.item is None]
+            logic_items = [item for item in items if item.advancement]
+            other_items = [item for item in items if not item.advancement]
+            if logic_items:
+                ordinary_spots = [spot for spot in spots if spot.progress_type != LocationProgressType.EXCLUDED]
+                fill_restrictive(self.multiworld, state, ordinary_spots, logic_items, single_player_placement=True,
+                                 lock=True, name=f"{GAME_NAME} limited items")
+                spots = [spot for spot in spots if spot.item is None]
+            if other_items:
+                fill_restrictive(self.multiworld, state, spots, other_items, single_player_placement=True,
+                                 lock=True, allow_excluded=True, name=f"{GAME_NAME} limited items")
 
     # ------------------------------------------------------------------------------------------ the seed
 

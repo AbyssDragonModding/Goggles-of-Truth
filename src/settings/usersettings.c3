@@ -25,8 +25,8 @@ import std::collections::list;
 
 const String FILE_NAME = "user_settings.toml";
 
-<* The randomizer's own theme (src/ui/themes default_value). *>
-const String DEFAULT_THEME = "goggles_of_truth";
+<* Raven Dark (src/ui/themes DEFAULT_VALUE; the Goggles of Truth theme was the default up to 0.8.9). *>
+const String DEFAULT_THEME = "raven_dark";
 
 <* The pre-0.5.0 settings file, in the user's home folder. *>
 const String OLD_JSON_FILE_NAME = ".ootr_remake.json";
@@ -423,8 +423,8 @@ fn String dumps(Allocator allocator, Settings* settings_to_write, Paths paths, A
 	out.init(allocator);
 	out.append(HEADER);
 	out.append("[app]\n");
-	out.append("# The window's theme, chosen on the General Settings tab: \"goggles_of_truth\" or one of Raven's looks (\"raven_dark\",\n");
-	out.append("# \"raven_light\", \"raven_glass_dark\", \"windows_light\", \"macos_dark\", \"gnome_light\", \"native_dark\"...). Default: \"goggles_of_truth\"\n");
+	out.append("# The window's theme, chosen on the General Settings tab: one of Raven's looks (\"raven_dark\",\n");
+	out.append("# \"raven_light\", \"raven_glass_dark\", \"windows_light\", \"macos_dark\", \"gnome_light\", \"native_dark\"...). Default: \"raven_dark\"\n");
 	out.append("theme = ");
 	append_toml_string(&out, app.theme);
 	out.append_char('\n');

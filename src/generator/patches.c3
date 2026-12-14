@@ -25,7 +25,7 @@ import goggles::generator::npcdialogs, goggles::generator::door, goggles::genera
 import goggles::generator::titlelogo, goggles::generator::navi_colors, goggles::generator::tunic_colors;
 import goggles::generator::hud_colors, goggles::generator::pickups, goggles::generator::flows;
 // the Archipelago mailbox: Debug builds only (the module is empty in every other build)
-import goggles::archipelago::mailbox;
+import goggles::archipelago::mailbox, goggles::archipelago::archipelago_item;
 import goggles::generator::filecache, goggles::generator::compressor, goggles::generator::keyitems;
 import goggles::generator::progressive_pickups, goggles::generator::basebags;
 import goggles::generator::great_fairy_rewards, goggles::generator::longshot_vines;
@@ -494,6 +494,15 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		patches.end_step();
 		progress.log("Climbing Requires the Ladder: Ladder made");
 	}
+	// an Archipelago slot's seed: the item standing in for other players' items (Debug builds only), before anything
+	// clones items into pickups or shelves
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (archipelago_item::is_placed(game_world, placed))
+		{
+			archipelago_item::build(game_world, &patches, &cloner, progress)!;
+			patches.end_step();
+		}
+	$endif
 	// the progressive items lying in the world and on shop shelves: their stand-in items (after the key items: both
 	// add to ActionGuide), before the pickups and shelves below are cloned from them
 	progressive_pickups::Needs stand_in_needs = progressive_pickups::needs_of(a, game_world, placed)!;

@@ -508,6 +508,41 @@ bool hotkeyCombo(const char* label, size_t& hotkey_index, size_t other_key_index
     return changed;
 }
 
+// The newest Archipelago log line the window showed last frame (the file keeps only its last lines, so a new newest
+// line, not the count, says lines came): new lines scroll it to the bottom.
+std::string archipelago_newest_line_shown;
+
+// The Archipelago window: the multiworld room's log (what was found and sent, chat), shown with the Checks and Items
+// windows while the seed has one.
+void drawArchipelagoWindow() {
+    size_t line_count = goggles_overlay_archipelago_line_count();
+    if (line_count == 0) {
+        archipelago_newest_line_shown.clear();
+        return;
+    }
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x * 0.55f, io.DisplaySize.y * 0.62f)), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(std::min(640.0f, io.DisplaySize.x * 0.42f), io.DisplaySize.y * 0.3f), ImGuiCond_FirstUseEver);
+    bool shown = ImGui::Begin("Archipelago");
+    undockWhenBarIsDragged();
+    if (!shown) {
+        ImGui::End();
+        return;
+    }
+    ImGui::BeginChild("archipelago_lines", ImVec2(0, 0), ImGuiChildFlags_Borders);
+    // new lines scroll to the newest one, unless the player scrolled up to read older ones
+    std::string newest_line = stringOf(goggles_overlay_archipelago_line(line_count - 1));
+    bool lines_came = newest_line != archipelago_newest_line_shown;
+    bool was_at_bottom = archipelago_newest_line_shown.empty() || ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
+    for (size_t line_index = 0; line_index < line_count; line_index += 1) {
+        wrappedTextOf(goggles_overlay_archipelago_line(line_index), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+    }
+    if (was_at_bottom && lines_came) ImGui::SetScrollHereY(1.0f);
+    archipelago_newest_line_shown = newest_line;
+    ImGui::EndChild();
+    ImGui::End();
+}
+
 void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.3f)), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.0f));
@@ -683,6 +718,7 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     if (menu_visible) drawControlBar(settings, settings_changed);
     if (trackers_visible && settings.show_checks_window) drawChecksWindow(settings, settings_changed);
     if (trackers_visible && settings.show_items_window) drawItemsWindow(settings, settings_changed);
+    if (trackers_visible) drawArchipelagoWindow();
     if (menu_visible && settings_window_open) drawSettingsWindow(settings, settings_changed);
     drawNotice();
     if (settings_changed) goggles_overlay_set_settings(&settings);

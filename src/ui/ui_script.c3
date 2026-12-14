@@ -12,7 +12,8 @@
 // A script has one step per line ("#" starts a comment). A widget is named as in the page XML; "row N" (0: the top)
 // looks for it inside the Nth row of the Mod Manager's list, "dialog" inside the dialog open now (Rename box,
 // conflict resolver, install chooser), "chooser_row N" inside the Nth row shown in the install chooser.
-//   tab <page widget name>                      opens the tab of that page ("mm_page": the Mod Manager)
+//   tab <page widget name>                      opens the tab of that page ("mm_page": the Mod Manager), and the
+//                                               grouped tab around it (Randomizer, Debug)
 //   click <widget> [row N | dialog | chooser_row N]  a left click in the widget's middle
 //   right_click <widget> [row N]                a right click (a mod row's menu)
 //   hover <widget>                              moves the mouse onto the widget's middle and leaves it there (a
@@ -346,11 +347,8 @@ fn void? run_step(App* app, Runner* runner, String line) @local
 	{
 		case "tab":
 			Widget page = find_widget(app, rest, { .kind = WINDOW })!;
-			Widget tabs_widget = app::find(app.root, "tabs", TAB_VIEW) ?? WIDGET_NOT_FOUND~!;
-			TabView tabs = (TabView)tabs_widget;
-			CInt tab_index = tabs.find_tab(page);
-			if (tab_index < 0) return WIDGET_NOT_FOUND~;
-			tabs.set_active(tab_index);
+			// a page of a grouped tab (Randomizer, Debug) opens that tab too
+			if (!app.show_page(page)) return WIDGET_NOT_FOUND~;
 			runner.wait_ticks = 2;
 			runner.record(true, "%s", line);
 		case "click":

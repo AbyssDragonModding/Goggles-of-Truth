@@ -162,6 +162,12 @@ struct OverlayModel
 	   its Checklist tab sets the keys) *>
 	KnownTime known_settings_mtime;
 
+	<* the Archipelago server log of the seed switched on (overlayinstall::ARCHIPELAGO_LOG_FILE_NAME, written by the
+	   window's Archipelago tab), its lines in `archipelago_arena`; empty when the seed has none *>
+	String[] archipelago_lines;
+	DynamicArenaAllocator archipelago_arena;
+	KnownTime archipelago_log_mtime;
+
 	<* item icons by file name ("Item_Hookshot_gray.png"). Keys and pixels in `allocator`. *>
 	HashMap{String, CachedIcon} icons;
 
@@ -190,6 +196,7 @@ fn void? OverlayModel.init(&self, Allocator allocator, ProgramEnvironment enviro
 	self.notice_text.init(allocator);
 	self.save_watcher.init(allocator);
 	self.locations_arena.init(allocator, ARENA_PAGE_SIZE);
+	self.archipelago_arena.init(allocator, ARENA_PAGE_SIZE);
 	self.view_arena.init(allocator, ARENA_PAGE_SIZE);
 	self.icons.init(allocator);
 }
@@ -206,6 +213,7 @@ fn void OverlayModel.free(&self)
 	self.notice_text.free();
 	self.save_watcher.free();
 	self.locations_arena.free();
+	self.archipelago_arena.free();
 	self.view_arena.free();
 	self.icons.@each(; String key, CachedIcon icon)
 	{
@@ -458,7 +466,62 @@ fn void OverlayModel.follow_files_once(&self, usz look)
 		self.follow_game_save();
 		self.follow_hardcore_death();
 		self.follow_settings();
+		self.follow_archipelago_log();
 	}
+}
+
+<*
+ Reads the seed's Archipelago server log again when the window has written it (its modification time changed); no
+ file, no lines (the Archipelago window hides).
+*>
+fn void OverlayModel.follow_archipelago_log(&self) => @pool()
+{
+	String seed_folder;
+	{
+		self.mutex.lock();
+		defer self.mutex.unlock();
+		if (self.has_checklist) seed_folder = self.checklist.seed_folder.copy(tmem);
+	}
+	if (!seed_folder.len && self.mods_folder.len > 0) seed_folder = active_seed_folder(tmem, &self.environment, self.mods_folder) ?? "";
+	KnownTime log_mtime = NO_TIME;
+	String path;
+	if (seed_folder.len > 0)
+	{
+		path = fs::join(tmem, seed_folder, overlayinstall::ARCHIPELAGO_LOG_FILE_NAME);
+		log_mtime = modified_time_of(path);
+	}
+	{
+		self.mutex.lock();
+		defer self.mutex.unlock();
+		if (log_mtime.same(self.archipelago_log_mtime)) return;
+	}
+	String text = "";
+	if (log_mtime.known)
+	{
+		// being replaced right now: read again on the next look
+		char[]? read = fs::read_all(tmem, path);
+		if (catch read) return;
+		text = (String)read;
+	}
+	self.mutex.lock();
+	defer self.mutex.unlock();
+	self.archipelago_log_mtime = log_mtime;
+	self.archipelago_lines = {};
+	self.archipelago_arena.reset();
+	self.archipelago_lines = archipelago_log_lines(&self.archipelago_arena, text);
+}
+
+<* The lines of an Archipelago log file's text (empty ones dropped), in `allocator`. *>
+fn String[] archipelago_log_lines(Allocator allocator, String text)
+{
+	List{String} lines;
+	lines.init(allocator);
+	foreach (line : split_keeping_empty(allocator, text, '\n'))
+	{
+		String kept = trim_end_carriage_returns(line);
+		if (kept.len > 0) lines.push(kept.copy(allocator));
+	}
+	return lines.array_view();
 }
 
 <* Zig: takeReloadWanted. *>

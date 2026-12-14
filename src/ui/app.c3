@@ -28,7 +28,7 @@
 //     lists are cleared (Zig cleared them first, so a save from a tab would have lost them).
 module goggles::ui::app;
 import raven;
-import goggles::ui::layout, goggles::ui::themes, goggles::ui::wallpaper, goggles::ui::search_picker;
+import goggles::ui::layout, goggles::ui::themes, goggles::ui::search_picker, goggles::ui::tab_bar, goggles::ui::segment_button;
 import goggles::ui::error_box, goggles::ui::auto_detect_box;
 import goggles::ui::checklist_tab, goggles::ui::cosmetics_tab, goggles::ui::mod_manager_tab, goggles::ui::test_seeds_tab;
 // the Archipelago tab: Debug builds only (layout::ARCHIPELAGO_TAB; the module is empty in every other build)
@@ -285,8 +285,12 @@ struct App
 	bool bottom_frame_collapsed;
 	Widget bottom_frame_body;
 	Button bottom_frame_toggle;
-	<* the Goggles of Truth theme's background (INVALID_ID: none) *>
-	Texture wallpaper_texture;
+	<* the window's tabs and the Randomizer tab's (src/ui/tab_bar.c3) *>
+	TabBar main_tabs;
+	TabBar randomizer_tabs;
+	<* the Debug tab's own tabs: Debug builds only (`has_debug_tabs`) *>
+	TabBar debug_tabs;
+	bool has_debug_tabs;
 	<* the popup every SearchPicker of the window opens *>
 	Popup search_popup;
 	<* the location and item pickers' labels (zero-terminated copies of `locations` and `item_names`) *>
@@ -295,7 +299,10 @@ struct App
 	TextInput preset_name_in;
 	Label saves_lab;
 	ListView seeds_list;
-	Widget gen_btn;
+	<* the title bar's buttons, one control (src/ui/segment_button.c3); Generate Mod is off while a seed is made *>
+	SegmentButton open_folder_button;
+	SegmentButton launch_game_button;
+	SegmentButton generate_button;
 	<* per setting: its control (INVALID_ID for the lists) and its badge *>
 	Widget[table::KEY_COUNT] controls;
 	SettingBadge[table::KEY_COUNT] badges;
@@ -486,6 +493,40 @@ fn Widget? find(Widget root, ZString name, WidgetType kind)
 	return found;
 }
 
+<*
+ Opens the tab that shows `page` (or a widget on it), and the tabs around it: a page of a grouped tab (Randomizer,
+ Debug) is a page of that tab's own Switcher, itself a page of the window's, so each tab bar holding it opens the tab
+ it is in. False when no tab bar holds it.
+*>
+fn bool App.show_page(&self, Widget page)
+{
+	bool shown = false;
+	Widget child = page;
+	for (Widget parent = page.get_parent(); parent.is_valid(); parent = parent.get_parent())
+	{
+		if (parent.get_type() == SWITCHER)
+		{
+			TabBar* bar = self.tab_bar_of(parent) ?? null;
+			if (!bar) return false;
+			usz? index = bar.index_of_page(child);
+			if (catch index) return false;
+			bar.select(index);
+			shown = true;
+		}
+		child = parent;
+	}
+	return shown;
+}
+
+<* The tab bar whose Switcher `pages` is; TAB_BAR_NOT_FOUND for a Switcher of no tab bar. *>
+fn TabBar*? App.tab_bar_of(&self, Widget pages)
+{
+	if (self.main_tabs.pages == pages) return &self.main_tabs;
+	if (self.randomizer_tabs.pages == pages) return &self.randomizer_tabs;
+	if (self.has_debug_tabs && self.debug_tabs.pages == pages) return &self.debug_tabs;
+	return tab_bar::TAB_BAR_NOT_FOUND~;
+}
+
 <* The Raven type's name for `find`'s message (Zig: @typeName). *>
 fn String widget_type_name(WidgetType kind)
 {
@@ -501,6 +542,7 @@ fn String widget_type_name(WidgetType kind)
 		case LIST_VIEW: return "raven.ListView";
 		case BORDER: return "raven.Border";
 		case TAB_VIEW: return "raven.TabView";
+		case HEADER_BAR: return "raven.HeaderBar";
 		case MENU_ITEM: return "raven.MenuItem";
 		default: return "widget of another kind";
 	}
@@ -546,14 +588,8 @@ fn void? run(alloc::Allocator allocator, ProgramEnvironment* environment)
 {
 	if (catch raven::init(Backend.VULKAN)) return fail("Raven could not start (a Vulkan driver is required).")~;
 	defer raven::shutdown();
-	Texture wallpaper_texture = (Texture)raven::INVALID_ID;
-	@pool()
-	{
-		char[] png = wallpaper::png(tmem, 640, 420);
-		if (try texture = raven::texture_create((ZString)png.ptr, png.len)) wallpaper_texture = texture;
-	};
 	// the default theme until user_settings.toml is read (bind applies the saved one)
-	themes::apply_theme(themes::THEMES[0], wallpaper_texture);
+	themes::apply_theme(themes::THEMES[0]);
 	// the widgets main.xml uses (status badges): declared once in src/ui/widgets.xml
 	if (raven::xml_register_widgets((ZString)layout::WIDGETS_XML.ptr, layout::WIDGETS_XML.len) < 1)
 	{
@@ -586,7 +622,7 @@ fn void? run(alloc::Allocator allocator, ProgramEnvironment* environment)
 
 	App* app = alloc::new(allocator, App);
 	defer alloc::free(allocator, app);
-	app.init(allocator, environment, window, root, wallpaper_texture)!;
+	app.init(allocator, environment, window, root)!;
 	defer app.free();
 	// why: bind already starts the game scan on the worker (apply_window_theme -> verify_game), and the worker writes
 	// to app.queue. Waiting for it here (this defer runs before free) keeps a failing bind, or the window closing
@@ -607,15 +643,13 @@ fn String zig_layout_error_name(fault failure) @local
 }
 
 <* Finds the window's widgets and makes its pickers and tabs (Zig: the `App{...}` of run). *>
-fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environment, Window window, Widget root,
-	Texture wallpaper_texture)
+fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environment, Window window, Widget root)
 {
 	*self = {
 		.allocator = allocator,
 		.environment = environment,
 		.window = window,
 		.root = root,
-		.wallpaper_texture = wallpaper_texture,
 		.badge_styles = layout::badge_styles(),
 		.st = settings::defaults(),
 	};
@@ -664,13 +698,22 @@ fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environ
 	self.preset_name_in = (TextInput)find(root, "preset_name_in", TEXT_INPUT)!;
 	self.saves_lab = (Label)find(root, "saves_lab", LABEL)!;
 	self.seeds_list = (ListView)find(root, "seeds_list", LIST_VIEW)!;
-	self.gen_btn = find_widget(root, "generate")!;
 	$if layout::DEBUG_BUILD:
 		self.test_tab.init(allocator, root)!;
 	$endif
 	$if layout::ARCHIPELAGO_TAB:
 		self.archipelago_tab.init(allocator, root)!;
 	$endif
+	if (catch self.open_folder_button.init(root, "open_folder")) return fail("src/ui/main.xml has no SegmentButton open_folder")~;
+	if (catch self.launch_game_button.init(root, "launch_game")) return fail("src/ui/main.xml has no SegmentButton launch_game")~;
+	if (catch self.generate_button.init(root, "generate")) return fail("src/ui/main.xml has no SegmentButton generate")~;
+	if (catch self.main_tabs.init(root, "tabs_bar", "tabs", ROUND_TOP)) return fail("src/ui/main.xml has no tabs_bar over the tabs Switcher")~;
+	if (catch self.randomizer_tabs.init(root, "randomizer_tabs_bar", "randomizer_tabs", ROUND_BOTTOM))
+	{
+		return fail("src/ui/main.xml has no randomizer_tabs_bar over the randomizer_tabs Switcher")~;
+	}
+	// a release build has no Debug tab
+	self.has_debug_tabs = @ok(self.debug_tabs.init(root, "debug_tabs_bar", "debug_tabs", ROUND_BOTTOM));
 	self.checklist_tab.init(allocator, root)!;
 	self.cosmetics_tab.init(allocator, window, root)!;
 	self.mod_manager_tab.init(allocator, environment, root)!;
@@ -737,10 +780,14 @@ fn void App.free_locations(&self)
 	self.locations = {};
 }
 
-<* The version shown under the title. *>
-fn String subtitle_text(alloc::Allocator allocator)
+<*
+ The window's title, in its title bar and the task bar: the name and version, and "Debug Build" for a Debug build (the
+ Debug tab, not in the GitHub releases).
+*>
+fn String window_title_text(alloc::Allocator allocator, bool debug_build)
 {
-	return string::format(allocator, "Switch 2 remake edition  ·  v%s  ·  your game, your mod", version::RELEASE_VERSION);
+	return string::format(allocator, "Goggles of Truth Randomizer  ·  v%s%s", version::RELEASE_VERSION,
+		debug_build ? "  ·  Debug Build" : "");
 }
 
 <* Binds `handler` to action `name` (Raven copies the name). *>
@@ -766,11 +813,9 @@ struct NamedAction @local
 <* Finds the setting controls, fills everything in and binds the actions. *>
 fn void? App.bind(&self)
 {
-	((Label)find(self.root, "subtitle", LABEL)!).set_text(subtitle_text(&self.frame).zstr_copy(&self.frame));
-	// a Debug build (the Test Seeds tab, not in the GitHub releases) says so after the name at the top
-	$if layout::DEBUG_BUILD:
-		((Label)find(self.root, "app_title", LABEL)!).set_text("Goggles of Truth Randomizer (Debug Build)");
-	$endif
+	ZString title = window_title_text(&self.frame, layout::DEBUG_BUILD).zstr_copy(&self.frame);
+	((HeaderBar)find(self.root, "title_bar", HEADER_BAR)!).set_title(title);
+	self.window.set_title(title);
 
 	DynamicArenaAllocator load_arena;
 	load_arena.init(self.allocator, 64 * 1024);
@@ -878,7 +923,7 @@ fn void? App.bind(&self)
 	$if layout::ARCHIPELAGO_TAB:
 		archipelago_tab::bind_actions(self);
 	$endif
-	checklist_tab::bind_actions(self, (TabView)find(self.root, "tabs", TAB_VIEW)!);
+	checklist_tab::bind_actions(self);
 	cosmetics_tab::bind_actions(self, loaded.app.cosmetics);
 	mod_manager_tab::bind_actions(self);
 
@@ -2294,14 +2339,14 @@ fn void App.start_job(&self, JobKind kind, String game, Request* request, String
 	job.plan_text = plan_text.copy(arena);
 	if (request) job.request = copy_request(arena, *request, job.game);
 	self.busy = true;
-	self.gen_btn.set_enabled(false);
+	self.generate_button.set_enabled(false);
 	$if layout::DEBUG_BUILD:
 		self.test_tab.set_busy(true);
 	$endif
 	if (catch failure = self.worker.create(&worker_thread_main, job))
 	{
 		self.busy = false;
-		self.gen_btn.set_enabled(true);
+		self.generate_button.set_enabled(true);
 		$if layout::DEBUG_BUILD:
 			self.test_tab.set_busy(false);
 		$endif
@@ -2741,7 +2786,7 @@ fn void App.take_message(&self, WorkerMessage* message)
 			self.report_error(message.failure_title.len > 0 ? message.failure_title : "Generation failed", context);
 		case IDLE:
 			self.busy = false;
-			self.gen_btn.set_enabled(true);
+			self.generate_button.set_enabled(true);
 			$if layout::DEBUG_BUILD:
 				self.test_tab.set_busy(false);
 			$endif
@@ -2971,8 +3016,13 @@ fn void on_theme_picked(void* context) @local
 <* Applies the chosen theme, then sets again what the code colours itself with the theme's colours. *>
 fn void App.apply_window_theme(&self)
 {
-	themes::apply_theme(themes::THEMES[self.theme_index], self.wallpaper_texture);
+	themes::apply_theme(themes::THEMES[self.theme_index]);
 	foreach (picker : self.all_pickers()) picker.refresh_colors();
+	// another look has other button heights
+	foreach (button : (SegmentButton*[]){ &self.open_folder_button, &self.launch_game_button, &self.generate_button })
+	{
+		button.apply_shape();
+	}
 	$if layout::DEBUG_BUILD:
 		self.test_tab.refresh_picker_colors();
 	$endif

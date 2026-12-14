@@ -1,5 +1,5 @@
 <!--
-  The Cosmetics section of the window's QOL/Cosmetics tab (Raven XML). src/ui/layout.zig puts it into
+  The Cosmetics section of the window's QOL &amp; Cosmetics tab (Raven XML). src/ui/layout.zig puts it into
   src/ui/pages/quality_of_life.xml, at the page marker of the same name (after the Quality of Life
   cards). Cosmetics change how things look, never where items are: they are not settings (not in the settings
   string; src/settings/cosmetics.zig says why), so this section has no setting rows and no Randomize This
@@ -12,7 +12,7 @@
   checks it).
 -->
 <VBox Name="cosmetics_page" Spacing="14" Slot.Auto="true">
-	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+	<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
 		<VBox Spacing="10">
 			<HBox Spacing="10">
 				<Label Text="Cosmetics" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>

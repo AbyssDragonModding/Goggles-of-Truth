@@ -1401,7 +1401,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = HARDCORE_DELETE_SAVE_ON_DEATH,
 		.tab = "Quality of Life",
 		.group = "Hardcore",
-		.label = "Death Erases the Save",
+		.label = "Death Resets the Save",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "When Link dies the run is over: the game goes back to the title screen and every save of the seed,\n"

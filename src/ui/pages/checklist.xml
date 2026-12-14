@@ -9,7 +9,7 @@
 <HBox Name="cl_page" Spacing="12" Slot.Title="Checklist">
 	<!-- The checks of the seed, by area -->
 	<!-- The notes and the item tracker -->
-	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Fill="0.6" Slot.Padding="6,10,0,10">
+	<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Fill="0.6" Slot.Padding="6,10,0,10">
 		<VBox Spacing="10">
 			<HBox Spacing="12">
 				<Label Text="Checklist" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -53,21 +53,21 @@
 	<ScrollBox Slot.Fill="0.4">
 		<VBox Spacing="12">
 			<!-- The tracker's icon size (src/ui/ChecklistTab.zig sets every icon to it) -->
-			<Border CornerRadius="16" Padding="18,10,18,10" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,10,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,10,18,10" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,10,6,0">
 				<HBox Spacing="10">
 					<Label Text="Icon size" TextSize="13" Slot.Auto="true" Slot.VAlign="Center"/>
 					<Slider Name="cl_icon_size" Min="16" Max="128" Step="4" Value="32" OnChanged="cl.icon_size" Slot.Fill="1" Slot.VAlign="Center" Tooltip="How big the tracker's icons are (16 to 128 pixels)."/>
 					<Label Name="cl_icon_size_lab" Text="32 px" TextSize="13" Slot.Auto="true" Slot.VAlign="Center"/>
 				</HBox>
 			</Border>
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Notes" TextSize="16" Class="Heading"/>
 					<Label TextSize="13" Class="Muted" Wrap="true" Text="Anything you want to remember: hints you've read, barren areas, what the Rainbow Bridge needs. Saved with the seed."/>
 					<TextEditor Name="cl_notes" MinHeight="170" Slot.Auto="true"/>
 				</VBox>
 			</Border>
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Items" TextSize="16" Class="Heading" Tooltip="Left-click an item when you find it (a check you mark done marks its item too); right-click to take a step back. An item with upgrades (such as Hookshot, then Longshot) goes up one each left click, and back to none after the last. Gray: not found yet."/>
 					<WrapBox Spacing="6">
@@ -111,7 +111,7 @@
 				</VBox>
 			</Border>
 			<!-- Trade Items -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Trade Items" TextSize="16" Class="Heading" Tooltip="Left-click a trade item or mask when you get it; right-click to undo. Each one stays marked after you trade it on."/>
 					<Label Text="Child" TextSize="13" Class="Muted"/>
@@ -146,7 +146,7 @@
 			</Border>
 
 			<!-- Songs -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Songs" TextSize="16" Class="Heading" Tooltip="Left-click a song when you learn it; right-click to undo."/>
 					<WrapBox Spacing="6">
@@ -165,7 +165,7 @@
 					</WrapBox>
 				</VBox>
 			</Border>
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Spiritual Stones and Medallions" TextSize="16" Class="Heading" Tooltip="Left-click a stone or medallion when you get it; right-click to undo."/>
 					<WrapBox Spacing="6">
@@ -183,7 +183,7 @@
 			</Border>
 
 			<!-- Maps, Compasses & Keys -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="0,0,1,10">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="0,0,1,10">
 				<VBox Spacing="10">
 					<Label Text="Maps, Compasses &amp; Keys" TextSize="16" Class="Heading" Tooltip="The map, compass and keys of each dungeon: left-click when you find one, right-click to take one back. The number in a key's corner is how many you have."/>
 					<Grid Columns="4" Rows="26" Spacing="12" Slot.Padding="12">

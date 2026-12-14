@@ -1,0 +1,17 @@
+<!--
+  The "Debug" tab of the randomizer window (Raven XML), Debug builds only: its own tabs, one per Debug-only page.
+  src/ui/layout.c3 puts it into main.xml's tabs at the page marker of the same name, then each page at its marker
+  here; release builds leave this tab out (and with it the markers of the pages in it).
+-->
+<!-- its own tabs hang under the window's (src/ui/tab_bar.c3, as the Randomizer tab's in main.xml); a build without one
+     of these pages hides its tab -->
+<VBox Spacing="0" Slot.Title="Debug">
+	<HBox Name="debug_tabs_bar" Spacing="4" Slot.Auto="true" Slot.Padding="8,0,8,0">
+		<TabButton Text="Test Seeds"/>
+		<TabButton Text="Archipelago"/>
+	</HBox>
+	<Switcher Name="debug_tabs" Slot.Fill="1">
+		<!--@@page test_seeds@@-->
+		<!--@@page archipelago@@-->
+	</Switcher>
+</VBox>

@@ -1,8 +1,8 @@
-// Tests for goggles::ui::layout (src/ui/layout.c3). The window XML's length and FNV-1a hash, the badge looks, the preset
-// items and the colours are what the frozen Zig layout.zig (0.8.9) gives: in a Debug build (with the Test Seeds tab)
-// and in a ReleaseFast one (without it), for this build's DEBUG_BUILD. The window XML is measured with every '\r'
-// taken out, so the pinned values hold whatever line endings the XML files were checked out with (the Zig values are
-// from CRLF files, with their '\r's removed).
+// Tests for goggles::ui::layout (src/ui/layout.c3). The badge looks, the preset items and the colours are what the
+// frozen Zig layout.zig (0.8.9) gives. The window XML's length and FNV-1a hash are pinned for a Debug build (with the
+// Debug tab) and a release one (without it), for this build's DEBUG_BUILD: Zig's values until the 0.9.0 window
+// redesign (window_xml_is_pinned says why they moved). The window XML is measured with every '\r' taken out, so the
+// pinned values hold whatever line endings the XML files were checked out with.
 module goggles::tests::ui::layout;
 import goggles::ui::layout, goggles::settings::settings, goggles::settings::table;
 import goggles::tests::zig_release_text;
@@ -59,27 +59,43 @@ fn String without_archipelago_page(String xml) @local
 	return string::tformat("%s%s", xml[:page_start], xml[page_start + page.len..]);
 }
 
-fn void window_xml_matches_zig() @test
+<*
+ The whole window XML, pinned by its length and FNV-1a hash, so any change to a page shows up here and is pinned again
+ on purpose. Until 0.9.0 these were the frozen Zig layout's values; the pins have since been moved on purpose:
+   - commit f8b4a17 reordered world.xml (0.9.0's new Hardcore rows), which the pins weren't moved for then;
+   - the 0.9.0 window redesign: the Randomizer tab (World, Items, Dungeon Items, Starting Inventory and Exclusions as
+     tabs of their own), the Debug tab (pages/debug_tools.xml), the Theme picker moved to General Settings, the Card
+     style on every page's cards, the compact footer, the scrolling Exclusions and Starting Inventory pages, the QOL &
+     Cosmetics title and the Death Resets the Save label;
+   - the custom title bar (a HeaderBar with the buttons, its title filled in by app.c3: version, Debug Build).
+   - Raven Dark as the default theme (the Theme picker's placeholder and tip, main.xml's comment).
+   - the window's own tab bars (src/ui/tab_bar.c3: TabButtons over a Switcher) in place of Raven's TabViews.
+   - the title bar's three buttons as one control (src/ui/segment_button.c3: SegmentButtons, no space between).
+ The settings added since Zig and the Archipelago page are still taken out first, so their own changes don't move it.
+*>
+fn void window_xml_is_pinned() @test
 {
 	String raw_xml = layout::window_xml(mem)!!;
 	defer free(raw_xml);
 	String full_xml = without_carriage_returns(mem, raw_xml);
 	defer free(full_xml);
-	// compared with Zig's without the rows of the settings added since (zig_release_text)
+	// without the rows of the settings added since Zig (zig_release_text)
 	String xml = without_new_setting_rows(full_xml);
 	assert(!xml.contains("@@"), "a marker was left in the window XML");
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 144136, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0x9a51f9ab429a2e10, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 148688, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0xded5f0c17c46f751, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
+		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
 	}
 	else
 	{
 		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
-		assert(xml.len == 134169, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0x5a1005cb1c14cd76, "window XML hash %x", fnv1a(xml));
+		assert(!xml.contains("Name=\"debug_tabs\""), "a Debug tab in a release build");
+		assert(xml.len == 137826, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0x095ad6bfaa29621c, "window XML hash %x", fnv1a(xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("are listed after these.&#10;&#10;Beginner: A first randomizer"));
@@ -87,13 +103,15 @@ fn void window_xml_matches_zig() @test
 
 fn void every_page_has_its_marker() @test
 {
-	// each marker is in main.xml or in a page put in before it (cosmetics is inside quality_of_life)
+	// each marker is in main.xml or in a page put in before it (cosmetics is inside quality_of_life, the Debug-only
+	// pages inside debug_tools); a page left out of this build (empty) needs none
 	DString seen;
 	seen.init(mem);
 	defer seen.free();
 	seen.append(layout::MAIN_XML);
 	foreach (page : layout::PAGE_DEFINITIONS)
 	{
+		if (page.xml.len == 0) continue;
 		assert(seen.str_view().contains(string::tformat("<!--@@page %s@@-->", page.marker_name)), "no marker for %s",
 			page.marker_name);
 		seen.append(page.xml);

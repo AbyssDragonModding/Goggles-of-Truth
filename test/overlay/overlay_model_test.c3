@@ -261,3 +261,13 @@ fn void icons_are_read_once_from_the_randomizers_cache() @test => @pool()
 	long_name[..] = 'a';
 	assert(!@ok(model.icon_pixels((String)&long_name, false)));
 }
+
+fn void an_archipelago_log_file_becomes_its_lines() @test => @pool()
+{
+	String[] lines = overlay_model::archipelago_log_lines(tmem, "Joining archipelago.gg:38281 as Link...\r\n\r\nConnected as your slot\nItems: Hookshot arrived in the game.");
+	assert(lines.len == 3, "%d lines", lines.len);
+	assert(lines[0] == "Joining archipelago.gg:38281 as Link...");
+	assert(lines[1] == "Connected as your slot");
+	assert(lines[2] == "Items: Hookshot arrived in the game.");
+	assert(overlay_model::archipelago_log_lines(tmem, "").len == 0, "no file: no lines (the window hides)");
+}

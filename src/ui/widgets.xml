@@ -29,6 +29,26 @@
 	<Widget Name="ExperimentalBadge" LabelName="">
 		<Badge LabelName="{LabelName}" Text="Experimental" Background="#D64545" Foreground="#FFFFFF"/>
 	</Widget>
+	<!-- One tab of a tab bar (src/ui/tab_bar.c3, main.xml): the Nth TabButton of a bar opens the Nth page of the Switcher
+	     under it. The tab bar rounds its corners (top or bottom) and gives it its style class (TabButton,
+	     TabButtonHover, TabButtonActive; their colours are src/ui/themes.c3's). -->
+	<Widget Name="TabButton" Text="Tab">
+		<Border Class="TabButton" Padding="14,6,14,7" Slot.Auto="true">
+			<Label Text="{Text}" TextSize="13" TextAlign="Center"/>
+		</Border>
+	</Widget>
+	<!-- A button whose corners are rounded one by one (src/ui/segment_button.c3), so buttons side by side make one
+	     control: Look is Plain or Primary, Corners is Left, Right, All or None (the round ones are fully round).
+	     Action is the action its click fires, as a Button's OnClicked. -->
+	<Widget Name="SegmentButton" ButtonName="" Text="Button" Action="" Tooltip="" Look="Plain" Corners="All">
+		<Border Name="{ButtonName}" Class="SegmentButton SegmentLook{Look} SegmentRound{Corners}" OnClicked="{Action}" Tooltip="{Tooltip}" Padding="18,0,18,0" Slot.Auto="true" Slot.VAlign="Center">
+			<Label Text="{Text}" TextAlign="Center" Slot.VAlign="Center"/>
+		</Border>
+	</Widget>
+	<!-- the line between two SegmentButtons of the same look -->
+	<Widget Name="SegmentDivider">
+		<Border Class="SegmentDivider" MinWidth="1" MaxWidth="1" Slot.Auto="true"/>
+	</Widget>
 	<!-- A drop-down whose list can be searched (src/ui/SearchPicker.zig; the Test Seeds tab's pickers). FaceName names
 	     the field (a click opens the search popup under it), LabelName the text in it. -->
 	<Widget Name="SearchPicker" FaceName="" LabelName="" Placeholder="Choose...">

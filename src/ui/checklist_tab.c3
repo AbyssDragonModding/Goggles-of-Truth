@@ -30,7 +30,7 @@
 // The texts and decisions that need no Raven widget are plain functions at the end of the file (the tests check them
 // against the frozen Zig code: test/ui/checklist_tab_test.c3).
 module goggles::ui::checklist_tab;
-import raven, goggles::ui::app, goggles::ui::themes;
+import raven, goggles::ui::app, goggles::ui::themes, goggles::ui::tab_bar;
 import goggles::core::seedchecklist, goggles::core::fs, goggles::core::error_context, goggles::core::error_messages;
 import goggles::core::error_log, goggles::core::wyhash;
 import goggles::platform::saves, goggles::platform::gamesave, goggles::platform::hardcoresaves;
@@ -315,7 +315,7 @@ fn void ChecklistTab.forget_icon_textures(&self)
 }
 
 <* The actions of checklist.xml, the list's row colours and the tab's opening. Zig: bindActions. *>
-fn void bind_actions(App* app, TabView tabs)
+fn void bind_actions(App* app)
 {
 	app.bind_action("cl.toggle_check", &on_toggle_check);
 	app.bind_action("cl.reload", &on_reload);
@@ -343,7 +343,7 @@ fn void bind_actions(App* app, TabView tabs)
 	self.notes_editor.set_word_wrap(true);
 	self.notes_editor.set_placeholder("Hints, barren areas, Rainbow Bridge requirements...");
 	self.notes_editor.set_changed_callback(&on_notes_edited, app);
-	tabs.set_changed_callback(&on_tab_changed, app);
+	app.main_tabs.listen(&on_tab_changed, app);
 	self.load_overlay_settings(app);
 	update(app, { .kind = ACTIVE_SEED_MAY_HAVE_CHANGED });
 }
@@ -1205,10 +1205,10 @@ fn void on_area_filter_typed(Id text_input, ZString text, void* user_data) @loca
 	update(app, { .kind = AREA_FILTER_CHANGED, .text = text.str_view() });
 }
 
-fn void on_tab_changed(Id tab_view, CInt index, void* user_data) @local
+fn void on_tab_changed(TabBar* tabs, usz index, void* user_data) @local
 {
 	App* app = user_data;
-	if (index != ((TabView)tab_view).find_tab(app.checklist_tab.page)) return;
+	if (!tabs.shows(app.checklist_tab.page)) return;
 	update(app, { .kind = ACTIVE_SEED_MAY_HAVE_CHANGED });
 }
 

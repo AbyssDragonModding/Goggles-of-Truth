@@ -13,7 +13,9 @@ builds, the launchers and `goggles_cli` contain none of it.
 | C wrapper | `src/platform/archipelago/goggles_archipelago.{h,cpp}` | Turns APCpp's C++ API (std::string, std::function) into a small C API with queues; built into `goggles_archipelago.dll`. |
 | C3 binding | `vendor/archipelago.c3l` | `extern fn` for the C API (module `archipelago::c`) and the prebuilt DLLs (`linked-libs/windows-x64`). |
 | Platform module | `src/platform/archipelago.c3` | The only C3 code that calls the binding: connect, status, queues, checks, goal, chat. |
-| Archipelago tab | `src/ui/archipelago_tab.c3`, `src/ui/pages/archipelago.xml` | ELM model, update and view: server, slot, password, Connect/Disconnect, status, counts, log and chat; Export Player Settings and Export World Data. |
+| Archipelago tab | `src/ui/archipelago_tab.c3`, `src/ui/pages/archipelago.xml` | ELM model, update and view, as three steps (see "Playing" below): Make Player File and Install Into Archipelago; Join Room, which gets the slot's seed ready by itself; and the Server, Seed and Game lights. Also the counts, the log and chat, and Export World Data for developers. |
+| apworld package | `src/archipelago/apworld_package.c3` | Packs the apworld's Python files (built into the program) and a world data file into `goggles_of_truth.apworld`, a stored zip. |
+| Archipelago install | `src/platform/archipelago_install.c3` | Finds the Archipelago on this computer (`%ProgramData%\Archipelago`, `~/Archipelago`, or `$ARCHIPELAGO_FOLDER`) and puts the .apworld into its `custom_worlds` and a player file into its `Players`. |
 | Rules as data | `src/archipelago/rules.c3` | The rules of `src/logic/logic.c3` written once more as expression trees, function by function. |
 | World data | `src/archipelago/world_data.c3` | Writes the items, locations (with their rule), options and named rules as `world_data.json`. |
 | Slot plan | `src/archipelago/slot_plan.c3` | A player's Plan (generator/fill.c3) as data: shuffled and excluded locations, pool, starting items, the logic's options, the spots the logic never reaches, and what each spot may not hold. |
@@ -22,8 +24,9 @@ builds, the launchers and `goggles_cli` contain none of it.
 | Mailbox | `src/archipelago/mailbox.c3` | A slot seed's side of receiving items: flags, hand-over events, the dispatcher's event rows, the MainUpdate watcher, the goal flag (`Request.remote_items`). |
 | Delivery | `src/archipelago/delivery.c3` | Which mailbox records the room has sent, and the courier that hands them to the running game through its flags. |
 | Slot seed | `src/archipelago/slot_seed.c3` | The room's scouted items as every shuffled location's item, for the generator (`Request.given_placements`). |
+| Archipelago item | `src/archipelago/archipelago_item.c3`, `item_model.c3`, `src/formats/{fbx,bfres_mesh,bc4}.c3` | The item lying where another player's item is: the artist's model (`models/`), made once into `assets/archipelago_item.bin` by `scripts/import_archipelago_model.c3`, put into a copy of the Ocarina of Time's model by each slot seed. |
 | apworld | `apworld/goggles_of_truth` | The thin Python world: reads the world data and the slot plan, evaluates the rule trees. No rules or settings of its own. |
-| apworld packer | `scripts/build_apworld.c3` | Packs the apworld and a world data file into `build/archipelago/goggles_of_truth.apworld`. |
+| apworld packer | `scripts/build_apworld.c3` | For developers: packs the apworld files on disk and a world data file into `build/archipelago/goggles_of_truth.apworld` (with `apworld_package.c3`). |
 | Build script | `scripts/build_archipelago.c3` | Rebuilds both DLLs from source (CMake + Ninja + clang-cl for APCpp, clang++ for the wrapper). |
 
 The DLLs are kept prebuilt in git (as Raven's are), so `c3c build` needs no CMake. They must sit next to the Debug
@@ -32,6 +35,26 @@ Windows x64 only for now; on other platforms the tab says Archipelago isn't avai
 
 The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago::GAME_NAME`), not OotrR's
 `OoT Remake`, so both worlds can be installed in one Archipelago.
+
+## Playing (the tab's three steps)
+
+1. **Your player file.** Type your slot name and choose your settings on the main tab, then press **Make Player
+   File**: it writes `<slot name>.yaml` and `goggles_of_truth.apworld` into the `archipelago` folder next to the
+   program. Joining someone else's room: send the host both files. Hosting it yourself: press **Install Into
+   Archipelago**, which puts them into the Archipelago on this computer (its `custom_worlds` and `Players` folders),
+   then generate and host the room with Archipelago.
+2. **Join the room.** Paste the room's address (its `/connect` line works too), give the password if it has one, and
+   press **Join Room**. The first time, the tab makes your seed from the room by itself (it asks the room what is at
+   each of your locations, then the window makes the seed, a few seconds); after that it uses that seed again. The
+   seed goes into the game chosen on the main tab (its output folder, which Auto Detect sets: Longshot, a Longshot
+   Nightly profile, Triforce, Fritchii or Lichii) and is switched on there, the other seeds switched off. **Install
+   Seed to Game** copies it into another game chosen there after joining. The server and slot name are remembered in
+   `archipelago/last_room.toml`; the password is not.
+3. **Play.** Start the game. The Server, Seed and Game lights say where each stands. While the window is open and
+   joined, checks go to the room when the game saves (every game), and items other players find arrive in the game
+   (Longshot and the other PC ports only, for now: the courier reads the game's memory). The in-game overlay's
+   **Archipelago** window shows the server log: the tab writes its last 100 lines to `archipelago_log.txt` in the
+   seed's folder, which the overlay reads when it changes (`src/overlay/overlay_model.c3`).
 
 ## The plan (chosen 2026-12-13: option A)
 
@@ -46,17 +69,17 @@ item itself. So the randomizer's own fill doesn't place items in an AP seed; AP 
 3. **apworld (done; generates with Archipelago 0.6.7):** a thin Python world (`apworld/goggles_of_truth`) that reads
    that data (packed inside the `.apworld`) and the player's slot plan, and evaluates the rules. Our logic stays the
    only source of truth: the Python side has no rules or settings of its own. See "The apworld" below.
-4. **Player settings (done):** the tab's Export Player Settings writes `archipelago/<slot name>.yaml` next to the
+4. **Player settings (done):** the tab's Make Player File writes `archipelago/<slot name>.yaml` next to the
    program: the slot name, and the window's current settings as the slot plan (`slot_plan::slot_plan_json`, with a
    new random seed name each time) in its `slot_plan` option. The room's host puts it in Archipelago's Players folder.
-5. **Seed from the slot (done; tested against a local Archipelago 0.6.7 server):** connected, the tab's Make Seed
-   From Room reads the slot data (seed, settings string, locations hash), makes the slot's plan, scouts every location
+5. **Seed from the slot (done; tested against a local Archipelago 0.6.7 server):** joined, the tab (once by itself,
+   when the slot's seed folder isn't there yet) reads the slot data (seed, settings string, locations hash), makes the slot's plan, scouts every location
    (the wrapper's `goggles_ap_scout_locations`, API version 2) and, once every answer is in, has the worker make the
-   seed with exactly those items (`Request.given_placements`: the fill doesn't run). Another player's item is a
-   stand-in rupee for now; it should become an "Archipelago item" that says whose it is. The spots Archipelago
+   seed with exactly those items (`Request.given_placements`: the fill doesn't run). Another player's item is
+   the Archipelago item (its own model; a rupee where it can't go); it doesn't yet say whose it is. The spots Archipelago
    doesn't have get the plan's set-aside junk.
 6. **Checks (done for checks; the goal is not):** while connected, the tab looks at the slot seed's saves once a
-   second (its folder is `GogglesOfTruth_AP_<seed>`, which Make Seed now always uses) and sends every location of the
+   second (its folder is `GogglesOfTruth_AP_<seed>`, which the seed step always uses) and sends every location of the
    slot a save shows done that the room doesn't have yet. The goal isn't sent: the game goes from the credits to the
    title screen, and nothing found in the Ganon event shows a save then; it moves to step 7 (game memory).
 7. **Items into the game (started):** a "mailbox" of GameData flags, as OotrR's client does for Longshot (below).
@@ -125,8 +148,9 @@ playthrough to the goal. Then seven players: the plans of the default settings a
 leave them as player files in `build/archipelago/players`) and an A Short Hike player, in about 22 seconds, with
 items crossing between all of them and no accessibility warning.
 
-Packing: `c3c compile-run --output-dir build scripts/build_apworld.c3` (after `c3c test`, or with the tab's exported
-file after `--`) writes `build/archipelago/goggles_of_truth.apworld`, for Archipelago's `custom_worlds` folder. The
+Packing: the window's Make Player File and Install Into Archipelago pack it themselves. For developers,
+`c3c compile-run -D GOGGLES_ARCHIPELAGO --output-dir build scripts/build_apworld.c3 src/archipelago/apworld_package.c3`
+(after `c3c test`, or with the tab's exported file after `--`) writes `build/archipelago/goggles_of_truth.apworld`, for Archipelago's `custom_worlds` folder. The
 world data file is not in git: it holds the game's own text (location and item names), made from the player's game.
 
 ## The slot's seed (step 5)
@@ -140,6 +164,10 @@ more copies of an item than the pool has, a location without an answer), saying 
 The apworld now also keeps the randomizer's limits (`forbidden` in the slot plan, from `Plan.allowed`): this player's
 keys stay in their dungeon, progressive items out of big chests, and so on, so the room's placements are ones the
 randomizer would make. A seven-player generation checked all 664 same-player placements against them: none broke one.
+Items that only a few of the player's locations may hold (under half: a dungeon's keys, map and compass with those in
+their dungeon, songs at song spots) are placed first, in `pre_fill`, fewest spots first, as Archipelago's own worlds
+place dungeon items; left to the shared fill they could find all their spots taken ("No more spots to place 1 items":
+a one-player room failed so on the Water Temple map). Eleven one-player generations then all succeeded.
 
 The live test (`a_live_rooms_slot_makes_its_seed` in `test/archipelago/slot_seed_test.c3`) runs only when
 `GOGGLES_AP_TEST_ROOM` is `address|slot name`: host a room with `ArchipelagoServer.exe --host 127.0.0.1 --port 38999
@@ -149,8 +177,7 @@ spoiler (296 own items, 619 other players'), and made the seed.
 
 Known gaps: the seed folder can't be rebuilt (its settings.txt names the room in place of test placements, so a
 rebuild refuses it); the server also sends this slot's own items (APCpp asks for every item), which step 7 must skip
-for items the seed already holds; a shop shelf given junk or a stand-in sells its normal goods; the stand-in looks like
-an ordinary rupee. The Make Seed button has been built but not yet pressed in the window.
+for items the seed already holds; a shop shelf given junk or a stand-in sells its normal goods. Making the seed on Join Room has been built but not yet tried in the window.
 
 ## Checks from the save (step 6)
 
@@ -176,7 +203,7 @@ How OotrR does it (MIT; `src/oot_rando/patching/ap_mailbox.py`, `archipelago/rec
   layout). The client only ever writes one Bool's bit. Taken from Hookshot v2.1.0's cheat menu, for the game update
   OotrR targets; `locate` refuses a table without `Sequence_IsChildhood`, so another layout is never written to.
 - **The slot data:** the apworld's `fill_slot_data` adds `incoming` (this slot's items in other worlds, as [finder's
-  player, finder's location, item id]) and `own_items` (those in its own world, as [location, item id]). Make Seed
+  player, finder's location, item id]) and `own_items` (those in its own world, as [location, item id]). The seed step
   turns `incoming` into one mailbox record per item (`Request.remote_items`); the record's key is 12 hex digits of the
   FNV-1a hash of "player|location" (`mailbox::record_key`).
 - **The seed's side (`mailbox.c3`, done):** per record two saved Bools `RandoAP.Recv.<key>` and `RandoAP.Got.<key>`,
@@ -203,3 +230,31 @@ pool holds (every entry, the dispatcher, the rows, the flags, the goal event, al
 a live local room whose slot data makes the seed. **Not tried in the game yet:** whether the watcher, the dispatcher
 and each style of hand-over work, and whether the memory layout matches the user's game version. Try Check Running
 Game first, then receive an item.
+
+## The Archipelago item
+
+Another player's item lies in a slot seed as the Archipelago item (`Item_Archipelago`, key `Archipelago_Item`), the
+first of `FOREIGN_STAND_INS`; a spot that can't hold it gets a rupee as before. Picking it up gives nothing in this
+game. It is a key item like the Ladder: the Silver Scale's resting height and animations, a saved IsGet flag, its own
+name and get message, no pause-menu button.
+
+Its model is the artist's (`models/ArchipelagoItem.fbx` and its texture maps), turned once into the game's forms by
+the importer, and kept in the repo as `assets/archipelago_item.bin`, which the Debug program embeds. Run it again after
+changing the model or a map (from the repo's folder, one line):
+
+    c3c compile-run -D GOGGLES_ARCHIPELAGO --output-dir build/import scripts/import_archipelago_model.c3
+        src/archipelago/item_model.c3 src/formats/fbx.c3 src/formats/png.c3 src/formats/flate.c3 src/formats/bc1.c3
+        src/formats/bc4.c3 src/formats/bntx.c3 src/formats/bfres.c3 src/core/bytes.c3
+
+The importer reads the FBX's first mesh (binary FBX; its own coordinates, Z up, with the logo drawn in the XY plane
+facing +Z: in the game it stands upright facing the camera, on y = 0) and resamples the maps to the Ocarina's texture
+sizes: albedo BC1 sRGB 768x768, the DirectX-style normal map BC5 512x512, metalness, roughness and AO BC4 512x512,
+10 mip levels each. `the_asset_holds_the_artists_mesh` fails when the asset is older than the FBX.
+
+A seed copies the Ocarina of Time's model (one rigid mesh, one material with the same five maps) as model project
+`Item_Archipelago` with the artist's mesh in place of the Ocarina's (`bfres_mesh`: a new GPU buffer, the file after it
+moved, the relocation table and bounds updated), and the Ocarina's five textures as `Mt_Item_APMultiworld_*` with the
+artist's pictures. **In the game** (test plan `test_plans/feature_090_archipelago_item.test.toml`, seed FEAT090APITEM):
+it loads and lies on the ground with the artist's model and textures, and picking it up shows "You found an
+Archipelago item!" with the logo held up over Link's head, upright and a good size; from a chest too. Not checked
+yet: its RSDB model box, which is still the Ocarina's.

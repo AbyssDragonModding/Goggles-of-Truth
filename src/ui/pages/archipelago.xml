@@ -3,61 +3,91 @@
   GOGGLES_ARCHIPELAGO feature of project.json's `debug` target): src/ui/layout.c3 puts it into main.xml's TabView at
   the page marker of the same name, and leaves the marker empty in every other build.
   src/ui/archipelago_tab.c3 is its model, update and view; src/platform/archipelago.c3 talks to the server.
+
+  The page is three numbered steps in the order a player does them (1 the player file, 2 join the room, 3 play), then
+  the server log and chat, then what only the randomizer's developers need.
 -->
 <VBox Spacing="12" Slot.Title="Archipelago">
 	<ScrollBox Slot.Fill="1">
 		<VBox Spacing="12">
-			<!-- The connection -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,10,6,0">
-				<VBox Spacing="10">
+			<!-- What the page is for -->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,10,6,0">
+				<VBox Spacing="8">
 					<HBox Spacing="12">
 						<Label Text="Archipelago multiworld" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 						<ExperimentalBadge/>
 					</HBox>
-					<Label TextSize="13" Class="Muted" Wrap="true" Text="Debug builds only, and a work in progress. Connect to an Archipelago room as your slot: the log below shows what the server says. Make Seed then asks the room what is at each of your locations and makes your seed with those items, into the output folder of the main tab (another player's item shows as a rupee for now). Sending your checks and getting items in the game come in later steps."/>
-					<HBox Spacing="10">
-						<Label Text="Server" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="The room's address and port, as the room page shows it (archipelago.gg:38281 when left empty). Tries a secure connection first, then a plain one."/>
-						<TextInput Name="ap_server" Placeholder="archipelago.gg:38281" Slot.Fill="0.82"/>
-					</HBox>
-					<HBox Spacing="10">
-						<Label Text="Slot name" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="Your player name in the room (the name in your player settings file)."/>
-						<TextInput Name="ap_slot" Placeholder="your slot name" Slot.Fill="0.37"/>
-						<Label Text="Password" TextSize="14" Slot.Fill="0.13" Slot.VAlign="Center" Tooltip="The room's password, if it has one."/>
-						<TextInput Name="ap_password" Placeholder="(none)" Slot.Fill="0.32"/>
-					</HBox>
-					<HBox Spacing="10">
-						<Button Name="ap_connect" Text="Connect" Style="Primary" OnClicked="ap.connect" Slot.Fill="0.25"/>
-						<Button Name="ap_disconnect" Text="Disconnect" OnClicked="ap.disconnect" Slot.Fill="0.25"/>
-						<Label Name="ap_status" Text="Not connected" TextSize="14" Slot.Fill="0.5" Slot.VAlign="Center"/>
-					</HBox>
-					<HBox Spacing="10">
-						<Button Name="ap_make_seed" Text="Make Seed From Room" OnClicked="ap.make_seed" Slot.Fill="0.3" Tooltip="Connected only: makes the seed of your slot, with the items the room placed, into the main tab's output folder."/>
-						<Button Name="ap_check_game" Text="Check Running Game" OnClicked="ap.check_game" Slot.Fill="0.25" Tooltip="Looks for the game running in Longshot and reads one of its flags (reads only): whether items can reach it."/>
-						<Label Name="ap_counts" Text="Items received: 0   ·   Locations checked: 0" TextSize="13" Class="Muted" Slot.Fill="0.45" Slot.VAlign="Center"/>
-					</HBox>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Play your seed in a multiworld room with other games. Three steps: make your player file once, join the room, then play. Keep this window open while you play: it sends the room what you find and hands you the items other players find for you. Debug builds only, and a work in progress."/>
 				</VBox>
 			</Border>
-
-			<!-- The world data the apworld is made from -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<!-- Step 1: the player file -->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 				<VBox Spacing="10">
-					<Label Text="Archipelago files" TextSize="16" Class="Heading"/>
-					<Label TextSize="13" Class="Muted" Wrap="true" Text="Written into the archipelago folder next to the program, from the scanned game (it scans it first when needed). Player Settings: your settings file for the room, with your slot name and the window's current settings (each export is a new seed). World Data: every item and location of the game with the randomizer's logic, for building the Archipelago world."/>
+					<Label Text="1   Your player file" TextSize="16" Class="Heading"/>
 					<HBox Spacing="10">
-						<Button Name="ap_export_player" Text="Export Player Settings" Style="Primary" OnClicked="ap.export_player" Slot.Fill="0.3" Tooltip="Writes &lt;slot name&gt;.yaml: give it to the room's host for Archipelago's Players folder."/>
-						<Button Name="ap_export" Text="Export World Data" OnClicked="ap.export" Slot.Fill="0.3"/>
+						<Label Text="Slot name" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="Your player name in the room, at most 16 characters. The same name joins the room in step 2."/>
+						<TextInput Name="ap_slot" Placeholder="your player name" Slot.Fill="0.82"/>
+					</HBox>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="The player file holds your slot name and the main tab's current settings (each new file is a new seed). Hosting the room yourself: Install Into Archipelago puts this game's world and your file into the Archipelago on this computer; then generate the room. Joining someone else's room: send the host the two files Make Player File writes (your .yaml and goggles_of_truth.apworld)."/>
+					<HBox Spacing="10">
+						<Button Name="ap_export_player" Text="Make Player File" Style="Primary" OnClicked="ap.export_player" Slot.Fill="0.25" Tooltip="Writes &lt;slot name&gt;.yaml and goggles_of_truth.apworld into the archipelago folder next to this program."/>
+						<Button Name="ap_install" Text="Install Into Archipelago" OnClicked="ap.install" Slot.Fill="0.25" Tooltip="Puts goggles_of_truth.apworld into Archipelago's custom_worlds folder and your player file into its Players folder (makes the file first when there is none for this slot name)."/>
+						<Label Name="ap_install_status" Text="" TextSize="13" Class="Muted" Wrap="true" Slot.Fill="0.5" Slot.VAlign="Center"/>
 					</HBox>
 				</VBox>
 			</Border>
-
+			<!-- Step 2: join the room -->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="2   Join the room" TextSize="16" Class="Heading"/>
+					<HBox Spacing="10">
+						<Label Text="Server" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="The room's address and port, as the room page shows it. Pasting the room page's /connect line works too. archipelago.gg:38281 when left empty."/>
+						<TextInput Name="ap_server" Placeholder="archipelago.gg:38281 (paste the room's address)" Slot.Fill="0.47"/>
+						<Label Text="Password" TextSize="14" Slot.Fill="0.13" Slot.VAlign="Center" Tooltip="The room's password, if it has one. Not remembered."/>
+						<TextInput Name="ap_password" Placeholder="(none)" Slot.Fill="0.22"/>
+					</HBox>
+					<HBox Spacing="10">
+						<Button Name="ap_connect" Text="Join Room" Style="Primary" OnClicked="ap.connect" Slot.Fill="0.25" Tooltip="Joins the room as your slot. The first time, it also makes your seed from the room (a few seconds) into your game (the main tab's output folder: Longshot, Triforce, Fritchii or Lichii) and switches it on there; after that it uses that seed again."/>
+						<Button Name="ap_disconnect" Text="Leave Room" OnClicked="ap.disconnect" Slot.Fill="0.25"/>
+						<Label TextSize="13" Class="Muted" Wrap="true" Text="Your seed goes into the game chosen on the main tab (its output folder). The server and slot name are remembered for next time." Slot.Fill="0.5" Slot.VAlign="Center"/>
+					</HBox>
+				</VBox>
+			</Border>
+			<!-- Step 3: play -->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="3   Play" TextSize="16" Class="Heading"/>
+					<HBox Spacing="10">
+						<Label Name="ap_light_server" Text="● Server: not joined" TextSize="14" Slot.Fill="0.34" Slot.VAlign="Center"/>
+						<Label Name="ap_light_seed" Text="● Seed: join the room first" TextSize="14" Slot.Fill="0.33" Slot.VAlign="Center"/>
+						<Label Name="ap_light_game" Text="● Game: join the room first" TextSize="14" Slot.Fill="0.33" Slot.VAlign="Center"/>
+					</HBox>
+					<Label Name="ap_counts" Text="Items received: 0   ·   Locations checked: 0" TextSize="13" Class="Muted"/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Start the game with your seed and play. While this window is open and joined, what you find is sent to the room once the game saves, and items other players find for you arrive in the game. The in-game overlay shows the server log in its Archipelago window."/>
+					<HBox Spacing="10">
+						<Button Name="ap_install_seed" Text="Install Seed to Game" OnClicked="ap.install_seed" Slot.Fill="0.25" Tooltip="Copies your seed (made when you joined the room) into the game chosen on the main tab, and switches it on there with your other seeds switched off. For when you chose another game after joining."/>
+						<Label TextSize="13" Class="Muted" Wrap="true" Text="Triforce, Fritchii and Lichii: checks are sent from the saves as in Longshot; items from other players arrive only in Longshot for now." Slot.Fill="0.75" Slot.VAlign="Center"/>
+					</HBox>
+				</VBox>
+			</Border>
 			<!-- What the server says, and chat -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Server log" TextSize="16" Class="Heading"/>
 					<ListView Name="ap_log" Slot.Auto="true" MinHeight="300"/>
 					<HBox Spacing="10">
 						<TextInput Name="ap_say" Placeholder="Chat, or a server command such as !hint Hookshot" Slot.Fill="0.8"/>
-						<Button Name="ap_say_send" Text="Send" OnClicked="ap.say" Slot.Fill="0.2" Tooltip="Say it in the room (connected only)."/>
+						<Button Name="ap_say_send" Text="Send" OnClicked="ap.say" Slot.Fill="0.2" Tooltip="Say it in the room (joined only)."/>
+					</HBox>
+				</VBox>
+			</Border>
+			<!-- For the randomizer's developers -->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
+				<VBox Spacing="10">
+					<Label Text="Developer" TextSize="16" Class="Heading"/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Not needed to play. Export World Data writes every item and location of the scanned game, with the randomizer's logic, into the archipelago folder next to this program (scripts/build_apworld.c3 packs an .apworld from it)."/>
+					<HBox Spacing="10">
+						<Button Name="ap_export" Text="Export World Data" OnClicked="ap.export" Slot.Fill="0.3"/>
 					</HBox>
 				</VBox>
 			</Border>

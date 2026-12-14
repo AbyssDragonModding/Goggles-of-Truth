@@ -25,6 +25,7 @@ import goggles::logic::progressive;
 import goggles::core::progress;
 import goggles::core::bytes;
 import std::collections::list, std::collections::map, std::collections::set, std::math, std::sort;
+import goggles::archipelago::archipelago_item;
 
 // --------------------------------------------------------------------------------------------------------- faults
 
@@ -975,6 +976,10 @@ fn String World.item_name(&self, Allocator allocator, String key)
 	// the Bronze Scale and the Ladder are the generator's too (generator/bronze_scale, generator/ladder)
 	if (key == progressive::BRONZE_SCALE_KEY) return BRONZE_SCALE_NAME.copy(allocator);
 	if (key == logic::Item.LADDER.key()) return LADDER_NAME.copy(allocator);
+	// the Archipelago item standing in for another player's (archipelago/archipelago_item; Debug builds only)
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (key == archipelago_item::ITEM_KEY) return archipelago_item::ITEM_NAME.copy(allocator);
+	$endif
 	// a progressive item is the generator's too: which tier it gives depends on what the player owns
 	Chain* chain = self.chain_of_progressive_item(key);
 	if (chain) return chain.display_name.copy(allocator);
@@ -1053,6 +1058,10 @@ fn String World.actor_for(&self, Allocator allocator, String key, ActorContext c
 	if (key == progressive::BRONZE_SCALE_KEY) return progressive::BRONZE_SCALE_ACTOR.copy(allocator);
 	// the Ladder of Climbing Requires the Ladder: made by the generator too (generator/ladder)
 	if (key == logic::Item.LADDER.key()) return LADDER_ACTOR.copy(allocator);
+	// the Archipelago item: made by the generator too (archipelago/archipelago_item; Debug builds only)
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (key == archipelago_item::ITEM_KEY) return archipelago_item::ITEM_ACTOR.copy(allocator);
+	$endif
 	// a progressive item: its first tier's actor. Why: that is the model a gift shows and what a location that can't
 	// branch would give; the hand-overs that branch pick each tier's own actor (generator/patches)
 	Chain* chain = self.chain_of_progressive_item(key);

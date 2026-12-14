@@ -40,27 +40,39 @@ struct PageDefinition
 	String xml;
 }
 
-<* Every page of the window, in tab order. *>
-const PageDefinition[12] PAGE_DEFINITIONS = {
+<*
+ The Debug tab (pages/debug_tools.xml): a tab of its own tabs for the Debug-only pages, in builds that have one of them.
+*>
+const bool DEBUG_TOOLS_TAB = DEBUG_BUILD || ARCHIPELAGO_TAB;
+
+<*
+ Every page of the window, in tab order. A page that is a tab of a grouped tab (Randomizer, Debug) comes after the page
+ or file holding its marker: the Randomizer tab's markers are in main.xml, the Debug tab's in pages/debug_tools.xml.
+*>
+const PageDefinition[13] PAGE_DEFINITIONS = {
 	{ "general_settings", (String)$embed("pages/general_settings.xml") },
 	{ "world", (String)$embed("pages/world.xml") },
 	{ "items", (String)$embed("pages/items.xml") },
 	{ "dungeon_items", (String)$embed("pages/dungeon_items.xml") },
 	{ "starting_inventory", (String)$embed("pages/starting_inventory.xml") },
-	{ "quality_of_life", (String)$embed("pages/quality_of_life.xml") },
-	// why after quality_of_life: the cosmetics section's marker is inside quality_of_life.xml (one QOL/Cosmetics tab),
-	// so that page must be in place first
-	{ "cosmetics", (String)$embed("pages/cosmetics.xml") },
 	{ "exclusions", (String)$embed("pages/exclusions.xml") },
+	{ "quality_of_life", (String)$embed("pages/quality_of_life.xml") },
+	// why after quality_of_life: the cosmetics section's marker is inside quality_of_life.xml (one QOL & Cosmetics
+	// tab), so that page must be in place first
+	{ "cosmetics", (String)$embed("pages/cosmetics.xml") },
 	{ "checklist", (String)$embed("pages/checklist.xml") },
 	{ "mod_manager", (String)$embed("pages/mod_manager.xml") },
+	// release builds leave the Debug tab out, and with it the markers of the two pages after it
+	{ "debug_tools", DEBUG_TOOLS_TAB ? (String)$embed("pages/debug_tools.xml") : "" },
 	{ "test_seeds", DEBUG_BUILD ? (String)$embed("pages/test_seeds.xml") : "" },
-	{ "archipelago", ARCHIPELAGO_TAB ? (String)$embed("pages/archipelago.xml") : "" },
+	// a build without the tab has not even its marker's name (release builds hold no Archipelago text)
+	{ ARCHIPELAGO_TAB ? "archipelago" : "", ARCHIPELAGO_TAB ? (String)$embed("pages/archipelago.xml") : "" },
 };
 
 <*
  main.xml with every page file put in at its marker, in `allocator`. A page whose marker is missing is an error (the
- window would silently lose a tab otherwise).
+ window would silently lose a tab otherwise), unless the page is left out of this build (empty): a release build has
+ no Debug tab, so the markers of the Debug-only pages aren't there.
 *>
 fn DString? assemble_pages(alloc::Allocator allocator) @local
 {
@@ -72,12 +84,13 @@ fn DString? assemble_pages(alloc::Allocator allocator) @local
 		@pool()
 		{
 			String page_marker = string::tformat("<!--@@page %s@@-->", page.marker_name);
-			if (!window_text.str_view().contains(page_marker))
+			bool has_marker = window_text.str_view().contains(page_marker);
+			if (!has_marker && page.xml.len > 0)
 			{
 				window_text.free();
 				return PAGE_MARKER_MISSING~;
 			}
-			window_text.replace(page_marker, page.xml);
+			if (has_marker) window_text.replace(page_marker, page.xml);
 		};
 	}
 	return window_text;

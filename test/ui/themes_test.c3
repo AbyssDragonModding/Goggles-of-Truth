@@ -1,5 +1,6 @@
 // Tests for goggles::ui::themes (src/ui/themes.c3). Zig's themes.zig has no tests; these pin the theme table to the
-// Zig one (values, labels and looks, in order) and the lookup. `apply_theme` needs a Raven window and isn't run here.
+// Zig one (values, labels and looks, in order) and the lookup, without the Goggles of Truth theme, deprecated since
+// 0.9.0 (Raven Dark is the default instead, its label saying so). `apply_theme` needs a Raven window and isn't run here.
 module goggles::tests::ui::themes;
 import goggles::ui::themes, raven;
 
@@ -10,10 +11,10 @@ struct ExpectedTheme @local
 	Look look;
 }
 
-// Copied from the frozen Zig src/ui/themes.zig (0.8.9).
+// Copied from the frozen Zig src/ui/themes.zig (0.8.9), without its first theme ("goggles_of_truth", "Goggles of Truth
+// (default)", RAVEN_GLASS_DARK), and with Raven Dark marked as the default.
 const ExpectedTheme[*] ZIG_THEMES @local = {
-	{ "goggles_of_truth", "Goggles of Truth (default)", Look.RAVEN_GLASS_DARK },
-	{ "raven_dark", "Raven Dark", Look.RAVEN_DARK },
+	{ "raven_dark", "Raven Dark (default)", Look.RAVEN_DARK },
 	{ "raven_light", "Raven Light", Look.RAVEN_LIGHT },
 	{ "raven_glass_dark", "Raven Glass Dark", Look.RAVEN_GLASS_DARK },
 	{ "raven_glass_light", "Raven Glass Light", Look.RAVEN_GLASS_LIGHT },
@@ -40,12 +41,11 @@ fn void the_themes_are_the_zig_ones_in_the_same_order() @test
 		assert(theme.value == expected.value, "theme %d value", index);
 		assert(theme.label.str_view() == expected.label, "theme %d label", index);
 		assert(theme.look == expected.look, "theme %d look", index);
-		assert(theme.is_randomizer_theme == (index == 0), "theme %d randomizer", index);
 		// the picker's rows, index for index
 		assert(themes::THEME_LABELS[index].str_view() == expected.label);
 		assert(themes::THEME_VALUES[index] == expected.value);
 	}
-	assert(themes::DEFAULT_VALUE == "goggles_of_truth");
+	assert(themes::DEFAULT_VALUE == "raven_dark");
 	assert(themes::THEMES[0].value == themes::DEFAULT_VALUE);
 }
 
@@ -60,9 +60,11 @@ fn void a_theme_is_found_by_its_exact_value() @test
 	assert(@catch(themes::index_of_theme(" raven_dark")));
 	assert(@catch(themes::index_of_theme("")));
 	assert(@catch(themes::index_of_theme("raven")));
+	// the deprecated Goggles of Truth theme is the default one
+	assert(themes::index_of_theme("goggles_of_truth")!! == 0);
 }
 
-fn void the_code_colors_start_as_the_randomizer_themes() @test
+fn void the_code_colors_start_as_the_old_randomizer_themes() @test
 {
 	CodeColors colors = themes::code_colors();
 	assert(colors.heading.r == 0.961f && colors.heading.g == 0.800f && colors.heading.b == 0.380f && colors.heading.a == 1.0f);

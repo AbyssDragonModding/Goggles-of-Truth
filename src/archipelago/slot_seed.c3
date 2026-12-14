@@ -5,18 +5,19 @@
 //
 // What each shuffled location gets:
 //   - one of this player's own items: that item;
-//   - another player's item: a stand-in item of this game (FOREIGN_STAND_INS, the first the spot may hold), so the
-//     check is there to find; the real item goes to its owner when the check is reported (step 6);
+//   - another player's item: a stand-in item of this game (FOREIGN_STAND_INS, the first the spot may hold: the
+//     Archipelago item, archipelago/archipelago_item, which gives nothing here), so the check is there to find; the
+//     real item goes to its owner when the check is reported (step 6);
 //   - a spot the logic never reaches (slot_plan "unreachable", not in Archipelago): the plan's set-aside junk, in
 //     location order.
 // A refill (arrows, seeds, bombs...) where nothing checks for its container becomes REFILL_FALLBACK, as the
 // randomizer's own fill does (Filler.run).
 //
-// Known gaps: the stand-in looks like an ordinary rupee; a shop shelf given junk or a stand-in sells its normal goods.
+// Known gap: a shop shelf given junk or a stand-in sells its normal goods.
 //
 // Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
 module goggles::archipelago::slot_seed @feat(GOGGLES_ARCHIPELAGO);
-import goggles::archipelago::slot_plan, goggles::archipelago::world_data;
+import goggles::archipelago::slot_plan, goggles::archipelago::world_data, goggles::archipelago::archipelago_item;
 import goggles::logic::logic, goggles::game::world, goggles::generator::fill;
 import goggles::settings::settings, goggles::settings::table;
 import std::collections::list, std::collections::map;
@@ -31,8 +32,11 @@ struct Scout
 	bool own;
 }
 
-<* The items that stand in for another player's item, the first one a spot may hold (Plan.allowed). *>
-const String[] FOREIGN_STAND_INS = { "Rupee_Blue", "Rupee_Green", "Rupee_Red" };
+<*
+ The items that stand in for another player's item, the first one a spot may hold (Plan.allowed): the Archipelago
+ item (archipelago/archipelago_item), or a rupee where it can't go.
+*>
+const String[] FOREIGN_STAND_INS = { archipelago_item::ITEM_KEY, "Rupee_Blue", "Rupee_Green", "Rupee_Red" };
 
 <* The slot's seed, as the room's slot data gives it. *>
 struct SlotSeed

@@ -1,4 +1,5 @@
-// goggles::ui::wallpaper: the window's wallpaper (Zig src/ui/wallpaper.zig). A procedural night-sky gradient with soft
+// goggles::ui::wallpaper: the deprecated Goggles of Truth theme's wallpaper (Zig src/ui/wallpaper.zig); no window uses
+// it since 0.9.0 (src/ui/themes.c3). A procedural night-sky gradient with soft
 // glows, made at start-up (no image files shipped). The glass materials blur and refract it, which gives the frosted
 // look.
 //

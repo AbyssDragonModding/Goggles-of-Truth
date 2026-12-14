@@ -20,7 +20,7 @@
 module goggles::launcher_window;
 import raven;
 import goggles::launcher_flow, goggles::launcher_splash_model, goggles::launcher, goggles::version;
-import goggles::ui::themes, goggles::ui::wallpaper, goggles::formats::toml, goggles::core::fs;
+import goggles::ui::themes, goggles::formats::toml, goggles::core::fs;
 import goggles::platform::updater;
 import std::collections::list, std::core::string, std::thread, std::io;
 
@@ -316,7 +316,6 @@ fn char run_splash_launcher(String[] all_arguments)
 		return model_after(mailbox.messages.array_view()).exit_code;
 	}
 	defer raven::shutdown();
-	defer if (splash.wallpaper_texture.is_valid()) splash.wallpaper_texture.destroy();
 
 	SplashProgram program;
 	program.init(splash.widgets, &mailbox, mem);
@@ -383,8 +382,6 @@ struct SplashWindow
 {
 	Window window;
 	SplashWidgets widgets;
-	// INVALID_ID: none (Raven's own looks bring their own background)
-	Texture wallpaper_texture;
 }
 
 <*
@@ -394,14 +391,7 @@ struct SplashWindow
 fn SplashWindow? open_splash_window(LaunchOptions options, themes::Theme theme) => @pool()
 {
 	raven::init(Backend.VULKAN)!;
-	// the night sky behind the cards belongs to the randomizer's own theme; Raven's looks bring their own background
-	Texture wallpaper_texture = (Texture)raven::INVALID_ID;
-	if (theme.is_randomizer_theme)
-	{
-		char[] png = wallpaper::png(tmem, SPLASH_WIDTH, SPLASH_HEIGHT);
-		if (try texture = raven::texture_create((ZString)png.ptr, png.len)) wallpaper_texture = texture;
-	}
-	themes::apply_theme(theme, wallpaper_texture);
+	themes::apply_theme(theme);
 	// the content comes from the XML; the window is made here, as a splash screen (see the XML's comment)
 	Widget? root = raven::widget_create_from_xml((ZString)SPLASH_XML.ptr, SPLASH_XML.len);
 	if (catch failure = root)
@@ -427,7 +417,7 @@ fn SplashWindow? open_splash_window(LaunchOptions options, themes::Theme theme) 
 		raven::pixels_free(icon_pixels);
 	}
 	widgets.version_label.set_text(version_label_text(tmem, options.installed_version()).zstr_tcopy());
-	return { .window = window, .widgets = widgets, .wallpaper_texture = wallpaper_texture };
+	return { .window = window, .widgets = widgets };
 }
 
 // ----------------------------------------------------------------------------------------------------- main

@@ -1,4 +1,4 @@
-// The Cosmetics section of the window's QOL/Cosmetics tab (src/ui/pages/cosmetics.xml): how things look in the game,
+// The Cosmetics section of the window's QOL & Cosmetics tab (src/ui/pages/cosmetics.xml): how things look in the game,
 // never where items are. Zig: src/ui/CosmeticsTab.zig.
 //
 // Model, update, view (AGENTS.md's ELM pattern):
@@ -119,8 +119,7 @@ struct CosmeticsTab
 	ComboBox tunic_blend_mode_box;
 	<* the tunic preview under a hovered tunic swatch *>
 	TunicPreviewPopup preview_popup;
-	<* the window's tabs and the QOL/Cosmetics tab's page: the preview's textures load as soon as that tab is open *>
-	TabView tabs;
+	<* the QOL & Cosmetics tab's page: the preview's textures load as soon as that tab is open *>
 	Widget cosmetics_page;
 
 	// the model
@@ -158,7 +157,6 @@ fn void? CosmeticsTab.init(&self, alloc::Allocator allocator, Window window, Wid
 		};
 	}
 	self.tunic_blend_mode_box = (ComboBox)app::find(root, "cosmetic_tunic_blend_mode", COMBO_BOX)!;
-	self.tabs = (TabView)app::find(root, "tabs", TAB_VIEW)!;
 	self.cosmetics_page = root.find("qol_cosmetics_page");
 	if (!self.cosmetics_page.is_valid()) return app::fail("the window has no qol_cosmetics_page")~;
 	if (catch self.preview_popup.init(allocator, window))
@@ -312,13 +310,13 @@ fn void update(App* app, CosmeticsMessage message)
 }
 
 <*
- Starts loading the tunic previews' textures (in the background, about half a second) once the QOL/Cosmetics tab is
+ Starts loading the tunic previews' textures (in the background, about half a second) once the QOL & Cosmetics tab is
  open, so the first preview shows its picture at once rather than "Loading". Nothing happens when they are loaded
  (or loading) already for this game.
 *>
 fn void CosmeticsTab.load_preview_textures_when_tab_opens(&self, App* app)
 {
-	if (self.tabs.get_active() != self.tabs.find_tab(self.cosmetics_page)) return;
+	if (!app.main_tabs.shows(self.cosmetics_page)) return;
 	self.preview_popup.ensure_loading(app.game_path);
 }
 

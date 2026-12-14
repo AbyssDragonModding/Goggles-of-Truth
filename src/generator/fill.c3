@@ -20,6 +20,7 @@ import goggles::settings::randomize;
 import goggles::generator::gamedata;
 import goggles::core::hash, goggles::core::rng, goggles::core::progress, goggles::core::seedinfo;
 import std::collections::list, std::collections::map, std::sort;
+import goggles::archipelago::archipelago_item;
 
 <*
  The items could not be placed this time (another attempt may work); the Progress has the reason. Zig:
@@ -1354,8 +1355,20 @@ fn ItemId Plan.take_exact_tier_for_ground_or_fixed_spot(&self, String requested_
 fn ItemId Plan.take_item_from_outside_the_pool(&self, String item_key)
 {
 	// an item no check holds isn't in the item list yet: added when the game has its item actor ("Item_<key>")
-	ItemId outside_item;
-	if (try known = self.world.items.lookup(item_key))
+	ItemId outside_item = NO_ITEM;
+	// the Archipelago item, by key or name: made by the generator, not in the game (archipelago/archipelago_item;
+	// Debug builds only)
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (item_key == archipelago_item::ITEM_KEY || item_key == archipelago_item::ITEM_NAME)
+		{
+			outside_item = self.world.items.intern(archipelago_item::ITEM_KEY);
+		}
+	$endif
+	if (outside_item != NO_ITEM)
+	{
+		// found above
+	}
+	else if (try known = self.world.items.lookup(item_key))
 	{
 		outside_item = known;
 	}

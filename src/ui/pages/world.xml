@@ -9,7 +9,7 @@
 			<Label Text="" Slot.Fill="1"/>
 			<Button Text="  Randomize This Tab  " OnClicked="rando.randomize.tab.World" Slot.Auto="true" Tooltip="Random values for every setting on this tab (Stable and In Testing options only; Logic Rules stays as it is)."/>
 		</HBox>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Logic" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -27,7 +27,7 @@
 				</HBox>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Hints" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -45,7 +45,7 @@
 				</HBox>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Open Areas" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -75,7 +75,7 @@
 				</UniformGrid>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Starting Age" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -88,7 +88,7 @@
 				</HBox>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Rainbow Bridge" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -115,7 +115,7 @@
 				</UniformGrid>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Story Skips" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -137,7 +137,7 @@
 				</UniformGrid>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Hardcore" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -162,7 +162,7 @@
 						<StableBadge Name="badge_hardcore_shield_blocks_half_damage" LabelName="badgelab_hardcore_shield_blocks_half_damage"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_hardcore_delete_save_on_death" Style="Switch" Text="Death resets  the Save" OnChanged="set.hardcore_delete_save_on_death" Slot.Fill="1" Tooltip="When Link dies the run is over: the game goes back to the title screen and every save of the seed,&#10;autosaves and your own, is put back to the start of the run (its first save, with the starting items).&#10;A fairy in a bottle does NOT revive Link with this on.&#10;Longshot and Triforce: the in-game overlay handles the saves, so install it (Install to game) before you start.&#10;An emulator (like Fritchii): this window handles them, so keep it open while you play."/>
+						<Checkbox Name="set_hardcore_delete_save_on_death" Style="Switch" Text="Death Resets the Save" OnChanged="set.hardcore_delete_save_on_death" Slot.Fill="1" Tooltip="When Link dies the run is over: the game goes back to the title screen and every save of the seed,&#10;autosaves and your own, is put back to the start of the run (its first save, with the starting items).&#10;A fairy in a bottle does NOT revive Link with this on.&#10;Longshot and Triforce: the in-game overlay handles the saves, so install it (Install to game) before you start.&#10;An emulator (like Fritchii): this window handles them, so keep it open while you play."/>
 						<StableBadge Name="badge_hardcore_delete_save_on_death" LabelName="badgelab_hardcore_delete_save_on_death"/>
 					</HBox>
 					<HBox Spacing="12">
@@ -176,7 +176,7 @@
 				</UniformGrid>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Enemies" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>

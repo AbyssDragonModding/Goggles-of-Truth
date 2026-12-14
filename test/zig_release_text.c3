@@ -2,7 +2,8 @@
 // and the made-up next one its update simulation offers (0.8.10). Since 0.9.0 the C3 program is a newer release, so
 // tests compare such text with this release's numbers in their place; everything else stays the Zig program's.
 // Settings added since then are not in the Zig program's recordings either: those tests use the settings it had
-// (zig_specs) and leave the new ones' lines out (without_new_setting_lines).
+// (zig_specs) and leave the new ones' lines out (without_new_setting_lines). Settings renamed since then (their label
+// only: what they do is the same) are given back their Zig names there too.
 module goggles::tests::zig_release_text;
 import goggles::version, goggles::platform::updater, goggles::settings::table, goggles::settings::settings;
 import goggles::logic::logic;
@@ -49,21 +50,43 @@ fn bool is_item_new_since_zig(usz item) => item >= ZIG_ITEM_COUNT && item < logi
 <* Item id `item` as the Zig reference numbered it: the world's own items come after the logic's, one place earlier there. *>
 fn usz zig_item_id(usz item) => item >= logic::ITEM_COUNT ? item - (logic::ITEM_COUNT - ZIG_ITEM_COUNT) : item;
 
-<* The setting table as the Zig reference had it: table::SPECS without the settings added since, in its order. In
-   scratch memory. *>
+<* A setting whose label changed since the Zig reference: the label now, and the Zig reference's. *>
+struct RenamedLabel
+{
+	String label;
+	String zig_label;
+}
+
+<* The labels changed since the Zig reference (0.9.0: Hardcore's Death Erases the Save, named by the user). *>
+const RenamedLabel[] LABELS_RENAMED_SINCE_ZIG = {
+	{ "Death Resets the Save", "Death Erases the Save" },
+};
+
+<* `label` as the Zig reference named it. *>
+fn String zig_label(String label)
+{
+	foreach (renamed : LABELS_RENAMED_SINCE_ZIG) if (renamed.label == label) return renamed.zig_label;
+	return label;
+}
+
+<* The setting table as the Zig reference had it: table::SPECS without the settings added since, in its order, with
+   the Zig reference's labels. In scratch memory. *>
 fn SettingSpec[] zig_specs()
 {
 	List{SettingSpec} specs;
 	specs.init(tmem);
 	foreach (spec : table::SPECS)
 	{
-		if (!is_new_since_zig(spec.key)) specs.push(spec);
+		if (is_new_since_zig(spec.key)) continue;
+		SettingSpec zig_spec = spec;
+		zig_spec.label = zig_label(spec.label);
+		specs.push(zig_spec);
 	}
 	return specs.array_view();
 }
 
-<* `text` without its lines that name a setting added since the Zig reference (its key or its label). In scratch
-   memory. *>
+<* `text` without its lines that name a setting added since the Zig reference (its key or its label), and with the
+   Zig reference's labels for the settings renamed since. In scratch memory. *>
 fn String without_new_setting_lines(String text)
 {
 	DString kept = dstring::temp();
@@ -78,6 +101,27 @@ fn String without_new_setting_lines(String text)
 		if (!names_new_setting) kept.appendf("%s\n", line);
 	}
 	// every piece got a line break, the last one too ("a\nb" and "a\nb\n" split into 2 and 3 pieces): take it off
+	foreach (renamed : LABELS_RENAMED_SINCE_ZIG) kept.replace(renamed.label, renamed.zig_label);
 	String result = kept.str_view();
 	return result.len == 0 ? result : result[:result.len - 1];
+}
+
+<* user_settings.toml's theme comment as the Zig reference wrote it, and as it is written since 0.9.0. *>
+const String ZIG_THEME_COMMENT @local = "# The window's theme, chosen on the General Settings tab: \"goggles_of_truth\" or one of Raven's looks (\"raven_dark\",\n"
+	"# \"raven_light\", \"raven_glass_dark\", \"windows_light\", \"macos_dark\", \"gnome_light\", \"native_dark\"...). Default: \"goggles_of_truth\"\n";
+const String THEME_COMMENT @local = "# The window's theme, chosen on the General Settings tab: one of Raven's looks (\"raven_dark\",\n"
+	"# \"raven_light\", \"raven_glass_dark\", \"windows_light\", \"macos_dark\", \"gnome_light\", \"native_dark\"...). Default: \"raven_dark\"\n";
+
+<*
+ A user_settings.toml text with the Zig reference's default theme: the Goggles of Truth theme was the default up to
+ 0.8.9, Raven Dark since. Its theme comment becomes Zig's, and the theme Raven Dark becomes "goggles_of_truth" when it
+ is there because it is the default (`theme_was_chosen` false: the file loaded named no Raven Dark of its own). In
+ scratch memory.
+*>
+fn String with_zig_default_theme(String text, bool theme_was_chosen)
+{
+	DString zig_text = dstring::temp(text);
+	zig_text.replace(THEME_COMMENT, ZIG_THEME_COMMENT);
+	if (!theme_was_chosen) zig_text.replace("\ntheme = \"raven_dark\"\n", "\ntheme = \"goggles_of_truth\"\n");
+	return zig_text.str_view();
 }

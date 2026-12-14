@@ -37,6 +37,17 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 - **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
   Seeds come out the same.
+- **A cleaner window with fewer tabs.** World, Items, Dungeon Items, Starting Inventory and Exclusions are now tabs
+  inside one Randomizer tab, so every tab fits the window again, and hang right under it as rounded tabs of their
+  own. QOL/Cosmetics is now called QOL & Cosmetics.
+  The window has its own title bar now, with Open Folder, Launch Game and Generate Mod joined into one rounded
+  button in it, and the randomizer's version in its title. The Theme picker moved from the top of the window to a new Window card on the General
+  Settings tab. The cards have a thin outline in every theme, and the presets, settings string and log at the
+  bottom take less room. Your settings are kept.
+- **Raven Dark is now the default theme, and the Goggles of Truth theme is gone.** If you used the Goggles of Truth
+  theme, the window opens in Raven Dark. You can pick another theme on the General Settings tab.
+- **The Hardcore switch Death Erases the Save is now called Death Resets the Save.** It works the same way: your
+  saves go back to the start of the run.
 
 ### Fixed
 - **Damaged mod archives no longer crash the Mod Manager.** Installing a broken or unsafe .zip mod now just shows

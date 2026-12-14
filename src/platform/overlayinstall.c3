@@ -125,6 +125,12 @@ const String CONFIG_FILE_NAME = "overlay_config.toml";
 const String SETTINGS_FILE_NAME = "overlay_settings.toml";
 <* Each check's area and placed objects from the last game scan (written by the window, read by the overlay). *>
 const String LOCATIONS_FILE_NAME = "checklist_locations.tsv";
+<*
+ The Archipelago server log of a multiworld seed, in the seed's folder: its last lines, written by the window's
+ Archipelago tab (Debug builds) while it is joined to the room, and shown by the overlay's Archipelago window. A seed
+ without it shows no such window.
+*>
+const String ARCHIPELAGO_LOG_FILE_NAME = "archipelago_log.txt";
 <* The Vulkan layer's name (the same in goggles_overlay_layer.json and the loader). *>
 const String LAYER_NAME = "VK_LAYER_GOGGLES_overlay";
 <* Text only our winmm.dll holds: tells it apart from another mod's winmm.dll, which is never replaced. *>

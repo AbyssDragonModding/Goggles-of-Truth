@@ -2,6 +2,7 @@
 // location's item, and the generator makes the seed with exactly those. Debug builds only (GOGGLES_ARCHIPELAGO).
 module goggles::tests::archipelago::slot_seed_test @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::slot_seed, goggles::archipelago::slot_plan, goggles::archipelago::world_data;
+import goggles::archipelago::archipelago_item, goggles::archipelago::item_model;
 import goggles::game::world, goggles::generator::fill, goggles::generator::generator;
 import goggles::settings::settings, goggles::settings::table, goggles::logic::logic;
 import goggles::core::fs, goggles::core::progress, goggles::platform::env;
@@ -155,6 +156,19 @@ fn void a_slot_seed_holds_the_rooms_items() @test
 		assert(matched == (usz)plan.shuffled.len(), "%d of %d placements", matched, plan.shuffled.len());
 		String settings_txt = (String)fs::read_all(tmem, fs::join(tmem, made.mod_root, "settings.txt"))!!;
 		assert(settings_txt.contains("Test placements: Archipelago slot (test)"), "%s", settings_txt);
+		// other players' items lie there as the Archipelago item: its model, textures and actor are in the seed
+		usz archipelago_items = 0;
+		foreach (placed : made.placement) if (placed.item == archipelago_item::ITEM_KEY) archipelago_items++;
+		assert(archipelago_items > 0 && archipelago_items <= placements.stand_ins, "%d Archipelago items, %d stand-ins",
+			archipelago_items, placements.stand_ins);
+		String romfs = fs::join(tmem, made.mod_root, "romfs");
+		assert(fs::exists(fs::join(tmem, romfs, "Model/Item_Archipelago.Item_Ocarina_Time.bfres.zs")));
+		assert(fs::exists(fs::join(tmem, romfs, "Pack/Actor/Item_Archipelago.pack.zs")));
+		foreach (map : item_model::TEXTURE_MAPS)
+		{
+			String texture = string::tformat("Tex/Mt_Item_APMultiworld_%s.bntx.zs", map.name);
+			assert(fs::exists(fs::join(tmem, romfs, texture)), "%s missing", texture);
+		}
 	};
 }
 

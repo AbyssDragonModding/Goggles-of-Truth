@@ -6,7 +6,7 @@ module goggles::tests::ui::app;
 import goggles::ui::app, goggles::ui::ui_script, goggles::tests::ui::app_zig_values;
 import goggles::core::fs, goggles::core::error_context, goggles::game::gamecheck;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::startinventory;
-import goggles::settings::randomize, goggles::platform::saves;
+import goggles::settings::randomize, goggles::platform::saves, goggles::version;
 import std::io, raven;
 
 // ------------------------------------------------------------------------------------- against the Zig values
@@ -215,10 +215,11 @@ fn void failure_log_line_takes_the_first_line_or_the_error() @test => @pool()
 	assert(app::failure_log_line(tmem, context, "") == "ERROR: Seed generation (GenerationFailed)");
 }
 
-fn void subtitle_names_the_release() @test => @pool()
+fn void window_title_names_the_release_and_a_debug_build() @test => @pool()
 {
-	String subtitle = app::subtitle_text(tmem);
-	assert(subtitle.starts_with("Switch 2 remake edition  \u00B7  v") && subtitle.ends_with("  \u00B7  your game, your mod"));
+	String release_title = string::tformat("Goggles of Truth Randomizer  \u00B7  v%s", version::RELEASE_VERSION);
+	assert(app::window_title_text(tmem, false) == release_title);
+	assert(app::window_title_text(tmem, true) == string::tformat("%s  \u00B7  Debug Build", release_title));
 }
 
 fn void unused_name_keeps_an_unknown_folder_name() @test => @pool()

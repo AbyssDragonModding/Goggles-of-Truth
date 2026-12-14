@@ -41,6 +41,7 @@ import goggles::core::testplan, goggles::core::fs, goggles::core::progress, gogg
 import goggles::game::world, goggles::logic::logic;
 import goggles::platform::overlay_settings;
 import std::collections::list, std::collections::set, std::core::dstring, std::sort, std::math;
+import goggles::archipelago::archipelago_item;
 
 <* No item has that key or name (Zig: findItem's null). *>
 excuse NO_SUCH_ITEM;
@@ -804,6 +805,13 @@ fn ItemId? find_item(Allocator allocator, World* game_world, String name)
 		if (equal_ignoring_case(game_world.items.name(id), name)) return id;
 		if (equal_ignoring_case(game_world.item_name_by_id(allocator, id), name)) return id;
 	}
+	// the Archipelago item: made by the generator, not in the game (archipelago/archipelago_item; Debug builds only)
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (equal_ignoring_case(name, archipelago_item::ITEM_KEY) || equal_ignoring_case(name, archipelago_item::ITEM_NAME))
+		{
+			return game_world.items.intern(archipelago_item::ITEM_KEY);
+		}
+	$endif
 	String actor = string::format(allocator, "Item_%s", name);
 	if (game_world.actor_exists(actor)) return game_world.items.intern(name);
 	return NO_SUCH_ITEM~;

@@ -217,7 +217,7 @@ struct SectionMarker @local
 <* The page markers a page itself holds: a section in its own file, which the window's layout puts in there (its page
    list names the page before its section). *>
 const SectionMarker[1] SECTION_MARKERS @local = {
-	// the QOL/Cosmetics tab: the Cosmetics section after the Quality of Life cards
+	// the QOL & Cosmetics tab: the Cosmetics section after the Quality of Life cards
 	{ "quality_of_life.xml", "<!--@@page cosmetics@@-->" },
 };
 

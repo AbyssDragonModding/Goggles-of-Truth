@@ -57,7 +57,10 @@ fn void the_theme_comes_from_user_settings_as_in_zig() @test
 	foreach (zig_case : launcher_window_zig_values::THEME_CASES)
 	{
 		usz index = launcher_window::theme_index_from_settings_text(zig_case.text);
-		if (index != zig_case.index) unreachable("theme of %s: Zig %d, C3 %d", zig_case.text, zig_case.index, index);
+		// Zig's theme 0 was the Goggles of Truth theme, the default, deprecated since 0.9.0: Raven Dark (Zig's 1) is
+		// the default and the first theme now, so every other theme is one place earlier
+		usz expected = zig_case.index == 0 ? 0 : zig_case.index - 1;
+		if (index != expected) unreachable("theme of %s: Zig %d (now %d), C3 %d", zig_case.text, zig_case.index, expected, index);
 	}
 }
 

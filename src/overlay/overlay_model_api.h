@@ -109,6 +109,11 @@ GogglesOverlayText goggles_overlay_notice_text(void);
 bool goggles_overlay_has_checklist(void);
 bool goggles_overlay_track_save(void);
 
+// The seed's Archipelago server log (archipelago_log.txt in its folder, written by the window's Archipelago tab while
+// it is joined to the room), oldest line first; no lines when the seed has none.
+size_t goggles_overlay_archipelago_line_count(void);
+GogglesOverlayText goggles_overlay_archipelago_line(size_t line_index);
+
 size_t goggles_overlay_area_count(void);
 void goggles_overlay_area(size_t area_index, GogglesOverlayArea* out);
 size_t goggles_overlay_check_count(void);

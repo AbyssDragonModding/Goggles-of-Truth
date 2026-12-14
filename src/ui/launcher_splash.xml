@@ -9,7 +9,7 @@
     splash_progress  the download (0..1), full once installed
     splash_detail    a second line: the bytes downloaded, or what went wrong
     splash_version   the installed version
-  Look: the randomizer's own theme (src/ui/themes.zig), glass card over the generated night sky.
+  Look: the theme chosen in the window (src/ui/themes.c3; Raven Dark by default).
 
   The root is the splash screen's content, not a <Window>: src/launcher_window.zig makes the window itself (480 x 230)
   with Raven's splash-screen flag (no frame, centred, above the other windows, out of the task bar), which a <Window>

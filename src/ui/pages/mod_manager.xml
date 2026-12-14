@@ -14,7 +14,7 @@
 -->
 <ScrollBox Name="mm_page" Orientation="Vertical" Slot.Title="Mod Manager">
 <VBox Spacing="12">
-	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,10,6,0">
+	<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,10,6,0">
 		<VBox Spacing="10">
 			<HBox Spacing="12">
 				<Label Text="Installed Mods" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -38,7 +38,7 @@
 			</HBox>
 		</VBox>
 	</Border>
-	<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+	<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
 		<VBox Spacing="10">
 			<HBox Spacing="12">
 				<Label Text="Shared Files" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>

@@ -105,13 +105,29 @@ fn String fresh_test_folder(String name) @local
 	return root;
 }
 
+<*
+ Whether `toml_text` (a user_settings.toml) chooses Raven Dark itself: its [app] theme is "raven_dark". Since 0.9.0
+ that is also the default, which the Zig reference wrote as "goggles_of_truth" (zig_release_text::with_zig_default_theme).
+*>
+fn bool chooses_raven_dark(String toml_text) @local
+{
+	toml::Document? document = toml::parse(tmem, toml_text);
+	if (catch document) return false;
+	toml::Table*? app_table = document.table("app");
+	if (catch app_table) return false;
+	toml::Value? theme = app_table.get("theme");
+	if (catch theme) return false;
+	return theme.kind == STRING && theme.string == "raven_dark";
+}
+
 fn void varied_files_load_and_write_like_zig() @test => @pool()
 {
 	String root = fresh_test_folder("load");
 	defer (void)fs::delete_tree(root);
 	Settings defaults = settings::defaults();
 	// the Zig file, without the settings added since (zig_release_text)
-	assert(zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &defaults, {}, usersettings::DEFAULT_APP)) == usersettings_zig_values::DEFAULT_FILE);
+	assert(zig_release_text::with_zig_default_theme(zig_release_text::without_new_setting_lines(usersettings::dumps(tmem,
+		&defaults, {}, usersettings::DEFAULT_APP)), false) == usersettings_zig_values::DEFAULT_FILE);
 
 	foreach (usz index, zig_case : usersettings_zig_values::LOAD_CASES)
 	{
@@ -139,7 +155,8 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 		assert(messages == expected_messages, "case %d (%s) messages:\n%s", index, zig_case.name, messages);
 		String written = usersettings::dumps(tmem, &loaded.settings, loaded.paths, loaded.app);
 		// compared without the settings added since the Zig reference (zig_release_text)
-		String written_as_zig = zig_release_text::without_new_setting_lines(written);
+		String written_as_zig = zig_release_text::with_zig_default_theme(zig_release_text::without_new_setting_lines(written),
+			zig_case.has_toml && chooses_raven_dark(zig_case.toml));
 		assert(written_as_zig.len == zig_case.written_length && fnv1a(written_as_zig) == zig_case.written_hash,
 			"case %d (%s) written:\n%s", index, zig_case.name, written);
 
@@ -176,7 +193,9 @@ fn void each_preset_writes_like_zig() @test => @pool()
 		app.bottom_frame_collapsed = true;
 		app.cosmetics.choose_color(HEARTS, { .red = 1, .green = 2, .blue = 3 });
 		Paths paths = { .game = "g", .output = "o", .longshot = "l", .emulator = "e", .emulator_game = "eg" };
-		String written = zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &with_preset, paths, app));
+		// the theme is chosen: Raven Dark, as the Zig reference wrote it too
+		String written = zig_release_text::with_zig_default_theme(
+			zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &with_preset, paths, app)), true);
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"preset %s written:\n%s", zig_case.name, written);
 	}
@@ -194,7 +213,8 @@ fn void overrides_on_a_preset_apply_like_zig() @test => @pool()
 			&warnings, "plan: ");
 		String joined = joined_lines(warnings.array_view(), "\x01");
 		assert(joined == zig_case.warnings, "override %d warnings:\n%s", index, joined);
-		String written = zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP));
+		String written = zig_release_text::with_zig_default_theme(
+			zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP)), false);
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"override %d written:\n%s", index, written);
 	}

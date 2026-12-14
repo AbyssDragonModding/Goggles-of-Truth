@@ -190,6 +190,13 @@ fn void area_of(OverlayModel* model, usz area_index, Area* out)
 	};
 }
 
+<* An Archipelago log line (goggles_overlay_archipelago_line), "" past the end. *>
+fn Text archipelago_line_of(OverlayModel* model, usz line_index)
+{
+	if (line_index >= model.archipelago_lines.len) return text_of("");
+	return text_of(model.archipelago_lines[line_index]);
+}
+
 <* goggles_overlay_check_count *>
 fn usz check_count_of(OverlayModel* model) => model.has_checklist ? model.checklist.checks.len : 0;
 
@@ -424,6 +431,18 @@ fn void goggles_overlay_area(usz area_index, Area* out) @export("goggles_overlay
 {
 	allow_scratch_memory_on_this_thread();
 	area_of(&model, area_index, out);
+}
+
+fn usz goggles_overlay_archipelago_line_count() @export("goggles_overlay_archipelago_line_count")
+{
+	allow_scratch_memory_on_this_thread();
+	return model.archipelago_lines.len;
+}
+
+fn Text goggles_overlay_archipelago_line(usz line_index) @export("goggles_overlay_archipelago_line")
+{
+	allow_scratch_memory_on_this_thread();
+	return archipelago_line_of(&model, line_index);
 }
 
 fn usz goggles_overlay_check_count() @export("goggles_overlay_check_count")
