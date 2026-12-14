@@ -14,6 +14,7 @@ import goggles::generator::teststart, goggles::generator::patchset, goggles::gen
 import goggles::formats::evfl, goggles::formats::byml;
 import goggles::core::testplan, goggles::core::progress, goggles::core::fs;
 import goggles::game::world, goggles::logic::logic;
+import goggles::tests::zig_release_text;
 import std::io, std::os::env;
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
@@ -190,6 +191,8 @@ fn void run_scenarios(World* game_world, DString* out, String catalog_folder) @l
 	foreach (path : written)
 	{
 		char[] text = fs::read_all(a, path)!!;
+		// the item added since Zig (the Ladder) isn't in its list
+		if (fs::basename(path) == "items.txt") text = ((String)text).treplace("\nLadder    Ladder\n", "\n");
 		usz lines = 0;
 		foreach (c : text) if (c == '\n') lines++;
 		out.appendf("CATALOG %s %d %d %x\n", fs::basename(path), text.len, lines, fnv1a(text));
@@ -336,6 +339,10 @@ fn void run_scenarios(World* game_world, DString* out, String catalog_folder) @l
 		long id2 = -1;
 		if (try second) id2 = second;
 		if (catch teststart::find_item(a, game_world, key)) id1 = -1;
+		// the items added since Zig (the Ladder) aren't in its list, and the world's items come one place earlier there
+		if (zig_release_text::is_item_new_since_zig((usz)n)) continue;
+		if (id1 >= 0) id1 = (long)zig_release_text::zig_item_id((usz)id1);
+		if (id2 >= 0) id2 = (long)zig_release_text::zig_item_id((usz)id2);
 		out.appendf("FIND %s %d %d\n", key, id1, id2);
 	}
 

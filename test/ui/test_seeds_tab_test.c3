@@ -10,6 +10,7 @@ import goggles::ui::test_seeds_tab, goggles::ui::search_picker, goggles::tests::
 import goggles::core::testplan, goggles::core::fs, goggles::core::seedinfo;
 import goggles::generator::teststart, goggles::generator::testseed, goggles::generator::generator;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::cosmetics;
+import goggles::tests::zig_release_text;
 import std::io;
 
 <* The frozen Zig reference's example plans; the plan part is skipped when they are missing. *>
@@ -110,8 +111,10 @@ fn void append_form_dump(DString* out) @local
 	{
 		if (spec.kind == LIST) continue;
 		assert(setting_keys[row] == spec.key.name());
-		out.appendf("G %s | %s\n", setting_labels[row], setting_keys[row]);
 		row++;
+		// a setting added since the Zig reference has no lines in its dump (zig_release_text)
+		if (zig_release_text::is_new_since_zig(spec.key)) continue;
+		out.appendf("G %s | %s\n", setting_labels[row - 1], setting_keys[row - 1]);
 		ZString[] value_labels;
 		String[] values;
 		test_seeds_tab::setting_value_rows(tmem, spec, &value_labels, &values);

@@ -639,9 +639,25 @@ fn Picture? decode_level_zero(Allocator allocator, char[] data)
 *>
 fn char[]? recolor_tunic_texture(Allocator allocator, char[] original, TunicTexture* tunic, ChosenPartColors chosen_colors, TunicBlendMode blend_mode)
 {
-	Texture texture = bntx::texture_at(original, 0)!;
 	Picture picture = decode_level_zero(allocator, original)!;
 	recolor_picture(picture, tunic, chosen_colors, blend_mode);
+	char[] rebuilt = rebuilt_with_picture(allocator, original, picture)!;
+	if (tunic.has_copy)
+	{
+		// the copy's texture is named like its file (the same length: nothing else moves)
+		if (rename_in_place(rebuilt, tunic.copy.game_texture_name, tunic.copy.copy_texture_name) == 0) return bytes::INVALID_DATA~;
+	}
+	return rebuilt;
+}
+
+<*
+ The single-texture BNTX file `original` with `picture` as its image: every mip level made again from it (each half
+ the one before), as BC1 sRGB (BC3 when the picture has alpha). Everything, the result included, is allocated with
+ `allocator` (an arena). Also bronze_scale's. Fails with bytes::INVALID_DATA.
+*>
+fn char[]? rebuilt_with_picture(Allocator allocator, char[] original, Picture picture)
+{
+	Texture texture = bntx::texture_at(original, 0)!;
 	char[][] level_images = alloc::alloc_array(allocator, char[], texture.mip_count);
 	foreach (level, &level_image : level_images)
 	{
@@ -649,13 +665,7 @@ fn char[]? recolor_tunic_texture(Allocator allocator, char[] original, TunicText
 		*level_image = encode_level(allocator, picture);
 	}
 	uint new_format = picture.has_alpha ? bntx::FORMAT_BC3_SRGB : bntx::FORMAT_BC1_SRGB;
-	char[] rebuilt = bntx::rebuild_with_image(allocator, original, new_format, level_images)!;
-	if (tunic.has_copy)
-	{
-		// the copy's texture is named like its file (the same length: nothing else moves)
-		if (rename_in_place(rebuilt, tunic.copy.game_texture_name, tunic.copy.copy_texture_name) == 0) return bytes::INVALID_DATA~;
-	}
-	return rebuilt;
+	return bntx::rebuild_with_image(allocator, original, new_format, level_images);
 }
 
 <* Where `needle` first starts in `haystack` at or after `from`, or NOT_FOUND. Zig: std.mem.indexOfPos. *>

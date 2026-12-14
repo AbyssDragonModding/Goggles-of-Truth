@@ -251,6 +251,17 @@ fn double PickupCloner.shelf_measured_lift(&self, String actor)
 <* The actor whose model `actor` shows: a walk-over copy's source, a clone's item (or borrowed model). Zig: modelActorOf. *>
 fn String PickupCloner.model_actor_of(&self, String actor)
 {
+	String model_actor = self.item_actor_of(actor);
+	// a progressive item's stand-in (progressive_pickups) shows the model its key item borrows (the first
+	// tier's): it rests and is boxed like that item. Only these: the key rings' pickups keep resting as they
+	// were tested in-game
+	if (try shown = self.shown_models.get(model_actor)) return shown;
+	return model_actor;
+}
+
+<* The item `actor` is a pickup of: a walk-over copy's source, a clone's item (or borrowed model); `actor` itself otherwise. *>
+fn String PickupCloner.item_actor_of(&self, String actor) @private
+{
 	String model_actor = actor;
 	foreach (row : self.auto_rows)
 	{
@@ -260,10 +271,6 @@ fn String PickupCloner.model_actor_of(&self, String actor)
 	{
 		if (row.clone == model_actor) model_actor = self.model_src.get(row.clone) ?? row.src;
 	}
-	// a progressive item's stand-in (progressive_pickups) shows the model its key item borrows (the first
-	// tier's): it rests and is boxed like that item. Only these: the key rings' pickups keep resting as they
-	// were tested in-game
-	if (try shown = self.shown_models.get(model_actor)) return shown;
 	return model_actor;
 }
 
@@ -273,7 +280,11 @@ fn String PickupCloner.model_actor_of(&self, String actor)
 *>
 fn void PickupCloner.rest_like(&self, String item, String old_actor)
 {
-	self.shown_models.set(self.keep_text(item), self.keep_text(old_actor));
+	// an item that itself rests like another (the Bronze Scale, like the Silver Scale) passes that one on
+	String shown = self.shown_models.get(old_actor) ?? old_actor;
+	self.shown_models.set(self.keep_text(item), self.keep_text(shown));
+	// and its own extra height (lift_more) along with it
+	if (try lift = self.extra_lifts.get(old_actor)) self.extra_lifts.set(self.keep_text(item), lift);
 }
 
 <*
@@ -326,6 +337,8 @@ fn double PickupCloner.shop_shelf_turn(&self, String shelf_actor)
 <* The measured correction for `actor`'s model (0 when there is none). Zig: measuredExtraLift. *>
 fn double PickupCloner.measured_extra_lift(&self, String actor)
 {
+	// a key item's own extra height (lift_more) comes first: the table is per shown model
+	if (try lift = self.extra_lifts.get(self.item_actor_of(actor))) return lift;
 	String model_actor = self.model_actor_of(actor);
 	foreach (entry : MEASURED_EXTRA_LIFT)
 	{
@@ -451,6 +464,31 @@ fn void insert_sorted(Array* rows, Dict* row, String id) @private
 <* A deep copy of `row` in `allocator`. *>
 fn Dict* copy_row(Allocator allocator, Dict* row) @private => byml::dict_value(row).clone(allocator).dict;
 
+<* The two corners of an ActorInfo row's model box. *>
+const String[2] MODEL_BOX_KEYS @private = { "ModelAabbMin", "ModelAabbMax" };
+const String[3] AXES @private = { "X", "Y", "Z" };
+
+<* Scales corner `key` ({X, Y, Z}) of `row`'s model box by `factor`; a row without it is left as it is. *>
+fn void scale_box_corner(Dict* row, String key, float factor) @private
+{
+	Dict*? corner = row.get_dict(key);
+	if (catch corner) return;
+	foreach (axis : AXES)
+	{
+		double? coordinate = corner.get(axis).as_float();
+		if (try coordinate) corner.put(axis, byml::float_value((float)coordinate * factor));
+	}
+}
+
+<* Lowers the top (ModelAabbMax's Y) of an ActorInfo row's model box to `top`, if it is higher. *>
+fn void lower_box_top(Dict* row, float top) @private
+{
+	Dict*? corner = row.get_dict("ModelAabbMax");
+	if (catch corner) return;
+	double? height = corner.get("Y").as_float();
+	if (try height) if (height > top) corner.put("Y", byml::float_value(top));
+}
+
 <* The RSDB rows of every clone (ActorInfo, GameActorInfo, PouchActorInfo). Zig: finish. *>
 fn void? PickupCloner.finish(&self)
 {
@@ -533,8 +571,31 @@ fn void? PickupCloner.finish(&self)
 							if (try value = model_row.get(model_key)) row.put(model_key, value.clone(a));
 						}
 					}
+					// its own copy of the model's file (use_model_project), maybe cut (cut_model_box) and scaled
+					// (scale_model_box)
+					if (try project = self.model_projects.get(r.clone)) row.put("ModelProjectName", byml::string_value(project));
+					if (try top = self.model_box_tops.get(r.clone)) lower_box_top(row, top);
+					if (try factor = self.model_box_scales.get(r.clone))
+					{
+						foreach (box_key : MODEL_BOX_KEYS) scale_box_corner(row, box_key, factor);
+					}
 					row.put("ActorName", byml::string_value(r.clone));
 					if (model_row != null) raise_memory_to_fit(row, model_row);
+					// its animations from another item (animate_like)
+					if (try donor = self.animation_donors.get(r.clone))
+					{
+						Dict* donor_row = find_row(t.rows, donor);
+						if (donor_row == null)
+						{
+							self.progress.log("warning: no %s row for %s", t.name, donor);
+						}
+						else
+						{
+							(void)row.remove("AnimationResources");
+							if (try value = donor_row.get("AnimationResources")) row.put("AnimationResources", value.clone(a));
+							raise_memory_to_fit(row, donor_row);
+						}
+					}
 				}
 			}
 			else if (t.name == "PouchActorInfo")

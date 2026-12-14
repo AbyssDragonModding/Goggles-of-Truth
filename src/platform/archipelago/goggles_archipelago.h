@@ -98,6 +98,19 @@ GOGGLES_AP_API void goggles_ap_send_goal_done(void);
 /* Says `text` in the room's chat (also server commands such as "!hint"). */
 GOGGLES_AP_API void goggles_ap_say(const char *text);
 
+/*
+ Asks the server what is at these locations of ours (LocationScouts, not as hints: nobody is told). The answers come
+ back one per location through goggles_ap_next_scouted_item; a location the slot doesn't have gets none.
+*/
+GOGGLES_AP_API void goggles_ap_scout_locations(const int64_t *location_ids, size_t count);
+/*
+ The next scouted location, oldest first: returns 1 and fills `location_id`, `item_id` (in the item owner's game),
+ `player` (the owner's slot number), `flags` (AP's item flags: 1 progression, 2 useful, 4 trap) and the item's name
+ (`item_name`, NUL-terminated, cut at `capacity` - 1 bytes), or returns 0 when none is waiting.
+*/
+GOGGLES_AP_API int goggles_ap_next_scouted_item(int64_t *location_id, int64_t *item_id, int *player, int *flags,
+    char *item_name, size_t capacity);
+
 #ifdef __cplusplus
 }
 #endif

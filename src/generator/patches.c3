@@ -24,9 +24,13 @@ import goggles::generator::textpatches, goggles::generator::ocarina_handover, go
 import goggles::generator::npcdialogs, goggles::generator::door, goggles::generator::pedestal;
 import goggles::generator::titlelogo, goggles::generator::navi_colors, goggles::generator::tunic_colors;
 import goggles::generator::hud_colors, goggles::generator::pickups, goggles::generator::flows;
+// the Archipelago mailbox: Debug builds only (the module is empty in every other build)
+import goggles::archipelago::mailbox;
 import goggles::generator::filecache, goggles::generator::compressor, goggles::generator::keyitems;
 import goggles::generator::progressive_pickups, goggles::generator::basebags;
 import goggles::generator::great_fairy_rewards, goggles::generator::longshot_vines;
+import goggles::generator::bronze_scale;
+import goggles::generator::ladder;
 import goggles::generator::enemies, goggles::generator::hardcore, goggles::generator::progressive_flows;
 import goggles::launcher_splash_model;
 import std::collections::list, std::collections::map, std::sort, std::math;
@@ -289,6 +293,15 @@ struct Inputs
 	teststart::Resolved* test_start;
 	<* how things look (settings/cosmetics): never part of the settings string, never changes placements *>
 	Cosmetics cosmetics;
+	<* an Archipelago slot's seed: the items other players can send it (archipelago/mailbox; Debug builds only) *>
+	RemoteItem[] remote_items;
+}
+
+<* An item another Archipelago player can send this seed: its record key (archipelago/mailbox) and the item. *>
+struct RemoteItem
+{
+	String key;
+	ItemId item;
 }
 
 <* The kinds of the flow edits that add events (Zig: FlowEdit.kind). *>
@@ -465,6 +478,22 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	usz key_items = keyitems::build(game_world, &patches, &cloner, &plan.options, progress)!;
 	patches.end_step();
 	if (key_items > 0) progress.log("Dungeon keys: %d key rings / boss keys made", key_items);
+	// Swimming Requires Bronze Scale: the Bronze Scale item (bronze_scale), before the progressive pickups below, whose
+	// Progressive Scale lying in the world shows its model
+	if (st.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE))
+	{
+		bronze_scale::build(game_world, &patches, &cloner, progress)!;
+		patches.end_step();
+		progress.log("Swimming Requires Bronze Scale: Bronze Scale made");
+	}
+	// Climbing Requires the Ladder: the Ladder item and the climb check (ladder), before anything clones items into
+	// pickups or shelves
+	if (st.flag(HARDCORE_CLIMBING_REQUIRES_LADDER))
+	{
+		ladder::build(game_world, &patches, &cloner, progress)!;
+		patches.end_step();
+		progress.log("Climbing Requires the Ladder: Ladder made");
+	}
 	// the progressive items lying in the world and on shop shelves: their stand-in items (after the key items: both
 	// add to ActionGuide), before the pickups and shelves below are cloned from them
 	progressive_pickups::Needs stand_in_needs = progressive_pickups::needs_of(a, game_world, placed)!;
@@ -492,6 +521,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		patches.emit_zs(basebags::ACTION_GUIDE_FLOW_PATH, orig, hooked)!;
 		patches.end_step();
 	}
+	// an Archipelago slot's seed: how the items other players send reach the game (Debug builds only)
+	$if $feat(GOGGLES_ARCHIPELAGO):
+		if (inputs.remote_items.len > 0) mailbox::build(game_world, &patches, &cloner, plan, inputs.remote_items, progress)!;
+	$endif
 
 	// Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
 	// area (match_keep_away_areas_to_chests)
@@ -920,7 +953,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	gift_built_props.init(a);
 	foreach (gift : changed_gifts)
 	{
-		String item_base = npcrewards::built_prop_item_base(game_world.items.name(gift.item));
+		String item_base = npcrewards::built_prop_item_base_in(game_world.progressive_lines(), game_world.items.name(gift.item));
 		if (item_base.ptr == null) continue;
 		String prop_actor = cloner.chest_display_actor(item_base)!;
 		if (prop_actor.ptr == null) continue;

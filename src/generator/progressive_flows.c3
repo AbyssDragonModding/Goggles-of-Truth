@@ -24,6 +24,10 @@ import goggles::generator::flows, goggles::generator::patchset, goggles::core::p
 
 const String POUCH_ACTOR_NAME @private = "PouchSystemActor";
 const String OWNS_QUERY @private = "EventQueryIsExistInPouch";
+// a tier asked by its saved flag (progressive Tier.owned_flag): the game's bool query, its cases as the pouch query's
+// (0: true, 1: false; dump: Npc_Pierre_CallOcarina)
+const String GAME_DATA_ACTOR_NAME @private = "GameDataActor";
+const String FLAG_QUERY @private = "EventQueryIsGameDataBool";
 // the pouch query's cases (dump: MiniGame_BombchuBowling Event76)
 const uint CASE_OWNED @private = 0;
 const uint CASE_NOT_OWNED @private = 1;
@@ -85,7 +89,8 @@ fn char[]? branch_hand_overs(Allocator allocator, char[] data, evfl_view::View* 
 		// two edits of one node (a location listed twice) branch it once
 		if (branched.contains(found.event)) continue;
 		branched.push(found.event);
-		branch_one(allocator, flowchart, query, found, hand_over, &added_calls)!;
+		ushort[2] flag_query = flag_query_for(flowchart, allocator, hand_over, rel, progress)!;
+		branch_one(allocator, flowchart, query, flag_query, found, hand_over, &added_calls)!;
 	}
 	// an entry point lists the sub flow calls it reaches (flows::list_reached_calls: a missing one hung the game)
 	flows::list_reached_calls(allocator, flowchart, added_calls.array_view());
@@ -101,10 +106,11 @@ fn char[]? branch_hand_overs(Allocator allocator, char[] data, evfl_view::View* 
 fn void? branch_event(Allocator allocator, evfl::Flowchart* flowchart, ushort event_index, String parameter, HandOver hand_over, String rel, Progress* progress)
 {
 	ushort[2] query = pouch_query(flowchart, allocator, rel, progress)!;
+	ushort[2] flag_query = flag_query_for(flowchart, allocator, hand_over, rel, progress)!;
 	evfl::EventIndexList added_calls;
 	added_calls.init(allocator);
 	defer added_calls.free();
-	branch_one(allocator, flowchart, query, { .event = event_index, .parameter = parameter }, hand_over, &added_calls)!;
+	branch_one(allocator, flowchart, query, flag_query, { .event = event_index, .parameter = parameter }, hand_over, &added_calls)!;
 	flows::list_reached_calls(allocator, flowchart, added_calls.array_view());
 }
 
@@ -160,13 +166,30 @@ fn ushort[2]? pouch_query(evfl::Flowchart* flowchart, Allocator allocator, Strin
 }
 
 <*
+ The flag query (GameDataActor.EventQueryIsGameDataBool) when one of `hand_over`'s tiers is asked by its saved flag,
+ added to the flow if missing; { 0, 0 } (unused) otherwise, so flows without such a tier stay as they were.
+
+ @return? patchset::NOT_AS_EXPECTED
+*>
+fn ushort[2]? flag_query_for(evfl::Flowchart* flowchart, Allocator allocator, HandOver hand_over, String rel, Progress* progress) @private
+{
+	foreach (tier : hand_over.chain.tiers)
+	{
+		if (tier.owned_flag.len == 0) continue;
+		flows::ensure_system_actor(flowchart, allocator, GAME_DATA_ACTOR_NAME, rel, progress)!;
+		return flows::require_query(flowchart, allocator, GAME_DATA_ACTOR_NAME, FLAG_QUERY, progress);
+	}
+	return { 0, 0 };
+}
+
+<*
  Branches event `found.event` for every tier of `hand_over.chain` (see the module comment). Sub flow calls added
  (the hand-over and its copies, when it is a call) are appended to `added_calls`. NOT_AS_EXPECTED, with no message,
  when the tier actors don't match the line or the event has no parameters (as Zig).
 
  @return? patchset::NOT_AS_EXPECTED
 *>
-fn void? branch_one(Allocator allocator, evfl::Flowchart* flowchart, ushort[2] query, FoundParameter found, HandOver hand_over, evfl::EventIndexList* added_calls) @private
+fn void? branch_one(Allocator allocator, evfl::Flowchart* flowchart, ushort[2] query, ushort[2] flag_query, FoundParameter found, HandOver hand_over, evfl::EventIndexList* added_calls) @private
 {
 	progressive::Tier[] tiers = hand_over.chain.tiers;
 	if (hand_over.tier_actors.len != tiers.len) return patchset::NOT_AS_EXPECTED~;
@@ -217,6 +240,16 @@ fn void? branch_one(Allocator allocator, evfl::Flowchart* flowchart, ushort[2] q
 				}),
 			},
 		};
+		// an item the generator made is asked by its saved flag (progressive Tier.owned_flag)
+		if (asked.owned_flag.len > 0)
+		{
+			check.switch_event.actor = flag_query[0];
+			check.switch_event.query = flag_query[1];
+			check.switch_event.params = evfl::container_from(allocator, {
+				{ "GameDataName", evfl::string_param(asked.owned_flag) },
+				{ "Index", evfl::int_param(-1) },
+			});
+		}
 		if (tier == tiers.len - 1)
 		{
 			flowchart.events[found.event] = check;

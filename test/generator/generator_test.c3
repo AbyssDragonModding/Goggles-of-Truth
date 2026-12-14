@@ -13,7 +13,7 @@ import goggles::core::fs, goggles::core::hash, goggles::core::progress, goggles:
 import goggles::generator::fill;
 import goggles::platform::env, goggles::platform::longshot, goggles::platform::hardcoresaves;
 import goggles::settings::settings, goggles::settings::cosmetics;
-import goggles::version;
+import goggles::version, goggles::tests::zig_release_text;
 import std::io, std::time, std::sort, std::collections::list, std::io::path;
 
 const String GAME_NUP = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of TIme.nup";
@@ -115,6 +115,9 @@ fn void keep_progress_line(void* context, String line) @local
 	out.append('\n');
 }
 
+<* The Zig reference's placement_version, which the baseline seeds were made with. *>
+const String ZIG_LOGIC_VERSION @local = "0.8.8";
+
 <* `goggles_cli generate`'s request for a baseline seed: the settings string (or the defaults), the game's cosmetics. *>
 fn Request baseline_request(String game, String out_dir, String seed, String id, String settings_string) @local
 {
@@ -126,6 +129,8 @@ fn Request baseline_request(String game, String out_dir, String seed, String id,
 		.settings = st,
 		.seed = seed,
 		.mod_name = string::tformat("seed_%s", id),
+		// the Zig reference's placements (0.9.0 changed them): its seeds are what these are compared with
+		.logic_version = ZIG_LOGIC_VERSION,
 	};
 }
 
@@ -188,6 +193,14 @@ fn void collect_files(String root, String rel, List{String}* out) @local
 	}
 }
 
+fn bool is_text_file(String rel) @local => rel.ends_with(".txt") || rel.ends_with(".json") || rel.ends_with(".toml");
+
+<* `text` with the Zig reference's release in place of this one, without the lines of settings added since. *>
+fn String as_zig_wrote_it(String text) @local
+{
+	return zig_release_text::without_new_setting_lines(text).treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
+}
+
 <* One SHA-256 over the sorted "<path>  <sha256>\n" lines of every file in `folder` (baseline_corpus.py's output_digest). *>
 fn String folder_digest(String folder) @local
 {
@@ -200,6 +213,9 @@ fn String folder_digest(String folder) @local
 	foreach (rel : files)
 	{
 		char[] data = fs::read_all(tmem, fs::join(tmem, folder, rel))!!;
+		// the texts (spoiler, settings.txt, ...) as the Zig reference wrote them: its release, without the settings
+		// added since (zig_release_text)
+		if (is_text_file(rel)) data = as_zig_wrote_it((String)data);
 		lines.appendf("%s  %s\n", rel, (String)&&hash::hex_lower(hash::sha256_digest(data)));
 	}
 	return ((String)&&hash::hex_lower(hash::sha256_digest(lines.str_view()))).tcopy();

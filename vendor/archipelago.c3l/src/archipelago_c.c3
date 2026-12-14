@@ -9,7 +9,7 @@ module archipelago::c;
 const bool LIBRARY_LINKED = env::WIN32 && env::ARCH_TYPE == ArchType.X86_64;
 
 <* The wrapper's API version this binding matches (goggles_ap_api_version). *>
-const CInt API_VERSION = 1;
+const CInt API_VERSION = 2;
 
 <* goggles_ap_status's values. *>
 const CInt STATUS_IDLE = 0;
@@ -33,3 +33,6 @@ extern fn CInt next_log_line(char* buffer, usz capacity) @cname("goggles_ap_next
 extern fn void send_checks(long* location_ids, usz count) @cname("goggles_ap_send_checks");
 extern fn void send_goal_done() @cname("goggles_ap_send_goal_done");
 extern fn void say(ZString text) @cname("goggles_ap_say");
+extern fn void scout_locations(long* location_ids, usz count) @cname("goggles_ap_scout_locations");
+extern fn CInt next_scouted_item(long* location_id, long* item_id, CInt* player, CInt* flags, char* item_name,
+	usz capacity) @cname("goggles_ap_next_scouted_item");

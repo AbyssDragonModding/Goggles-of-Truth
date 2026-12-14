@@ -15,10 +15,10 @@
 // placement_version, so seeds match the baseline corpus (docs/BASELINE.md) byte for byte.
 module goggles::version;
 
-const String RELEASE_VERSION = "0.8.9";
+const String RELEASE_VERSION = "0.9.0";
 <* The release whose placements this one makes (see above). *>
-const String LOGIC_VERSION = "0.8.8";
-<* an OoT (2026 remake) randomizer mod. Zig: `name`. *>
+const String LOGIC_VERSION = "0.9.0";
+<* an OoT (2026 remake) randomizer mod. *>
 const String RANDOMIZER_NAME = "Goggles of Truth Randomizer";
 
 // why: a logic version is always a release that already exists, so it can't be newer than this one

@@ -265,9 +265,15 @@ struct BuiltProp
  the scene stopped there, the Deku Scrub talking with no text box and Link stuck (report: 0.8.5, seed R46444UN7F;
  test seed LWTARGETOCA on 0.8.8). The chest display actor is an item-get actor, like the bullet bag it replaces.
 *>
-fn String built_prop_item_base(String key)
+fn String built_prop_item_base(String key) => built_prop_item_base_in(progressive::lines(false), key);
+
+<*
+ As built_prop_item_base, with the seed's upgrade lines (World.progressive_lines: with Swimming Requires Bronze
+ Scale, the scale line starts with the Bronze Scale).
+*>
+fn String built_prop_item_base_in(Chain[] lines, String key)
 {
-	Chain* chain = progressive::chain_of_progressive_item(key);
+	Chain* chain = progressive::chain_of_progressive_item_in(lines, key);
 	String shown_key = chain ? chain.tiers[0].key : key;
 	return world::worn_equipment_base(shown_key);
 }
@@ -365,7 +371,7 @@ fn usz? swap_models(World* game_world, PatchSet* patches, Changed[] changed, Bui
 						return progress.fail(patchset::NOT_AS_EXPECTED, "no event actor for %s", game_world.items.name(gift.item))~;
 					}
 					ushort window = replace_important_item_display_with_item_window(a, flowchart, flow, given_actor, progress)!;
-					Chain* chain = progressive::chain_of_progressive_item(game_world.items.name(gift.item));
+					Chain* chain = game_world.chain_of_progressive_item(game_world.items.name(gift.item));
 					if (chain)
 					{
 						// a progressive item: the window shows the tier just handed over (the highest one owned)

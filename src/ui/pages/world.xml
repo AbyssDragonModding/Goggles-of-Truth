@@ -94,23 +94,25 @@
 					<Label Text="Rainbow Bridge" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 					<Button Text="  Randomize  " Style="Flat" OnClicked="rando.randomize.group.World/Rainbow Bridge" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Random values for the settings in this card (Stable and In Testing options only)."/>
 				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Rainbow Bridge Requirement" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="What makes the rainbow bridge to Ganon's Castle appear when you walk up to the castle as adult.&#10;Every option also needs the Bow and the Light Arrows, since Ganon can't be beaten without them.&#10;Vanilla: as in the original. Beat the Shadow and Spirit Temples, get the Light Arrows from Zelda&#10;in the Temple of Time, then the sages build the bridge.&#10;Medallions: own the number of medallions set in Medallions Needed (any of the six), plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Spiritual Stones: own all three Spiritual Stones (Kokiri Emerald, Goron Ruby, Zora Sapphire),&#10;plus the Bow and the Light Arrows. Zelda's scene isn't needed.&#10;Gold Skulltula Tokens: own the number of tokens set in Gold Skulltula Tokens Needed, plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Once the bridge has appeared it stays. The altar in the Temple of Time tells the requirement and&#10;what you have of it (e.g. Medallions: 2/4).&#10;All Gold Skulltula Tokens: all 100. All Medallions &amp; Spiritual Stones: all six Medallions and all&#10;three Stones. All Tokens, Medallions &amp; Stones: both at once.&#10;Random: the seed picks Vanilla, Medallions, Spiritual Stones, Gold Skulltula Tokens or All&#10;Medallions &amp; Spiritual Stones (never one that needs all 100 tokens); the spoiler log says which."/>
-					<ComboBox Name="set_rainbow_bridge" OnChanged="set.rainbow_bridge" Slot.Fill="0.9" Items="Vanilla|Medallions|Spiritual Stones|Gold Skulltula Tokens|All Gold Skulltula Tokens|All Medallions &amp; Spiritual Stones|All Tokens, Medallions &amp; Stones|Random" Tooltip="What makes the rainbow bridge to Ganon's Castle appear when you walk up to the castle as adult.&#10;Every option also needs the Bow and the Light Arrows, since Ganon can't be beaten without them.&#10;Vanilla: as in the original. Beat the Shadow and Spirit Temples, get the Light Arrows from Zelda&#10;in the Temple of Time, then the sages build the bridge.&#10;Medallions: own the number of medallions set in Medallions Needed (any of the six), plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Spiritual Stones: own all three Spiritual Stones (Kokiri Emerald, Goron Ruby, Zora Sapphire),&#10;plus the Bow and the Light Arrows. Zelda's scene isn't needed.&#10;Gold Skulltula Tokens: own the number of tokens set in Gold Skulltula Tokens Needed, plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Once the bridge has appeared it stays. The altar in the Temple of Time tells the requirement and&#10;what you have of it (e.g. Medallions: 2/4).&#10;All Gold Skulltula Tokens: all 100. All Medallions &amp; Spiritual Stones: all six Medallions and all&#10;three Stones. All Tokens, Medallions &amp; Stones: both at once.&#10;Random: the seed picks Vanilla, Medallions, Spiritual Stones, Gold Skulltula Tokens or All&#10;Medallions &amp; Spiritual Stones (never one that needs all 100 tokens); the spoiler log says which."/>
-					<StableBadge Name="badge_rainbow_bridge" LabelName="badgelab_rainbow_bridge"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Medallions Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
-					<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Medallion Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
-					<SpinBox Name="set_bridge_medallions" OnChanged="set.bridge_medallions" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
-					<StableBadge Name="badge_bridge_medallions" LabelName="badgelab_bridge_medallions"/>
-				</HBox>
-				<HBox Spacing="12">
-					<Label Text="Gold Skulltula Tokens Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
-					<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Token Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
-					<SpinBox Name="set_bridge_tokens" OnChanged="set.bridge_tokens" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
-					<StableBadge Name="badge_bridge_tokens" LabelName="badgelab_bridge_tokens"/>
-				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Label Text="Medallions Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
+						<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Medallion Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
+						<SpinBox Name="set_bridge_medallions" OnChanged="set.bridge_medallions" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
+						<StableBadge Name="badge_bridge_medallions" LabelName="badgelab_bridge_medallions"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Label Text="Gold Skulltula Tokens Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
+						<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Token Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
+						<SpinBox Name="set_bridge_tokens" OnChanged="set.bridge_tokens" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
+						<StableBadge Name="badge_bridge_tokens" LabelName="badgelab_bridge_tokens"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Label Text="Rainbow Bridge Requirement" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="What makes the rainbow bridge to Ganon's Castle appear when you walk up to the castle as adult.&#10;Every option also needs the Bow and the Light Arrows, since Ganon can't be beaten without them.&#10;Vanilla: as in the original. Beat the Shadow and Spirit Temples, get the Light Arrows from Zelda&#10;in the Temple of Time, then the sages build the bridge.&#10;Medallions: own the number of medallions set in Medallions Needed (any of the six), plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Spiritual Stones: own all three Spiritual Stones (Kokiri Emerald, Goron Ruby, Zora Sapphire),&#10;plus the Bow and the Light Arrows. Zelda's scene isn't needed.&#10;Gold Skulltula Tokens: own the number of tokens set in Gold Skulltula Tokens Needed, plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Once the bridge has appeared it stays. The altar in the Temple of Time tells the requirement and&#10;what you have of it (e.g. Medallions: 2/4).&#10;All Gold Skulltula Tokens: all 100. All Medallions &amp; Spiritual Stones: all six Medallions and all&#10;three Stones. All Tokens, Medallions &amp; Stones: both at once.&#10;Random: the seed picks Vanilla, Medallions, Spiritual Stones, Gold Skulltula Tokens or All&#10;Medallions &amp; Spiritual Stones (never one that needs all 100 tokens); the spoiler log says which."/>
+						<ComboBox Name="set_rainbow_bridge" OnChanged="set.rainbow_bridge" Slot.Fill="0.9" Items="Vanilla|Medallions|Spiritual Stones|Gold Skulltula Tokens|All Gold Skulltula Tokens|All Medallions &amp; Spiritual Stones|All Tokens, Medallions &amp; Stones|Random" Tooltip="What makes the rainbow bridge to Ganon's Castle appear when you walk up to the castle as adult.&#10;Every option also needs the Bow and the Light Arrows, since Ganon can't be beaten without them.&#10;Vanilla: as in the original. Beat the Shadow and Spirit Temples, get the Light Arrows from Zelda&#10;in the Temple of Time, then the sages build the bridge.&#10;Medallions: own the number of medallions set in Medallions Needed (any of the six), plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Spiritual Stones: own all three Spiritual Stones (Kokiri Emerald, Goron Ruby, Zora Sapphire),&#10;plus the Bow and the Light Arrows. Zelda's scene isn't needed.&#10;Gold Skulltula Tokens: own the number of tokens set in Gold Skulltula Tokens Needed, plus the Bow&#10;and the Light Arrows. Zelda's scene isn't needed.&#10;Once the bridge has appeared it stays. The altar in the Temple of Time tells the requirement and&#10;what you have of it (e.g. Medallions: 2/4).&#10;All Gold Skulltula Tokens: all 100. All Medallions &amp; Spiritual Stones: all six Medallions and all&#10;three Stones. All Tokens, Medallions &amp; Stones: both at once.&#10;Random: the seed picks Vanilla, Medallions, Spiritual Stones, Gold Skulltula Tokens or All&#10;Medallions &amp; Spiritual Stones (never one that needs all 100 tokens); the spoiler log says which."/>
+						<StableBadge Name="badge_rainbow_bridge" LabelName="badgelab_rainbow_bridge"/>
+					</HBox>
+				</UniformGrid>
 			</VBox>
 		</Border>
 		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
@@ -131,6 +133,45 @@
 					<HBox Spacing="12">
 						<Checkbox Name="set_skip_mask_quest" Style="Switch" Text="Skip Mask Shop Quest" OnChanged="set.skip_mask_quest" Slot.Fill="1" Tooltip="A new save starts with the Happy Mask Shop's quest already done: the Keaton Mask, Skull Mask,&#10;Spooky Mask and Bunny Hood count as sold and paid for. Child Link can borrow any mask from the&#10;shop right away, the Mask of Truth and the Goron, Zora and Gerudo Masks included. The Keaton Mask&#10;still waits for the Kakariko gate to open (Zelda's Letter shown, or Open Death Mountain), as in&#10;the game. Needs a new save."/>
 						<StableBadge Name="badge_skip_mask_quest" LabelName="badgelab_skip_mask_quest"/>
+					</HBox>
+				</UniformGrid>
+			</VBox>
+		</Border>
+		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<VBox Spacing="10">
+				<HBox Spacing="12">
+					<Label Text="Hardcore" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+				</HBox>
+				<UniformGrid Columns="2" Spacing="8">
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_one_heart_start" Style="Switch" Text="Start With One Heart" OnChanged="set.hardcore_one_heart_start" Slot.Fill="1" Tooltip="A new game starts with a single heart container instead of three, even when the Starting Inventory&#10;has Heart Containers or Pieces of Heart: those are left in the world to be found instead. Hearts&#10;found add as usual. The logic doesn't count hearts, so the seed is still beatable."/>
+						<StableBadge Name="badge_hardcore_one_heart_start" LabelName="badgelab_hardcore_one_heart_start"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_scarce_heart_drops" Style="Switch" Text="Scarce Heart Drops" OnChanged="set.hardcore_scarce_heart_drops" Slot.Fill="1" Tooltip="Recovery hearts from enemies, grass, pots, crates, rocks and trees drop about one tenth as often,&#10;also while Link's life is low (when the game normally drops more of them).&#10;Fairies, potions, fairy fountains and the hearts placed in the world still heal as usual."/>
+						<StableBadge Name="badge_hardcore_scarce_heart_drops" LabelName="badgelab_hardcore_scarce_heart_drops"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_lose_container_per_hit" Style="Switch" Text="Every Hit Costs a Heart Container" OnChanged="set.hardcore_lose_container_per_hit" Slot.Fill="1" Tooltip="Every hit that hurts Link also takes away one heart container for good. A hit with only one&#10;heart container left is the end: Link dies."/>
+						<ExeFsBadge/>
+						<StableBadge Name="badge_hardcore_lose_container_per_hit" LabelName="badgelab_hardcore_lose_container_per_hit"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_shield_blocks_half_damage" Style="Switch" Text="Shield Blocks Take Half Damage" OnChanged="set.hardcore_shield_blocks_half_damage" Slot.Fill="1" Tooltip="Blocking an attack with the shield no longer keeps Link safe: each blocked hit costs half a heart.&#10;With Every Hit Costs a Heart Container on too, a heart that blocks empty is a heart container lost."/>
+						<ExeFsBadge/>
+						<StableBadge Name="badge_hardcore_shield_blocks_half_damage" LabelName="badgelab_hardcore_shield_blocks_half_damage"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_delete_save_on_death" Style="Switch" Text="Death resets  the Save" OnChanged="set.hardcore_delete_save_on_death" Slot.Fill="1" Tooltip="When Link dies the run is over: the game goes back to the title screen and every save of the seed,&#10;autosaves and your own, is put back to the start of the run (its first save, with the starting items).&#10;A fairy in a bottle does NOT revive Link with this on.&#10;Longshot and Triforce: the in-game overlay handles the saves, so install it (Install to game) before you start.&#10;An emulator (like Fritchii): this window handles them, so keep it open while you play."/>
+						<StableBadge Name="badge_hardcore_delete_save_on_death" LabelName="badgelab_hardcore_delete_save_on_death"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_swimming_requires_bronze_scale" Style="Switch" Text="Swimming Requires Bronze Scale" OnChanged="set.hardcore_swimming_requires_bronze_scale" Slot.Fill="1" Tooltip="Deep water makes Link drown until he finds the Bronze Scale (the first Progressive Scale)."/>
+						<StableBadge Name="badge_hardcore_swimming_requires_bronze_scale" LabelName="badgelab_hardcore_swimming_requires_bronze_scale"/>
+					</HBox>
+					<HBox Spacing="12">
+						<Checkbox Name="set_hardcore_climbing_requires_ladder" Style="Switch" Text="Climbing Requires the Ladder" OnChanged="set.hardcore_climbing_requires_ladder" Slot.Fill="1" Tooltip="Link can't climb ladders, vines or climbable walls until he finds the Ladder, a new item."/>
+						<StableBadge Name="badge_hardcore_climbing_requires_ladder" LabelName="badgelab_hardcore_climbing_requires_ladder"/>
 					</HBox>
 				</UniformGrid>
 			</VBox>

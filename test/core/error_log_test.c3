@@ -91,51 +91,51 @@ fn void entries_match_the_zig_reference() @test
 		{
 			{ 2026, 11, 29, 9, 5, 3 },
 			{ io::FILE_NOT_FOUND, "ui/App.zig", 1516, "Seed generation", "" },
-			"[2026-11-29 09:05:03 UTC] 0.8.9 | Seed generation | FileNotFound | ui/App.zig:1516\n",
+			"[2026-11-29 09:05:03 UTC] 0.9.0 | Seed generation | FileNotFound | ui/App.zig:1516\n",
 		},
 		{
 			{ 2026, 1, 2, 3, 4, 5 },
 			{ GENERATION_FAILED, "ui/App.zig", 7, "Seed generation", "No way to place the Kokiri Sword.\r\n\nTry another seed. " },
-			"[2026-01-02 03:04:05 UTC] 0.8.9 | Seed generation | GenerationFailed | ui/App.zig:7\n"
+			"[2026-01-02 03:04:05 UTC] 0.9.0 | Seed generation | GenerationFailed | ui/App.zig:7\n"
 			"    No way to place the Kokiri Sword.\n"
 			"    Try another seed.\n",
 		},
 		{
 			{ 1970, 1, 1, 0, 0, 0 },
 			{ NOT_A_GAME, "a.c3", 0, "", "\n\n \t\r\n" },
-			"[1970-01-01 00:00:00 UTC] 0.8.9 |  | NotAGame | a.c3:0\n",
+			"[1970-01-01 00:00:00 UTC] 0.9.0 |  | NotAGame | a.c3:0\n",
 		},
 		{
 			{ 2100, 12, 31, 23, 59, 59 },
 			{ fs::IO_FAILED, "x/y.zig", 4294967295, "Settings", "  leading kept\ttabs\t \nlast\n" },
-			"[2100-12-31 23:59:59 UTC] 0.8.9 | Settings | IoFailed | x/y.zig:4294967295\n"
+			"[2100-12-31 23:59:59 UTC] 0.9.0 | Settings | IoFailed | x/y.zig:4294967295\n"
 			"      leading kept\ttabs\n"
 			"    last\n",
 		},
 		{
 			{ 9999, 12, 31, 1, 2, 3 },
 			{ fs::OUT_OF_MEMORY, "f", 42, "Checklist", "one line" },
-			"[9999-12-31 01:02:03 UTC] 0.8.9 | Checklist | OutOfMemory | f:42\n"
+			"[9999-12-31 01:02:03 UTC] 0.9.0 | Checklist | OutOfMemory | f:42\n"
 			"    one line\n",
 		},
 		{
 			{ 2024, 2, 29, 12, 30, 0 },
 			{ fs::ACCESS_DENIED, "f", 1, "Mod folder", "\r\nC:\\path with spaces\\file.toml\r\n\r\n  second\r\n" },
-			"[2024-02-29 12:30:00 UTC] 0.8.9 | Mod folder | AccessDenied | f:1\n"
+			"[2024-02-29 12:30:00 UTC] 0.9.0 | Mod folder | AccessDenied | f:1\n"
 			"    C:\\path with spaces\\file.toml\n"
 			"      second\n",
 		},
 		{
 			{ 2025, 6, 7, 8, 9, 10 },
 			{ GAME_PROGRAM_NOT_FOUND, "f", 3, "Game files", "unicode é ü\nmid\n\nend" },
-			"[2025-06-07 08:09:10 UTC] 0.8.9 | Game files | GameProgramNotFound | f:3\n"
+			"[2025-06-07 08:09:10 UTC] 0.9.0 | Game files | GameProgramNotFound | f:3\n"
 			"    unicode é ü\n"
 			"    mid\n"
 			"    end\n",
 		},
 	};
-	// the Zig program was the 0.8.9 reference
-	assert(version::RELEASE_VERSION == "0.8.9");
+	// the expected lines are the Zig 0.8.9 program's, with this release in place of its "0.8.9"
+	assert(version::RELEASE_VERSION == "0.9.0");
 	foreach (index, test_case : cases)
 	{
 		DString entry = error_log::format_log_entry(mem, test_case.stamp, test_case.context);
@@ -165,8 +165,8 @@ fn void a_written_log_matches_the_zig_reference() @test => @pool()
 
 	// Zig's file, its two time stamps aside ("[2026-12-12 05:28:53 UTC]" there)
 	String zig_text_after_stamps =
-		"0.8.9 | Settings | AccessDenied | f:5\n"
-		"0.8.9 | Checklist | OutOfMemory | g:6\n"
+		"0.9.0 | Settings | AccessDenied | f:5\n"
+		"0.9.0 | Checklist | OutOfMemory | g:6\n"
 		"    checklist.toml\n"
 		"    more\n";
 	DString text_after_stamps;

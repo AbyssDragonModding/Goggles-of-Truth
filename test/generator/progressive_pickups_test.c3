@@ -23,6 +23,10 @@ import goggles::core::progress, goggles::core::fs, goggles::core::rng;
 import goggles::version;
 import std::io, std::collections::list;
 
+<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
+ release's own logic_version is newer since 0.9.0 changed the placements). *>
+const String ZIG_LOGIC_VERSION @local = "0.8.8";
+
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 const String OCARINA_TUTORIAL_ENTRY = "OpenActionGuideSceenForOcarina";
 
@@ -424,7 +428,7 @@ fn void run_seed(DString* out, String id, String seed, String settings_string) @
 	out.appendf("S seed %s\n", id);
 
 	Settings chosen = settings::from_string(a, settings_string)!!;
-	String seed_key = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, settings_string);
+	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, settings_string);
 	Rolled rolled = randomize::roll_random_choices(a, &chosen, seed_key);
 	Settings* rolled_settings = alloc::new(a, Settings);
 	*rolled_settings = rolled.settings;

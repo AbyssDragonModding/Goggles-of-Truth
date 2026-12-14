@@ -235,11 +235,12 @@ fn bool in_scope(SettingSpec* setting, RandomizeScope scope) @private
 <*
  Gives every setting of `scope` the buttons may change a random value (a choice: one of its options that isn't
  Experimental). Returns how many settings it changed. Zig: randomizeSettings.
+ `specs` is the setting table to walk; only tests pass another (an older release's list, to compare with it).
 *>
-fn usz randomize_settings(Settings* settings_out, Rng* stream, RandomizeScope scope)
+fn usz randomize_settings(Settings* settings_out, Rng* stream, RandomizeScope scope, SettingSpec[] specs = table::SPECS[..])
 {
 	usz changed = 0;
-	foreach (&setting : table::SPECS)
+	foreach (&setting : specs)
 	{
 		if (!in_scope(setting, scope) || !is_randomizable(setting)) continue;
 		switch (setting.kind)
@@ -269,10 +270,10 @@ fn usz randomize_settings(Settings* settings_out, Rng* stream, RandomizeScope sc
 	return changed;
 }
 
-<* Does `scope` hold a setting the buttons may change (a tab or card worth a Randomize button)? *>
-fn bool has_randomizable(RandomizeScope scope)
+<* Does `scope` hold a setting the buttons may change (a tab or card worth a Randomize button)? `specs` as above. *>
+fn bool has_randomizable(RandomizeScope scope, SettingSpec[] specs = table::SPECS[..])
 {
-	foreach (&setting : table::SPECS)
+	foreach (&setting : specs)
 	{
 		if (in_scope(setting, scope) && is_randomizable(setting)) return true;
 	}

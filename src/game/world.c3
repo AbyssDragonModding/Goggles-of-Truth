@@ -819,7 +819,31 @@ struct World
 	<* save-data probes (generator/gamedata), filled on first use *>
 	void* probe;
 	ProbeFreeFn probe_deinit;
+	<* The seed being made has Swimming Requires Bronze Scale on: its scale line has three tiers (Bronze, Silver,
+	   Gold; progressive.lines). The generator sets it for every seed (the window keeps one World for all its seeds),
+	   before anything asks progressive_lines. *>
+	bool bronze_scale_line;
 }
+
+<* The Bronze Scale's name in the spoiler log, the hints and its item-get text. *>
+const String BRONZE_SCALE_NAME = "Bronze Scale";
+<* The Ladder of Climbing Requires the Ladder (logic::Item.LADDER): its name, and the actor generator/ladder makes. *>
+const String LADDER_NAME = "Ladder";
+const String LADDER_ACTOR = "Item_Ladder";
+
+<* The progressive lines of the seed being made (progressive.lines). *>
+fn Chain[] World.progressive_lines(&self) => progressive::lines(self.bronze_scale_line);
+
+<* The seed's line whose progressive item is `key`, or null. *>
+fn Chain* World.chain_of_progressive_item(&self, String key)
+	=> progressive::chain_of_progressive_item_in(self.progressive_lines(), key);
+
+<* The seed's line that item `key` is a tier of, or null. *>
+fn Chain* World.chain_of_tier_item(&self, String key) => progressive::chain_of_tier_item_in(self.progressive_lines(), key);
+
+<* The seed's line whose ground pickup item is actor `actor`, or null. *>
+fn Chain* World.chain_of_ground_pickup_item(&self, String actor)
+	=> progressive::chain_of_ground_pickup_item_in(self.progressive_lines(), actor);
 
 <* Size of the world arena's pages. *>
 const sz WORLD_ARENA_PAGE_SIZE @private = 1024 * 1024;
@@ -948,8 +972,11 @@ fn String World.item_name(&self, Allocator allocator, String key)
 	{
 		return string::format(allocator, "%s (%s)", map_item.compass ? "Compass" : "Map", logic::MAP_DUNGEONS[map_item.dungeon].name);
 	}
+	// the Bronze Scale and the Ladder are the generator's too (generator/bronze_scale, generator/ladder)
+	if (key == progressive::BRONZE_SCALE_KEY) return BRONZE_SCALE_NAME.copy(allocator);
+	if (key == logic::Item.LADDER.key()) return LADDER_NAME.copy(allocator);
 	// a progressive item is the generator's too: which tier it gives depends on what the player owns
-	Chain* chain = progressive::chain_of_progressive_item(key);
+	Chain* chain = self.chain_of_progressive_item(key);
 	if (chain) return chain.display_name.copy(allocator);
 	sz? at = key.index_of_char('@');
 	String base = key;
@@ -1022,9 +1049,13 @@ fn String World.actor_for(&self, Allocator allocator, String key, ActorContext c
 	if (@ok(logic::key_item_of(key))) return string::format(allocator, "Item_%s", key);
 	// a map or compass item of Maps & Compasses Anywhere: made by the generator too (generator/keyitems)
 	if (@ok(logic::map_item_of(key))) return string::format(allocator, "Item_%s", key);
+	// the Bronze Scale of Swimming Requires Bronze Scale: made by the generator too (generator/bronze_scale)
+	if (key == progressive::BRONZE_SCALE_KEY) return progressive::BRONZE_SCALE_ACTOR.copy(allocator);
+	// the Ladder of Climbing Requires the Ladder: made by the generator too (generator/ladder)
+	if (key == logic::Item.LADDER.key()) return LADDER_ACTOR.copy(allocator);
 	// a progressive item: its first tier's actor. Why: that is the model a gift shows and what a location that can't
 	// branch would give; the hand-overs that branch pick each tier's own actor (generator/patches)
-	Chain* chain = progressive::chain_of_progressive_item(key);
+	Chain* chain = self.chain_of_progressive_item(key);
 	if (chain) return self.actor_for(allocator, chain.tiers[0].key, context);
 	String base = key;
 	if (try at = key.index_of_char('@')) base = key[:at];

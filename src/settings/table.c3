@@ -91,13 +91,15 @@ enum SettingKey : char
 	HARDCORE_LOSE_CONTAINER_PER_HIT,
 	HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE,
 	HARDCORE_DELETE_SAVE_ON_DEATH,
+	HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE,
+	HARDCORE_CLIMBING_REQUIRES_LADDER,
 	EXCLUDED_LOCATIONS,
 	ITEM_RESTRICTIONS,
 	TITLE_SUBTITLE,
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 80;
+const usz KEY_COUNT = 82;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -178,6 +180,8 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"hardcore_lose_container_per_hit",
 	"hardcore_shield_blocks_half_damage",
 	"hardcore_delete_save_on_death",
+	"hardcore_swimming_requires_bronze_scale",
+	"hardcore_climbing_requires_ladder",
 	"excluded_locations",
 	"item_restrictions",
 	"title_subtitle",
@@ -1408,6 +1412,26 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.has_own_status_badge = true,
 	},
 	{
+		.key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE,
+		.tab = "Quality of Life",
+		.group = "Hardcore",
+		.label = "Swimming Requires Bronze Scale",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "Deep water makes Link drown until he finds the Bronze Scale (the first Progressive Scale).",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = HARDCORE_CLIMBING_REQUIRES_LADDER,
+		.tab = "Quality of Life",
+		.group = "Hardcore",
+		.label = "Climbing Requires the Ladder",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "Link can't climb ladders, vines or climbable walls until he finds the Ladder, a new item.",
+		.has_own_status_badge = true,
+	},
+	{
 		.key = EXCLUDED_LOCATIONS,
 		.tab = "Exclusions",
 		.group = "Excluded",
@@ -1530,6 +1554,8 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
@@ -1610,6 +1636,8 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
@@ -1690,6 +1718,8 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
@@ -1770,6 +1800,8 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
@@ -1850,6 +1882,8 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 <* The presets (Zig: table.presets), in the window's order. *>

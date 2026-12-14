@@ -4,7 +4,7 @@
 // Nothing here reaches the network, replaces a program or starts the window.
 module goggles::tests::launcher;
 import goggles::launcher, goggles::launcher_flow, goggles::version;
-import goggles::tests::launcher_flow;
+import goggles::tests::launcher_flow, goggles::tests::zig_release_text;
 import std::io, std::core::string;
 
 <* What Zig's goggles_launcher printed for `--simulate` (from its second line: the first names the version). *>
@@ -27,7 +27,7 @@ fn void a_wrong_option_prints_the_usage() @test
 
 fn void the_first_line_names_the_version() @test => @pool()
 {
-	assert(ZIG_SIMULATION_FIRST_LINE == string::tformat("%s launcher (version %s)", version::RANDOMIZER_NAME,
+	assert(zig_release_text::for_this_release(ZIG_SIMULATION_FIRST_LINE) == string::tformat("%s launcher (version %s)", version::RANDOMIZER_NAME,
 		version::RELEASE_VERSION));
 }
 
@@ -53,7 +53,7 @@ fn void a_simulation_prints_as_zig() @test
 	UpdateOutcome outcome = launcher_flow::run_update_using(mem, console.reporter(), options, "L", "F", system);
 	assert(outcome.install_only_exit_code == INSTALLED && !outcome.needs_attention);
 	// (recorded on Windows x64: on another system the download names that system's ZIP)
-	String expected = goggles::tests::launcher_flow::with_this_systems_zip(ZIG_SIMULATION_LINES);
+	String expected = zig_release_text::for_this_release(goggles::tests::launcher_flow::with_this_systems_zip(ZIG_SIMULATION_LINES));
 	if (printed.str_view() != expected)
 	{
 		io::eprintfn("--- Zig:\n%s--- C3:\n%s", expected, printed.str_view());

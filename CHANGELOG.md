@@ -10,15 +10,29 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ## 0.9.0 - Unreleased
 
-Same placement version as 0.8.9 (0.8.8): your seeds and saves keep working, and the same seed number and settings
-string make exactly the same mod as 0.8.9.
+New placement version 0.9.0: a seed made with 0.9.0 puts items in different places than 0.8.9 did, even with the
+same seed number and settings. Finish a run you started with 0.8.9 on that version, or make a new seed.
+
+### Added
+- **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
+  finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
+  (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still
+  shows the Silver Scale's picture). The logic makes sure you find it before any check it counts as needing a swim:
+  the water dungeons, the Zora areas, the castle moat, Kokiri Forest and the Lost Woods, Kakariko and Gerudo Valley.
+  Off by default.
+- **New Hardcore setting: Climbing Requires the Ladder.** Link can't climb ladders, vines, climbable
+  walls or fences until he finds the Ladder, a new item that looks like a small wooden ladder. Without it he slips
+  off as soon as he grabs on. The logic makes sure you find it before any check it counts as needing a climb: every dungeon with
+  ladders or vines (all but the Water Temple, the Ice Cavern and Ganon's Castle), Kokiri Forest, the Lost Woods,
+  Hyrule Castle, Kakariko, Zora's River, Zora's Fountain, the Gerudo Fortress (and its membership card), the Haunted
+  Wasteland, and Anju's cuccos as a child. Off by default.
 
 ### Changed
 - **The randomizer has been rewritten in a new programming language, C3.** The window, its tabs and settings, the
-  launcher and the command-line tool work as in 0.8.9. Your `user_settings.toml`, custom presets,
-  checklists and per-seed saves carry over as they are. The new version was checked against 0.8.9 on 75 seeds with
-  many different settings, and made the very same files every time. Not tested in-game yet: please report anything
-  that looks different from 0.8.9.
+  launcher and the command-line tool work as in 0.8.9. Your `user_settings.toml` and custom presets carry over as
+  they are. Before 0.9.0's new placements, the new version was checked against 0.8.9 on 75 seeds with many different
+  settings, and made the very same files every time. Not tested in-game yet: please report anything that looks
+  different from 0.8.9.
 - **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 - **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.

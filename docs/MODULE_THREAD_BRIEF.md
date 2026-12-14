@@ -10,7 +10,7 @@ Every module thread follows this. The thread's own prompt only names the module 
 3. Translate it to C3 under `src/` in the matching folder, module `goggles::<area>::<name>` (e.g. `src/core/rng.c3` is
    `goggles::core::rng`). Keep exact behavior: same algorithms, same integer widths, wrapping vs. trapping math as in Zig
    (C3 wraps like C, so check every overflow-sensitive line), same output bytes. Follow the playbook's mapping table.
-   - `placement_version` is `logic_version` in C3 (value "0.8.8").
+   - `placement_version` is `logic_version` in C3 (value "0.8.8" during the rewrite; "0.9.0" since 0.9.0).
    - Zig's `string` module maps to `String` / `DString`.
    - Zig `test` blocks become C3 tests under `test/` (same cases, same expectations).
    - If the module imports a module that isn't translated yet (a cycle group or a later row), translate the small cycle

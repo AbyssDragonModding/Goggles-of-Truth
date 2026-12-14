@@ -51,8 +51,8 @@ fn void the_core_helpers_are_in_the_build() @test
 	$assert $defined(diff_index::NOT_CACHED);
 	$assert $defined(install_tree::Node);
 	// Zig's engine.version.version is the release; placement_version is logic_version, which seeds depend on
-	assert(version::RELEASE_VERSION == "0.8.9");
-	assert(version::LOGIC_VERSION == "0.8.8");
+	assert(version::RELEASE_VERSION == "0.9.0");
+	assert(version::LOGIC_VERSION == "0.9.0");
 }
 
 fn void the_file_formats_are_in_the_build() @test

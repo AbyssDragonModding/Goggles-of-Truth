@@ -2,7 +2,7 @@
 
 The window's themes: the randomizer's own (Raven's glass dark look with the Kokiri green accent and the night-sky
 wallpaper, `ui/wallpaper`) and Raven's built-in looks, picked on General Settings and kept in user_settings.toml
-(`[app] theme`). The first module that imports `raven` (the C3 bindings in `lib/raven.c3l`).
+(`[app] theme`). The first module that imports `raven` (the C3 bindings in `vendor/raven.c3l`).
 
 ## Zig -> C3 names
 

@@ -8,6 +8,7 @@ import goggles::settings::settings;
 import goggles::settings::table;
 import goggles::settings::cosmetics;
 import goggles::tests::settings::usersettings_zig_values;
+import goggles::tests::zig_release_text;
 import goggles::formats::toml;
 import goggles::core::fs;
 import goggles::platform::env;
@@ -109,7 +110,8 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 	String root = fresh_test_folder("load");
 	defer (void)fs::delete_tree(root);
 	Settings defaults = settings::defaults();
-	assert(usersettings::dumps(tmem, &defaults, {}, usersettings::DEFAULT_APP) == usersettings_zig_values::DEFAULT_FILE);
+	// the Zig file, without the settings added since (zig_release_text)
+	assert(zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &defaults, {}, usersettings::DEFAULT_APP)) == usersettings_zig_values::DEFAULT_FILE);
 
 	foreach (usz index, zig_case : usersettings_zig_values::LOAD_CASES)
 	{
@@ -136,7 +138,9 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 		String expected_messages = env::WIN32 ? zig_case.messages : zig_case.messages.treplace("<HOME>\\", "<HOME>/");
 		assert(messages == expected_messages, "case %d (%s) messages:\n%s", index, zig_case.name, messages);
 		String written = usersettings::dumps(tmem, &loaded.settings, loaded.paths, loaded.app);
-		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
+		// compared without the settings added since the Zig reference (zig_release_text)
+		String written_as_zig = zig_release_text::without_new_setting_lines(written);
+		assert(written_as_zig.len == zig_case.written_length && fnv1a(written_as_zig) == zig_case.written_hash,
 			"case %d (%s) written:\n%s", index, zig_case.name, written);
 
 		// the written file reads back to the same file, without a message
@@ -172,7 +176,7 @@ fn void each_preset_writes_like_zig() @test => @pool()
 		app.bottom_frame_collapsed = true;
 		app.cosmetics.choose_color(HEARTS, { .red = 1, .green = 2, .blue = 3 });
 		Paths paths = { .game = "g", .output = "o", .longshot = "l", .emulator = "e", .emulator_game = "eg" };
-		String written = usersettings::dumps(tmem, &with_preset, paths, app);
+		String written = zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &with_preset, paths, app));
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"preset %s written:\n%s", zig_case.name, written);
 	}
@@ -190,7 +194,7 @@ fn void overrides_on_a_preset_apply_like_zig() @test => @pool()
 			&warnings, "plan: ");
 		String joined = joined_lines(warnings.array_view(), "\x01");
 		assert(joined == zig_case.warnings, "override %d warnings:\n%s", index, joined);
-		String written = usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP);
+		String written = zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP));
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"override %d written:\n%s", index, written);
 	}

@@ -11,10 +11,15 @@ module goggles::tests::generator::fill_test;
 import goggles::generator::fill;
 import goggles::game::world, goggles::game::event_locations;
 import goggles::logic::logic;
+import goggles::tests::zig_release_text;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::randomize;
 import goggles::core::progress, goggles::core::rng, goggles::core::seedinfo, goggles::core::fs;
 import goggles::version;
 import std::io, std::collections::list, std::sort;
+
+<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
+ release's own logic_version is newer since 0.9.0 changed the placements). *>
+const String ZIG_LOGIC_VERSION @local = "0.8.8";
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 
@@ -266,7 +271,7 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	Allocator a = &arena_state;
 
 	Settings st = settings::from_string(a, settings_string)!!;
-	String seed_key = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, settings_string);
+	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, settings_string);
 	Rolled rolled = randomize::roll_random_choices(a, &st, seed_key);
 	Settings* rolled_st = alloc::new(a, Settings);
 	*rolled_st = rolled.settings;
@@ -513,6 +518,8 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	out.append("ITEMS\n");
 	for (sz index = 0; index < game_world.items.count(); index++)
 	{
+		// the items added since Zig (the Ladder) aren't in its dump
+		if (zig_release_text::is_item_new_since_zig((usz)index)) continue;
 		ItemId item = (ItemId)index;
 		String owned = plan.owned_once_actor(item)!!;
 		String drop = plan.native_drop(item);

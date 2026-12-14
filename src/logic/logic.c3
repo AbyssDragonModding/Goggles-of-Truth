@@ -41,6 +41,8 @@ alias ItemId = ushort;
  - KEY_RING_* / BOSS_KEY_*: Small Keys as key rings / Boss Keys outside their temple (KEY_DUNGEONS): items of their own,
    made by the generator (keyitems); the actor is "Item_" + the key.
  - MEDAL_*: not progression: only the rainbow bridge setting reads them.
+ - LADDER: Climbing Requires the Ladder's item, made by the generator (generator/ladder). Progression, though listed
+   after the medallions: new items go last, so every other item keeps its place in the table.
 *>
 enum Item : ushort
 {
@@ -117,9 +119,10 @@ enum Item : ushort
 	MEDAL_SHADOW,
 	MEDAL_SPIRIT,
 	MEDAL_LIGHT,
+	LADDER,
 }
 
-const String[73] ITEM_KEYS = {
+const String[74] ITEM_KEYS = {
 	"Sword_Kokiri", "Range_SlingShot", "Boomerang", "BombBag_Small", "BombBag_Medium", "BombBag_Large", "Hookshot",
 	"Longshot", "Range_Bow", "Hammer", "HeavyBoot", "HoverBoot", "Gauntlet_Goron", "Gauntlet_Silver", "Gauntlet_Gold",
 	"Scale_Silver", "Scale_Gold", "Arrow_Fire", "Arrow_Light", "DinFire", "GlassTruth", "Shield_Mirror", "Bottle",
@@ -132,6 +135,7 @@ const String[73] ITEM_KEYS = {
 	"KeyRing_ShadowTemple", "KeyRing_SpiritTemple", "KeyRing_Well", "KeyRing_GTG", "KeyRing_Ganon",
 	"BossKey_ForestTemple", "BossKey_FireTemple", "BossKey_WaterTemple", "BossKey_ShadowTemple", "BossKey_SpiritTemple",
 	"Medal_Forest", "Medal_Fire", "Medal_Water", "Medal_Shadow", "Medal_Spirit", "Medal_Light",
+	"Ladder",
 };
 
 const usz ITEM_COUNT = ITEM_KEYS.len;
@@ -144,7 +148,7 @@ fn String Item.key(self) => ITEM_KEYS[self.ordinal];
 const ItemId FIRST_MEDALLION @private = (ItemId)Item.MEDAL_FOREST.ordinal;
 
 <* True for the items the logic needs (an id outside the enum is never progression). Zig: isProgression. *>
-fn bool is_progression(ItemId item) => item < FIRST_MEDALLION;
+fn bool is_progression(ItemId item) => item < FIRST_MEDALLION || item == Item.LADDER.id();
 
 <*
  True for the items any rule reads: the progression items and the medallions (the rainbow bridge's Medallions, Dungeon
@@ -362,6 +366,13 @@ struct Options
 	bool[KEY_DUNGEON_COUNT] key_ring;
 	// per KEY_DUNGEONS entry: its boss key is an item of its own (Boss Keys: Any Dungeon / Anywhere)
 	bool[KEY_DUNGEON_COUNT] boss_key_item;
+	// Swimming Requires Bronze Scale: Link can't swim before the scale line's first copy (the Bronze Scale), so every
+	// place the logic counts as needing a swim waits for it (swim), and diving needs one copy more (scale,
+	// golden_scale)
+	bool swimming_requires_bronze_scale;
+	// Climbing Requires the Ladder: Link can't climb (ladders, vines, climbable walls and fences) before he owns the
+	// Ladder, so every place the logic counts as needing a climb waits for it (climb)
+	bool climbing_requires_ladder;
 }
 
 <* Zig's `Options{}`: every field at its Zig default. *>
@@ -417,6 +428,8 @@ fn Options options_from_settings(Settings* seed_settings)
 	options.bridge_tokens = seed_settings.integer(BRIDGE_TOKENS);
 	options.skip_epona_race = seed_settings.flag(SKIP_EPONA_RACE);
 	options.skip_mask_quest = seed_settings.flag(SKIP_MASK_QUEST);
+	options.swimming_requires_bronze_scale = seed_settings.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE);
+	options.climbing_requires_ladder = seed_settings.flag(HARDCORE_CLIMBING_REQUIRES_LADDER);
 	// start_adult, child_only, key_ring and boss_key_item: the Plan sets them (Zig leaves them at their defaults)
 	options.start_adult = false;
 	options.child_only = false;
@@ -593,8 +606,27 @@ fn bool longshot(State* s) => hookshot_tiers(s) >= 2;
 fn bool bow(State* s) => s.has(RANGE_BOW);
 fn bool lens(State* s) => s.has(GLASS_TRUTH);
 fn bool dins(State* s) => s.has(DIN_FIRE);
-fn bool scale(State* s) => scale_tiers(s) >= 1;
-fn bool golden_scale(State* s) => scale_tiers(s) >= 2;
+<*
+ Can Link swim? Always, unless Swimming Requires Bronze Scale is on: then deep water kills him until he owns the
+ Bronze Scale, the scale line's first copy. Only Progressive Scale copies count: the game checks the Bronze Scale's
+ own flag (generator/swim_check), so a Silver or Gold Scale on its own (never in such a seed's pool: the line makes
+ every scale a Progressive Scale) would not let him swim.
+*>
+fn bool swim(State* s) => !s.options.swimming_requires_bronze_scale || s.has(PROGRESSIVE_SCALE);
+
+<*
+ Can Link climb? Always, unless Climbing Requires the Ladder is on: then he can't grab a ladder, vine, climbable wall
+ or fence until he owns the Ladder (generator/ladder: the game checks its saved flag).
+*>
+fn bool climb(State* s) => !s.options.climbing_requires_ladder || s.has(LADDER);
+
+<* The scale line's copies below the Silver Scale: the Bronze Scale with Swimming Requires Bronze Scale. *>
+fn long tiers_below_silver_scale(State* s) @private => s.options.swimming_requires_bronze_scale ? 1 : 0;
+
+<* The Silver Scale's dive (or better). *>
+fn bool scale(State* s) => scale_tiers(s) >= 1 + tiers_below_silver_scale(s);
+<* The Golden Scale's dive. *>
+fn bool golden_scale(State* s) => scale_tiers(s) >= 2 + tiers_below_silver_scale(s);
 
 <* The Goron Bracelet, or better (a progressive line's first copy is always the bracelet). *>
 fn bool str1(State* s) => strength_tiers(s) >= 1;
@@ -717,8 +749,9 @@ fn bool eval_derived(State* s, Derived derived)
 	switch (derived)
 	{
 		case DEKU_DONE:
-			// the shield is bought in the forest shop
-			return s.has(SWORD_KOKIRI) && s.has(RANGE_SLING_SHOT);
+			// the shield is bought in the forest shop; the basement is reached by dropping into its water (swim)
+			// (the vine walls up to the upper floors: a climb)
+			return s.has(SWORD_KOKIRI) && s.has(RANGE_SLING_SHOT) && swim(s) && climb(s);
 		case CHILD_OUT:
 			// the exit blocker stays until Gohma
 			return o.open_forest != CLOSED || o.start_adult || s.is(DEKU_DONE);
@@ -741,7 +774,8 @@ fn bool eval_derived(State* s, Derived derived)
 		case HF_CHILD:
 			return s.is(CHILD_OUT);
 		case ZELDA_MET:
-			return o.skip_child_zelda || (s.is(HF_CHILD) && s.has(WEIRD_EGG));
+			// the child path to Zelda's courtyard goes through the castle moat (a swim)
+			return o.skip_child_zelda || (s.is(HF_CHILD) && s.has(WEIRD_EGG) && swim(s));
 		case DMT_CHILD:
 			// the Kakariko gate
 			return s.is(HF_CHILD) && (o.open_dmt || s.has(ZELDA_LETTER));
@@ -757,7 +791,8 @@ fn bool eval_derived(State* s, Derived derived)
 			// Adult Link into Zora's River: the boulder at the river mouth only breaks with bombs or the Hammer (the
 			// remake has no hop past it), else the Lost Woods underwater shortcut with a scale or the Iron Boots
 			// (OotrR "ZR Front -> Zora River", "Lost Woods -> Zora River").
-			return s.is(ADULT) && (bombs(s) || s.has(HAMMER) || scale(s) || s.has(HEAVY_BOOT));
+			// (Swimming Requires Bronze Scale: the shortcut is a swim with the Iron Boots too)
+			return s.is(ADULT) && (bombs(s) || s.has(HAMMER) || scale(s) || (s.has(HEAVY_BOOT) && swim(s)));
 		case ZD_ADULT:
 			return s.is(ZR_ADULT) && song(s, MELODY_ZELDA_LULLABY);
 		case SFM_ADULT:
@@ -775,7 +810,8 @@ fn bool eval_derived(State* s, Derived derived)
 		case CARD:
 			return s.has(TOKEN_GERUDO);
 		case WASTELAND:
-			return s.is(GF_ADULT) && s.is(CARD) && lens(s) && (s.has(HOVER_BOOT) || longshot(s));
+			// (the gate's guard stands on top of its tower, up a ladder: a climb)
+			return s.is(GF_ADULT) && s.is(CARD) && lens(s) && (s.has(HOVER_BOOT) || longshot(s)) && climb(s);
 		case COLOSSUS_CHILD:
 			return song(s, MELODY_SPIRIT_REQUIEM);
 		case COLOSSUS_ADULT:
@@ -793,47 +829,54 @@ fn bool eval_derived(State* s, Derived derived)
 			bool entry = child_str1(s) || (o.dodongo_bag_bombs && child_bombs(s));
 			// King Dodongo is beaten with bombs thrown into his mouth (OotrR and Clawshot: has_explosives), so a Bomb
 			// Bag is needed before the dungeon, not only the bracelet that opens it
-			return s.is(DMT_CHILD) && entry && child_bombs(s);
+			// (its ladders: a climb)
+			return s.is(DMT_CHILD) && entry && child_bombs(s) && climb(s);
 		case JABU_DONE:
-			return s.is(ZF_CHILD) && bottle(s) && s.has(BOOMERANG);
+			// (its climbable walls: a climb)
+			return s.is(ZF_CHILD) && bottle(s) && s.has(BOOMERANG) && swim(s) && climb(s);
 		// What each dungeon needs somewhere inside, checked against OotrR and Clawshot (0.8.8 logic audit). Why a
 		// dungeon needs all of it: the logic has no room-by-room model, so every location in it waits for the lot.
+		// Climbing Requires the Ladder: every dungeon whose stage holds a ladder, a climbable vine or wall
+		// (region_needs_climb's list) needs a climb; the Water Temple, the Ice Cavern and Ganon's Castle hold none.
 		case BOTW_DONE:
 			// * Bottom of the Well: Zelda's Lullaby drains the water (the Lens of Truth chest and the underwater
 			//   chests) and the Kokiri Sword beats Dead Hand.
 			return s.is(HF_CHILD) && song(s, MELODY_STORM_SONG) && lens(s) && child_bombs(s)
-				&& song(s, MELODY_ZELDA_LULLABY) && s.has(SWORD_KOKIRI) && dungeon_keys(s, 5);
+				&& song(s, MELODY_ZELDA_LULLABY) && s.has(SWORD_KOKIRI) && dungeon_keys(s, 5) && swim(s) && climb(s);
 		case FOREST_DONE:
 			// * Forest: the Goron Bracelet pushes the blocks of the Bow room and the straightened hall to the boss.
-			return s.is(SFM_ADULT) && hookshot(s) && bow(s) && str1(s) && dungeon_keys(s, 0);
+			// (the courtyard wells: a swim)
+			// (the courtyards' vines and the ladder: a climb)
+			return s.is(SFM_ADULT) && hookshot(s) && bow(s) && str1(s) && dungeon_keys(s, 0) && swim(s) && climb(s);
 		case FIRE_DONE:
 			// * Fire: the Goron Bracelet for the boulder maze.
 			return s.is(DMC_ADULT) && s.is(GORON_TUNIC) && s.has(HAMMER) && bombs(s) && hookshot(s)
-				&& bow(s) && song(s, MELODY_TIME_SONG) && str1(s) && dungeon_keys(s, 1);
+				&& bow(s) && song(s, MELODY_TIME_SONG) && str1(s) && dungeon_keys(s, 1) && climb(s);
 		case WATER_DONE:
 			// * Water: the Goron Bracelet (dragon statue, central bow target, boss key room) and bombs or the Hammer
 			//   (the cracked wall chest, the south basement).
 			return s.is(ADULT) && s.has(HEAVY_BOOT) && s.is(ZORA_TUNIC) && song(s, MELODY_ZELDA_LULLABY)
 				&& longshot(s) && bow(s) && song(s, MELODY_TIME_SONG) && str1(s) && (bombs(s) || s.has(HAMMER))
-				&& dungeon_keys(s, 2);
+				&& dungeon_keys(s, 2) && swim(s);
 		case SHADOW_DONE:
 			// * Shadow: the Goron Bracelet (the falling spikes chests) and the Bow before the boss (OotrR; Clawshot
 			//   names bombs there, so both).
 			return s.is(ADULT) && song(s, MELODY_SHADOW_NOCTURNE) && dins(s) && lens(s) && s.has(HOVER_BOOT)
-				&& hookshot(s) && bombs(s) && song(s, MELODY_ZELDA_LULLABY) && str1(s) && bow(s) && dungeon_keys(s, 3);
+				&& hookshot(s) && bombs(s) && song(s, MELODY_ZELDA_LULLABY) && str1(s) && bow(s) && dungeon_keys(s, 3)
+				&& swim(s) && climb(s);
 		case SPIRIT_DONE:
 			// * Spirit: Zelda's Lullaby (the boss key chest, the statue room and compass chests).
 			return s.is(COLOSSUS_ADULT) && song(s, MELODY_SPIRIT_REQUIEM) && str2(s) && hookshot(s) && bombs(s)
 				&& lens(s) && s.has(SHIELD_MIRROR) && bow(s) && s.has(BOOMERANG) && song(s, MELODY_ZELDA_LULLABY)
-				&& dungeon_keys(s, 4);
+				&& dungeon_keys(s, 4) && climb(s);
 		case ICE_DONE:
 			// * Ice Cavern: the remake's block puzzle chest needs the Song of Time.
-			return s.is(ZF_ADULT) && bottle(s) && song(s, MELODY_TIME_SONG);
+			return s.is(ZF_ADULT) && bottle(s) && song(s, MELODY_TIME_SONG) && swim(s);
 		case GTG_DONE:
 			// * Gerudo Training Ground: the Zora Tunic for the underwater room.
 			return s.is(GF_ADULT) && s.is(CARD) && bow(s) && hookshot(s) && lens(s) && s.has(HEAVY_BOOT)
 				&& s.has(HAMMER) && str2(s) && song(s, MELODY_TIME_SONG) && bombs(s) && s.is(ZORA_TUNIC)
-				&& dungeon_keys(s, 6);
+				&& dungeon_keys(s, 6) && swim(s) && climb(s);
 
 		case BRIDGE:
 			// The rainbow bridge (Rainbow Bridge Requirement). Every option also needs the Bow and the Light Arrows:
@@ -975,9 +1018,58 @@ fn bool region_access(State* s, Region region, Age age)
 	}
 }
 
+<*
+ The regions whose every check the logic counts as needing a swim with Swimming Requires Bronze Scale: they have
+ deep water Link may have to cross or dive into, and the logic doesn't know each spot's place. Hyrule Field (Lake
+ Hylia) already asks for the Silver Scale's dive (region_extra).
+*>
+fn bool region_needs_swim(Region region)
+{
+	switch (region)
+	{
+		case KOKIRI_FOREST:
+		case LOST_WOOD:
+		case HYRULE_CASTLE:
+		case KAKARIKO_VILLAGE:
+		case ZORA_RIVER:
+		case ZORA_DOMAIN:
+		case ZORA_FOUNTAIN:
+		case GERUDO_VALLEY:
+			return true;
+		default:
+			return false;
+	}
+}
+
+<*
+ The regions whose every check the logic counts as needing a climb with Climbing Requires the Ladder: their stages
+ hold ladders, climbable vines or walls (Banc: Land_*_Ladder_*, Land_*IvyClimbable*, Land_*_Vine_*,
+ FldObj_AirWall_ClimbPlayer), and the logic doesn't know each spot's place. A climbable wall that is part of a
+ stage's own ground (Death Mountain Trail's, for one) isn't listed in the stage, so it isn't counted.
+*>
+fn bool region_needs_climb(Region region)
+{
+	switch (region)
+	{
+		case KOKIRI_FOREST:
+		case LOST_WOOD:
+		case HYRULE_CASTLE:
+		case KAKARIKO_VILLAGE:
+		case ZORA_RIVER:
+		case ZORA_FOUNTAIN:
+		case GERUDO_FORTRESS:
+		case HOUNTED_WASTELAND:
+			return true;
+		default:
+			return false;
+	}
+}
+
 <* The extra requirement of a region's grottos and hidden spots at `age`. *>
 fn bool region_extra(State* s, Region region, Age age)
 {
+	if (region_needs_swim(region) && !swim(s)) return false;
+	if (region_needs_climb(region) && !climb(s)) return false;
 	bool child = age == CHILD;
 	switch (region)
 	{
@@ -1148,7 +1240,8 @@ fn bool special(State* s, Special key)
 		case HC_CHILD: return s.options.skip_child_zelda || s.is(HF_CHILD);
 		case ZELDA: return s.is(ZELDA_MET);
 		case DARUNIA: return s.is(DMT_CHILD) && song(s, MELODY_ZELDA_LULLABY) && song(s, MELODY_SARIA_SONG);
-		case ZD_CHILD: return s.is(ZD_CHILD);
+		// the diving game: Link swims out to dive for the rupees
+		case ZD_CHILD: return s.is(ZD_CHILD) && swim(s);
 		case ROLLING_GORON:
 			// stop him with a bomb as child
 			return s.is(DMT_CHILD) && child_bombs(s);
@@ -1158,9 +1251,12 @@ fn bool special(State* s, Special key)
 		case MARKET_GALLERY: return s.is(HF_CHILD) && s.has(RANGE_SLING_SHOT);
 		case KAK_GALLERY: return s.is(ADULT) && bow(s);
 		case BOWLING: return s.is(HF_CHILD) && child_bombs(s);
-		case GERUDO_CARD: return s.is(GF_ADULT) && hookshot(s);
+		// (the fortress's ladders and vines lead to the cells: a climb)
+		case GERUDO_CARD: return s.is(GF_ADULT) && hookshot(s) && climb(s);
 		case LIGHT_ARROWS: return s.is(ADULT) && s.is(SHADOW_DONE) && s.is(SPIRIT_DONE);
 		case KAK_CHILD:
+			// (Anju's cuccos: one waits up a ladder; Kakariko counts as a climb)
+			return s.is(HF_CHILD) && climb(s);
 		case LLR_CHILD:
 		case FISHING_CHILD:
 		case GRAVEYARD_CHILD:
@@ -1178,7 +1274,8 @@ fn bool special(State* s, Special key)
 			return s.is(ADULT);
 		case LAB_DIVE: return s.is(HF_CHILD) && golden_scale(s);
 		case FROGS:
-			return s.is(ZR_CHILD) && song(s, MELODY_ZELDA_LULLABY) && song(s, MELODY_EPONA_SONG)
+			// (the frogs sit in the river: counted as a swim, like the rest of Zora's River)
+			return s.is(ZR_CHILD) && swim(s) && song(s, MELODY_ZELDA_LULLABY) && song(s, MELODY_EPONA_SONG)
 				&& song(s, MELODY_SARIA_SONG) && song(s, MELODY_SUN_SONG) && song(s, MELODY_TIME_SONG)
 				&& song(s, MELODY_STORM_SONG);
 		case SKULL_KID: return song(s, MELODY_SARIA_SONG);
@@ -1447,14 +1544,15 @@ fn bool check(State* s, LocationRule rule)
 		case ZORA_DOMAIN_POOL:
 			// They lie in a dry grotto room under Zora's Domain, not in the pool: Clawshot (played) opens its cover
 			// with bombs or the Hammer, OotrR with the Song of Storms, so both are asked.
-			return song(s, MELODY_STORM_SONG)
+			return song(s, MELODY_STORM_SONG) && swim(s)
 				&& ((s.is(ZD_CHILD) && child_bombs(s)) || (s.is(ZD_ADULT) && (bombs(s) || s.has(HAMMER))));
 		case DEKU_SLINGSHOT_CHEST:
-			return s.has(SWORD_KOKIRI);
+			// (Climbing Requires the Ladder: up the lobby's vines)
+			return s.has(SWORD_KOKIRI) && climb(s);
 		case ADULT_ONLY:
 			return s.is(ADULT);
 		case GV_SILVER_BOULDER_CHEST:
-			return s.is(GV_ADULT) && str2(s) && s.has(HEAVY_BOOT);
+			return s.is(GV_ADULT) && str2(s) && s.has(HEAVY_BOOT) && swim(s);
 		case DUNGEON:
 			if (!s.is(rule.dungeon.done)) return false;
 			switch (rule.dungeon.gs)

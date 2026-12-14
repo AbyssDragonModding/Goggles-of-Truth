@@ -3,6 +3,7 @@
 // `on_copy_details` need a Raven window and aren't run here.
 module goggles::tests::ui::error_box;
 import goggles::ui::error_box, goggles::core::error_context, goggles::core::error_messages, std::io;
+import goggles::tests::zig_release_text;
 
 // named as the Zig errors, so they match the same explanations (error_messages matches by name)
 excuse NOT_A_GAME, SOMETHING_UNKNOWN_XYZ;
@@ -19,10 +20,11 @@ fn void plain_text_without_detail_matches_zig() @test
 	defer view.free(mem);
 	DString text = view.plain_text(mem);
 	defer text.free();
-	String expected = "Generation failed\n\nA file or folder the randomizer needs wasn't found.\n\nWhat you can try:\n"
+	// the Zig reference's text, with this release's version (zig_release_text)
+	String expected = zig_release_text::for_this_release("Generation failed\n\nA file or folder the randomizer needs wasn't found.\n\nWhat you can try:\n"
 		"Check the game file and output folder on the General Settings tab: choose them again with Browse if they were "
 		"moved, renamed or deleted.\n\nError: FileNotFound\nPart of the randomizer: Seed generation\n"
-		"Where in the code: ui/App.zig:1516\nVersion: 0.8.9\nError log: C:\\app\\logs\\errors.log\n";
+		"Where in the code: ui/App.zig:1516\nVersion: 0.8.9\nError log: C:\\app\\logs\\errors.log\n");
 	assert(text.str_view() == expected, "plain text:\n%s", text);
 }
 

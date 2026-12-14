@@ -4,7 +4,7 @@
   "linklib-dir" : "linked-libs",
   "targets" : {
     "windows-x64" : {
-      "link-args" : [],
+      "link-args" : [ "/DELAYLOAD:goggles_archipelago.dll", "delayimp.lib" ],
       "dependencies" : [],
       "linked-libraries" : [ "goggles_archipelago" ]
     },

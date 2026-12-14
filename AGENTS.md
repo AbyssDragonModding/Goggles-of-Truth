@@ -121,14 +121,19 @@ This document outlines the mandatory architecture, coding standards, performance
   only the C3 project.
 - **`logic_version`:** Zig's `placement_version` is called `logic_version` in C3, everywhere (code, comments, docs, settings
   text). It keeps the same value and meaning: it goes into every seed's random stream, and changes only when placements change.
-  During the rewrite it must stay equal to the Zig reference's `placement_version` ("0.8.8") so seeds match byte for byte.
+  During the rewrite it stayed equal to the Zig reference's `placement_version` ("0.8.8") so seeds matched byte for byte;
+  since 0.9.0 it is "0.9.0", because 0.9.0's changes need new placements. Seeds no longer match the Zig reference or the
+  baseline corpus: tests that compare whole seeds with Zig's pin "0.8.8" for themselves.
 - **Translation order and status:** `docs/TRANSLATION_PROGRESS.md`. Workflow: `docs/ZIG_TO_C3_TRANSLATION.md`.
-- **Raven** (the GUI library) is in `lib/raven.c3l`, already listed in `project.json`.
-- **Raven's shared library** (`raven.dll` / `libraven.so` / `libraven.dylib`) is in `lib/raven.c3l/linked-libs/<platform>/`.
-  The window program, the splash launcher and the test runner (`testrun`) load it when they start, so it must sit next to
-  them: after `c3c build` / `c3c build release` / `c3c test` (or in a fresh clean copy), run
-  `c3c compile-run --output-dir build scripts/copy_raven_libs.c3`, which copies it into `build/debug` and `build/release`.
-  Without it they exit at once with a missing `raven.dll`. (`build/` is not in git, so a clean copy never has it.)
+- **Raven** (the GUI library) is in `vendor/raven.c3l`, already listed in `project.json`.
+- **Raven's shared library** (`raven.dll` / `libraven.so` / `libraven.dylib`) is in `vendor/raven.c3l/linked-libs/<platform>/`.
+  The window program, the splash launcher and the test runner (`testrun`) load it, so it must sit next to them. On
+  Windows they copy it there themselves when they start (`src/platform/runtime_libraries.c3`: Raven and, in Debug
+  builds, the Archipelago DLLs are delay-loaded, and an `@init` copies any missing or changed ones from `vendor/`), so
+  a plain `c3c build` / `c3c build release` / `c3c test` is enough. (c3c 0.8.6 can't copy them at build time: a
+  project `exec` step needs `--trust=full`, and fails on Windows.) On Linux and macOS a second rpath finds them in
+  `vendor/` from `build/<target>/`. To put them in a folder without running anything (to zip it, say):
+  `c3c compile-run --output-dir build scripts/copy_raven_libs.c3`.
 - **Build everything:** `c3c compile-run --output-dir build scripts/build_all.c3` builds every program (debug and release,
   both launchers, the CLI, and on Windows the in-game overlay through `scripts/build_overlay.c3`) for each platform, copies Raven's library next to them, and
   runs the test build for this platform. Other platforms need their cross tools (`--cc`, `--linux-crt` /

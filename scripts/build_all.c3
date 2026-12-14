@@ -41,7 +41,7 @@
 module build_all;
 import std::io, std::io::file, std::io::path, std::os::process, std::collections::list;
 
-const String RAVEN_LINKED_LIBS_FOLDER = "lib/raven.c3l/linked-libs";
+const String RAVEN_LINKED_LIBS_FOLDER = "vendor/raven.c3l/linked-libs";
 <*
  The Archipelago client's libraries (goggles_archipelago.dll, APCpp.dll): the Debug window (project.json's `debug`
  target) and the test runner load them when they start, so debug folders get them too. Only windows-x64 has them.

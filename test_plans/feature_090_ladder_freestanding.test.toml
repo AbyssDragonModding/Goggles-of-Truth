@@ -1,0 +1,34 @@
+# 0.9.0 feature: the Ladder and the Bronze Scale lying in the world (freestanding rupee spots).
+# Start: child Link outside the Kokiri Shop, with the Kokiri Sword and the Deku Shield. Freestanding rupees are
+# shuffled. The Ladder is on Kokiri Forest Freestanding Rupee 5 and the Bronze Scale (the first Progressive Scale) on
+# Kokiri Forest Freestanding Rupee 6: both in the Kokiri Sword training area, through the crawl hole by the Kokiri
+# Shop (no climbing needed). No logic, so nothing else waits for them.
+#
+# Check:
+# 1. In the training area, where two of the rupees used to be: the short wooden ladder and the bronze scale lie
+#    there, at a sensible size (not huge, not tiny, not sunk into the ground), and turn like other items.
+# 2. Walk into the Ladder: "You got the Ladder!", held up and turning. Then Link climbs ladders and vines as usual.
+# 3. Walk into the Bronze Scale: "You got the Bronze Scale!", held up and turning.
+# 4. Leave the area and come back: neither item is there again.
+name = "FEAT090LADDERFS"
+seed = "FEAT090LF1"
+# fixed settings, so the plan doesn't depend on your own window settings
+settings_string = "eNp9UMtuxCAM_BfOe-xpf8Yy4LDuEjs10GhV9d_rrJqoUtpeEMzY8-AjoLwOUCFIIyUN1wlro0uIWCDqHBuIQjRMVKkfbNasUpzYpw7mhpaTmstVniNLAaO3wUYNKuZMFq7dxjbI0iFz68ZxdFYJ1zCau7QWLqFq4QQ2_Om4eD4HDVmirh6HcyHH6Z3s0V2pONvQGKF5LtDkd8EjVEs2IizG6SlnNOOdoDBK3xZvuvxLNhTuD-densCYpkqQcV785AJt0d72Wjv9HeGE_zZrtPqvbeYoj_VGRj98bCxEp5VnozPq5f-QWYktA5Wy73S9kxzNsNbw-QWxp8Gz"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "child"
+barren_dungeons = "off"
+randomize_enemies = false
+shuffle_rupees = true
+hardcore_climbing_requires_ladder = true
+hardcore_swimming_requires_bronze_scale = true
+
+[place]
+"Kokiri Forest Freestanding Rupee 5" = "Ladder"
+"Kokiri Forest Freestanding Rupee 6" = "Progressive Scale"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

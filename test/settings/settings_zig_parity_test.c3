@@ -11,7 +11,7 @@ import goggles::settings::table;
 import goggles::settings::randomize;
 import goggles::core::rng;
 import goggles::formats::flate;
-import goggles::tests::settings::zig_values;
+import goggles::tests::settings::zig_values, goggles::tests::zig_release_text;
 import std::encoding::hex;
 import std::encoding::base64;
 
@@ -53,6 +53,7 @@ fn void random_settings_match_zig() @test
 	{
 		@pool()
 		{
+			SettingSpec[] zig_specs = zig_release_text::zig_specs();
 			HarnessGenerator generator = { .state = case_index * 104729 + 7 };
 			Settings st = settings::defaults();
 			if (generator.below(4) == 1)
@@ -61,7 +62,7 @@ fn void random_settings_match_zig() @test
 			}
 			ulong[5] percentages = { 3, 10, 30, 70, 100 };
 			ulong percentage = percentages[generator.below(5)];
-			foreach (setting : table::SPECS)
+			foreach (setting : zig_specs)
 			{
 				if (generator.below(100) >= percentage) continue;
 				switch (setting.kind)
@@ -85,7 +86,7 @@ fn void random_settings_match_zig() @test
 			text.appendf("case %d %s\n", case_index, settings_string);
 			Settings back = settings::from_string(tmem, settings_string)!!;
 			bool same = true;
-			foreach (setting : table::SPECS)
+			foreach (setting : zig_specs)
 			{
 				if (setting.key == TITLE_SUBTITLE) continue;
 				if (!back.get(setting.key).equals(st.get(setting.key))) same = false;
@@ -98,7 +99,7 @@ fn void random_settings_match_zig() @test
 			text.append("\n");
 
 			Rng stream = rng::from_seed(case_index);
-			SettingSpec pick = table::SPECS[generator.below(table::SPECS.len)];
+			SettingSpec pick = zig_specs[generator.below(zig_specs.len)];
 			RandomizeScope scope;
 			switch (generator.below(3))
 			{
@@ -107,8 +108,8 @@ fn void random_settings_match_zig() @test
 				default: scope = randomize::scope_group(pick.tab, pick.group);
 			}
 			Settings randomized = st;
-			usz changed = randomize::randomize_settings(&randomized, &stream, scope);
-			text.appendf("buttons %d %s %s\n", changed, bool_text(randomize::has_randomizable(scope)),
+			usz changed = randomize::randomize_settings(&randomized, &stream, scope, zig_specs);
+			text.appendf("buttons %d %s %s\n", changed, bool_text(randomize::has_randomizable(scope, zig_specs)),
 				settings::to_string(tmem, &randomized));
 			text.appendf("match %s\n", settings::matching_preset(&st) ?? "-");
 
@@ -123,6 +124,7 @@ fn void from_string_edge_cases_match_zig() @test
 	{
 		@pool()
 		{
+			SettingSpec[] zig_specs = zig_release_text::zig_specs();
 			char[] bytes = hex::decode(tmem, edge.hex_input)!!;
 			String input = (String)bytes;
 			if (edge.kind == 'J')
@@ -140,7 +142,7 @@ fn void from_string_edge_cases_match_zig() @test
 			}
 			else
 			{
-				foreach (setting : table::SPECS)
+				foreach (setting : zig_specs)
 				{
 					SettingValue value = read.get(setting.key);
 					switch (value.kind)
@@ -177,8 +179,9 @@ fn String status_name(SettingStatus status)
 
 fn void statuses_match_zig() @test => @pool()
 {
-	assert(zig_values::STATUS_LINE_HASHES.len == table::KEY_COUNT);
-	foreach (usz index, &setting : table::SPECS)
+	SettingSpec[] zig_specs = zig_release_text::zig_specs();
+	assert(zig_values::STATUS_LINE_HASHES.len == zig_specs.len);
+	foreach (usz index, &setting : zig_specs)
 	{
 		char[512] buffer;
 		DString text = dstring::temp();
@@ -194,4 +197,13 @@ fn void statuses_match_zig() @test => @pool()
 		text.append("\n");
 		assert(fnv1a(text.str_view()) == zig_values::STATUS_LINE_HASHES[index], "%s", text.str_view());
 	}
+}
+
+fn void settings_new_since_zig_have_the_status_of_their_in_game_tests() @test
+{
+	// not in the Zig recordings above (zig_release_text). Swimming Requires Bronze Scale and Climbing Requires the
+	// Ladder were both confirmed in-game
+	assert(settings::setting_status(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE) == STABLE);
+	assert(settings::setting_status(HARDCORE_CLIMBING_REQUIRES_LADDER) == STABLE);
+	foreach (key : zig_release_text::SETTINGS_NEW_SINCE_ZIG) assert(settings::setting_status(key) != TESTING);
 }

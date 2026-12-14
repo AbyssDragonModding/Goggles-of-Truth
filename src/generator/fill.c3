@@ -317,7 +317,7 @@ fn bool is_ground_spot(Location* loc)
 fn bool drops_token_pickup(Location* loc) => loc.kind == Kind.GS;
 
 <* The upgrade line of a progressive item, or null for any other item. Zig: progressiveChainOf. *>
-fn Chain* progressive_chain_of(Plan* plan, ItemId item) => progressive::chain_of_progressive_item(plan.item_name(item));
+fn Chain* progressive_chain_of(Plan* plan, ItemId item) => plan.world.chain_of_progressive_item(plan.item_name(item));
 
 <* Never shuffled. The Gerudo Membership Card does nothing by itself (the guards check the carpenter rescue). *>
 const String[*] ALWAYS_VANILLA @private = { "Token_Gerudo" };
@@ -636,6 +636,9 @@ fn long[] new_price_slots(Allocator allocator, usz count) @private
 fn Plan*? plan_init(Allocator allocator, World* game_world, Settings* st, String seed_key)
 {
 	usz location_count = (usz)game_world.locations.len();
+	// Swimming Requires Bronze Scale: this seed's scale line has three tiers. Set for every plan, as the window keeps
+	// one World for all its seeds.
+	game_world.bronze_scale_line = st.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE);
 	Plan* self = alloc::new(allocator, Plan);
 	*self = {
 		.allocator = allocator,
@@ -825,7 +828,7 @@ fn void Plan.resolve_item_restrictions(&self)
 		bool matched = false;
 		// a Progressive line's name covers every tier, so one rule keeps "any Bomb Bag" away with Progressive Items on
 		// or off
-		foreach (&chain : progressive::chains)
+		foreach (&chain : game_world.progressive_lines())
 		{
 			if (chain.key != restriction.item && chain.display_name != restriction.item) continue;
 			matched = true;
@@ -844,7 +847,7 @@ fn void Plan.resolve_item_restrictions(&self)
 			matched = true;
 			self.add_restriction(location_index, id);
 			// with Progressive Items the pool holds the line, not the tier: keep the line away too
-			Chain* chain = progressive::chain_of_tier_item(key);
+			Chain* chain = game_world.chain_of_tier_item(key);
 			if (chain != null)
 			{
 				if (try line_item = game_world.items.lookup(chain.key))
@@ -1023,7 +1026,7 @@ fn void Plan.apply_starting_inventory(&self)
 			tier_item = self.world.items.intern(key);
 		}
 		ItemId item = tier_item;
-		Chain* chain = progressive::chain_of_tier_item(key);
+		Chain* chain = self.world.chain_of_tier_item(key);
 		if (chain != null)
 		{
 			if (try line_item = self.world.items.lookup(chain.key))
@@ -1298,7 +1301,7 @@ fn Chain* Plan.progressive_line_of_name(&self, String name)
 		String key = self.world.items.name(id);
 		String display_name = self.world.item_name_by_id(self.allocator, id);
 		if (key != name && display_name != name) continue;
-		Chain* chain = progressive::chain_of_tier_item(key);
+		Chain* chain = self.world.chain_of_tier_item(key);
 		if (chain == null) continue;
 		ItemId? line_item = self.world.items.lookup(chain.key);
 		if (catch line_item) continue;
@@ -1636,12 +1639,40 @@ fn void? Plan.adjust_pool(&self)
 			if (pool_mode == "minimal" || *counter % 2 == 0) *item = red;
 		}
 	}
+	if (st.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE)) self.add_bronze_scale_to_pool()!;
+	if (st.flag(HARDCORE_CLIMBING_REQUIRES_LADDER)) self.add_to_pool_for_junk(logic::Item.LADDER.id())!;
 	self.make_lines_progressive();
+}
+
+<*
+ Swimming Requires Bronze Scale: the Bronze Scale takes the place of the pool's first junk item, so the pool still
+ fills every check exactly. make_lines_progressive then turns it, with the Silver and Gold Scales, into three copies of
+ Progressive Scale (the World's scale line has three tiers with this setting, World.bronze_scale_line).
+ PLACEMENT_FAILED when the pool has no junk to give up (no seed with the usual settings comes close).
+*>
+fn void? Plan.add_bronze_scale_to_pool(&self)
+{
+	self.add_to_pool_for_junk(self.world.items.intern(progressive::BRONZE_SCALE_KEY))!;
+}
+
+<*
+ Puts `item` in the place of the pool's first junk item, so the pool still fills every check exactly (the Bronze Scale,
+ Climbing Requires the Ladder's Ladder). PLACEMENT_FAILED when the pool has no junk to give up.
+*>
+fn void? Plan.add_to_pool_for_junk(&self, ItemId item)
+{
+	foreach (&pool_item : self.pool)
+	{
+		if (!self.is_junk(*pool_item)) continue;
+		*pool_item = item;
+		return;
+	}
+	return PLACEMENT_FAILED~;
 }
 
 fn bool Plan.is_tier_of(&self, ItemId item, Chain* chain)
 {
-	Chain* line = progressive::chain_of_tier_item(self.item_name(item));
+	Chain* line = self.world.chain_of_tier_item(self.item_name(item));
 	return line != null && line == chain;
 }
 
@@ -1655,7 +1686,7 @@ fn bool Plan.is_tier_of(&self, ItemId item, Chain* chain)
 *>
 fn void Plan.make_lines_progressive(&self)
 {
-	foreach (&chain : progressive::chains)
+	foreach (&chain : self.world.progressive_lines())
 	{
 		bool tier_in_pool = false;
 		foreach (item : self.pool) if (self.is_tier_of(item, chain)) tier_in_pool = true;
@@ -1966,7 +1997,7 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 	// Skip Child Zelda's start checks take any item except own-dungeon items: one a save default can hold is set in the
 	// new save, any other is handed over when the game starts (faststart giveAtStart)
 	if (self.start_locs[index] && own_dungeon) return false;
-	Chain* chain = progressive::chain_of_progressive_item(name);
+	Chain* chain = self.world.chain_of_progressive_item(name);
 	if (chain != null)
 	{
 		// a progressive item needs a hand-over that branches on what the player owns (logic/progressive)
@@ -2020,7 +2051,7 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 		if (in_list(name, &SHOP_FORBIDDEN) || is_reward(name)) return false;
 		// a progressive item: the shelf sells a stand-in item of its own, so any number of copies can be on shelves
 		// (progressive_pickups)
-		if (progressive::chain_of_progressive_item(name) != null) return true;
+		if (self.world.chain_of_progressive_item(name) != null) return true;
 		return self.sold_once(item);
 	}
 	return true;

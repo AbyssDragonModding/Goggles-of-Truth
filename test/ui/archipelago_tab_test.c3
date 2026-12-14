@@ -96,3 +96,29 @@ fn void connect_needs_a_slot_name() @test
 	assert(archipelago_tab::connect_problem("  ").len > 0);
 	assert(archipelago_tab::connect_problem("Link") == "");
 }
+
+fn void a_player_file_needs_a_slot_name_archipelago_takes() @test
+{
+	assert(archipelago_tab::player_name_problem("  ").len > 0);
+	assert(archipelago_tab::player_name_problem("A name far too long").len > 0);
+	assert(archipelago_tab::player_name_problem(" Link ").len == 0);
+}
+
+fn void a_player_file_is_named_after_the_slot() @test
+{
+	@pool()
+	{
+		assert(archipelago_tab::player_file_name(tmem, " Link's Ocarina/1 ") == "Link_s_Ocarina_1.yaml");
+	};
+}
+
+fn void a_player_file_quotes_the_name_and_the_plan() @test
+{
+	@pool()
+	{
+		String yaml = archipelago_tab::player_settings_yaml(tmem, "Link's", `{"seed":"it's"}`);
+		assert(yaml.contains("name: 'Link''s'\n"), "%s", yaml);
+		assert(yaml.contains("game: OoT Remake Goggles of Truth\n"));
+		assert(yaml.contains("OoT Remake Goggles of Truth:\n  slot_plan: '{\"seed\":\"it''s\"}'\n"), "%s", yaml);
+	};
+}

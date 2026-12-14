@@ -418,7 +418,7 @@ fn void regions_dungeons_and_forest_lookups() @test
 	assert(logic::is_forest_region("LostWood"));
 	assert(!logic::is_forest_region("InsideTheDekuTree"));
 	assert(Item.MELODY_ZELDA_LULLABY.key() == "Melody_ZeldaLullaby");
-	assert(logic::ITEM_COUNT == 73);
+	assert(logic::ITEM_COUNT == 74);
 	assert(logic::DERIVED_COUNT == 38);
 	assert(logic::ALL_TOKENS == 100);
 }
@@ -454,4 +454,77 @@ fn void counts_clone_and_ids_outside_the_table() @test
 	assert(copy.count(Item.SWORD_KOKIRI.id()) == 1 && s.count(Item.SWORD_KOKIRI.id()) == 0);
 	assert(copy.options == s.options);
 	assert(!logic::is_progression(9999) && !logic::is_read_by_logic(9999));
+}
+
+<*
+ Swimming Requires Bronze Scale (new in 0.9.0): off, Link always swims and the first scale copy dives as the Silver
+ Scale; on, the first copy is the Bronze Scale (swimming), the dives come one copy later, and the water regions'
+ checks wait for it.
+*>
+fn void swimming_requires_bronze_scale_only_with_its_setting() @test
+{
+	Options options = logic::default_options();
+	State s = logic::new_state(mem, logic::ITEM_COUNT, &options);
+	defer s.deinit(mem);
+	assert(logic::swim(&s) && !logic::scale(&s));
+	s.add(Item.PROGRESSIVE_SCALE.id());
+	s.clear_cache();
+	assert(logic::scale(&s) && !logic::golden_scale(&s));
+
+	Options bronze_options = logic::default_options();
+	bronze_options.swimming_requires_bronze_scale = true;
+	State bronze = logic::new_state(mem, logic::ITEM_COUNT, &bronze_options);
+	defer bronze.deinit(mem);
+	assert(!logic::swim(&bronze) && !logic::scale(&bronze));
+	assert(logic::region_needs_swim(ZORA_DOMAIN) && logic::region_needs_swim(HYRULE_CASTLE));
+	assert(!logic::region_needs_swim(DEATH_MOUNTAIN_TRAIL) && !logic::region_needs_swim(GORON_CITY));
+	assert(!logic::region_extra(&bronze, ZORA_DOMAIN, CHILD));
+	// a Silver Scale on its own doesn't count: the game checks the Bronze Scale's flag
+	bronze.add(Item.SCALE_SILVER.id());
+	bronze.clear_cache();
+	assert(!logic::swim(&bronze));
+	bronze.add(Item.PROGRESSIVE_SCALE.id());
+	bronze.clear_cache();
+	assert(logic::swim(&bronze));
+	bronze.counts[Item.SCALE_SILVER.id()] = 0;
+	bronze.clear_cache();
+	assert(logic::swim(&bronze) && !logic::scale(&bronze));
+	bronze.add(Item.PROGRESSIVE_SCALE.id());
+	bronze.clear_cache();
+	assert(logic::scale(&bronze) && !logic::golden_scale(&bronze));
+	bronze.add(Item.PROGRESSIVE_SCALE.id());
+	bronze.clear_cache();
+	assert(logic::golden_scale(&bronze));
+}
+
+<*
+ Climbing Requires the Ladder (new in 0.9.0): off, Link always climbs; on, the climbing dungeons, the regions with
+ ladders and vines, the Wasteland's gate and the Gerudo card wait for the Ladder, a progression item.
+*>
+fn void climbing_requires_ladder_only_with_its_setting() @test
+{
+	Options options = logic::default_options();
+	State s = logic::new_state(mem, logic::ITEM_COUNT, &options);
+	defer s.deinit(mem);
+	assert(logic::climb(&s));
+	assert(logic::is_progression(Item.LADDER.id()) && logic::is_read_by_logic(Item.LADDER.id()));
+	assert(Item.LADDER.key() == "Ladder" && logic::ITEM_KEYS[logic::ITEM_COUNT - 1] == "Ladder");
+	// the medallions keep their places, and stay outside the progression items
+	assert(!logic::is_progression(Item.MEDAL_LIGHT.id()));
+
+	Options ladder_options = logic::default_options();
+	ladder_options.climbing_requires_ladder = true;
+	State ladder = logic::new_state(mem, logic::ITEM_COUNT, &ladder_options);
+	defer ladder.deinit(mem);
+	assert(!logic::climb(&ladder));
+	assert(logic::region_needs_climb(KAKARIKO_VILLAGE) && logic::region_needs_climb(GERUDO_FORTRESS));
+	assert(!logic::region_needs_climb(HYRULE_FIELD) && !logic::region_needs_climb(DEATH_MOUNTAIN_TRAIL));
+	assert(!logic::region_extra(&ladder, KAKARIKO_VILLAGE, ADULT));
+	assert(!logic::check(&ladder, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
+	ladder.add(Item.SWORD_KOKIRI.id());
+	ladder.clear_cache();
+	assert(!logic::check(&ladder, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
+	ladder.add(Item.LADDER.id());
+	ladder.clear_cache();
+	assert(logic::climb(&ladder) && logic::check(&ladder, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
 }

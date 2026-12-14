@@ -5,17 +5,17 @@
   "targets" : {
 
     "linux-x64" : {
-      "link-args" : [ "-Wl,-rpath,\\$ORIGIN" ],
+      "link-args" : [ "-Wl,-rpath,\\$ORIGIN", "-Wl,-rpath,\\$ORIGIN/../../vendor/raven.c3l/linked-libs/linux-x64" ],
       "dependencies" : [],
       "linked-libraries" : [ "raven" ]
     },
     "macos-x64" : {
-      "link-args" : [ "-Wl,-rpath,@executable_path" ],
+      "link-args" : [ "-Wl,-rpath,@executable_path", "-Wl,-rpath,@executable_path/../../vendor/raven.c3l/linked-libs/macos-x64" ],
       "dependencies" : [],
       "linked-libraries" : [ "raven" ]
     },
     "windows-x64" : {
-      "link-args" : [],
+      "link-args" : [ "/DELAYLOAD:raven.dll", "delayimp.lib" ],
       "dependencies" : [],
       "linked-libraries" : [ "raven" ]
     }

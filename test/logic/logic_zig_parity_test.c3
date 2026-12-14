@@ -9,6 +9,7 @@ import goggles::logic::logic;
 import goggles::settings::settings;
 import goggles::settings::table;
 import goggles::tests::logic::logic_zig_values;
+import goggles::tests::zig_release_text;
 import std::io;
 
 // ------------------------------------------------------------------------------------- the harness's random stream
@@ -77,7 +78,8 @@ fn void every_enum_name_and_order_matches_zig() @test
 		DString line;
 		line.init(tmem);
 		usz index = 0;
-		name_line(&line, "ITEMS", &logic::ITEM_KEYS);
+		// the items Zig had (the ones added since come last)
+		name_line(&line, "ITEMS", logic::ITEM_KEYS[:zig_release_text::ZIG_ITEM_COUNT]);
 		expect_line(&logic_zig_values::ZIG_NAME_LINES, &index, line.str_view());
 		name_line(&line, "DERIVED", &logic::DERIVED_NAMES);
 		expect_line(&logic_zig_values::ZIG_NAME_LINES, &index, line.str_view());
@@ -324,7 +326,8 @@ fn void every_rule_matches_zig_for_random_options_and_item_states() @test
 					case 2: percent = 75;
 					default: percent = 95;
 				}
-				for (usz item_index = 0; item_index < logic::ITEM_COUNT; item_index++)
+				// the items Zig had: the ones added since stay out (their settings are off), so the stream is drawn as Zig drew it
+				for (usz item_index = 0; item_index < zig_release_text::ZIG_ITEM_COUNT; item_index++)
 				{
 					if (random.below(100) >= percent) continue;
 					ItemId item = (ItemId)item_index;

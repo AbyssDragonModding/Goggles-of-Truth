@@ -161,6 +161,43 @@ fn void an_item_window_asks_for_the_tier_just_handed_over() @test
 	};
 }
 
+String[3] scale_actors = { "Item_Scale_Bronze", "Item_Scale_Silver", "Item_Scale_Gold" };
+
+fn void the_bronze_scale_is_asked_by_its_saved_flag() @test
+{
+	// Swimming Requires Bronze Scale: the game's pouch query doesn't find the Bronze Scale (in-game, a second
+	// Progressive Scale gave it again), so its check reads IsGet.Item_Scale_Bronze; the Silver Scale's stays a pouch query
+	@pool()
+	{
+		evfl::Flowchart* flowchart = gift_flowchart(tmem, "GameSystemActor");
+		Progress quiet = progress::silent();
+		progressive_flows::HandOver scale_gift = {
+			.chain = progressive::chain_of_progressive_item_in(progressive::lines(true), "Progressive_Scale"),
+			.tier_actors = &scale_actors,
+		};
+		progressive_flows::branch_event(tmem, flowchart, 1, "ActorName", scale_gift, "TestGift", &quiet)!!;
+		evfl::Event top = flowchart.events[1];
+		assert(flowchart.is_query(&top, POUCH_ACTOR, OWNS_QUERY));
+		assert(item_of(top, "Actor") == "Item_Scale_Silver");
+		assert(item_of(flowchart.events[top.switch_event.cases[0].event], "ActorName") == "Item_Scale_Gold");
+		evfl::Event lower = flowchart.events[top.switch_event.cases[1].event];
+		assert(flowchart.is_query(&lower, "GameDataActor", "EventQueryIsGameDataBool"));
+		assert(item_of(lower, "GameDataName") == "IsGet.Item_Scale_Bronze");
+		assert(lower.params().get("Index")!!.as_int()!! == -1);
+		assert(lower.switch_event.cases[0].value == 0 && lower.switch_event.cases[1].value == 1);
+		assert(item_of(flowchart.events[lower.switch_event.cases[0].event], "ActorName") == "Item_Scale_Silver");
+		assert(item_of(flowchart.events[lower.switch_event.cases[1].event], "ActorName") == "Item_Scale_Bronze");
+	};
+	@pool()
+	{
+		// a line without such a tier adds no GameDataActor
+		evfl::Flowchart* flowchart = gift_flowchart(tmem, "GameSystemActor");
+		Progress quiet = progress::silent();
+		progressive_flows::branch_event(tmem, flowchart, 1, "ActorName", gauntlet_hand_over(0, false), "TestGift", &quiet)!!;
+		assert(!@ok(flowchart.find_actor("GameDataActor")));
+	};
+}
+
 fn void branch_event_edits_a_flowchart_in_place() @test
 {
 	@pool()

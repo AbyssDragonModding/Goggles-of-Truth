@@ -2333,6 +2333,10 @@ fn Request copy_request(alloc::Allocator arena, Request request, String game)
 		placements[index] = { .location = placement.location.copy(arena), .item = placement.item.copy(arena) };
 	}
 	copy.test_placements = placements;
+	copy.given_placements = alloc::clone_slice(arena, request.given_placements);
+	if (request.given_placements_note.ptr) copy.given_placements_note = request.given_placements_note.copy(arena);
+	copy.remote_items = alloc::clone_slice(arena, request.remote_items);
+	foreach (&remote : copy.remote_items) remote.key = remote.key.copy(arena);
 	return copy;
 }
 

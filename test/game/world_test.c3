@@ -11,6 +11,7 @@ import goggles::core::fs;
 import goggles::core::hash;
 import goggles::core::progress;
 import goggles::logic::logic;
+import goggles::tests::zig_release_text;
 import std::io, std::sort, std::collections::list;
 
 const String GAME_PACKAGE = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of TIme.nup";
@@ -188,12 +189,15 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	foreach (line : progress_lines) dump.appendf("LOG %s\n", line);
 	ItemTable* items = &loaded.items;
 	ActorContext[3] contexts = { CHEST, EVENT, WORLD };
-	dump.appendf("items %d\n", items.count());
+	// the items as Zig numbered them: the ones added since (the Ladder) left out
+	usz new_items = logic::ITEM_COUNT - zig_release_text::ZIG_ITEM_COUNT;
+	dump.appendf("items %d\n", items.count() - (sz)new_items);
 	for (sz id = 0; id < items.count(); id++)
 	{
+		if (zig_release_text::is_item_new_since_zig((usz)id)) continue;
 		ItemId item = (ItemId)id;
 		String key = items.name(item);
-		dump.appendf("I %d %s|%s|%s", id, key, loaded.item_name_by_id(tmem, item), items.is_junk(item));
+		dump.appendf("I %d %s|%s|%s", zig_release_text::zig_item_id((usz)id), key, loaded.item_name_by_id(tmem, item), items.is_junk(item));
 		foreach (context : contexts)
 		{
 			dump.appendf("|%s|%s", text_or_null(loaded.actor_for(tmem, key, context)),
@@ -220,7 +224,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	{
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
-			location.category.tag_name(), location.ages.child, location.ages.adult, location.vanilla,
+			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
 			location.vanilla_actor, location.presence, location.get_event, location.conditional,
 			location.can_check_owned, location.chest_size.tag_name());
 		if (location.has_room)
@@ -299,7 +303,8 @@ fn void check_world_of(String game_path) @local => @pool()
 	assert(digest == ZIG_WORLD_DUMP_SHA256, "world dump SHA-256 %s", digest);
 
 	// spot checks, readable when the digest moves
-	assert(loaded.items.count() == 141);
+	// Zig's 141, and the Ladder
+	assert(loaded.items.count() == 142);
 	assert(loaded.locations.len() == 1107);
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");

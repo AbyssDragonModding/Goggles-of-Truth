@@ -17,6 +17,10 @@ import goggles::core::progress, goggles::core::rng, goggles::core::fs, goggles::
 import goggles::version;
 import std::io, std::collections::list;
 
+<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
+ release's own logic_version is newer since 0.9.0 changed the placements). *>
+const String ZIG_LOGIC_VERSION @local = "0.8.8";
+
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 
 // ------------------------------------------------------------------------------------------------ the tables
@@ -108,7 +112,7 @@ fn void dump_seed(World* w, DString* out, String seed, String sstr, Progress* qu
 	Allocator a = &arena_state;
 	String placements_text = "";
 	Settings st = settings::from_string(a, sstr)!!;
-	String seed_key = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, sstr);
+	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, sstr);
 	Rolled rolled = randomize::roll_random_choices(a, &st, seed_key);
 	Settings* rolled_st = alloc::new(a, Settings);
 	*rolled_st = rolled.settings;
@@ -162,7 +166,7 @@ fn void dump_seed(World* w, DString* out, String seed, String sstr, Progress* qu
 		}
 	}
 
-	String seed_text = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, sstr);
+	String seed_text = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, sstr);
 	Rng stream = rng::from_text(seed_text);
 	Filler* filler = null;
 	String last_error = "";

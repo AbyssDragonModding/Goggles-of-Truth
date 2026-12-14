@@ -18,6 +18,10 @@ import goggles::core::progress, goggles::core::fs, goggles::core::rng, goggles::
 import goggles::version;
 import std::io, std::collections::list, std::sort, std::time, std::io::path;
 
+<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
+ release's own logic_version is newer since 0.9.0 changed the placements). *>
+const String ZIG_LOGIC_VERSION @local = "0.8.8";
+
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 
 // ------------------------------------------------------------------------------------- the Zig module's tests
@@ -141,7 +145,7 @@ fn String seed_digest(String scratch_folder, String seed, String settings_string
 		resolved_start = outcome.resolved;
 		test_start = &resolved_start;
 	}
-	String seed_key = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, settings_string);
+	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, settings_string);
 	Rolled rolled = randomize::roll_random_choices(a, &st, seed_key);
 	Settings* rolled_st = alloc::new(a, Settings);
 	*rolled_st = rolled.settings;

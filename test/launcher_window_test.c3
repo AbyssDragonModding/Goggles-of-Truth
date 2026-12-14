@@ -5,7 +5,7 @@
 // nothing here reaches the network, replaces a program, starts the window or opens Raven).
 module goggles::tests::launcher_window;
 import goggles::launcher_window, goggles::launcher_flow, goggles::launcher_splash_model;
-import goggles::tests::launcher_window_zig_values;
+import goggles::tests::launcher_window_zig_values, goggles::tests::zig_release_text;
 import goggles::platform::updater, goggles::platform::elevation, goggles::ui::themes, goggles::core::fs;
 import std::io, std::io::path, std::time, std::core::string, std::collections::list;
 
@@ -41,8 +41,10 @@ fn void print_message(DString* out, SplashMessage message) @local
 	}
 }
 
-fn void assert_same(String name, String expected, String got) @local
+<* `zig_expected` is the Zig reference's text: compared with this release's numbers in it (zig_release_text). *>
+fn void assert_same(String name, String zig_expected, String got) @local
 {
+	String expected = zig_release_text::for_this_release(zig_expected);
 	if (expected == got) return;
 	io::eprintfn("--- %s, Zig:\n%s--- C3:\n%s", name, expected, got);
 	unreachable("%s differs from Zig", name);

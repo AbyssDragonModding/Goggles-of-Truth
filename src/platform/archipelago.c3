@@ -53,6 +53,20 @@ struct ReceivedItem
 	bool is_new;
 }
 
+<* What the server says is at one of our locations (a scout's answer). *>
+struct ScoutedItem
+{
+	long location_id;
+	<* the item's id in its owner's game *>
+	long item_id;
+	<* the item owner's slot number (ours: player_id()) *>
+	int player;
+	<* AP's item flags: 1 progression, 2 useful, 4 trap *>
+	int flags;
+	<* the item's name in its owner's game (in the allocator given to next_scouted_item) *>
+	String item_name;
+}
+
 <* True when this build can talk to an AP server here (the library is linked and its API version matches). *>
 fn bool is_available()
 {
@@ -211,3 +225,45 @@ fn void say(String text)
 
 <* Nothing is waiting in the queue asked (not an error: the window asks every frame). *>
 excuse NOTHING_WAITING;
+
+<* Asks the server what is at these locations of ours (answers: next_scouted_item). Only while authenticated. *>
+fn void scout_locations(long[] location_ids)
+{
+	$if c::LIBRARY_LINKED:
+		if (!is_available() || location_ids.len == 0) return;
+		c::scout_locations(location_ids.ptr, location_ids.len);
+	$endif
+}
+
+<* The next scout answer, oldest first (its name in `allocator`), or NOTHING_WAITING. *>
+fn ScoutedItem? next_scouted_item(Allocator allocator)
+{
+	$if c::LIBRARY_LINKED:
+		if (!is_available()) return NOTHING_WAITING~;
+		char[LOG_LINE_CAPACITY] name_buffer;
+		ScoutedItem scouted;
+		CInt player;
+		CInt flags;
+		if (!c::next_scouted_item(&scouted.location_id, &scouted.item_id, &player, &flags, &name_buffer, name_buffer.len))
+		{
+			return NOTHING_WAITING~;
+		}
+		scouted.player = player;
+		scouted.flags = flags;
+		scouted.item_name = ((ZString)&name_buffer).str_view().copy(allocator);
+		return scouted;
+	$else
+		return NOTHING_WAITING~;
+	$endif
+}
+
+<* This slot's number in the room (0 before the server accepts the slot). *>
+fn int player_id()
+{
+	$if c::LIBRARY_LINKED:
+		if (!is_available()) return 0;
+		return c::player_id();
+	$else
+		return 0;
+	$endif
+}

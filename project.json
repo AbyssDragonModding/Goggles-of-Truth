@@ -4,8 +4,8 @@
   // Warnings used for all targets.
   "warnings": [ "no-unused" ],
   // Directories where C3 library files may be found.
-  "dependency-search-paths": [ "lib" ],
-  // Libraries to use for all targets: Raven, the GUI library (lib/raven.c3l).
+  "dependency-search-paths": [ "vendor" ],
+  // Libraries to use for all targets: Raven, the GUI library (vendor/raven.c3l).
   "dependencies": [ "raven" ],
   // Authors.
   "authors": [ "Goggles of Truth" ],
@@ -60,8 +60,8 @@
     // Test Seeds tab).
     // Only this target has the Archipelago tab: the GOGGLES_ARCHIPELAGO feature and the Archipelago client library
     // (vendor/archipelago.c3l: APCpp behind a small C wrapper, prebuilt for Windows x64; rebuilt by
-    // scripts/build_archipelago.c3). Its DLLs must sit next to the program: scripts/copy_raven_libs.c3 copies them
-    // into debug folders.
+    // scripts/build_archipelago.c3). Its DLLs must sit next to the program, which copies them there when it starts
+    // (src/platform/runtime_libraries.c3; they are delay-loaded, as Raven is).
     "debug": {
       "type": "executable",
       "name": "goggles_of_truth_rando",
@@ -169,7 +169,7 @@
       "type": "executable",
       "name": "goggles_cli",
       "output": "build/debug",
-      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
       "dependencies-override": [ ],
@@ -182,7 +182,7 @@
       "type": "executable",
       "name": "goggles_cli",
       "output": "build/release",
-      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
       "dependencies-override": [ ],
@@ -224,7 +224,7 @@
       "name": "goggles_overlay_model",
       "output": "build/overlay",
       "target": "windows-x64",
-      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
         "src/overlay/overlay_library.c3" ],
@@ -247,7 +247,7 @@
       "name": "goggles_overlay",
       "output": "build/overlay",
       "target": "windows-x64",
-      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
         "src/overlay/overlay_library.c3" ],

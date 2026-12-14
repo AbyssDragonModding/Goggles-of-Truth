@@ -525,6 +525,16 @@ struct PickupCloner
 	List{Restyled} restyled;
 	<* key item -> the item actor its pickups and shelves rest, scale and are boxed like (rest_like) *>
 	ActorNameMap shown_models;
+	<* key item -> the model project its model is loaded from instead of the lent model's own (use_model_project) *>
+	ActorNameMap model_projects;
+	<* key item -> how much smaller or bigger its model file is than the lent model's (scale_model_box) *>
+	HeightMap model_box_scales;
+	<* key item -> the height its model file is cut off at, before any scaling (cut_model_box) *>
+	HeightMap model_box_tops;
+	<* key item -> the item actor whose item-get animations it takes instead of the lent model's (animate_like) *>
+	ActorNameMap animation_donors;
+	<* key item -> how much higher than the item it rests like its pickups lie (metres; lift_more, passed on by rest_like) *>
+	HeightMap extra_lifts;
 	<* shop shelf clone -> its price *>
 	PriceMap prices;
 	<* model_bottoms and model_sizes were read (Zig: model_bottoms != null) *>
@@ -555,6 +565,11 @@ fn void PickupCloner.init(&self, World* game_world, PatchSet* patches, Restbl* t
 	self.auto_rows.init(keep);
 	self.restyled.init(keep);
 	self.shown_models.init(keep);
+	self.model_projects.init(keep);
+	self.model_box_scales.init(keep);
+	self.model_box_tops.init(keep);
+	self.animation_donors.init(keep);
+	self.extra_lifts.init(keep);
 	self.prices.init(keep);
 	self.model_bottoms.init(keep);
 	self.model_sizes.init(keep);
@@ -569,6 +584,11 @@ fn void PickupCloner.free(&self)
 	self.auto_rows.free();
 	self.restyled.free();
 	self.shown_models.free();
+	self.model_projects.free();
+	self.model_box_scales.free();
+	self.model_box_tops.free();
+	self.animation_donors.free();
+	self.extra_lifts.free();
 	self.prices.free();
 	self.model_bottoms.free();
 	self.model_sizes.free();
@@ -951,6 +971,59 @@ fn String? PickupCloner.shop_actor(&self, String actor, long price)
 // ------------------------------------------------------------------------------------------------ key items
 
 <*
+ Key item `actor` (made after this by key_item) loads its model from model project `project`, a copy of the lent
+ model's file the caller writes (Model/<project>.<FmdbName>.bfres: the game names model files by project and model,
+ and several projects of its own hold another's model name). Its ModelInfo and its RSDB row get the project; the
+ model name stays the lent one's. For bronze_scale's tinted Bronze Scale.
+*>
+fn void PickupCloner.use_model_project(&self, String actor, String project)
+{
+	self.model_projects.set(self.keep_text(actor), self.keep_text(project));
+}
+
+<*
+ Key item `actor`'s model file (use_model_project) is the lent model scaled by `factor`: its RSDB row's model box
+ (ModelAabbMin and ModelAabbMax) is scaled with it. For ladder's Ladder, a shrunk Kokiri Forest ladder.
+*>
+fn void PickupCloner.scale_model_box(&self, String actor, float factor)
+{
+	self.model_box_scales.set(self.keep_text(actor), factor);
+}
+
+<*
+ Key item `actor`'s model file is the lent model cut off above `top` (bfres::cut_above): its RSDB row's model box
+ ends there (before scale_model_box's scaling). For ladder's Ladder, the bottom rungs of a Kokiri Forest ladder.
+*>
+fn void PickupCloner.cut_model_box(&self, String actor, float top)
+{
+	self.model_box_tops.set(self.keep_text(actor), top);
+}
+
+<*
+ Key item `actor` (made after this by key_item) takes its animations from item `donor` instead of from the actor
+ lending its model: the animation set (ASRef, ASInfoRef, AnimationRef) and its RSDB row's AnimationResources. For a
+ model with none of its own, so it still turns in Link's hands: every chest plays the item's Rotate_GetDemo
+ (Dm_SY_Treasurebox, Dm_SY_TreasureboxSmall), which Item_Common_Animation's turn of the Root bone answers. For
+ ladder's Ladder (a Kokiri Forest ladder: scenery, no animations, but a Root bone), with the Silver Scale's, whose
+ own pose (Item_Scale_Silver_Animation's Pose_Common) leaves Root and Skl_Root as they are.
+*>
+fn void PickupCloner.animate_like(&self, String actor, String donor)
+{
+	self.animation_donors.set(self.keep_text(actor), self.keep_text(donor));
+}
+
+<*
+ Key item `item`'s pickups lie `lift` metres higher than those of the item it rests like (rest_like), and so do
+ those of an item that rests like it in turn (the Progressive Scale's stand-in, like the Bronze Scale). For a key
+ item whose shared resting height is off for it alone: the measured table (measured_extra_lift) is keyed by the
+ shown model, which other key items share (the Ladder rests like the Silver Scale too).
+*>
+fn void PickupCloner.lift_more(&self, String item, float lift)
+{
+	self.extra_lifts.set(self.keep_text(item), lift);
+}
+
+<*
  Makes key item `actor` (e.g. Item_KeyRing_ForestTemple) with the model of `model` (Item_Dungeon_SmallKey or
  Item_Dungeon_BossKey): its pack, size table entries and (in finish) its RSDB rows. Its save flags, texts and
  what it does when got are keyitems'. Zig: keyItem.
@@ -978,6 +1051,14 @@ fn void? PickupCloner.key_item(&self, String actor, String model)
 	}
 	char[]? model_bytes = model_files.get(model_path);
 	if (catch model_bytes) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s has no ModelInfo", model)~;
+	// its own copy of the model's file (use_model_project): the same model, loaded from another project
+	if (try project = self.model_projects.get(actor))
+	{
+		Dict* model_info = byml::load_dict(a, model_bytes)!;
+		if (!model_info.contains("ModelProjectName")) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s's ModelInfo has no ModelProjectName", model)~;
+		model_info.put("ModelProjectName", byml::string_value(project));
+		model_bytes = dump_like(a, model_info, model_bytes)!;
+	}
 
 	Dict* param = byml::load_dict(a, template_param_bytes)!;
 	Dict* components = param.ensure_dict("Components");
@@ -993,18 +1074,22 @@ fn void? PickupCloner.key_item(&self, String actor, String model)
 	// (Pose_GetDemo, played through the common item AS). With the Forest Medallion's demo-only AS and empty
 	// animation list, a key ring stood on its tip at the hand point and reached 0.56 m above Link's head (test
 	// report). The RSDB row already takes the model's AnimationResources and memory sizes (finish).
-	char[]? model_param = model_files.get(param_of(a, model));
-	if (catch model_param) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s has no ActorParam", model)~;
-	Dict*? model_components = byml::load_dict(a, model_param)!.get_dict("Components");
-	if (catch model_components) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s has no components", model)~;
+	// (or animate_like's donor: the animations of another item)
+	String animation_actor = self.animation_donors.get(actor) ?? model;
+	PackFiles animation_files = model_files;
+	if (animation_actor != model) animation_files = list_pack_files(a, self.patches.read(pack_of(a, animation_actor)).data)!;
+	char[]? animation_param = animation_files.get(param_of(a, animation_actor));
+	if (catch animation_param) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s has no ActorParam", animation_actor)~;
+	Dict*? animation_components = byml::load_dict(a, animation_param)!.get_dict("Components");
+	if (catch animation_components) return self.progress.fail(patchset::NOT_AS_EXPECTED, "%s has no components", animation_actor)~;
 	foreach (ref_key : KEY_ITEM_ANIMATION_REFS)
 	{
-		String? ref = model_components.get_string(ref_key);
+		String? ref = animation_components.get_string(ref_key);
 		if (catch ref) continue;
 		components.put(ref_key, byml::string_value(ref));
 		String file = ref_file(ref);
 		if (template_files.has(file)) continue;
-		char[]? data = model_files.get(file);
+		char[]? data = animation_files.get(file);
 		if (catch data) continue; // found by the game elsewhere, as for the model itself
 		if (!is_listed(&add, file)) add.push({ .name = file, .data = data });
 	}
@@ -1262,7 +1347,7 @@ fn String? PickupCloner.build(&self, String src, String template, String clone_p
 	pouch.put("PouchActor", byml::string_value(pouch_actor));
 	// a progressive item lying in the world: its item get must play for every copy, as it is what hands over the
 	// next tier (progressive_pickups); a key item's plays once otherwise
-	if (progressive::chain_of_ground_pickup_item(src) != null) pouch.put("PlayGetEventManyTimes", byml::bool_value(true));
+	if (self.world.chain_of_ground_pickup_item(src) != null) pouch.put("PlayGetEventManyTimes", byml::bool_value(true));
 	if (token)
 	{
 		pouch.put("PlayGetEventManyTimes", byml::bool_value(true));

@@ -56,6 +56,16 @@ struct Request
 	*>
 	TestPlacement[] test_placements;
 	<*
+	 Every shuffled location's item, given (by location index; fill::NO_ITEM elsewhere): the fill doesn't run, and the
+	 seed holds exactly these. An Archipelago slot's seed (archipelago/slot_seed.c3: the room placed the items). Empty
+	 for every other seed. `given_placements_note` goes into settings.txt as its test placements, so a rebuild, which
+	 can't place them again, refuses the folder instead of making another seed in it.
+	*>
+	ItemId[] given_placements;
+	String given_placements_note;
+	<* an Archipelago slot's seed: the items other players can send it (patches Inputs.remote_items) *>
+	patches::RemoteItem[] remote_items;
+	<*
 	 Test seeds only (`goggles_cli test`): the test plan's text (core/testplan), for its start: spawn, age, time, start
 	 items, quests, flags, cutscenes. Kept in the seed folder as test_plan.toml; a rebuild without one here uses the
 	 folder's. Its placements come in `test_placements`. A null String: none.
@@ -73,6 +83,12 @@ struct Request
 	 fill) leaves the mods folder as it was. A null String: none.
 	*>
 	String switch_back_on_folder;
+	<*
+	 Tests only: the logic version to place the seed with and to write in its texts, instead of this release's
+	 (version::LOGIC_VERSION). Why: the tests that compare whole seeds with the Zig reference's need its "0.8.8", as
+	 0.9.0 changed the placements. A null or empty String: this release's.
+	*>
+	String logic_version;
 	<*
 	 How things look (settings/cosmetics): kept apart from `settings`, so they never enter the settings string or the
 	 seed's random stream (a color never moves an item). Written to the seed's cosmetics.toml as a record. Read only
@@ -152,6 +168,32 @@ fn String random_seed(char[10]* buffer)
 	rng::fill_from_os_random(&raw);
 	foreach (index, &character : *buffer) *character = SEED_ALPHABET[raw[index] % SEED_ALPHABET.len];
 	return (String)(*buffer)[..];
+}
+
+<*
+ The filler of a seed whose every shuffled location's item is given (Request.given_placements): each placed as given,
+ and nothing else. Faults: GENERATION_FAILED when the list doesn't fit the plan (another scan of the game, or a shuffled
+ location without an item).
+*>
+fn Filler*? place_given_items(Allocator a, Plan* plan, ItemId[] given, Progress* progress) @local
+{
+	if (given.len != plan.fixed.len)
+	{
+		return progress.fail(GENERATION_FAILED, "the given placements are for %d locations, the game has %d",
+			given.len, plan.fixed.len)~;
+	}
+	Filler* filler = alloc::new(a, Filler);
+	*filler = fill::filler_init(a, plan, 0, progress);
+	foreach (index : plan.shuffled)
+	{
+		if (given[index] == fill::NO_ITEM)
+		{
+			return progress.fail(GENERATION_FAILED, "no item given for %s", plan.location(index).name)~;
+		}
+		filler.place(index, given[index]);
+	}
+	progress.log("Placing items: %d given placements, no fill", plan.shuffled.len());
+	return filler;
 }
 
 <* The size of the generation arena's pages. *>
@@ -239,7 +281,8 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	// why: the logic version, not the release, so a release that only fixes patches places a seed the same way
 	// (version.c3); the text is "<logic version>|<seed>|<settings string>" as before 0.7.4, so seeds made with 0.7.3
 	// come out the same
-	String seed_key = string::format(a, "%s|%s|%s", version::LOGIC_VERSION, seed, sstr);
+	String logic_version = request.logic_version.len > 0 ? request.logic_version : version::LOGIC_VERSION;
+	String seed_key = string::format(a, "%s|%s|%s", logic_version, seed, sstr);
 	// the Random options (open areas, the bridge and its counts, random starting items), rolled from the seed into the
 	// settings the fill and every patch read; the settings string keeps "Random" (settings/randomize)
 	Rolled rolled = randomize::roll_random_choices(a, st, seed_key);
@@ -333,7 +376,12 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	Rng stream = rng::from_text(seed_key);
 	Filler* placed_filler = null;
 	String last_error = "";
-	for (usz attempt = 1; attempt <= 40; attempt++)
+	if (request.given_placements.len > 0)
+	{
+		placed_filler = place_given_items(a, plan, request.given_placements, progress)!;
+		plan.test_placements_text = request.given_placements_note.copy(a);
+	}
+	for (usz attempt = 1; attempt <= 40 && !placed_filler; attempt++)
 	{
 		progress.log("Placing items (attempt %d)...", attempt);
 		Filler* candidate = alloc::new(a, Filler);
@@ -413,7 +461,7 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	{
 		// why checked again here (the window and the command line check before starting): nothing may rebuild a seed
 		// over one with other placements, whichever way the request came; nothing has been written yet
-		RebuildCheck check = check_rebuild(a, existing_seed_folder)!;
+		RebuildCheck check = check_rebuild(a, existing_seed_folder, logic_version)!;
 		if (check.state == OTHER_PLACEMENTS)
 		{
 			return progress.fail(GENERATION_FAILED, "%s", placement_mismatch_message(a, name, check.info))~;
@@ -474,6 +522,7 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 		.cache = cache,
 		.test_start = test_start,
 		.cosmetics = request.chosen_cosmetics(),
+		.remote_items = request.remote_items,
 	}, progress);
 	if (catch failure = written) return patch_error(failure, progress)~;
 	if (cache)
@@ -524,11 +573,11 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	}
 
 	// every seed has its spoiler log (Create Spoiler Log was a setting until 0.8.6)
-	if (catch failure = write_spoiler(a, game_world, plan, placed_filler, hint_list, seed, sstr, mod_root))
+	if (catch failure = write_spoiler(a, game_world, plan, placed_filler, hint_list, seed, sstr, mod_root, logic_version))
 	{
 		return patch_error(failure, progress)~;
 	}
-	String settings_txt = settings_text(a, seed, sstr, plan.test_placements_text);
+	String settings_txt = settings_text(a, seed, sstr, plan.test_placements_text, logic_version);
 	if (catch failure = fs::write_all(fs::join(a, mod_root, "settings.txt"), settings_txt))
 	{
 		return progress.fail(GENERATION_FAILED, "couldn't write settings.txt (%s)", zig_error_name(failure))~;
@@ -808,17 +857,19 @@ fn void switch_other_seeds(Allocator a, ProgramEnvironment* environment, String 
  settings.txt (also the top of spoiler.txt): the release, the logic version (labelled "Placement version", the name
  every seed folder has used), the seed and the settings string. Rebuilding a seed reads it back (core/seedinfo), and
  per-seed saves compare it to know a seed folder's saves fit. A test seed adds its chosen placements ("Test placements:
- ..."); they are only listed there, not in the spoiler's regions (they aren't shuffled). Zig: settingsText.
+ ..."); they are only listed there, not in the spoiler's regions (they aren't shuffled). `logic_version` is this
+ release's unless a test asks for another (Request.logic_version). Zig: settingsText.
 *>
-fn String settings_text(Allocator allocator, String seed, String settings_string, String test_placements_text)
+fn String settings_text(Allocator allocator, String seed, String settings_string, String test_placements_text,
+	String logic_version = version::LOGIC_VERSION)
 {
 	if (test_placements_text.len == 0)
 	{
 		return string::format(allocator, "%s %s\nPlacement version: %s\nSeed: %s\nSettings string: %s\n",
-			version::RANDOMIZER_NAME, version::RELEASE_VERSION, version::LOGIC_VERSION, seed, settings_string);
+			version::RANDOMIZER_NAME, version::RELEASE_VERSION, logic_version, seed, settings_string);
 	}
 	return string::format(allocator, "%s %s\nPlacement version: %s\nSeed: %s\nSettings string: %s\nTest placements: %s\n",
-		version::RANDOMIZER_NAME, version::RELEASE_VERSION, version::LOGIC_VERSION, seed, settings_string, test_placements_text);
+		version::RANDOMIZER_NAME, version::RELEASE_VERSION, logic_version, seed, settings_string, test_placements_text);
 }
 
 <* What `check_rebuild` found (Zig: the RebuildCheck union's tags). *>
@@ -841,9 +892,10 @@ struct RebuildCheck
 
 <*
  Can the seed in `seed_folder` be rebuilt with this release? Strings point into memory from `allocator` (the
- settings.txt text is kept there). Only fault: fs::OUT_OF_MEMORY (Zig: OutOfMemory). Zig: checkRebuild.
+ settings.txt text is kept there). Only fault: fs::OUT_OF_MEMORY (Zig: OutOfMemory). `logic_version` is this
+ release's unless a test asks for another (Request.logic_version). Zig: checkRebuild.
 *>
-fn RebuildCheck? check_rebuild(Allocator allocator, String seed_folder)
+fn RebuildCheck? check_rebuild(Allocator allocator, String seed_folder, String logic_version = version::LOGIC_VERSION)
 {
 	String path = fs::join(allocator, seed_folder, "settings.txt");
 	char[]? text = fs::read_all(allocator, path);
@@ -854,7 +906,7 @@ fn RebuildCheck? check_rebuild(Allocator allocator, String seed_folder)
 	}
 	SeedInfo? info = seedinfo::parse_settings_text((String)text);
 	if (catch info) return { .state = NOT_A_SEED };
-	if (info.logic_version != version::LOGIC_VERSION) return { .state = OTHER_PLACEMENTS, .info = info };
+	if (info.logic_version != logic_version) return { .state = OTHER_PLACEMENTS, .info = info };
 	return { .state = READY, .info = info };
 }
 
@@ -1003,7 +1055,8 @@ fn void json_value(DString* out, SettingValue value) @local
  spoiler.txt and spoiler.json next to the mod: where every item is, the hints and the settings. Faults:
  patches::WRITE_FAILED (the folder or a file couldn't be written). Zig: writeSpoiler.
 *>
-fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* filler, Hint[] hint_list, String seed, String sstr, String mod_root) @local
+fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* filler, Hint[] hint_list, String seed, String sstr, String mod_root,
+	String logic_version) @local
 {
 	if (catch fs::make_path(mod_root)) return patches::WRITE_FAILED~;
 	ItemId[] contents = filler.contents();
@@ -1071,7 +1124,7 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 
 	DString txt;
 	txt.init(a, 64 * 1024);
-	txt.append(settings_text(a, seed, sstr, plan.test_placements_text));
+	txt.append(settings_text(a, seed, sstr, plan.test_placements_text, logic_version));
 	txt.append("\nSettings:\n");
 	Settings* shown_settings = plan.chosen_settings ? plan.chosen_settings : plan.st;
 	foreach (spec : table::SPECS)
@@ -1144,7 +1197,7 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 	js.append("{\n \"version\": ");
 	longshot::append_json_string(&js, version::RELEASE_VERSION);
 	js.append(",\n \"placement_version\": ");
-	longshot::append_json_string(&js, version::LOGIC_VERSION);
+	longshot::append_json_string(&js, logic_version);
 	js.append(",\n \"seed\": ");
 	longshot::append_json_string(&js, seed);
 	js.append(",\n \"settings_string\": ");

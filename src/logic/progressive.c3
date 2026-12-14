@@ -32,6 +32,11 @@ struct Tier
 	// the Item_ actor: the gauntlets are kept in the pouch as their Armor_ actors, and the game's own flows ask for
 	// those (dump: Npc_Goron_012_Child, Npc_Gerudo_004: Armor_Adult_Gauntlet_Silver).
 	String pouch_actor;
+	// for an item the generator makes (the Bronze Scale): the saved flag that says Link owns it, asked instead of the
+	// pouch. Why: the game's pouch query doesn't find such an item (a key item copy); in-game, the second Progressive
+	// Scale gave the Bronze Scale again (0.9.0 test report). Its IsGet flag is set when it reaches the pouch, and the
+	// swim check reads the same flag. Empty for the game's own items.
+	String owned_flag;
 }
 
 // One progressive line (Zig: Chain).
@@ -50,6 +55,12 @@ struct Chain
 	// same model with the item-get animations (its Item_ actor is the equipment Link wears, world.actor_for).
 	String ground_pickup_model;
 }
+
+// The Bronze Scale's item key and actor (Swimming Requires Bronze Scale; generator/bronze_scale makes the actor).
+const String BRONZE_SCALE_KEY = "Scale_Bronze";
+const String BRONZE_SCALE_ACTOR = "Item_Scale_Bronze";
+// The saved flag set when Link gets it (generator/bronze_scale adds it to the IsGet structure).
+const String BRONZE_SCALE_OWNED_FLAG = "IsGet.Item_Scale_Bronze";
 
 <*
  The tier a chest shows when it has no check to make: the tier below the last one (chests make one check, see the
@@ -83,6 +94,13 @@ Tier[3] strength_tiers @local = {
 	{ .key = "Gauntlet_Gold", .pouch_actor = "Armor_Adult_Gauntlet_Gold" },
 };
 Tier[2] scale_tiers @local = {
+	{ .key = "Scale_Silver", .pouch_actor = "Item_Scale_Silver" },
+	{ .key = "Scale_Gold", .pouch_actor = "Item_Scale_Gold" },
+};
+// Swimming Requires Bronze Scale (settings HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE): the scale line gets a first tier, the Bronze
+// Scale, an item the generator makes (generator/bronze_scale). It lets Link swim and dives no deeper than none.
+Tier[3] scale_tiers_with_bronze @local = {
+	{ .key = BRONZE_SCALE_KEY, .pouch_actor = BRONZE_SCALE_ACTOR, .owned_flag = BRONZE_SCALE_OWNED_FLAG },
 	{ .key = "Scale_Silver", .pouch_actor = "Item_Scale_Silver" },
 	{ .key = "Scale_Gold", .pouch_actor = "Item_Scale_Gold" },
 };
@@ -128,30 +146,58 @@ Chain[8] chains = {
 	  .ground_pickup_item = "Item_Prog_Quiver", .ground_pickup_model = "Item_Quiver_Medium" },
 };
 
-// The line whose ground pickup item (Chain.ground_pickup_item) is actor `actor`, or null.
-fn Chain* chain_of_ground_pickup_item(String actor)
+// The same lines with the three-tier scale line of Swimming Requires Bronze Scale. Same keys, names and order as
+// `chains`: only the scale line's tiers and its ground pickup's model differ. A seed with the setting off never sees it.
+Chain[8] chains_with_bronze_scale = {
+	{ .key = "Progressive_Ocarina", .display_name = "Progressive Ocarina", .tiers = &ocarina_tiers,
+	  .ground_pickup_item = "Item_Prog_Ocarina", .ground_pickup_model = "Pouch_Ocarina_Fairy" },
+	{ .key = "Progressive_Hookshot", .display_name = "Progressive Hookshot", .tiers = &hookshot_tiers,
+	  .ground_pickup_item = "Item_Prog_Hookshot", .ground_pickup_model = "Item_Hookshot" },
+	{ .key = "Progressive_Strength", .display_name = "Progressive Strength Upgrade", .tiers = &strength_tiers,
+	  .ground_pickup_item = "Item_Prog_Strength", .ground_pickup_model = "Item_Gauntlet_Goron" },
+	{ .key = "Progressive_Scale", .display_name = "Progressive Scale", .tiers = &scale_tiers_with_bronze,
+	  .ground_pickup_item = "Item_Prog_Scale", .ground_pickup_model = BRONZE_SCALE_ACTOR },
+	{ .key = "Progressive_Wallet", .display_name = "Progressive Wallet", .tiers = &wallet_tiers,
+	  .ground_pickup_item = "Item_Prog_Wallet", .ground_pickup_model = "Item_Wallet_Medium" },
+	{ .key = "Progressive_BombBag", .display_name = "Progressive Bomb Bag", .tiers = &bomb_bag_tiers,
+	  .ground_pickup_item = "Item_Prog_BombBag", .ground_pickup_model = "Item_BombBag_Small" },
+	{ .key = "Progressive_BulletBag", .display_name = "Progressive Deku Seed Bag", .tiers = &bullet_bag_tiers,
+	  .ground_pickup_item = "Item_Prog_BulletBag", .ground_pickup_model = "Item_BulletBag_Medium" },
+	{ .key = "Progressive_Quiver", .display_name = "Progressive Quiver", .tiers = &quiver_tiers,
+	  .ground_pickup_item = "Item_Prog_Quiver", .ground_pickup_model = "Item_Quiver_Medium" },
+};
+
+<*
+ A seed's progressive lines: `chains`, or with Swimming Requires Bronze Scale `chains_with_bronze_scale`. The
+ generator asks through its World (World.progressive_lines), which knows the seed's setting; the functions below
+ without `_in` read the usual lines (the window's lists, which only show names, and the tests).
+*>
+fn Chain[] lines(bool bronze_scale_line) => bronze_scale_line ? &chains_with_bronze_scale : &chains;
+
+// The line of `lines` whose ground pickup item (Chain.ground_pickup_item) is actor `actor`, or null.
+fn Chain* chain_of_ground_pickup_item_in(Chain[] lines, String actor)
 {
-	foreach (&chain : chains)
+	foreach (&chain : lines)
 	{
 		if (chain.ground_pickup_item == actor) return chain;
 	}
 	return null;
 }
 
-// The line whose progressive item is `key`, or null.
-fn Chain* chain_of_progressive_item(String key)
+// The line of `lines` whose progressive item is `key`, or null.
+fn Chain* chain_of_progressive_item_in(Chain[] lines, String key)
 {
-	foreach (&chain : chains)
+	foreach (&chain : lines)
 	{
 		if (chain.key == key) return chain;
 	}
 	return null;
 }
 
-// The line `key` is a tier of, or null.
-fn Chain* chain_of_tier_item(String key)
+// The line of `lines` that `key` is a tier of, or null.
+fn Chain* chain_of_tier_item_in(Chain[] lines, String key)
 {
-	foreach (&chain : chains)
+	foreach (&chain : lines)
 	{
 		foreach (tier : chain.tiers)
 		{
@@ -160,3 +206,7 @@ fn Chain* chain_of_tier_item(String key)
 	}
 	return null;
 }
+
+fn Chain* chain_of_ground_pickup_item(String actor) => chain_of_ground_pickup_item_in(&chains, actor);
+fn Chain* chain_of_progressive_item(String key) => chain_of_progressive_item_in(&chains, key);
+fn Chain* chain_of_tier_item(String key) => chain_of_tier_item_in(&chains, key);

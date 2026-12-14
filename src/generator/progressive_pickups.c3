@@ -132,19 +132,20 @@ fn usz Needs.count(&self) => self.ground_lines.len + self.shelves.len;
 *>
 fn Needs? needs_of(Allocator allocator, World* game_world, ItemId[] placed)
 {
+	Chain[] seed_lines = game_world.progressive_lines();
 	bool[progressive::chains.len] on_ground;
 	List{Shelf} shelves;
 	shelves.init(allocator);
 	foreach (index, item : placed)
 	{
 		if (item == fill::NO_ITEM) continue;
-		Chain* chain = progressive::chain_of_progressive_item(game_world.items.name(item));
+		Chain* chain = game_world.chain_of_progressive_item(game_world.items.name(item));
 		if (!chain) continue;
 		Location* loc = &game_world.locations[(sz)index];
 		// a chest gives the same stand-in as the ground (patches: the game's conditional chest gave the wrong tier)
 		if (fill::is_ground_spot(loc) || loc.kind == CHEST)
 		{
-			foreach (line_index, &line : progressive::chains)
+			foreach (line_index, &line : seed_lines)
 			{
 				if (line == chain) on_ground[line_index] = true;
 			}
@@ -157,7 +158,7 @@ fn Needs? needs_of(Allocator allocator, World* game_world, ItemId[] placed)
 	}
 	List{Chain*} lines;
 	lines.init(allocator);
-	foreach (line_index, &line : progressive::chains)
+	foreach (line_index, &line : seed_lines)
 	{
 		if (on_ground[line_index]) lines.push(line);
 	}
@@ -438,9 +439,17 @@ fn ushort? add_check(Allocator allocator, Flowchart* flowchart, HookCalls calls,
 	ushort tier_choice = gives[0];
 	for (usz tier_index = 1; tier_index < tiers.len; tier_index++)
 	{
-		tier_choice = pouch_switch(allocator, flowchart, calls.owns,
-			string::format(allocator, "%sOwns_%s%d%s", ADDED_PREFIX, stem, tier_index, suffix),
-			tiers[tier_index - 1].pouch_actor, gives[tier_index], tier_choice);
+		Tier owned = tiers[tier_index - 1];
+		String check_name = string::format(allocator, "%sOwns_%s%d%s", ADDED_PREFIX, stem, tier_index, suffix);
+		// an item the generator made is asked by its saved flag (progressive Tier.owned_flag)
+		if (owned.owned_flag.len > 0)
+		{
+			tier_choice = bool_switch(allocator, flowchart, calls.is_bool, check_name, owned.owned_flag, gives[tier_index], tier_choice);
+		}
+		else
+		{
+			tier_choice = pouch_switch(allocator, flowchart, calls.owns, check_name, owned.pouch_actor, gives[tier_index], tier_choice);
+		}
 	}
 
 	// a ground item: the stand-in item out of the pouch when it is there (so a later copy is added again, and the

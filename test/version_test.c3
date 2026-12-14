@@ -2,18 +2,18 @@
 module goggles::tests::version @test;
 import goggles::version;
 
-fn void logic_version_matches_the_zig_reference_for_seed_parity()
+fn void logic_version_is_the_first_release_with_these_placements()
 {
-	// why: LOGIC_VERSION goes into every seed's random stream; until parity is reached it must be the Zig
-	// reference's placement_version, or no seed of the baseline corpus can match
-	assert(version::LOGIC_VERSION == "0.8.8");
+	// why: LOGIC_VERSION goes into every seed's random stream. It was the Zig reference's placement_version (0.8.8)
+	// until parity was reached; 0.9.0 changed the placements, so it is 0.9.0 (a change here changes every seed)
+	assert(version::LOGIC_VERSION == "0.9.0");
 }
 
 fn void release_and_name_match_the_spoiler_log_header()
 {
-	// the first line of every spoiler.txt and settings.txt in the baseline is "<name> <release>"
+	// the first line of every spoiler.txt and settings.txt is "<name> <release>"
 	assert(version::RANDOMIZER_NAME == "Goggles of Truth Randomizer");
-	assert(version::RELEASE_VERSION == "0.8.9");
+	assert(version::RELEASE_VERSION == "0.9.0");
 }
 
 fn void semantic_versions_compare_by_number_not_by_text()

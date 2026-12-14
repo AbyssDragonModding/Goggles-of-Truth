@@ -1,5 +1,5 @@
 <*
- Copies Raven's shared library for this platform (lib/raven.c3l/linked-libs/<platform>/) next to the programs in
+ Copies Raven's shared library for this platform (vendor/raven.c3l/linked-libs/<platform>/) next to the programs in
  build/debug and build/release, so the window program, the splash launcher and the test runner (testrun) can find
  raven.dll / libraven.so / libraven.dylib when they start.
 
@@ -15,13 +15,15 @@
  (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll), which the Debug window and
  the test runner load when they start (project.json's `debug` target depends on them). Release folders never do.
 
- Why a script and not a project.json `exec` step: c3c 0.8.6 runs `exec` scripts only with `--trust=full` on every
- build, and on Windows it fails to start them at all ('__c3exec__' is not recognized).
+ On Windows the programs also copy these themselves when they start (src/platform/runtime_libraries.c3), so this is
+ only needed to fill a folder without running anything. Why not a project.json `exec` step: c3c 0.8.6 runs `exec`
+ scripts only with `--trust=full` on every build, and on Windows it fails to start them at all ('__c3exec__' is not
+ recognized).
 *>
 module copy_raven_libs;
 import std::io, std::io::file, std::io::path;
 
-const String RAVEN_LINKED_LIBS_FOLDER = "lib/raven.c3l/linked-libs";
+const String RAVEN_LINKED_LIBS_FOLDER = "vendor/raven.c3l/linked-libs";
 const String[] DEFAULT_DESTINATION_FOLDERS = { "build/debug", "build/release" };
 <* The Archipelago client's libraries, for Debug folders only (Windows x64 has them). *>
 const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";

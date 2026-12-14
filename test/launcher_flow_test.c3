@@ -9,7 +9,7 @@
 // (Windows' hostname.exe, its output thrown away) or try to (a text file named .exe, a missing working folder).
 module goggles::tests::launcher_flow;
 import goggles::launcher_flow, goggles::platform::updater, goggles::platform::elevation;
-import goggles::tests::launcher_flow_zig_values;
+import goggles::tests::launcher_flow_zig_values, goggles::tests::zig_release_text;
 import goggles::core::fs, goggles::version;
 import std::io, std::os, std::time, std::core::string;
 
@@ -223,8 +223,10 @@ fn String with_this_systems_zip(String zig_text)
 	return adjusted.str_view();
 }
 
-fn void assert_same_transcript(String name, String expected, String got) @local
+<* `zig_expected` is the Zig reference's text: compared with this release's numbers in it (zig_release_text). *>
+fn void assert_same_transcript(String name, String zig_expected, String got) @local
 {
+	String expected = zig_release_text::for_this_release(zig_expected);
 	if (expected == got) return;
 	io::eprintfn("%s differs from Zig.\n--- Zig:\n%s--- C3:\n%s", name, expected, got);
 	unreachable("a launcher_flow transcript differs from Zig");

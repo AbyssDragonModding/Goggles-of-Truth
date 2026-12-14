@@ -1,0 +1,3 @@
+# Python caches, and the world data the packer puts in (made from the player's game: not in git)
+__pycache__/
+goggles_of_truth/data/

@@ -14,7 +14,7 @@
 						<Label Text="Archipelago multiworld" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 						<ExperimentalBadge/>
 					</HBox>
-					<Label TextSize="13" Class="Muted" Wrap="true" Text="Debug builds only, and a work in progress. Connect to an Archipelago room as your slot: the log below shows what the server says. Sending your checks and getting items in the game come in later steps."/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Debug builds only, and a work in progress. Connect to an Archipelago room as your slot: the log below shows what the server says. Make Seed then asks the room what is at each of your locations and makes your seed with those items, into the output folder of the main tab (another player's item shows as a rupee for now). Sending your checks and getting items in the game come in later steps."/>
 					<HBox Spacing="10">
 						<Label Text="Server" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="The room's address and port, as the room page shows it (archipelago.gg:38281 when left empty). Tries a secure connection first, then a plain one."/>
 						<TextInput Name="ap_server" Placeholder="archipelago.gg:38281" Slot.Fill="0.82"/>
@@ -30,7 +30,23 @@
 						<Button Name="ap_disconnect" Text="Disconnect" OnClicked="ap.disconnect" Slot.Fill="0.25"/>
 						<Label Name="ap_status" Text="Not connected" TextSize="14" Slot.Fill="0.5" Slot.VAlign="Center"/>
 					</HBox>
-					<Label Name="ap_counts" Text="Items received: 0   ·   Locations checked: 0" TextSize="13" Class="Muted"/>
+					<HBox Spacing="10">
+						<Button Name="ap_make_seed" Text="Make Seed From Room" OnClicked="ap.make_seed" Slot.Fill="0.3" Tooltip="Connected only: makes the seed of your slot, with the items the room placed, into the main tab's output folder."/>
+						<Button Name="ap_check_game" Text="Check Running Game" OnClicked="ap.check_game" Slot.Fill="0.25" Tooltip="Looks for the game running in Longshot and reads one of its flags (reads only): whether items can reach it."/>
+						<Label Name="ap_counts" Text="Items received: 0   ·   Locations checked: 0" TextSize="13" Class="Muted" Slot.Fill="0.45" Slot.VAlign="Center"/>
+					</HBox>
+				</VBox>
+			</Border>
+
+			<!-- The world data the apworld is made from -->
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+				<VBox Spacing="10">
+					<Label Text="Archipelago files" TextSize="16" Class="Heading"/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Written into the archipelago folder next to the program, from the scanned game (it scans it first when needed). Player Settings: your settings file for the room, with your slot name and the window's current settings (each export is a new seed). World Data: every item and location of the game with the randomizer's logic, for building the Archipelago world."/>
+					<HBox Spacing="10">
+						<Button Name="ap_export_player" Text="Export Player Settings" Style="Primary" OnClicked="ap.export_player" Slot.Fill="0.3" Tooltip="Writes &lt;slot name&gt;.yaml: give it to the room's host for Archipelago's Players folder."/>
+						<Button Name="ap_export" Text="Export World Data" OnClicked="ap.export" Slot.Fill="0.3"/>
+					</HBox>
 				</VBox>
 			</Border>
 

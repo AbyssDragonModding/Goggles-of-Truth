@@ -111,7 +111,7 @@ fn Repointed copy_unchanged(Allocator allocator, char[] data) @local
  One difference: Zig returns `start` for an empty needle even past the end; here past the end is "none", so the
  callers' loops end instead of running forever (no patch searches for an empty name).
 *>
-fn sz? index_of_from(char[] data, sz start, char[] needle) @local
+fn sz? index_of_from(char[] data, sz start, char[] needle) @private
 {
 	if (needle.len > data.len) return NOT_FOUND~;
 	if (needle.len == 0) return start <= data.len ? start : NOT_FOUND~;
@@ -123,7 +123,7 @@ fn sz? index_of_from(char[] data, sz start, char[] needle) @local
 }
 
 <* Not found: the Zig functions return null. *>
-excuse NOT_FOUND @local;
+excuse NOT_FOUND @private;
 
 <* Offset of `name` followed by a zero byte, searched from `from` (Zig findCString). *>
 fn sz? find_zero_terminated_name(char[] data, char[] name, sz from) @local
@@ -140,7 +140,7 @@ fn sz? find_zero_terminated_name(char[] data, char[] name, sz from) @local
 <*
  Offset (inside the string pool) of the whole string `text`, preceded and followed by a zero (Zig poolStringOffset).
 *>
-fn sz? find_pool_string_offset(char[] data, sz pool, char[] text) @local
+fn sz? find_pool_string_offset(char[] data, sz pool, char[] text) @private
 {
 	if (pool == 0) return NOT_FOUND~;
 	sz start = pool;

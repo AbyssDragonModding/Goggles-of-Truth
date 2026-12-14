@@ -97,3 +97,30 @@ fn void lookups_find_keys_built_at_run_time() @test
 		assert(progressive::chain_of_ground_pickup_item(pickup_item) == &progressive::chains[7]);
 	};
 }
+
+<*
+ Swimming Requires Bronze Scale's lines (new in 0.9.0): the same lines in the same order, but the scale line is
+ Bronze, Silver, Gold with the Bronze Scale's ground pickup; without the setting, the game's lines.
+*>
+fn void the_bronze_scale_line_only_changes_the_scales() @test
+{
+	Chain[] plain = progressive::lines(false);
+	Chain[] bronze = progressive::lines(true);
+	assert(plain.ptr == &progressive::chains[0] && plain.len == bronze.len);
+	foreach (i, chain : bronze)
+	{
+		assert(chain.key == plain[i].key);
+		if (chain.key != "Progressive_Scale")
+		{
+			assert(chain.tiers.len == plain[i].tiers.len && chain.ground_pickup_model == plain[i].ground_pickup_model);
+			continue;
+		}
+		assert(chain.tiers.len == 3 && plain[i].tiers.len == 2);
+		assert(chain.tiers[0].key == progressive::BRONZE_SCALE_KEY);
+		assert(chain.tiers[1].key == plain[i].tiers[0].key && chain.tiers[2].key == plain[i].tiers[1].key);
+		assert(chain.ground_pickup_model == progressive::BRONZE_SCALE_ACTOR);
+	}
+	assert(progressive::chain_of_tier_item_in(bronze, progressive::BRONZE_SCALE_KEY).key == "Progressive_Scale");
+	assert(progressive::chain_of_tier_item_in(plain, progressive::BRONZE_SCALE_KEY) == null);
+	assert(progressive::chain_of_progressive_item_in(bronze, "Progressive_Scale").tiers.len == 3);
+}

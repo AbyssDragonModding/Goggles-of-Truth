@@ -177,8 +177,8 @@ Options the randomizer doesn't support yet include the entrance randomizer, cows
 
 Up to 0.6.2 the randomizer was a Python program. It is now written in [C3](https://c3-lang.org): one small program
 per system, with nothing to install, that opens straight away and makes seeds 9–14× faster. Insane speed gains due to
-C3's compiled nature, multi-threading (it uses several CPU cores to make a seed) and caching. Since 0.9 it makes the
-same seeds as 0.8.9, byte for byte.
+C3's compiled nature, multi-threading (it uses several CPU cores to make a seed) and caching. The C3 version was
+checked against 0.8.9 seed by seed, byte for byte; 0.9.0 then changed the placements (placement version 0.9.0).
 
 The Python version is deprecated and no longer updated. Its last state is kept under the tag
 [`python-legacy`](https://github.com/AbyssDragonModding/Goggles-of-Truth/tree/python-legacy).
@@ -552,8 +552,7 @@ The tab is only in **debug builds**. The releases on GitHub are release builds a
 build the randomizer from source (see [Building](#building)) with the debug build, the plain build command:
 
 ```bash
-c3c build                                                    # debug build: build/debug, with the Test Seeds tab
-c3c compile-run --output-dir build scripts/copy_raven_libs.c3 # puts raven.dll next to it, then open build/debug
+c3c build    # debug build: build/debug, with the Test Seeds tab; open build/debug/goggles_of_truth_rando.exe
 ```
 
 A debug build says "(Debug Build)" after the name at the top of the window.
@@ -670,7 +669,7 @@ grotto chests (Chests 1 and 3) need bombs and the Song of Storms, its Chests 4 t
 ### Building
 
 You need [C3 0.8.6](https://c3-lang.org) (`c3c`). Nothing else: zstd is compiled from `vendor/zstd`, and Raven comes
-with prebuilt libraries in `lib/raven.c3l`.
+with prebuilt libraries in `vendor/raven.c3l`.
 
 ```bash
 c3c build                    # debug build of this system: build/debug (has the Test Seeds tab)
@@ -681,8 +680,9 @@ c3c build launcher-console   # the console launcher, for systems without a windo
 c3c test                     # unit tests
 ```
 
-The window, the launcher and the test runner load Raven's library when they start, so it must sit next to them. After
-building, copy it into `build/debug` and `build/release`:
+The window, the launcher and the test runner load Raven's library, which must sit next to them. On Windows they copy
+it there from `vendor/` the first time they start, so `c3c build` is all you need. To copy it without starting them
+(to zip a build folder, say):
 
 ```bash
 c3c compile-run --output-dir build scripts/copy_raven_libs.c3
@@ -731,7 +731,7 @@ The C3 version has no GitHub Actions workflow yet.
 | `src/ui` | The window: `main.xml`, `widgets.xml` and one XML file per tab in `pages` (every widget, the setting rows too: `pagecheck.c3` tests them against the setting table), and `app.c3` |
 | `src/cli.c3`, `src/main.c3`, `src/launcher_window.c3` | The three programs: command-line tool, window, launcher (its splash screen is `src/ui/launcher_splash.xml`; `launcher_flow.c3` holds its steps, `launcher.c3` is the console version for the ARM command-line builds) |
 | `src/overlay` | The in-game overlay: its model in C3, its Vulkan layer and view in C++ (`vulkan_layer.cpp`, `overlay_view.cpp`), the input for each system (`platform`), and the Windows loader (`platform/windows/winmm_proxy.c3`) |
-| `lib`, `vendor` | Raven (GUI) in `lib/raven.c3l`; zstd 1.5.7, Dear ImGui 1.93.0 docking and the Vulkan headers 1.4.357 in `vendor` |
+| `vendor` | Raven (GUI) in `vendor/raven.c3l`, zstd 1.5.7, Dear ImGui 1.93.0 docking and the Vulkan headers 1.4.357 |
 | `test` | The unit tests (`c3c test`), one folder per `src` folder |
 
 Coding rules for this repository are in [AGENTS.md](AGENTS.md). In short: plain, explicit code that's easy to edit by

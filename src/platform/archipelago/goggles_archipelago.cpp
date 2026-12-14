@@ -17,7 +17,7 @@
 namespace {
 
 // Bumped when the C API changes (goggles_ap_api_version); src/platform/archipelago.c3 checks it.
-constexpr int API_VERSION = 1;
+constexpr int API_VERSION = 2;
 
 // The longest the log queue grows before the oldest lines go: a window that never reads it can't fill memory.
 constexpr size_t LOG_QUEUE_LIMIT = 2000;
@@ -31,6 +31,7 @@ std::mutex queue_lock;
 std::deque<ReceivedItem> received_items;
 std::deque<int64_t> checked_locations;
 std::deque<std::string> log_lines;
+std::deque<AP_NetworkItem> scouted_items;
 bool items_cleared = false;
 std::vector<std::string> watched_slot_data_keys;
 std::map<std::string, std::string> slot_data_by_key;
@@ -66,6 +67,7 @@ void forget_queues() {
     received_items.clear();
     checked_locations.clear();
     log_lines.clear();
+    scouted_items.clear();
     items_cleared = false;
     slot_data_by_key.clear();
 }
@@ -94,6 +96,10 @@ void goggles_ap_connect(const char *address, const char *game, const char *slot_
     AP_SetLocationCheckedCallback([](int64_t location_id) {
         std::lock_guard<std::mutex> guard(queue_lock);
         checked_locations.push_back(location_id);
+    });
+    AP_SetLocationInfoCallback([](std::vector<AP_NetworkItem> items) {
+        std::lock_guard<std::mutex> guard(queue_lock);
+        for (AP_NetworkItem &item : items) scouted_items.push_back(std::move(item));
     });
     for (const std::string &key : watched_slot_data_keys) {
         AP_RegisterSlotDataRawCallback(key, [key](std::string json_text) {
@@ -193,6 +199,26 @@ void goggles_ap_send_goal_done(void) {
 void goggles_ap_say(const char *text) {
     if (goggles_ap_status() != GOGGLES_AP_STATUS_AUTHENTICATED || text == nullptr) return;
     AP_Say(text);
+}
+
+void goggles_ap_scout_locations(const int64_t *location_ids, size_t count) {
+    if (goggles_ap_status() != GOGGLES_AP_STATUS_AUTHENTICATED || location_ids == nullptr || count == 0) return;
+    std::set<int64_t> locations(location_ids, location_ids + count);
+    AP_SendLocationScouts(locations, 0);
+}
+
+int goggles_ap_next_scouted_item(int64_t *location_id, int64_t *item_id, int *player, int *flags, char *item_name,
+    size_t capacity) {
+    std::lock_guard<std::mutex> guard(queue_lock);
+    if (scouted_items.empty()) return 0;
+    AP_NetworkItem next = std::move(scouted_items.front());
+    scouted_items.pop_front();
+    if (location_id != nullptr) *location_id = next.location;
+    if (item_id != nullptr) *item_id = next.item;
+    if (player != nullptr) *player = next.player;
+    if (flags != nullptr) *flags = next.flags;
+    copy_out(next.itemName, item_name, capacity);
+    return 1;
 }
 
 } // extern "C"

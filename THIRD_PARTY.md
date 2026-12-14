@@ -62,7 +62,7 @@ https://github.com/a55uka/nup — MIT License, Copyright (c) 2026 a55uka.
 ## Vendored libraries
 
 - `vendor/zstd`: [Zstandard](https://github.com/facebook/zstd) 1.5.7, BSD License (`vendor/zstd/LICENSE`).
-- `lib/raven.c3l`: [Raven](https://github.com/oscar-soirey/Raven), the GUI library, Apache License 2.0.
+- `vendor/raven.c3l`: [Raven](https://github.com/oscar-soirey/Raven), the GUI library, Apache License 2.0.
 - `vendor/imgui`: [Dear ImGui](https://github.com/ocornut/imgui) 1.93.0, docking branch (tag v1.93.0-docking: the core and its Vulkan and Win32
   backends), the in-game overlay's windows, MIT License (`vendor/imgui/LICENSE.txt`).
 - `vendor/Vulkan-Headers`: the [Vulkan headers](https://github.com/KhronosGroup/Vulkan-Headers) of

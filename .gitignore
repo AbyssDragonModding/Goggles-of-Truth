@@ -3,3 +3,5 @@ out/
 __pycache__/
 llvm/
 obj/
+# Archipelago data-package cache (written when the local Archipelago tools run here)
+.datapkg-cache/

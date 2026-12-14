@@ -4,7 +4,8 @@
 // taken out, so the pinned values hold whatever line endings the XML files were checked out with (the Zig values are
 // from CRLF files, with their '\r's removed).
 module goggles::tests::ui::layout;
-import goggles::ui::layout, goggles::settings::settings;
+import goggles::ui::layout, goggles::settings::settings, goggles::settings::table;
+import goggles::tests::zig_release_text;
 
 fn ulong fnv1a(String text) @local
 {
@@ -29,6 +30,24 @@ fn String without_carriage_returns(Allocator allocator, String text) @local
 }
 
 <*
+ `xml` without the row (the <HBox> line holding it, to its </HBox> line) of each setting added since the Zig
+ reference. In scratch memory.
+*>
+fn String without_new_setting_rows(String xml) @local
+{
+	String result = xml;
+	foreach (key : zig_release_text::SETTINGS_NEW_SINCE_ZIG)
+	{
+		usz control = (usz)result.index_of(string::tformat("Name=\"set_%s\"", key.name()))!!;
+		usz row_start = (usz)result[:control].rindex_of("<HBox")!!;
+		row_start = (usz)result[:row_start].rindex_of("\n")!! + 1;
+		usz row_end = control + (usz)result[control..].index_of("</HBox>\n")!! + "</HBox>\n".len;
+		result = string::tformat("%s%s", result[:row_start], result[row_end..]);
+	}
+	return result;
+}
+
+<*
  `xml` without the Archipelago tab's page (Debug builds only, not in the Zig reference): main.xml has its marker
  on the Test Seeds marker's line, so taking the page out leaves Zig's text. In scratch memory.
 *>
@@ -44,8 +63,10 @@ fn void window_xml_matches_zig() @test
 {
 	String raw_xml = layout::window_xml(mem)!!;
 	defer free(raw_xml);
-	String xml = without_carriage_returns(mem, raw_xml);
-	defer free(xml);
+	String full_xml = without_carriage_returns(mem, raw_xml);
+	defer free(full_xml);
+	// compared with Zig's without the rows of the settings added since (zig_release_text)
+	String xml = without_new_setting_rows(full_xml);
 	assert(!xml.contains("@@"), "a marker was left in the window XML");
 	if (layout::DEBUG_BUILD)
 	{
