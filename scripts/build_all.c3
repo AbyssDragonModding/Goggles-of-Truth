@@ -346,7 +346,7 @@ fn void run_test_build(BuildOptions* options)
 		passed ? "" : "a test failed or the tests didn't build (see the output above)");
 }
 
-faultdef BAD_OPTION;
+excuse BAD_OPTION;
 
 fn BuildOptions? read_options(String[] args)
 {

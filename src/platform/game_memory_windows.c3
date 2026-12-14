@@ -4,7 +4,7 @@
 // with ReadProcessMemory, writes one flag byte at a time with WriteProcessMemory.
 //
 // Debug builds only (the GOGGLES_ARCHIPELAGO feature), Windows only.
-module goggles::platform::game_memory @feat(GOGGLES_ARCHIPELAGO) @if(env::WIN32);
+module goggles::platform::game_memory @feat(GOGGLES_ARCHIPELAGO & WIN32);
 
 <* The port's program names, lower case. *>
 const String[] PORT_PROGRAM_NAMES = { "longshot-game.exe", "longshot.exe", "hookshot.exe", "impshot.exe" };

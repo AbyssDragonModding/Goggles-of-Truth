@@ -28,7 +28,7 @@ const String[] DEFAULT_DESTINATION_FOLDERS = { "build/debug", "build/release" };
 <* The Archipelago client's libraries, for Debug folders only (Windows x64 has them). *>
 const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 
-faultdef UNSUPPORTED_PLATFORM;
+excuse UNSUPPORTED_PLATFORM;
 
 <* The linked-libs subfolder that holds Raven's shared library for the platform this script is built for. *>
 fn String? raven_platform_folder_name()
