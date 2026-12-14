@@ -88,12 +88,13 @@
     // needs (no generator, overlay or the randomizer's own main, src/main.c3), with Raven and the two ui files of the
     // splash screen; the GOGGLES_SPLASH_LAUNCHER feature turns on its `main` (a Windows GUI program, no console window,
     // as Zig's subsystem windows). `c3c build launcher` (Debug, as `debug`) and `c3c build launcher-release` (as
-    // `release`).
+    // `release`). src/archipelago/archipelago_item.c3 is listed because game/world.c3 imports it; its module is
+    // @feat(GOGGLES_ARCHIPELAGO), so nothing of it is built here (the launcher-console lists have it for the same reason).
     "launcher": {
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/debug",
-      "sources-override": [ "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
         "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
         "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
         "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/zig_string_map.c3", "src/core/mod_manager/**",
@@ -110,7 +111,7 @@
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/release",
-      "sources-override": [ "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
         "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
         "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
         "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/zig_string_map.c3", "src/core/mod_manager/**",
@@ -130,7 +131,7 @@
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/debug",
-      "sources-override": [ "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
         "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
         "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
         "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/zig_string_map.c3", "src/core/mod_manager/**",
@@ -147,7 +148,7 @@
       "type": "executable",
       "name": "goggles_launcher",
       "output": "build/release",
-      "sources-override": [ "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
         "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
         "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
         "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/zig_string_map.c3", "src/core/mod_manager/**",
