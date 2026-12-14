@@ -26,6 +26,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   ladders or vines (all but the Water Temple, the Ice Cavern and Ganon's Castle), Kokiri Forest, the Lost Woods,
   Hyrule Castle, Kakariko, Zora's River, Zora's Fountain, the Gerudo Fortress (and its membership card), the Haunted
   Wasteland, and Anju's cuccos as a child. Off by default.
+- **See what two conflicting mods change before you choose.** When two of your mods change the same file, the
+  conflict window now shows both mods' versions of it side by side, with the differences colored, the older mod on
+  the left. A button switches to one column. Game files that aren't text show as their bytes. For most files your game
+  must be chosen on the General Settings tab to see them.
 
 ### Changed
 - **The randomizer has been rewritten in a new programming language, C3.** The window, its tabs and settings, the

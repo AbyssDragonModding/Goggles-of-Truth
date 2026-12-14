@@ -53,6 +53,7 @@ import goggles::core::mod_manager::manifest;
 import goggles::core::mod_manager::diff_index;
 import goggles::core::mod_manager::vanilla_cache;
 import goggles::core::mod_manager::archive;
+import goggles::core::mod_manager::version_text;
 import goggles::formats::zstd;
 import goggles::game::gamefiles;
 import goggles::platform::env;
@@ -65,6 +66,7 @@ import std::core::mem::alloc;
 
 alias OffsetRange @local = diff_engine::OffsetRange;
 alias MutationKind @local = diff_engine::MutationKind;
+alias VersionTexts @local = version_text::VersionTexts;
 
 <* Deployed folders in the mods folder: GogglesModManager_Merged (and, before 0.8.7, GogglesModManager_<mod id>). *>
 const String DEPLOYED_FOLDER_PREFIX = "GogglesModManager_";
@@ -1292,6 +1294,37 @@ fn DString? ModManager.describe_conflict_bytes(&self, Allocator allocator, Vanil
 	if (shown_ranges.len > MAX_DESCRIBED_REGIONS) text.appendf("\n  and %d more regions\n", shown_ranges.len - MAX_DESCRIBED_REGIONS);
 	if (!first_content.is_present && needs_game_to_decode) text.append("\nChoose your game on the General Settings tab to see the bytes themselves.\n");
 	return text;
+}
+
+<*
+ The two mods' versions of a conflicting file as texts to compare side by side (version_text.c3): the first mod's on the
+ left, the second's on the right. Allocated with `allocator`. Fails with GAME_NEEDED_FOR_MERGE when the versions can't
+ be read here: a .zs file without the game's dictionaries (`vanilla` null), or one they can't open. Written in C3
+ (0.9.0), for the conflict resolver's diff view.
+*>
+fn VersionTexts? ModManager.conflict_version_texts(&self, Allocator allocator, VanillaBase* vanilla, FileConflict conflict) => @pool()
+{
+	ModManifest* first_mod = self.find_mod(conflict.first_mod_id);
+	if (first_mod == null) return MOD_NOT_INSTALLED~;
+	ModManifest* second_mod = self.find_mod(conflict.second_mod_id);
+	if (second_mod == null) return MOD_NOT_INSTALLED~;
+	char[] first_bytes;
+	char[] second_bytes;
+	if (vanilla != null)
+	{
+		OptionalBytes first_content = self.read_decoded_mod_file(tmem, vanilla, first_mod, conflict.relative_path)!;
+		OptionalBytes second_content = self.read_decoded_mod_file(tmem, vanilla, second_mod, conflict.relative_path)!;
+		if (!first_content.is_present || !second_content.is_present) return GAME_NEEDED_FOR_MERGE~;
+		first_bytes = first_content.bytes;
+		second_bytes = second_content.bytes;
+	}
+	else
+	{
+		if (vanilla_cache::is_compressed_path(conflict.relative_path)) return GAME_NEEDED_FOR_MERGE~;
+		first_bytes = self.read_stored_mod_file(tmem, first_mod, conflict.relative_path)!;
+		second_bytes = self.read_stored_mod_file(tmem, second_mod, conflict.relative_path)!;
+	}
+	return version_text::make_version_texts(allocator, first_bytes, second_bytes);
 }
 
 fn void append_what_mod_writes(DString* text, String mod_name, ModDiff* diff) @local

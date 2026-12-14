@@ -8,6 +8,8 @@ import goggles::core::mod_manager::manager;
 import goggles::core::mod_manager::manifest;
 import goggles::core::mod_manager::diff_engine;
 import goggles::core::mod_manager::archive;
+import goggles::core::mod_manager::version_text;
+import raven;
 import goggles::core::hash;
 import goggles::core::fs;
 import goggles::platform::saves;
@@ -150,6 +152,74 @@ fn void a_conflict_row_says_why_the_two_mods_clash() @test => @pool()
 	assert(mod_manager_tab::conflict_row_text(tmem, &row) == "Model/Link.bfres.zs   ·   Old / New (same bytes changed)   →   choose which wins");
 	row.reason = WHOLE_FILE_REPLACED;
 	assert(mod_manager_tab::conflict_row_text(tmem, &row) == "Model/Link.bfres.zs   ·   Old / New (one replaces the whole file)   →   choose which wins");
+}
+
+// --------------------------------------------------------------------------------------- comparing two versions
+
+fn void the_resolver_compares_the_two_mods_versions_older_on_the_left() @test => @pool()
+{
+	String root = make_scratch_folder("versions");
+	String app_dir = fs::join(tmem, root, "app");
+	ModManager manager = manager::load(mem, app_dir);
+	defer manager.free();
+	install_test_mod(&manager, "red-tunic-11111111", "Red Tunic", 2, { { "Model/Tunic.txt", "color = red\nhat = yes\n" } });
+	install_test_mod(&manager, "blue-tunic-22222222", "Blue Tunic", 1, { { "Model/Tunic.txt", "color = blue\nhat = yes\n" } });
+	ManagerRows rows;
+	rows.init(mem);
+	defer rows.free();
+	rows.rebuild(&manager);
+	assert(rows.conflicts.len() == 1);
+	ConflictRow* row = &rows.conflicts[0];
+	assert(!row.has_versions);
+
+	// no game is needed for a file that isn't compressed: the existing (older) mod's version is the left one
+	VersionTexts versions = manager.conflict_version_texts(mem, null, {
+		.relative_path = row.relative_path,
+		.first_mod_id = row.existing_mod_id,
+		.second_mod_id = row.incoming_mod_id,
+		.reason = row.reason,
+	})!!;
+	assert(!versions.is_hexadecimal);
+	assert(versions.left_text == "color = blue\nhat = yes\n");
+	assert(versions.right_text == "color = red\nhat = yes\n");
+	row.store_versions(mem, true, versions);
+	assert(row.has_versions && row.versions_readable);
+	assert(row.versions.left_text == "color = blue\nhat = yes\n");
+	String[2] names = mod_manager_tab::version_side_names(tmem, row);
+	assert(names[0] == "Blue Tunic (older)" && names[1] == "Red Tunic (newer)");
+
+	// a .zs file can't be read without the game: the comparison is hidden, not shown empty
+	if (catch failure = manager.conflict_version_texts(mem, null, {
+		.relative_path = "Model/Link.bfres.zs",
+		.first_mod_id = row.existing_mod_id,
+		.second_mod_id = row.incoming_mod_id,
+	}))
+	{
+		assert(failure == manager::GAME_NEEDED_FOR_MERGE);
+	}
+	else
+	{
+		unreachable("a .zs file was read without the game");
+	}
+	row.store_versions(mem, false, {});
+	assert(row.has_versions && !row.versions_readable && row.versions.left_text.len == 0);
+	(void)fs::delete_tree(root);
+}
+
+fn void the_comparison_switches_between_two_columns_and_one() @test
+{
+	assert(mod_manager_tab::diff_view_mode(true) == DiffViewMode.SPLIT);
+	assert(mod_manager_tab::diff_view_mode(false) == DiffViewMode.UNIFIED);
+	// the button offers the other layout
+	assert(mod_manager_tab::diff_layout_button_text(true).str_view() == "  Show in One Column  ");
+	assert(mod_manager_tab::diff_layout_button_text(false).str_view() == "  Show Side by Side  ");
+}
+
+fn void a_seed_is_named_randomizer_over_its_side() @test => @pool()
+{
+	ConflictRow row = conflict("Message/Item.msbt", "seed-1", "GogglesOfTruth_ABC", "text-2", "Better Text", true, false);
+	String[2] names = mod_manager_tab::version_side_names(tmem, &row);
+	assert(names[0] == "Randomizer (older)" && names[1] == "Better Text (newer)");
 }
 
 // ------------------------------------------------------------------------------------------------- the resolver

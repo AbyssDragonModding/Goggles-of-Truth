@@ -37,7 +37,10 @@
 //
 // Conflicts: selecting one (on the page or in the resolver) shows it down to the bytes: what each mod writes, where the
 // two write the same bytes, and the game's and each mod's bytes there (ModManager.describe_conflict_bytes, made once
-// per conflict and kept until the conflicts change).
+// per conflict and kept until the conflicts change). The resolver also lays the two mods' versions of the file side by
+// side in Raven's diff view (ModManager.conflict_version_texts: the text itself, or a hexadecimal listing of where the
+// versions differ), the older mod on the left; its button switches between two columns and one (`diff_side_by_side`).
+// Written in C3 (0.9.0); the Zig tab had no diff view.
 //
 // After every change the mods are deployed again into the output folder (the game's mods folder Auto Detect finds),
 // unless two switched-on mods conflict: then the resolver opens, and nothing is deployed until the player chose.
@@ -50,7 +53,7 @@ module goggles::ui::mod_manager_tab;
 import raven, goggles::ui::app, goggles::ui::themes, goggles::ui::mod_install_chooser;
 import goggles::core::fs, goggles::core::progress, goggles::core::error_context;
 import goggles::core::mod_manager::manager, goggles::core::mod_manager::manifest, goggles::core::mod_manager::vanilla_cache;
-import goggles::core::mod_manager::archive, goggles::core::mod_manager::diff_engine;
+import goggles::core::mod_manager::archive, goggles::core::mod_manager::diff_engine, goggles::core::mod_manager::version_text;
 import goggles::game::gamefiles;
 import goggles::platform::env, goggles::platform::saves, goggles::platform::host;
 import std::collections::list, std::core::string, std::thread, std::math;
@@ -72,6 +75,8 @@ const float ROW_ICON_SIZE = 16;
 const float ROW_ICON_SCALE = 2;
 const ZString RESOLVER_LIST_NAME = "mm_resolver_list";
 const ZString RESOLVER_DETAIL_NAME = "mm_resolver_detail";
+const ZString RESOLVER_DIFF_NAME = "mm_resolver_diff";
+const ZString RESOLVER_DIFF_LAYOUT_NAME = "mm_resolver_diff_layout";
 const String COMPONENT_NAME = "Mod Manager";
 
 <* How far (logical units) the mouse must move with the button down before a click becomes a drag. *>
@@ -144,6 +149,8 @@ enum ModManagerMessageKind : char
 	CONFLICT_CHOICE_MADE,
 	<* Prioritize Existing for All / Prioritize New for All (`incoming_wins`): every unresolved conflict settled the same way *>
 	ALL_CONFLICTS_SETTLED,
+	<* the resolver's comparison button: the two versions in two columns or in one (`switched_on`: two columns) *>
+	DIFF_LAYOUT_CHOSEN,
 }
 
 struct ModManagerMessage
@@ -193,6 +200,23 @@ struct ConflictRow
 	<* the conflict down to the bytes, made when it is first selected (`has_byte_detail`) *>
 	bool has_byte_detail;
 	String byte_detail;
+	<*
+	 the two mods' versions as texts for the resolver's diff view (existing on the left, incoming on the right), made
+	 when it is first selected there (`has_versions`); `versions_readable` false: they couldn't be read (no game for a
+	 .zs file), and the diff view is hidden
+	*>
+	bool has_versions;
+	bool versions_readable;
+	version_text::VersionTexts versions;
+}
+
+<* Keeps the two versions' texts (`readable` false: none could be made; `versions` is then ignored). *>
+fn void ConflictRow.store_versions(&self, alloc::Allocator allocator, bool readable, version_text::VersionTexts versions)
+{
+	if (self.has_versions && self.versions_readable) self.versions.free(allocator);
+	self.has_versions = true;
+	self.versions_readable = readable;
+	self.versions = readable ? versions : (version_text::VersionTexts){};
 }
 
 fn void ConflictRow.free(&self, alloc::Allocator allocator)
@@ -204,6 +228,7 @@ fn void ConflictRow.free(&self, alloc::Allocator allocator)
 	self.incoming_name.free(allocator);
 	if (self.has_winner) self.winner_name.free(allocator);
 	if (self.has_byte_detail) self.byte_detail.free(allocator);
+	if (self.has_versions && self.versions_readable) self.versions.free(allocator);
 }
 
 <* What the view shows of the manager: its mods, the conflicts between them and how many files they share. *>
@@ -477,6 +502,21 @@ fn ZString delete_item_text(bool is_seed) => is_seed ? "Remove from the Mod Mana
 <* The Rename box's title. In `allocator`. *>
 fn String rename_title(alloc::Allocator allocator, bool is_seed) => string::format(allocator, "Rename %s", is_seed ? "seed" : "mod");
 
+<* The names over the diff view's two sides: "<older mod> (older)" and "<newer mod> (newer)". In `allocator`. *>
+fn String[2] version_side_names(alloc::Allocator allocator, ConflictRow* row)
+{
+	return {
+		string::format(allocator, "%s (older)", button_name_of(row.existing_name, row.existing_is_seed)),
+		string::format(allocator, "%s (newer)", button_name_of(row.incoming_name, row.incoming_is_seed)),
+	};
+}
+
+<* The diff view's layout: two columns side by side, or one (unified: the removed lines, then the added ones). *>
+fn DiffViewMode diff_view_mode(bool side_by_side) => side_by_side ? DiffViewMode.SPLIT : DiffViewMode.UNIFIED;
+
+<* The comparison button says what a click switches to. *>
+fn ZString diff_layout_button_text(bool side_by_side) => side_by_side ? "  Show in One Column  " : "  Show Side by Side  ";
+
 <* The resolver's description over its list. *>
 fn ZString resolver_description(bool generation_waiting)
 {
@@ -710,6 +750,11 @@ struct ModManagerTab
 	<* the resolver while it is open: its list and byte view (INVALID_ID: closed), and which conflict row each of its rows is *>
 	ListView resolver_list;
 	TextEditor resolver_detail;
+	<* the resolver's comparison of the two versions and its layout button (INVALID_ID: closed) *>
+	DiffView resolver_diff;
+	Button resolver_diff_layout_button;
+	<* the comparison shows two columns (true, the default) or one *>
+	bool diff_side_by_side;
 	List{usz} resolver_rows;
 	<* Generate Mod was stopped for conflicts: the resolver says so, and the status line once they are settled *>
 	bool generation_waiting;
@@ -759,6 +804,9 @@ fn void? ModManagerTab.init(&self, alloc::Allocator allocator, ProgramEnvironmen
 		// it is given, so they must never hold a literal ("")
 		.resolver_list = (ListView)raven::INVALID_ID,
 		.resolver_detail = (TextEditor)raven::INVALID_ID,
+		.resolver_diff = (DiffView)raven::INVALID_ID,
+		.resolver_diff_layout_button = (Button)raven::INVALID_ID,
+		.diff_side_by_side = true,
 		.row_menu = (Menu)raven::INVALID_ID,
 		.row_menu_delete_item = (MenuItem)raven::INVALID_ID,
 		.rename_input = (TextInput)raven::INVALID_ID,
@@ -834,6 +882,7 @@ fn void bind_actions(App* app)
 	app.bind_action("mm.resolve_all_existing", &on_resolve_all);
 	app.bind_action("mm.resolve_all_incoming", &on_resolve_all);
 	app.bind_action("mm.resolver_close", &on_resolver_close);
+	app.bind_action("mm.resolver_diff_layout", &on_resolver_diff_layout);
 	app.bind_action("mm.menu.rename", &on_menu_rename);
 	app.bind_action("mm.menu.move_up", &on_move_up);
 	app.bind_action("mm.menu.move_down", &on_move_down);
@@ -965,9 +1014,15 @@ fn void update(App* app, ModManagerMessage message)
 			if (message.index < 0 || (usz)message.index >= (usz)self.resolver_rows.len())
 			{
 				self.resolver_detail.set_text("");
+				self.show_conflict_versions(app, -1);
 				return;
 			}
 			self.show_conflict_detail(app, (int)self.resolver_rows[(sz)message.index], self.resolver_detail);
+			self.show_conflict_versions(app, (int)self.resolver_rows[(sz)message.index]);
+			return;
+		case DIFF_LAYOUT_CHOSEN:
+			self.diff_side_by_side = message.switched_on;
+			self.show_diff_layout();
 			return;
 		default:
 			break;
@@ -987,6 +1042,7 @@ fn void update(App* app, ModManagerMessage message)
 		case MOD_ROW_SELECTED:
 		case CONFLICT_ROW_SELECTED:
 		case RESOLVER_ROW_SELECTED:
+		case DIFF_LAYOUT_CHOSEN:
 		case NEW_SEED_MADE:
 		case ROW_MENU_REQUESTED:
 		case RENAME_REQUESTED:
@@ -1689,6 +1745,74 @@ fn void ModManagerTab.show_conflict_detail(&self, App* app, int row_index, TextE
 	view.set_text(app.z(row.byte_detail));
 }
 
+<*
+ Shows conflict `row_index`'s two versions in the resolver's diff view (read the first time and kept with the row),
+ the older mod on the left; hides the view when there is no such row or the versions can't be read. Reads the mods'
+ files, so it waits while a job has the manager, as `show_conflict_detail` does.
+*>
+fn void ModManagerTab.show_conflict_versions(&self, App* app, int row_index)
+{
+	if (!is_set(self.resolver_diff)) return;
+	if (row_index < 0 || (usz)row_index >= (usz)self.rows.conflicts.len())
+	{
+		self.resolver_diff.set_visibility(Visibility.COLLAPSED);
+		return;
+	}
+	ConflictRow* row = &self.rows.conflicts[(sz)row_index];
+	if (!row.has_versions)
+	{
+		if (self.job_running)
+		{
+			// the byte view says to select the file again in a moment
+			self.resolver_diff.set_visibility(Visibility.COLLAPSED);
+			return;
+		}
+		version_text::VersionTexts? versions = self.read_conflict_versions(app, row);
+		if (catch versions)
+		{
+			row.store_versions(self.allocator, false, {});
+		}
+		else
+		{
+			row.store_versions(self.allocator, true, versions);
+		}
+	}
+	if (!row.versions_readable)
+	{
+		self.resolver_diff.set_visibility(Visibility.COLLAPSED);
+		return;
+	}
+	String[2] names = version_side_names(app.frame_allocator(), row);
+	self.resolver_diff.set_names(app.z(names[0]), app.z(names[1]));
+	// plain text, never colored as code (the names over the sides have no file extension to guess a language from)
+	self.resolver_diff.set_language("None");
+	self.resolver_diff.set_texts(app.z(row.versions.left_text), app.z(row.versions.right_text));
+	self.resolver_diff.set_visibility(Visibility.VISIBLE);
+	self.show_diff_layout();
+}
+
+<* Writes `diff_side_by_side` into the resolver: the diff view's layout and what its button offers. *>
+fn void ModManagerTab.show_diff_layout(&self)
+{
+	if (is_set(self.resolver_diff)) self.resolver_diff.set_mode(diff_view_mode(self.diff_side_by_side));
+	if (is_set(self.resolver_diff_layout_button)) self.resolver_diff_layout_button.set_text(diff_layout_button_text(self.diff_side_by_side));
+}
+
+<* The two versions as texts (in the tab's allocator). *>
+fn version_text::VersionTexts? ModManagerTab.read_conflict_versions(&self, App* app, ConflictRow* row)
+{
+	if (!self.has_manager) return manager::MOD_NOT_INSTALLED~;
+	String game_path = gamefiles::clean_path(app.frame_allocator(), app.romfs_in.get_text().str_view());
+	Progress progress = progress::silent();
+	VanillaBase* base = game_path.len > 0 ? self.open_vanilla(game_path, &progress) ?? null : null;
+	return self.manager.conflict_version_texts(self.allocator, base, {
+		.relative_path = row.relative_path,
+		.first_mod_id = row.existing_mod_id,
+		.second_mod_id = row.incoming_mod_id,
+		.reason = row.reason,
+	});
+}
+
 <* The conflict down to the bytes (in the tab's allocator). Zig: describeConflictRow. *>
 fn String? ModManagerTab.describe_conflict_row(&self, App* app, ConflictRow* row)
 {
@@ -2001,6 +2125,12 @@ fn void ModManagerTab.open_resolver(&self, App* app)
 	}
 	self.resolver_list = (ListView)list;
 	self.resolver_detail = (TextEditor)detail;
+	// the comparison (an older page without it still works: the byte view alone)
+	Widget diff = content.find(RESOLVER_DIFF_NAME);
+	if (is_set(diff) && diff.get_type() == DIFF_VIEW) self.resolver_diff = (DiffView)diff;
+	Widget layout_button = content.find(RESOLVER_DIFF_LAYOUT_NAME);
+	if (is_set(layout_button) && layout_button.get_type() == BUTTON) self.resolver_diff_layout_button = (Button)layout_button;
+	self.show_diff_layout();
 	self.resolver_detail.set_read_only(true);
 	self.resolver_detail.set_word_wrap(false);
 	self.resolver_list.set_selection_changed_callback(&on_resolver_selected, app);
@@ -2027,6 +2157,11 @@ fn void ModManagerTab.refresh_resolver(&self, App* app)
 	{
 		self.resolver_list.set_selected(0);
 		if (is_set(self.resolver_detail)) self.show_conflict_detail(app, (int)self.resolver_rows[0], self.resolver_detail);
+		self.show_conflict_versions(app, (int)self.resolver_rows[0]);
+	}
+	else
+	{
+		self.show_conflict_versions(app, -1);
 	}
 	self.show_resolver_button_names(app, self.resolver_rows.len() > 0 ? 0 : -1);
 }
@@ -2071,16 +2206,23 @@ fn void ModManagerTab.close_resolver(&self)
 {
 	if (!is_set(self.resolver_list)) return;
 	ListView list = self.resolver_list;
-	self.resolver_list = (ListView)raven::INVALID_ID;
-	self.resolver_detail = (TextEditor)raven::INVALID_ID;
+	self.forget_resolver_widgets();
 	raven::dialog_close(list, 0);
 }
 
 fn void on_resolver_closed(Id content, CInt result, void* user_data) @local
 {
 	App* app = user_data;
-	app.mod_manager_tab.resolver_list = (ListView)raven::INVALID_ID;
-	app.mod_manager_tab.resolver_detail = (TextEditor)raven::INVALID_ID;
+	app.mod_manager_tab.forget_resolver_widgets();
+}
+
+<* The resolver is closed (or closing): its widgets are gone. *>
+fn void ModManagerTab.forget_resolver_widgets(&self)
+{
+	self.resolver_list = (ListView)raven::INVALID_ID;
+	self.resolver_detail = (TextEditor)raven::INVALID_ID;
+	self.resolver_diff = (DiffView)raven::INVALID_ID;
+	self.resolver_diff_layout_button = (Button)raven::INVALID_ID;
 }
 
 fn int ModManagerTab.selected_resolver_row(&self)
@@ -2234,6 +2376,11 @@ fn void on_resolve_incoming(App* app, Widget sender, String action) @local
 fn void on_resolve_all(App* app, Widget sender, String action) @local
 {
 	update(app, { .kind = ALL_CONFLICTS_SETTLED, .incoming_wins = action.ends_with("incoming") });
+}
+
+fn void on_resolver_diff_layout(App* app, Widget sender, String action) @local
+{
+	update(app, { .kind = DIFF_LAYOUT_CHOSEN, .switched_on = !app.mod_manager_tab.diff_side_by_side });
 }
 
 fn void on_resolver_close(App* app, Widget sender, String action) @local
