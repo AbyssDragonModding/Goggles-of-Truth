@@ -31,6 +31,8 @@ import raven;
 import goggles::ui::layout, goggles::ui::themes, goggles::ui::wallpaper, goggles::ui::search_picker;
 import goggles::ui::error_box, goggles::ui::auto_detect_box;
 import goggles::ui::checklist_tab, goggles::ui::cosmetics_tab, goggles::ui::mod_manager_tab, goggles::ui::test_seeds_tab;
+// the Archipelago tab: Debug builds only (layout::ARCHIPELAGO_TAB; the module is empty in every other build)
+import goggles::ui::archipelago_tab;
 import goggles::ui::ui_script;
 import goggles::core::error_context, goggles::core::error_log, goggles::core::fs, goggles::core::progress;
 import goggles::core::rng, goggles::core::seedinfo;
@@ -313,6 +315,8 @@ struct App
 	String[] item_names;
 	<* the Test Seeds tab (Debug builds only: in release builds it is never made or used) *>
 	TestSeedsTab test_tab;
+	<* the Archipelago tab (Debug builds only: no such field in any other build) *>
+	ArchipelagoTab archipelago_tab @feat(GOGGLES_ARCHIPELAGO);
 	ChecklistTab checklist_tab;
 	CosmeticsTab cosmetics_tab;
 	ModManagerTab mod_manager_tab;
@@ -664,6 +668,9 @@ fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environ
 	$if layout::DEBUG_BUILD:
 		self.test_tab.init(allocator, root)!;
 	$endif
+	$if layout::ARCHIPELAGO_TAB:
+		self.archipelago_tab.init(allocator, root)!;
+	$endif
 	self.checklist_tab.init(allocator, root)!;
 	self.cosmetics_tab.init(allocator, window, root)!;
 	self.mod_manager_tab.init(allocator, environment, root)!;
@@ -681,6 +688,9 @@ fn void App.free(&self)
 	self.restrictions.free();
 	$if layout::DEBUG_BUILD:
 		self.test_tab.free();
+	$endif
+	$if layout::ARCHIPELAGO_TAB:
+		self.archipelago_tab.free();
 	$endif
 	self.checklist_tab.free();
 	self.cosmetics_tab.free();
@@ -864,6 +874,9 @@ fn void? App.bind(&self)
 	self.update_bottom_frame({ .kind = COLLAPSED_STATE_LOADED, .collapsed = loaded.app.bottom_frame_collapsed });
 	$if layout::DEBUG_BUILD:
 		test_seeds_tab::bind_actions(self);
+	$endif
+	$if layout::ARCHIPELAGO_TAB:
+		archipelago_tab::bind_actions(self);
 	$endif
 	checklist_tab::bind_actions(self, (TabView)find(self.root, "tabs", TAB_VIEW)!);
 	cosmetics_tab::bind_actions(self, loaded.app.cosmetics);
@@ -2645,6 +2658,9 @@ fn void App.poll(&self)
 	checklist_tab::update(self, { .kind = TIMER_TICKED });
 	cosmetics_tab::update(self, { .kind = TIMER_TICKED });
 	mod_manager_tab::update(self, { .kind = TIMER_TICKED });
+	$if layout::ARCHIPELAGO_TAB:
+		archipelago_tab::update(self, { .kind = TIMER_TICKED });
+	$endif
 	$if layout::DEBUG_BUILD:
 		ui_script::tick(self);
 	$endif

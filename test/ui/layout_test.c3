@@ -28,6 +28,18 @@ fn String without_carriage_returns(Allocator allocator, String text) @local
 	return result;
 }
 
+<*
+ `xml` without the Archipelago tab's page (Debug builds only, not in the Zig reference): main.xml has its marker
+ on the Test Seeds marker's line, so taking the page out leaves Zig's text. In scratch memory.
+*>
+fn String without_archipelago_page(String xml) @local
+{
+	if (!layout::ARCHIPELAGO_TAB) return xml;
+	String page = without_carriage_returns(tmem, (String)$embed("../../src/ui/pages/archipelago.xml"));
+	usz page_start = (usz)xml.index_of(page)!!;
+	return string::tformat("%s%s", xml[:page_start], xml[page_start + page.len..]);
+}
+
 fn void window_xml_matches_zig() @test
 {
 	String raw_xml = layout::window_xml(mem)!!;
@@ -37,8 +49,9 @@ fn void window_xml_matches_zig() @test
 	assert(!xml.contains("@@"), "a marker was left in the window XML");
 	if (layout::DEBUG_BUILD)
 	{
-		assert(xml.len == 144136, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0x9a51f9ab429a2e10, "window XML hash %x", fnv1a(xml));
+		String debug_xml = without_archipelago_page(xml);
+		assert(debug_xml.len == 144136, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0x9a51f9ab429a2e10, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 	}
 	else

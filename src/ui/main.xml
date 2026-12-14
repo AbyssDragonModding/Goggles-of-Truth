@@ -34,7 +34,7 @@
 			<!--@@page exclusions@@-->
 			<!--@@page checklist@@-->
 			<!--@@page mod_manager@@-->
-			<!--@@page test_seeds@@-->
+			<!--@@page test_seeds@@--><!--@@page archipelago@@-->
 		</TabView>
 		<!-- Footer: progress (in the header), presets, settings string, log. Its header's Hide/Show button collapses it to the header (App.zig
 		     updateBottomFrame; saved to user_settings.toml) -->

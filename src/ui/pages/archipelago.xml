@@ -1,0 +1,50 @@
+<!--
+  The "Archipelago" page of the randomizer window (Raven XML): Archipelago multiworld. Debug builds only (the
+  GOGGLES_ARCHIPELAGO feature of project.json's `debug` target): src/ui/layout.c3 puts it into main.xml's TabView at
+  the page marker of the same name, and leaves the marker empty in every other build.
+  src/ui/archipelago_tab.c3 is its model, update and view; src/platform/archipelago.c3 talks to the server.
+-->
+<VBox Spacing="12" Slot.Title="Archipelago">
+	<ScrollBox Slot.Fill="1">
+		<VBox Spacing="12">
+			<!-- The connection -->
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,10,6,0">
+				<VBox Spacing="10">
+					<HBox Spacing="12">
+						<Label Text="Archipelago multiworld" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+						<ExperimentalBadge/>
+					</HBox>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Debug builds only, and a work in progress. Connect to an Archipelago room as your slot: the log below shows what the server says. Sending your checks and getting items in the game come in later steps."/>
+					<HBox Spacing="10">
+						<Label Text="Server" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="The room's address and port, as the room page shows it (archipelago.gg:38281 when left empty). Tries a secure connection first, then a plain one."/>
+						<TextInput Name="ap_server" Placeholder="archipelago.gg:38281" Slot.Fill="0.82"/>
+					</HBox>
+					<HBox Spacing="10">
+						<Label Text="Slot name" TextSize="14" Slot.Fill="0.18" Slot.VAlign="Center" Tooltip="Your player name in the room (the name in your player settings file)."/>
+						<TextInput Name="ap_slot" Placeholder="your slot name" Slot.Fill="0.37"/>
+						<Label Text="Password" TextSize="14" Slot.Fill="0.13" Slot.VAlign="Center" Tooltip="The room's password, if it has one."/>
+						<TextInput Name="ap_password" Placeholder="(none)" Slot.Fill="0.32"/>
+					</HBox>
+					<HBox Spacing="10">
+						<Button Name="ap_connect" Text="Connect" Style="Primary" OnClicked="ap.connect" Slot.Fill="0.25"/>
+						<Button Name="ap_disconnect" Text="Disconnect" OnClicked="ap.disconnect" Slot.Fill="0.25"/>
+						<Label Name="ap_status" Text="Not connected" TextSize="14" Slot.Fill="0.5" Slot.VAlign="Center"/>
+					</HBox>
+					<Label Name="ap_counts" Text="Items received: 0   ·   Locations checked: 0" TextSize="13" Class="Muted"/>
+				</VBox>
+			</Border>
+
+			<!-- What the server says, and chat -->
+			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+				<VBox Spacing="10">
+					<Label Text="Server log" TextSize="16" Class="Heading"/>
+					<ListView Name="ap_log" Slot.Auto="true" MinHeight="300"/>
+					<HBox Spacing="10">
+						<TextInput Name="ap_say" Placeholder="Chat, or a server command such as !hint Hookshot" Slot.Fill="0.8"/>
+						<Button Name="ap_say_send" Text="Send" OnClicked="ap.say" Slot.Fill="0.2" Tooltip="Say it in the room (connected only)."/>
+					</HBox>
+				</VBox>
+			</Border>
+		</VBox>
+	</ScrollBox>
+</VBox>

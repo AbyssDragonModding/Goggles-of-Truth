@@ -42,6 +42,11 @@ module build_all;
 import std::io, std::io::file, std::io::path, std::os::process, std::collections::list;
 
 const String RAVEN_LINKED_LIBS_FOLDER = "lib/raven.c3l/linked-libs";
+<*
+ The Archipelago client's libraries (goggles_archipelago.dll, APCpp.dll): the Debug window (project.json's `debug`
+ target) and the test runner load them when they start, so debug folders get them too. Only windows-x64 has them.
+*>
+const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 const String[] ALL_PLATFORMS = { "windows-x64", "linux-x64", "macos-x64" };
 
 <* The project.json targets built into the debug folder, then the release folder. Console launchers go to /console. *>
@@ -191,8 +196,38 @@ fn usz? copy_raven_shared_library(String platform, String destination_folder) =>
 	return copied_file_count;
 }
 
+<*
+ Copies the Archipelago client's libraries for `platform` into `destination_folder`, when it has them (Windows x64);
+ says how many files it copied.
+*>
+fn usz? copy_archipelago_shared_libraries(String platform, String destination_folder) => @pool()
+{
+	String source_folder = string::tformat("%s/%s", ARCHIPELAGO_LINKED_LIBS_FOLDER, platform);
+	if (!path::is_dir(path::tnew(source_folder)!)) return 0;
+	PathList library_files = path::ls(tmem, path::tnew(source_folder)!, no_dirs: true)!;
+	usz copied_file_count = 0;
+	foreach (library_file : library_files)
+	{
+		String file_name = library_file.basename();
+		if (!is_loaded_shared_library(file_name)) continue;
+		char[] library_bytes = file::load_temp(string::tformat("%s/%s", source_folder, file_name))!;
+		file::save(string::tformat("%s/%s", destination_folder, file_name), library_bytes)!;
+		copied_file_count++;
+	}
+	return copied_file_count;
+}
+
 fn void copy_raven_shared_library_and_record(String platform, String destination_folder)
 {
+	// a debug folder also gets the Archipelago client's libraries (the `debug` target links them)
+	if (destination_folder.ends_with("debug"))
+	{
+		if (catch copy_fault = copy_archipelago_shared_libraries(platform, destination_folder))
+		{
+			record_step(string::tformat("%s: the Archipelago libraries -> %s", platform, destination_folder), FAILED,
+				string::tformat("couldn't copy them: %s", copy_fault));
+		}
+	}
 	String description = string::tformat("%s: Raven's shared library -> %s", platform, destination_folder);
 	usz? copied_file_count = copy_raven_shared_library(platform, destination_folder);
 	if (catch copy_fault = copied_file_count)

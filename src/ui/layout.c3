@@ -19,6 +19,11 @@ const String WIDGETS_XML = (String)$embed("widgets.xml");
 const char[] APP_ICON_PNG = $embed("GogglesRandoAppIcon.png");
 <* Debug builds (the local ones) have the Test Seeds tab; release builds (the GitHub ones) leave its marker empty. *>
 const bool DEBUG_BUILD = env::COMPILER_SAFE_MODE && env::COMPILER_OPT_LEVEL == O0;
+<*
+ The Archipelago tab (src/ui/archipelago_tab.c3): only builds with the GOGGLES_ARCHIPELAGO feature, which only
+ project.json's `debug` target has (with the Archipelago client library). Every other build leaves its marker empty.
+*>
+const bool ARCHIPELAGO_TAB = $feat(GOGGLES_ARCHIPELAGO);
 
 <* main.xml has no <!--@@page ...@@--> marker for a page of PAGE_DEFINITIONS (Zig: error.PageMarkerMissing). *>
 excuse PAGE_MARKER_MISSING;
@@ -36,7 +41,7 @@ struct PageDefinition
 }
 
 <* Every page of the window, in tab order. *>
-const PageDefinition[11] PAGE_DEFINITIONS = {
+const PageDefinition[12] PAGE_DEFINITIONS = {
 	{ "general_settings", (String)$embed("pages/general_settings.xml") },
 	{ "world", (String)$embed("pages/world.xml") },
 	{ "items", (String)$embed("pages/items.xml") },
@@ -50,6 +55,7 @@ const PageDefinition[11] PAGE_DEFINITIONS = {
 	{ "checklist", (String)$embed("pages/checklist.xml") },
 	{ "mod_manager", (String)$embed("pages/mod_manager.xml") },
 	{ "test_seeds", DEBUG_BUILD ? (String)$embed("pages/test_seeds.xml") : "" },
+	{ "archipelago", ARCHIPELAGO_TAB ? (String)$embed("pages/archipelago.xml") : "" },
 };
 
 <*

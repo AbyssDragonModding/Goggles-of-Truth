@@ -11,6 +11,10 @@
 
      c3c compile-run --output-dir build scripts/copy_raven_libs.c3 -- some/other/folder
 
+ Debug folders (a destination whose name ends in "debug") also get the Archipelago client's libraries
+ (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll), which the Debug window and
+ the test runner load when they start (project.json's `debug` target depends on them). Release folders never do.
+
  Why a script and not a project.json `exec` step: c3c 0.8.6 runs `exec` scripts only with `--trust=full` on every
  build, and on Windows it fails to start them at all ('__c3exec__' is not recognized).
 *>
@@ -19,6 +23,8 @@ import std::io, std::io::file, std::io::path;
 
 const String RAVEN_LINKED_LIBS_FOLDER = "lib/raven.c3l/linked-libs";
 const String[] DEFAULT_DESTINATION_FOLDERS = { "build/debug", "build/release" };
+<* The Archipelago client's libraries, for Debug folders only (Windows x64 has them). *>
+const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 
 faultdef UNSUPPORTED_PLATFORM;
 
@@ -94,6 +100,15 @@ fn int main(String[] args)
 		if (copied_file_count == 0)
 		{
 			io::eprintfn("%s has no library files to copy.", source_folder);
+			return 1;
+		}
+		if (!destination_folder.ends_with("debug")) continue;
+		String archipelago_source_folder = string::tformat("%s/%s", ARCHIPELAGO_LINKED_LIBS_FOLDER, platform_folder_name);
+		// only Windows x64 has the Archipelago libraries for now: elsewhere the folder is missing and there's nothing to copy
+		if (!path::is_dir(path::tnew(archipelago_source_folder)!!)) continue;
+		if (catch copy_fault = copy_shared_library_files(archipelago_source_folder, destination_folder))
+		{
+			io::eprintfn("Couldn't copy the Archipelago libraries into %s: %s", destination_folder, copy_fault);
 			return 1;
 		}
 	}
