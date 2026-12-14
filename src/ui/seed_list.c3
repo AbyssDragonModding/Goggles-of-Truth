@@ -3,9 +3,9 @@
 // buttons.
 //
 // Each row is one seed folder in the output folder (GoT_<seed>, or a legacy GogglesOfTruth_<seed>; switched on or
-// off), with its state and three buttons on the right, drawn from src/ui/icons/:
-//   - Play (seed_play.svg, a right arrow): the seed becomes the only one switched on and its saves go into the game
-//     (App.play_seed_named);
+// off), with its state and three buttons on the right (Rebuild's and Delete's icons drawn from src/ui/icons/):
+//   - Play (the text symbol ▶, U+25B6, in seed_row.xml): the seed becomes the only one switched on and its saves go
+//     into the game (App.play_seed_named);
 //   - Rebuild (seed_rebuild.svg, a circle of two arrows): the seed is made again in its own folder with this
 //     release's fixes, keeping its stored saves (App.rebuild_seed_named);
 //   - Delete (mod_uninstall.svg, the Mod Manager's bin): after a question naming the seed, its whole folder, with the
@@ -29,13 +29,13 @@ import std::collections::list, std::core::string;
 
 const String ROW_XML = (String)$embed("pages/seed_row.xml");
 <* The row buttons' icons: lines in currentColor, so each Image draws them in its text's colour (theme, hover, disabled). *>
-const String[3] ROW_ICON_SVGS = {
-	(String)$embed("icons/seed_play.svg"),
+const String[2] ROW_ICON_SVGS = {
 	(String)$embed("icons/seed_rebuild.svg"),
 	(String)$embed("icons/mod_uninstall.svg"),
 };
-<* the Image of each row button and the button, in ROW_ICON_SVGS' order (named in seed_row.xml) *>
-const ZString[3] ROW_ICON_NAMES = { "seed_row_play_icon", "seed_row_rebuild_icon", "seed_row_delete_icon" };
+<* the Image of each icon button, in ROW_ICON_SVGS' order (named in seed_row.xml); Play shows a text symbol instead *>
+const ZString[2] ROW_ICON_NAMES = { "seed_row_rebuild_icon", "seed_row_delete_icon" };
+<* every row button, which carries its row *>
 const ZString[3] ROW_BUTTON_NAMES = { "seed_row_play", "seed_row_rebuild", "seed_row_delete" };
 <* How big the icons are drawn (logical units), and the density their SVGs are drawn at. *>
 const float ROW_ICON_SIZE = 16;
@@ -126,7 +126,7 @@ struct SeedList
 	// widgets (general_settings.xml and the rows made from seed_row.xml)
 	Widget rows_box;
 	Widget no_seeds_label;
-	Texture[3] icon_textures;
+	Texture[2] icon_textures;
 	List{Border} row_widgets;
 	<* the seed folders the rows on screen were made for, in order *>
 	List{String} row_folders;
@@ -139,7 +139,7 @@ fn void SeedList.init(&self, alloc::Allocator allocator)
 		.folder_asked_about = "",
 		.rows_box = (Widget)raven::INVALID_ID,
 		.no_seeds_label = (Widget)raven::INVALID_ID,
-		.icon_textures = { (Texture)raven::INVALID_ID, (Texture)raven::INVALID_ID, (Texture)raven::INVALID_ID },
+		.icon_textures = { (Texture)raven::INVALID_ID, (Texture)raven::INVALID_ID },
 	};
 	self.rows.init(allocator);
 	self.row_widgets.init(allocator);
