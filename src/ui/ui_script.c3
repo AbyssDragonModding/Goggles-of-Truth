@@ -11,10 +11,11 @@
 //
 // A script has one step per line ("#" starts a comment). A widget is named as in the page XML; "row N" (0: the top)
 // looks for it inside the Nth row of the Mod Manager's list, "dialog" inside the dialog open now (Rename box,
-// conflict resolver, install chooser), "chooser_row N" inside the Nth row shown in the install chooser.
+// conflict resolver, install chooser), "chooser_row N" inside the Nth row shown in the install chooser, "seed_row N"
+// inside the Nth row of the General Settings tab's seed list.
 //   tab <page widget name>                      opens the tab of that page ("mm_page": the Mod Manager), and the
 //                                               grouped tab around it (Randomizer, Debug)
-//   click <widget> [row N | dialog | chooser_row N]  a left click in the widget's middle
+//   click <widget> [row N | dialog | chooser_row N | seed_row N]  a left click in the widget's middle
 //   right_click <widget> [row N]                a right click (a mod row's menu)
 //   hover <widget>                              moves the mouse onto the widget's middle and leaves it there (a
 //                                               tooltip, a tunic preview: `wait` for it after)
@@ -29,7 +30,8 @@
 //   install <archive>                           installs a mod's archive as Install Mod does after its file dialog
 //   write_file <path> <text>                    writes a file (its folders made), relative to the program's folder
 //   adopt_seed <seed folder>                    a seed made into that folder joins the list, as after Generate Mod
-//   auto_confirm on|off                         the Mod Manager's yes/no questions answer yes by themselves
+//   auto_confirm on|off                         the Mod Manager's and the seed list's yes/no questions answer yes by
+//                                               themselves
 //   choose <combo box> <item text>              picks that item of a drop-down (ComboBox) as a player would: it is
 //                                               selected and the drop-down's OnChanged action fires
 //   fire <action>                               fires a button's action (OnClicked) as its click would, for buttons
@@ -38,6 +40,7 @@
 //   wait <ticks>                                does nothing for that many timer ticks (0.1 s each)
 //   wait_idle                                   waits until the Mod Manager and the window's worker are done
 //   expect_rows <name> | <name> | ...           the Mod Manager list shows exactly these mods, in this order
+//   expect_seed_rows <name> | <name> | ...      the seed list shows exactly these seeds, in this order ("-": none)
 //   expect_checked <N> on|off                   mod row N's checkbox
 //   expect_log <text>                           a line of the window's log holds this text
 //   expect_unresolved <N>                       the Mod Manager shows N conflicts nobody chose a winner for
@@ -291,6 +294,8 @@ enum PlaceKind : char
 	DIALOG,
 	<* inside the Nth row shown in the install chooser *>
 	CHOOSER_ROW,
+	<* inside the Nth row of the General Settings tab's seed list (src/ui/seed_list.c3) *>
+	SEED_ROW,
 }
 
 struct Place
@@ -305,7 +310,7 @@ struct Target
 	Place place;
 }
 
-<* "name", "name row N", "name dialog", "name chooser_row N". BAD_STEP for anything else. *>
+<* "name", "name row N", "name dialog", "name chooser_row N", "name seed_row N". BAD_STEP for anything else. *>
 fn Target? parse_target(String text)
 {
 	Words words = { .text = text };
@@ -314,6 +319,7 @@ fn Target? parse_target(String text)
 	if (catch where) return { .name = name, .place = { .kind = WINDOW } };
 	if (where == "dialog") return { .name = name, .place = { .kind = DIALOG } };
 	if (where == "chooser_row") return { .name = name, .place = { .kind = CHOOSER_ROW, .row = parse_row(words.next()!)! } };
+	if (where == "seed_row") return { .name = name, .place = { .kind = SEED_ROW, .row = parse_row(words.next()!)! } };
 	if (where != "row") return BAD_STEP~;
 	return { .name = name, .place = { .kind = MOD_ROW, .row = parse_row(words.next()!)! } };
 }
@@ -455,6 +461,7 @@ fn void? run_step(App* app, Runner* runner, String line) @local
 			runner.record(true, "%s", line);
 		case "auto_confirm":
 			tab.auto_confirm = rest == "on";
+			app.seed_list.auto_confirm = rest == "on";
 			runner.record(true, "%s", line);
 		case "wait":
 			runner.wait_ticks = rest.to_uint() ?? BAD_STEP~!;
@@ -479,6 +486,28 @@ fn void? run_step(App* app, Runner* runner, String line) @local
 			}
 			if (row_index != tab.mod_row_count()) matches = false;
 			runner.record(matches, "%s  (shown: %s)", line, shown_text.str_view());
+		case "expect_seed_rows":
+			// the seed list's rows ("-" alone: no seeds), as seed names
+			DString shown_seeds;
+			shown_seeds.init(tmem);
+			foreach (index, seed_row : app.seed_list.rows)
+			{
+				if (index > 0) shown_seeds.append(" | ");
+				shown_seeds.append(seed_row.seed_name);
+			}
+			bool seeds_match = true;
+			usz seed_index = 0;
+			if (rest.trim(" ") != "-")
+			{
+				foreach (expected_name : rest.tsplit("|"))
+				{
+					String name = expected_name.trim(" ");
+					if (seed_index >= (usz)app.seed_list.rows.len() || name != app.seed_list.rows[(sz)seed_index].seed_name) seeds_match = false;
+					seed_index++;
+				}
+			}
+			if (seed_index != (usz)app.seed_list.rows.len()) seeds_match = false;
+			runner.record(seeds_match, "%s  (shown: %s)", line, shown_seeds.str_view());
 		case "expect_checked":
 			usz row = parse_row(words.next()!)!;
 			bool want_on = words.next()! == "on";
@@ -605,9 +634,13 @@ fn Widget? find_widget(App* app, String name, Place place) @local
 			Widget rows_box = tab.install_chooser.rows_box_widget();
 			if (!rows_box.is_valid()) return WIDGET_NOT_FOUND~;
 			scope = rows_box.get_child((CInt)place.row);
+		case SEED_ROW:
+			if (!app.seed_list.rows_box.is_valid()) return WIDGET_NOT_FOUND~;
+			scope = app.seed_list.rows_box.get_child((CInt)place.row);
 	}
 	if (!scope.is_valid()) return WIDGET_NOT_FOUND~;
 	if (place.kind == MOD_ROW && name == "mm_row") return scope;
+	if (place.kind == SEED_ROW && name == "seed_row") return scope;
 	Widget found = scope.find(name.zstr_tcopy());
 	if (!found.is_valid()) return WIDGET_NOT_FOUND~;
 	return found;

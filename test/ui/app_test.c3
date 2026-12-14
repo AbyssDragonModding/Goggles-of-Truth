@@ -179,14 +179,6 @@ fn void game_check_lines_follow_the_check() @test => @pool()
 	assert(view.hash_text == "exefs/main SHA-256: ff" && view.hash_color == DANGER);
 }
 
-fn void seed_rows_mark_the_active_and_owning_seed() @test => @pool()
-{
-	assert(app::seed_row_text(tmem, true, true, "GogglesOfTruth_1") == "\u25B6 \u2605 GogglesOfTruth_1");
-	assert(app::seed_row_text(tmem, false, true, "GogglesOfTruth_2") == "    \u2605 GogglesOfTruth_2");
-	assert(app::seed_row_text(tmem, true, false, "GogglesOfTruth_3") == "\u25B6     GogglesOfTruth_3");
-	assert(app::seed_row_text(tmem, false, false, "x") == "        x");
-}
-
 fn void saves_label_names_the_target_and_its_saves() @test => @pool()
 {
 	SaveTarget longshot = { .kind = LONGSHOT, .mods = "C:\\g\\mods" };

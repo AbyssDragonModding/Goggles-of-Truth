@@ -29,7 +29,7 @@
 module goggles::ui::app;
 import raven;
 import goggles::ui::layout, goggles::ui::themes, goggles::ui::search_picker, goggles::ui::tab_bar, goggles::ui::segment_button;
-import goggles::ui::error_box, goggles::ui::auto_detect_box;
+import goggles::ui::error_box, goggles::ui::auto_detect_box, goggles::ui::seed_list;
 import goggles::ui::checklist_tab, goggles::ui::cosmetics_tab, goggles::ui::mod_manager_tab, goggles::ui::test_seeds_tab;
 // the Archipelago tab: Debug builds only (layout::ARCHIPELAGO_TAB; the module is empty in every other build)
 import goggles::ui::archipelago_tab;
@@ -40,7 +40,7 @@ import goggles::settings::settings, goggles::settings::table, goggles::settings:
 import goggles::settings::randomize, goggles::settings::usersettings, goggles::settings::custompresets;
 import goggles::settings::cosmetics;
 import goggles::platform::env, goggles::platform::host, goggles::platform::saves, goggles::platform::longshot;
-import goggles::platform::modsfolders, goggles::platform::updater;
+import goggles::platform::modsfolders, goggles::platform::updater, goggles::platform::recycle_bin;
 import goggles::platform::launcher;
 import goggles::game::gamecheck, goggles::game::gamefiles, goggles::game::world, goggles::game::itemicons;
 import goggles::generator::generator, goggles::generator::hints, goggles::generator::teststart;
@@ -297,7 +297,8 @@ struct App
 	Label preset_lab;
 	TextInput preset_name_in;
 	Label saves_lab;
-	ListView seeds_list;
+	<* the seeds and their saves, one row each with Play, Rebuild and Delete (src/ui/seed_list.c3) *>
+	SeedList seed_list;
 	<* the title bar's buttons, one control (src/ui/segment_button.c3); Generate Mod is off while a seed is made *>
 	SegmentButton open_folder_button;
 	SegmentButton launch_game_button;
@@ -365,7 +366,6 @@ struct App
 	String world_path;
 	<* all location names from the scan (owned) *>
 	String[] locations;
-	List{String} seed_rows;
 
 	WorkerQueue queue;
 	Thread worker;
@@ -661,7 +661,7 @@ fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environ
 	self.custom_preset_settings.init(allocator);
 	self.excluded.init(allocator);
 	self.restrictions.init(allocator);
-	self.seed_rows.init(allocator);
+	self.seed_list.init(allocator);
 	self.action_bindings.init(allocator);
 	foreach (&control : self.controls) *control = (Widget)raven::INVALID_ID;
 	self.queue.init(allocator)!;
@@ -695,7 +695,7 @@ fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environ
 	self.preset_lab = (Label)find(root, "preset_lab", LABEL)!;
 	self.preset_name_in = (TextInput)find(root, "preset_name_in", TEXT_INPUT)!;
 	self.saves_lab = (Label)find(root, "saves_lab", LABEL)!;
-	self.seeds_list = (ListView)find(root, "seeds_list", LIST_VIEW)!;
+	if (catch self.seed_list.bind_view(root)) return fail("src/ui/pages/general_settings.xml has no seed_rows / seed_rows_empty")~;
 	$if layout::DEBUG_BUILD:
 		self.test_tab.init(allocator, root)!;
 	$endif
@@ -750,8 +750,7 @@ fn void App.free(&self)
 	foreach (picker : self.all_pickers()) picker.free();
 	self.search_popup.free();
 	self.picker_arena.free();
-	foreach (&row : self.seed_rows) row.free(self.allocator);
-	self.seed_rows.free();
+	self.seed_list.free();
 	if (self.world) self.world.free();
 	self.queue.free();
 	self.check_arena.free();
@@ -873,9 +872,9 @@ fn void? App.bind(&self)
 		{ "rando.save_preset", &on_save_preset },
 		{ "rando.delete_preset", &on_delete_preset },
 		{ "rando.refresh_seeds", &on_refresh_seeds },
-		{ "rando.play_selected", &on_play_selected },
-		{ "rando.rebuild_selected", &on_rebuild_selected },
-		{ "rando.play_seed", &on_play_seed },
+		{ "seeds.row.play", &on_seed_row_button },
+		{ "seeds.row.rebuild", &on_seed_row_button },
+		{ "seeds.row.delete", &on_seed_row_button },
 		{ "rando.toggle_excluded", &on_toggle_excluded },
 		{ "rando.restrict_add", &on_restrict_add },
 		{ "rando.restrict_remove", &on_restrict_remove },
@@ -2672,6 +2671,7 @@ fn void App.poll(&self)
 	checklist_tab::update(self, { .kind = TIMER_TICKED });
 	cosmetics_tab::update(self, { .kind = TIMER_TICKED });
 	mod_manager_tab::update(self, { .kind = TIMER_TICKED });
+	self.seed_list.view();
 	$if layout::ARCHIPELAGO_TAB:
 		archipelago_tab::update(self, { .kind = TIMER_TICKED });
 	$endif
@@ -2760,12 +2760,6 @@ fn void App.take_message(&self, WorkerMessage* message)
 
 // --------------------------------------------------------------------------------------- seeds and saves
 
-<* A row of the seed list: ▶ for the seed switched on, ★ for the one the game's saves belong to. *>
-fn String seed_row_text(alloc::Allocator allocator, bool on, bool owned, String name)
-{
-	return string::format(allocator, "%s%s%s", on ? "▶ " : "    ", owned ? "★ " : "    ", name);
-}
-
 <* The label over the seed list for `target` (seeds in `out`; `save_dirs_text` the game's save folders, joined). *>
 fn String saves_label_text(alloc::Allocator allocator, SaveTarget target, String out)
 {
@@ -2792,38 +2786,48 @@ const ZString NO_SEED_TARGET_TEXT = "Choose a Longshot or Triforce mods folder o
 
 fn void App.fill_seeds(&self) => @pool()
 {
-	// the seed list changes when a seed is made, played or rebuilt: the Checklist follows the seed switched on, and
-	// the Mod Manager the seeds' folders (they are renamed when switched)
+	// the seed list changes when a seed is made, played, rebuilt or deleted: the Checklist follows the seed switched
+	// on, and the Mod Manager the seeds' folders (they are renamed when switched)
 	defer checklist_tab::update(self, { .kind = ACTIVE_SEED_MAY_HAVE_CHANGED });
 	defer mod_manager_tab::seeds_may_have_changed(self);
-	self.seeds_list.clear_items();
-	foreach (&row : self.seed_rows) row.free(self.allocator);
-	self.seed_rows.clear();
 	String out = self.out_path.trim(" \t");
 	SaveTarget? target = out.len > 0 ? saves::target_for(tmem, self.environment, out) : NOT_FOUND~;
 	if (catch target)
 	{
 		self.saves_lab.set_text(NO_SEED_TARGET_TEXT);
+		self.seed_list.update({ .kind = SEEDS_LOADED });
 		return;
 	}
-	List{String} owners;
-	owners.init(tmem);
-	foreach (save_dir : target.save_dirs)
-	{
-		if (try owner = saves::owner(tmem, save_dir)) owners.push(owner);
-	}
 	self.saves_lab.set_text(self.z(saves_label_text(tmem, target, out)));
-	SaveTargetSeed[] seeds = saves::seeds(tmem, target);
+	self.seed_list.update({ .kind = SEEDS_LOADED, .rows = seed_list_rows(tmem, target) });
+}
+
+<* The seed list's rows for `target`: every seed folder, newest first, with whether the game's saves are its own. *>
+fn SeedListRow[] seed_list_rows(alloc::Allocator allocator, SaveTarget target)
+{
+	String[] owners = save_owners(allocator, target);
+	SaveTargetSeed[] seeds = saves::seeds(allocator, target);
+	List{SeedListRow} rows;
+	rows.init(allocator, seeds.len);
 	foreach (seed : seeds)
 	{
-		bool owned = false;
-		foreach (owner : owners)
-		{
-			if (owner == seed.name) owned = true;
-		}
-		self.seeds_list.add_item(self.z(seed_row_text(tmem, seed.on, owned, seed.name)));
-		self.seed_rows.push(seed.name.copy(self.allocator));
+		bool saves_in_game = false;
+		foreach (owner : owners) if (owner == seed.name) saves_in_game = true;
+		rows.push({ .seed_name = seed.name, .folder = seed.folder, .switched_on = seed.on, .saves_in_game = saves_in_game });
 	}
+	return rows.array_view();
+}
+
+<* The seeds the game's save folders belong to now (their markers). *>
+fn String[] save_owners(alloc::Allocator allocator, SaveTarget target)
+{
+	List{String} owners;
+	owners.init(allocator);
+	foreach (save_dir : target.save_dirs)
+	{
+		if (try owner = saves::owner(allocator, save_dir)) owners.push(owner);
+	}
+	return owners.array_view();
 }
 
 fn void on_refresh_seeds(App* self, Widget sender, String action) @local
@@ -2831,32 +2835,114 @@ fn void on_refresh_seeds(App* self, Widget sender, String action) @local
 	self.fill_seeds();
 }
 
-fn void on_play_selected(App* self, Widget sender, String action) @local
+<* A seed row's Play, Rebuild or Delete button (seeds.row.*: the row rides on the button). *>
+fn void on_seed_row_button(App* self, Widget sender, String action) @local
 {
-	self.play_seed(self.seeds_list.get_selected());
+	usz row;
+	if (!sender.is_valid() || !seed_list::row_index_of_button(sender, &row)) return;
+	SeedListMessageKind kind;
+	switch (action)
+	{
+		case "seeds.row.play": kind = PLAY_PRESSED;
+		case "seeds.row.rebuild": kind = REBUILD_PRESSED;
+		case "seeds.row.delete": kind = DELETE_PRESSED;
+		default: return;
+	}
+	self.run_seed_list_command(self.seed_list.update({ .kind = kind, .row = row }));
+}
+
+<* Does what the seed list's update asked for. *>
+fn void App.run_seed_list_command(&self, SeedListCommand command)
+{
+	if (command.kind == NOTHING) return;
+	// why copies: playing, rebuilding or deleting reads the seeds again, which replaces the rows the command points into
+	alloc::Allocator frame_memory = &self.frame;
+	String seed_name = command.seed_name.copy(frame_memory);
+	String folder = command.folder.copy(frame_memory);
+	switch (command.kind)
+	{
+		case NOTHING:
+			return;
+		case PLAY_SEED:
+			self.play_seed_named(seed_name);
+		case REBUILD_SEED:
+			self.rebuild_seed_named(seed_name);
+		case EXPLAIN_DELETE_REFUSED:
+			self.message_box("Delete Seed", seed_list::delete_refused_text(frame_memory, seed_name));
+		case ASK_TO_DELETE:
+			if (self.busy) return;
+			SeedListRow* row = self.seed_list.row_of_folder(folder);
+			String question = seed_list::delete_question_text(frame_memory, seed_name, row != null && row.switched_on);
+			bool confirmed = self.seed_list.auto_confirm
+				|| raven::message_box(self.window, "Delete Seed", self.z(question), MessageButtons.YES_NO) == MessageResult.YES;
+			self.run_seed_list_command(self.seed_list.update({ .kind = DELETE_ANSWERED, .confirmed = confirmed }));
+		case DELETE_SEED:
+			self.delete_seed_folder(seed_name, folder);
+	}
 }
 
 <*
- Rebuild Seed: makes the selected seed again with this release (its own seed number, settings string and folder),
- so a fix reaches a seed already being played: the items stay where they were and its saves still fit. The window's
- own settings aren't used, except those kept outside the settings string.
+ Delete Seed, after the player said yes: seed `seed_name`'s folder `folder` (with the saves stored in it) goes to the
+ Recycle Bin. Checked again first, since the disk may have changed since the list was read: the folder must still be
+ one of the target's seed folders, the game closed, and the game's saves not this seed's.
 *>
-fn void on_rebuild_selected(App* self, Widget sender, String action) @local
+fn void App.delete_seed_folder(&self, String seed_name, String folder) => @pool()
 {
-	CInt index = self.seeds_list.get_selected();
 	if (self.busy) return;
-	if (index < 0 || index >= self.seed_rows.len())
+	SaveTarget? target = saves::target_for(tmem, self.environment, self.out_path.trim(" \t"));
+	if (catch target) return;
+	bool listed = false;
+	foreach (seed : saves::seeds(tmem, target))
 	{
-		self.message_box("Rebuild Seed", "Choose a seed in the list first.");
+		if (seed.name == seed_name && fs::same_path(seed.folder, folder)) listed = true;
+	}
+	if (!listed)
+	{
+		self.message_box("Delete Seed", "That seed's folder wasn't found; click Refresh.");
+		self.fill_seeds();
 		return;
 	}
+	foreach (owner : save_owners(tmem, target))
+	{
+		if (owner != seed_name) continue;
+		self.message_box("Delete Seed", seed_list::delete_refused_text(tmem, seed_name));
+		self.fill_seeds();
+		return;
+	}
+	if (try running = saves::game_running(tmem, target))
+	{
+		if (running.len > 0)
+		{
+			self.message_box("Delete Seed", self.fmt_z("%s is running: close the game first, then delete the seed.", running).str_view());
+			return;
+		}
+	}
+	if (catch failure = recycle_bin::move_to_recycle_bin(folder))
+	{
+		self.report_error("Delete Seed", error_context::make(failure, "Seed delete").with_detail(recycle_bin::failure_text(failure)));
+		self.fill_seeds();
+		return;
+	}
+	self.write(seed_list::deleted_log_text(tmem, seed_name));
+	self.seed_list.update({ .kind = SEED_DELETED, .folder = folder });
+	self.fill_seeds();
+}
+
+<*
+ Rebuild Seed (a seed row's circle of arrows): makes seed `name` again with this release (its own seed number,
+ settings string and folder), so a fix reaches a seed already being played: the items stay where they were and its
+ saves still fit. The window's own settings aren't used, except those kept outside the settings string.
+*>
+fn void App.rebuild_seed_named(&self, String name)
+{
+	if (self.busy) return;
 	CheckedPaths? paths = self.check_paths(true);
 	if (catch paths) return;
 	if (!self.require_game()) return;
 	alloc::Allocator frame_memory = &self.frame;
 	SaveTarget? target = saves::target_for(frame_memory, self.environment, paths.out);
 	if (catch target) return;
-	String seed_name = self.seed_rows[index].copy(frame_memory);
+	String seed_name = name.copy(frame_memory);
 	String? folder = saves::seed_folder(frame_memory, target, seed_name);
 	if (catch folder)
 	{
@@ -2927,21 +3013,9 @@ fn void on_rebuild_selected(App* self, Widget sender, String action) @local
 	self.start_job(GENERATE, paths.game, &request);
 }
 
-fn void on_play_seed(App* self, Widget sender, String action) @local
-{
-	if (!sender.is_valid() || sender.get_type() != LIST_VIEW) return;
-	self.play_seed(((ListView)sender).get_selected());
-}
-
-fn void App.play_seed(&self, CInt index)
-{
-	if (self.busy || index < 0 || index >= self.seed_rows.len()) return;
-	self.play_seed_named(self.seed_rows[index]);
-}
-
 <*
- Play This Seed for seed `seed_name` (GoT_<seed>, or a legacy GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (the
- seed list's Play button, and a seed ticked on the Mod Manager tab).
+ Play This Seed for seed `seed_name` (GoT_<seed>, or a legacy GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (a
+ seed row's Play arrow, and a seed ticked on the Mod Manager tab).
 *>
 fn void App.play_seed_named(&self, String seed_name) => @pool()
 {

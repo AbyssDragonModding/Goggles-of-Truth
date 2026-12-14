@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  One row of the General Settings tab's list of seeds and saves (src/ui/pages/general_settings.xml, seed_rows). The
+  rows are the only part of that list made at run time, since they depend on the seeds in the output folder:
+  src/ui/seed_list.c3 makes one from this file per seed folder (newest first) and fills it in:
+    seed_row             the row: its background shows the seed that is switched on
+    seed_row_name        the seed's name (GoT_<seed>, or a legacy GogglesOfTruth_<seed>)
+    seed_row_state       switched on, and whether the game's saves are this seed's
+    seed_row_*_icon      the buttons' icons (src/ui/icons/seed_play.svg, seed_rebuild.svg, mod_uninstall.svg, drawn in
+                         the text's colour)
+  The buttons on the right act on their own row (seeds.row.play, seeds.row.rebuild, seeds.row.delete: the row's index
+  rides on each button). The Delete button's tooltip is set by the code (it names the Recycle Bin or the Trash).
+  The root is the row itself, not a <Window>.
+-->
+<Border Name="seed_row" CornerRadius="10" Padding="10,4,6,4">
+	<HBox Spacing="10">
+		<Label Name="seed_row_name" Text="" TextSize="14" Slot.Fill="1" Slot.VAlign="Center"/>
+		<Label Name="seed_row_state" Text="" TextSize="12" Class="Muted" Slot.Auto="true" Slot.VAlign="Center"/>
+		<HBox Spacing="2" Slot.Auto="true" Slot.VAlign="Center">
+			<Button Name="seed_row_play" Style="Flat" OnClicked="seeds.row.play" Slot.Auto="true" Tooltip="Play this seed: it is switched on (every other seed off) and its own save slots go into the game. Close the game first.">
+				<Image Name="seed_row_play_icon"/>
+			</Button>
+			<Button Name="seed_row_rebuild" Style="Flat" OnClicked="seeds.row.rebuild" Slot.Auto="true" Tooltip="Rebuild this seed with this version's fixes: the same seed number and settings string, so every item stays where it was and your saves still fit. Its folder is made again (its stored saves are kept). Only for seeds made by a version with the same placements. Close the game first.">
+				<Image Name="seed_row_rebuild_icon"/>
+			</Button>
+			<Button Name="seed_row_delete" Style="Flat" OnClicked="seeds.row.delete" Slot.Auto="true" Tooltip="Delete this seed (to the Recycle Bin).">
+				<Image Name="seed_row_delete_icon"/>
+			</Button>
+		</HBox>
+	</HBox>
+</Border>
