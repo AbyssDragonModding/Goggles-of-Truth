@@ -19,7 +19,7 @@
 module goggles::archipelago::slot_seed @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::slot_plan, goggles::archipelago::world_data, goggles::archipelago::archipelago_item;
 import goggles::logic::logic, goggles::game::world, goggles::generator::fill;
-import goggles::settings::settings, goggles::settings::table;
+import goggles::settings::settings, goggles::settings::table, goggles::platform::longshot;
 import std::collections::list, std::collections::map;
 
 <* What the server says is at one of this slot's locations. *>
@@ -57,10 +57,14 @@ struct SlotPlacements
 }
 
 <*
- The seed folder's name for the slot's seed `seed`, in `allocator`: one folder per slot seed, so the tab finds the
- slot's saves again (step 6), and Make Seed never makes a second copy of it.
+ The seed folder's name for the slot's seed `seed` in mods folder `mods_folder`, in `allocator`: one folder per slot
+ seed, so the tab finds the slot's saves again (step 6), and Make Seed never makes a second copy of it. GoT_AP_<seed>,
+ or the slot's legacy GogglesOfTruth_AP_<seed> folder when only that one is there (longshot::seed_folder_name_in).
 *>
-fn String slot_mod_name(Allocator allocator, String seed) => string::format(allocator, "GogglesOfTruth_AP_%s", seed);
+fn String slot_mod_name(Allocator allocator, String mods_folder, String seed) => @pool()
+{
+	return longshot::seed_folder_name_in(allocator, mods_folder, string::tformat("AP_%s", seed));
+}
 
 <* The room's slot isn't this plan: another scan of the game, another release's locations, or missing answers. *>
 excuse SLOT_MISMATCH;

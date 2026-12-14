@@ -197,7 +197,7 @@ fn void a_test_seed_is_made_and_made_again_with_its_placement_dump() @test => @p
 	assert(fs::read_all(tmem, dump)!! == first_dump);
 
 	// and `generate --rebuild` of that folder keeps the seed
-	String folder = fs::join(tmem, out, "GogglesOfTruth_cli_test");
+	String folder = fs::join(tmem, out, "GoT_cli_test");
 	Printed rebuilt = run_tool(app_dir, { "generate", "--game", GAME_NUP, "--rebuild", folder });
 	assert(rebuilt.exit_code == 0, "%s", rebuilt.text);
 	assert(rebuilt.text.contains("Rebuilding seed CLITEST (made by "), "%s", rebuilt.text);

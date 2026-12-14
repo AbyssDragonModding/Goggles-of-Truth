@@ -25,19 +25,64 @@ module goggles::platform::longshot;
 import std::collections::list, std::collections::set, std::core::string;
 import goggles::core::fs, goggles::platform::env, goggles::platform::host;
 
-const String MOD_PREFIX = "GogglesOfTruth_";
+// A seed's folder is MOD_PREFIX + its seed number (or a test plan's name, or "AP_" + an Archipelago slot's seed).
+const String MOD_PREFIX = "GoT_";
+// why: seeds made from 0.6.0 up to 0.9.0 are in GogglesOfTruth_<seed> folders. They stay seeds (switched off when
+// another is made, rebuilt, listed with their saves and checklist), so players' old seeds and saves keep working.
+const String LEGACY_MOD_PREFIX = "GogglesOfTruth_";
 // seeds made before the 0.6.0 rename
-const String[] SEED_PREFIXES = { MOD_PREFIX, "OoTR_Remake_" };
+const String PRE_RENAME_MOD_PREFIX = "OoTR_Remake_";
+const String[] SEED_PREFIXES = { MOD_PREFIX, LEGACY_MOD_PREFIX, PRE_RENAME_MOD_PREFIX };
 const String[] OFF_PREFIXES = { ".", "-", "_" };
 
 // No newer Longshot build than the one whose mods folder was given (Zig: newerBuild returned null).
 excuse NO_NEWER_BUILD;
 
-<* A folder name the randomizer gave a seed (now or before the 0.6.0 rename). *>
+<* A folder name the randomizer gave a seed (now, before 0.9.0 or before the 0.6.0 rename). *>
 fn bool is_seed_name(String name)
 {
 	foreach (prefix : SEED_PREFIXES) if (name.starts_with(prefix)) return true;
 	return false;
+}
+
+<* `name` without its seed prefix ("ABC" for GoT_ABC or GogglesOfTruth_ABC); other names as they are. *>
+fn String seed_name_without_prefix(String name)
+{
+	foreach (prefix : (String[2]){ MOD_PREFIX, LEGACY_MOD_PREFIX })
+	{
+		if (name.starts_with(prefix)) return name[prefix.len..];
+	}
+	return name;
+}
+
+<* Is `name` the folder of seed `seed` (GoT_<seed> or the legacy GogglesOfTruth_<seed>)? *>
+fn bool is_folder_of_seed(String name, String seed)
+{
+	foreach (prefix : (String[2]){ MOD_PREFIX, LEGACY_MOD_PREFIX })
+	{
+		if (name.len == prefix.len + seed.len && name.starts_with(prefix) && name.ends_with(seed)) return true;
+	}
+	return false;
+}
+
+<*
+ The folder name for the seed named `name_after_prefix` (a test plan's name, "AP_<seed>") in `mods_folder`:
+ GoT_<name>, unless only the legacy GogglesOfTruth_<name> is there (switched on or off "_"): that one, so the seed is
+ made again in its own folder with its saves, not beside it. In `allocator`.
+*>
+fn String seed_folder_name_in(Allocator allocator, String mods_folder, String name_after_prefix) => @pool()
+{
+	String name = string::format(allocator, "%s%s", MOD_PREFIX, name_after_prefix);
+	if (has_seed_folder(mods_folder, name)) return name;
+	String legacy_name = string::tformat("%s%s", LEGACY_MOD_PREFIX, name_after_prefix);
+	if (has_seed_folder(mods_folder, legacy_name)) return legacy_name.copy(allocator);
+	return name;
+}
+
+<* Is seed folder `name` in `mods_folder`, switched on or off ("_<name>")? *>
+fn bool has_seed_folder(String mods_folder, String name) @local => @pool()
+{
+	return fs::is_dir(fs::join(tmem, mods_folder, name)) || fs::is_dir(fs::join(tmem, mods_folder, string::tformat("_%s", name)));
 }
 
 <* A mods-folder name Longshot skips ("." "-" or "_" first). *>

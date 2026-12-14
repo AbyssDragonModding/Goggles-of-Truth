@@ -37,6 +37,8 @@ fn void seed_names() @test
 {
 	assert(saves::seed_name("_GogglesOfTruth_X (2)") == "GogglesOfTruth_X");
 	assert(saves::seed_name("GogglesOfTruth_X") == "GogglesOfTruth_X");
+	assert(saves::seed_name("_GoT_X (2)") == "GoT_X");
+	assert(saves::is_seed("_GoT_X") && saves::is_seed("_GogglesOfTruth_X") && !saves::is_seed("_SomeMod"));
 	assert(saves::is_slot_name("slot_03"));
 	assert(!saves::is_slot_name("slot_x"));
 }

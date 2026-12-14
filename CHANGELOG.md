@@ -48,6 +48,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   button in it, and the randomizer's version in its title. The Theme picker moved from the top of the window to a new Window card on the General
   Settings tab. The cards have a thin outline in every theme, and the presets, settings string and log at the
   bottom take less room. Your settings are kept.
+- **New seeds go in a folder named GoT_ and the seed number** (for example `GoT_123456`), instead of
+  `GogglesOfTruth_` and the seed number. Your older `GogglesOfTruth_` seeds keep working: they are still switched off
+  when you make a new seed, can still be rebuilt and played, and keep their saves and checklist. The Mod folder name
+  option is gone, and the Seed box moved down next to the settings string.
 - **Raven Dark is now the default theme, and the Goggles of Truth theme is gone.** If you used the Goggles of Truth
   theme, the window opens in Raven Dark. You can pick another theme on the General Settings tab.
 - **The Hardcore switch Death Erases the Save is now called Death Resets the Save.** It works the same way: your

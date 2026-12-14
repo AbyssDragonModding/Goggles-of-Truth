@@ -502,6 +502,9 @@ fn void a_mods_folder_is_named_after_it_safely_and_never_written_over_the_player
 {
 	assert(manager::deploy_folder_name_for(tmem, "  _Fierce Deity: All*In?One.  ", "fierce-1") == "Fierce Deity  All In One");
 	assert(manager::deploy_folder_name_for(tmem, "GogglesOfTruth_ABC", "x-1") == "Mod GogglesOfTruth_ABC");
+	// a mod's folder never looks like a seed's (GoT_<seed> now, the legacy GogglesOfTruth_ before 0.9.0)
+	assert(manager::deploy_folder_name_for(tmem, "GoT_ABC", "x-1") == "Mod GoT_ABC");
+	assert(manager::deploy_folder_name_for(tmem, "got_abc", "x-1") == "Mod got_abc");
 	assert(manager::deploy_folder_name_for(tmem, "___", "empty-1") == "empty-1");
 
 	String root = make_scratch_folder("folders");

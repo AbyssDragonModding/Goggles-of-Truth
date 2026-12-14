@@ -11,7 +11,7 @@
 // 2. Join the room. Join Room connects as the slot; once the room has taken the slot, the tab gets the slot's seed
 //    ready by itself (the seed light): the seed folder already there is used again (and switched on), otherwise the tab
 //    asks the server what is at each of the slot's locations (scouting) and the window's worker makes the seed with
-//    exactly those items (archipelago/slot_seed.c3, generator.Request.given_placements), as GogglesOfTruth_AP_<seed>.
+//    exactly those items (archipelago/slot_seed.c3, generator.Request.given_placements), as GoT_AP_<seed>.
 //    The seed goes into the game chosen on the main tab (its output folder: Longshot, Triforce, Fritchii, Lichii),
 //    where it is switched on, the others off (as Play This Seed does). Install Seed to Game copies it into another
 //    game chosen there after joining. The server and the slot name are remembered (archipelago/last_room.toml next to
@@ -996,7 +996,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 				break;
 			}
 			String folder = self.seed_target_folder(app, tmem);
-			String name = slot_seed::slot_mod_name(tmem, seed);
+			String name = slot_seed::slot_mod_name(tmem, folder, seed);
 			if (self.switch_seed_on(app, folder, name))
 			{
 				model.add_log_line(string::tformat("Seed: your seed %s is ready in %s (made before: used again). Start the game.", name, folder));
@@ -1010,8 +1010,8 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 			if (model.scouts_expected > 0 || app.busy || !self.seed_job_started) return false;
 			self.seed_job_started = false;
 			String seed = slot_data_string(tmem, "seed");
-			String name = slot_seed::slot_mod_name(tmem, seed);
 			String folder = self.seed_target_folder(app, tmem);
+			String name = slot_seed::slot_mod_name(tmem, folder, seed);
 			if (fs::is_dir(fs::join(tmem, folder, name)))
 			{
 				model.add_log_line(string::tformat("Seed: your seed %s is made, in %s. Start the game.", name, folder));
@@ -1119,7 +1119,7 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 			model.add_log_line(string::tformat("Seed: the folder %s couldn't be made.", folder));
 			return false;
 		}
-		String mod_name = slot_seed::slot_mod_name(tmem, seed);
+		String mod_name = slot_seed::slot_mod_name(tmem, folder, seed);
 		Request request = {
 			.game_path = paths.game,
 			.out_dir = folder,
@@ -1175,7 +1175,7 @@ fn bool ArchipelagoTab.send_checks_in_saves(&self, App* app) => @pool()
 	// the seed is made by the seed step first: nothing to read before
 	if (model.seed_state != READY) return false;
 	String out = self.seed_target_folder(app, tmem);
-	String seed_folder_name = slot_seed::slot_mod_name(tmem, seed);
+	String seed_folder_name = slot_seed::slot_mod_name(tmem, out, seed);
 	if (!fs::is_dir(fs::join(tmem, out, seed_folder_name)))
 	{
 		if (self.told_no_seed_folder) return false;

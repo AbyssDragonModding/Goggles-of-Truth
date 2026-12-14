@@ -454,7 +454,7 @@ fn void append_optional_json_string(DString* out, String text) @local
 
 <*
  `goggles_cli test <plan>`: a test seed from a test plan (Zig: cmdTest). The plan names the seed folder
- (GogglesOfTruth_<name>); the game and output folder come from --game / --out or user_settings.toml. Making a plan
+ (GoT_<name>); the game and output folder come from --game / --out or user_settings.toml. Making a plan
  again into its folder keeps the folder's seed number (unless the plan sets one), and when the seed, settings and
  placements are the same it is a rebuild, which keeps the seed's saves (only the start changed, and a start only
  applies to new games).

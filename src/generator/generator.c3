@@ -40,7 +40,7 @@ struct Request
 	Settings settings;
 	<* null or "": a random seed *>
 	String seed;
-	<* null or "": GogglesOfTruth_<seed> *>
+	<* null or "": GoT_<seed> (longshot::MOD_PREFIX) *>
 	String mod_name;
 	<* the exefs folder ("": next to the romfs folder) *>
 	String exefs;
@@ -77,7 +77,7 @@ struct Request
 	*>
 	bool rebuild;
 	<*
-	 Test seeds only (testseed::prepare): the seed's own folder switched off since (_GogglesOfTruth_<name>), switched
+	 Test seeds only (testseed::prepare): the seed's own folder switched off since (_GoT_<name>), switched
 	 back on (renamed to the seed's folder) to make the seed again in it. Why here and not in prepare: the rename waits
 	 until every check has passed and files are about to be written, so a refused seed (the game running, a failed
 	 fill) leaves the mods folder as it was. A null String: none.

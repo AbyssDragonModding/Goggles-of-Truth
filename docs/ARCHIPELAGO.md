@@ -79,7 +79,7 @@ item itself. So the randomizer's own fill doesn't place items in an AP seed; AP 
    the Archipelago item (its own model; a rupee where it can't go); it doesn't yet say whose it is. The spots Archipelago
    doesn't have get the plan's set-aside junk.
 6. **Checks (done for checks; the goal is not):** while connected, the tab looks at the slot seed's saves once a
-   second (its folder is `GogglesOfTruth_AP_<seed>`, which the seed step always uses) and sends every location of the
+   second (its folder is `GoT_AP_<seed>`, or a legacy `GogglesOfTruth_AP_<seed>` one already there, which the seed step always uses) and sends every location of the
    slot a save shows done that the room doesn't have yet. The goal isn't sent: the game goes from the credits to the
    title screen, and nothing found in the Ganon event shows a save then; it moves to step 7 (game memory).
 7. **Items into the game (started):** a "mailbox" of GameData flags, as OotrR's client does for Longshot (below).

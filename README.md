@@ -374,7 +374,7 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
    folder:
 
 ```
-<output folder>/GogglesOfTruth_<seed>/
+<output folder>/GoT_<seed>/
     romfs/            <- the mod itself; this goes into the emulator
     settings.txt      <- version, seed and settings string
     spoiler.txt       <- where every item is, plus a playthrough
@@ -409,7 +409,7 @@ On macOS it's next to `Goggles of Truth Randomizer.app`, not inside it (as are `
 ### Emulator
 
 1. Right-click the game in your emulator and choose **Open Mod Data Location**.
-2. Copy the whole `GogglesOfTruth_<seed>` folder there, so you get `<mod data location>/GogglesOfTruth_<seed>/romfs/...`.
+2. Copy the whole `GoT_<seed>` folder there, so you get `<mod data location>/GoT_<seed>/romfs/...`.
 3. Enable only one randomizer seed at a time (usually the game's **Properties** > **Add-Ons**).
 4. **Start a new save file** for every seed, or use [per-seed saves](#per-seed-saves). A new save starts in front
    of the Kokiri Shop.
@@ -431,7 +431,7 @@ and the randomizer installs seeds and manages saves for you.
    `longshot.exe`) with **Browse**.
 3. **Close the game, then generate.** Longshot reads mods only when it starts.
 4. Longshot loads every mod in `mods`, so older seeds are **switched off** by renaming them to
-   `_GogglesOfTruth_<seed>` (seeds before 0.6.0 were `OoTR_Remake_<seed>`). Nothing is deleted; remove the `_` to
+   `_GoT_<seed>` (seeds before 0.9.0 were `GogglesOfTruth_<seed>`, before 0.6.0 `OoTR_Remake_<seed>`). Nothing is deleted; remove the `_` to
    play one again. Other mods are left alone.
 5. After a Longshot update (a new `Games\Longshot\<version>` folder), the randomizer switches to the new `mods`
    folder by itself. Seeds in the old folder aren't loaded any more.
@@ -532,7 +532,7 @@ goggles_cli test test_plans/my_test.test.toml
 A plan can put items at chosen locations, and start a new game in any area and start spot (or at exact
 coordinates), as a child or an adult, at any hour, with items already owned, quests at a chosen step, any save flag
 set, and cutscenes counted as seen or not seen. With `boot_event` an event starts as soon as Link arrives. The seed
-goes to the output folder the window uses, as `GogglesOfTruth_<name>`. Running the plan again keeps the seed, and
+goes to the output folder the window uses, as `GoT_<name>`. Running the plan again keeps the seed, and
 its saves when only the start changed. **Rebuild Seed** keeps the plan too. Start a **new game** in the test seed to
 get its start.
 

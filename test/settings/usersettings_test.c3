@@ -120,6 +120,23 @@ fn bool chooses_raven_dark(String toml_text) @local
 	return theme.kind == STRING && theme.string == "raven_dark";
 }
 
+fn void an_old_file_with_a_mod_folder_name_still_loads_and_the_name_is_dropped() @test => @pool()
+{
+	// the window had a "Mod folder name" field until 0.9.0; a file that names one must load without a message
+	String root = fresh_test_folder("old_folder_name");
+	defer (void)fs::delete_tree(root);
+	fs::write_all(fs::join(tmem, root, usersettings::FILE_NAME),
+		"[paths]\ngame = \"C:/game.nup\"\noutput = \"C:/mods\"\nname = \"My Seed\"\nmod_name = \"My Seed\"\n")!!;
+	EnvironmentVariables variables;
+	variables.init(tmem);
+	ProgramEnvironment environment = { .variables = &variables, .app_dir = root };
+	Loaded loaded = usersettings::load(tmem, &environment);
+	assert(loaded.messages.len == 0, "%s", loaded.messages);
+	assert(loaded.paths.game == "C:/game.nup" && loaded.paths.output == "C:/mods");
+	Settings defaults = settings::defaults();
+	assert(!usersettings::dumps(tmem, &defaults, loaded.paths, loaded.app).contains("My Seed"));
+}
+
 fn void varied_files_load_and_write_like_zig() @test => @pool()
 {
 	String root = fresh_test_folder("load");

@@ -383,7 +383,7 @@ fn float clamp_like_zig(float value, float lower, float upper)
 	return below_upper > lower ? below_upper : lower;
 }
 
-<* The seed line from the checklist: "GogglesOfTruth_ABC   ·   12 / 1700 checks done". Zig: refreshStatus. *>
+<* The seed line from the checklist: "GoT_ABC   ·   12 / 1700 checks done". Zig: refreshStatus. *>
 fn void OverlayModel.refresh_status(&self)
 {
 	if (!self.has_checklist) return;

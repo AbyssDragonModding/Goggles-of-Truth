@@ -71,6 +71,7 @@ fn String without_archipelago_page(String xml) @local
    - Raven Dark as the default theme (the Theme picker's placeholder and tip, main.xml's comment).
    - the window's own tab bars (src/ui/tab_bar.c3: TabButtons over a Switcher) in place of Raven's TabViews.
    - the title bar's three buttons as one control (src/ui/segment_button.c3: SegmentButtons, no space between).
+   - the Seed box moved to the footer next to the settings string; the Mod folder name box and its card are gone.
  The settings added since Zig and the Archipelago page are still taken out first, so their own changes don't move it.
 *>
 fn void window_xml_is_pinned() @test
@@ -85,8 +86,8 @@ fn void window_xml_is_pinned() @test
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 148688, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0xded5f0c17c46f751, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 148292, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0x2be1397259c39a87, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
 	}
@@ -94,8 +95,8 @@ fn void window_xml_is_pinned() @test
 	{
 		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
 		assert(!xml.contains("Name=\"debug_tabs\""), "a Debug tab in a release build");
-		assert(xml.len == 137826, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0x095ad6bfaa29621c, "window XML hash %x", fnv1a(xml));
+		assert(xml.len == 137430, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0xb1143e0b7263e642, "window XML hash %x", fnv1a(xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("are listed after these.&#10;&#10;Beginner: A first randomizer"));

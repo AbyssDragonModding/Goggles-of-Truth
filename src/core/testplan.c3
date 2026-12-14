@@ -120,7 +120,7 @@ fn bool StartSetup.is_empty(&self)
 <* A zeroed TestPlan has Zig's defaults: every text "", every list empty, `start` empty. *>
 struct TestPlan
 {
-	<* the seed folder becomes GogglesOfTruth_<name> *>
+	<* the seed folder becomes GoT_<name> (or its legacy GogglesOfTruth_<name> folder, when only that one exists) *>
 	String name;
 	<* "" = a random seed *>
 	String seed;

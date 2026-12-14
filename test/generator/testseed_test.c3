@@ -34,7 +34,7 @@ fn void a_plans_settings_forbid_list_and_folder() @test
 		Prepared prepared = testseed::prepare(tmem,
 			"name = \"UNIT1\"\nseed = \"S1\"\n[settings]\nshuffle_scrubs = true\n[forbid]\n\"KF Chest 1\" = \"Hookshot\"",
 			settings::defaults(), "game", "no such folder (unit test)", &problem)!!;
-		assert(prepared.request.mod_name == "GogglesOfTruth_UNIT1");
+		assert(prepared.request.mod_name == "GoT_UNIT1");
 		assert(prepared.request.seed == "S1");
 		assert(prepared.request.settings.flag(SHUFFLE_SCRUBS));
 		assert(prepared.request.settings.item_restrictions()[0] == "KF Chest 1 | Hookshot");
@@ -57,6 +57,7 @@ fn void a_switched_off_seed_folder_stays_switched_off_until_the_generator_makes_
 	{
 		String mods_folder = make_scratch_folder("switched_off");
 		defer (void)fs::delete_tree(mods_folder);
+		// a legacy seed folder (before 0.9.0): it stays the plan's folder, so it is made again in place with its saves
 		String switched_off_folder = fs::join(tmem, mods_folder, "_GogglesOfTruth_UNIT2");
 		fs::make_path(switched_off_folder)!!;
 
@@ -66,6 +67,7 @@ fn void a_switched_off_seed_folder_stays_switched_off_until_the_generator_makes_
 		assert(fs::is_dir(switched_off_folder));
 		assert(!fs::exists(fs::join(tmem, mods_folder, "GogglesOfTruth_UNIT2")));
 		assert(prepared.request.switch_back_on_folder == switched_off_folder);
+		assert(prepared.request.mod_name == "GogglesOfTruth_UNIT2");
 		assert(prepared.notes.len == 1 && prepared.notes[0].contains("is switched off"), "%s", prepared.notes);
 	};
 }

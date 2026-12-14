@@ -357,7 +357,7 @@ fn SaveTarget? target_for(Allocator allocator, ProgramEnvironment* environment, 
 <* A randomizer seed's folder name, switched on or off ("_" first). Zig: `isSeed`. *>
 fn bool is_seed(String name) => longshot::is_seed_name(name.trim_left("_"));
 
-<* GogglesOfTruth_X for "_GogglesOfTruth_X" or "_GogglesOfTruth_X (2)". Points into `folder_name`. Zig: `seedName`. *>
+<* GoT_X for "_GoT_X" or "_GoT_X (2)" (and the same for legacy GogglesOfTruth_X folders). Points into `folder_name`. Zig: `seedName`. *>
 fn String seed_name(String folder_name)
 {
 	String name = folder_name.trim_left("_");

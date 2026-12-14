@@ -103,8 +103,8 @@ struct ModManifest
 	DString source_archive;
 	ModKind kind;
 	<*
-	 a seed: its name ("GogglesOfTruth_ABC") and where its folder is (as last seen: the window follows it when it is
-	 switched on, off "_GogglesOfTruth_ABC", or moved aside by an emulator target); empty while it isn't known
+	 a seed: its name ("GoT_ABC", or a legacy "GogglesOfTruth_ABC") and where its folder is (as last seen: the window follows it when it is
+	 switched on, off "_GoT_ABC", or moved aside by an emulator target); empty while it isn't known
 	*>
 	DString seed_name;
 	DString linked_folder;

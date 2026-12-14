@@ -2,7 +2,7 @@
 
 `import goggles::generator::testseed;` Works out the generator request for a test plan's text (core/testplan): the
 settings (the plan's settings string, else the caller's base settings without the Bunny Hood code patch; then its
-preset, [settings] and [forbid]), its [cosmetics] over the game's own, the folder name `GogglesOfTruth_<name>`, the
+preset, [settings] and [forbid]), its [cosmetics] over the game's own, the folder name `GoT_<name>` (or the plan's legacy `GogglesOfTruth_<name>` folder, when only that one exists), the
 seed and whether making it again is a rebuild. Touches nothing on disk. Tests: `test/generator/testseed_test.c3`.
 
 ## Zig -> C3

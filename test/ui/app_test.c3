@@ -139,7 +139,6 @@ fn void path_actions_name_their_field() @test
 	assert(app::path_field_of_action("rando.path.longshot") == LONGSHOT);
 	assert(app::path_field_of_action("rando.path.emulator") == EMULATOR);
 	assert(app::path_field_of_action("rando.path.emugame") == EMULATOR_GAME);
-	assert(app::path_field_of_action("rando.path.name") == NAME);
 }
 
 fn void auto_detect_uses_one_and_lists_several() @test
@@ -220,13 +219,6 @@ fn void window_title_names_the_release_and_a_debug_build() @test => @pool()
 	String release_title = string::tformat("Goggles of Truth Randomizer  \u00B7  v%s", version::RELEASE_VERSION);
 	assert(app::window_title_text(tmem, false) == release_title);
 	assert(app::window_title_text(tmem, true) == string::tformat("%s  \u00B7  Debug Build", release_title));
-}
-
-fn void unused_name_keeps_an_unknown_folder_name() @test => @pool()
-{
-	String out = "this folder does not exist (app_test)";
-	assert(app::unused_name_in_folder(tmem, out, "") == "");
-	assert(app::unused_name_in_folder(tmem, out, "My Seed") == "My Seed");
 }
 
 fn void find_errors_name_the_kind() @test

@@ -274,7 +274,8 @@ fn void assert_same_lines(String[] made_lines, String[] expected_lines) @local
 
 <* The Zig dump. *>
 // why without '\r': the dump is a raw string, and a Windows checkout (core.autocrlf) puts "\r" into it
-fn String zig_dump() @local => test_seeds_tab_zig_values::TEST_SEEDS_DUMP.treplace("\r", "");
+// why GoT_: since 0.9.0 a test seed's folder is GoT_<name>; Zig named it GogglesOfTruth_<name>
+fn String zig_dump() @local => test_seeds_tab_zig_values::TEST_SEEDS_DUMP.treplace("\r", "").treplace(" mod=GogglesOfTruth_", " mod=GoT_");
 
 <* The Zig dump's lines up to the first plan: the part that needs no plan files. *>
 fn String[] zig_lines_without_plans() @local

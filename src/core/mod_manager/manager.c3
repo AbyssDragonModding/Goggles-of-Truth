@@ -15,10 +15,10 @@
 //   - a file several switched-on mods change goes, merged, to GogglesModManager_Merged/romfs/<path>, and to none of the
 //     mods' own folders.
 // So no file is ever in two deployed folders: the merged file always wins (it is the only copy), whatever order the
-// game loads mod folders in. The folders start with neither "-", "_" nor "." (switched off) nor "GogglesOfTruth_" (a
-// randomizer seed, which the generator switches off when it makes a new one).
+// game loads mod folders in. The folders start with neither "-", "_" nor "." (switched off) nor a seed prefix ("GoT_", or the legacy
+// "GogglesOfTruth_": a randomizer seed, which the generator switches off when it makes a new one).
 //
-// The randomizer's own seeds (GogglesOfTruth_<seed> in the same mods folder) are not managed here: the generator makes,
+// The randomizer's own seeds (GoT_<seed> in the same mods folder) are not managed here: the generator makes,
 // rebuilds and switches them, and a seed is built from the vanilla game, so merging a mod into it would make a seed
 // that no longer rebuilds the same. They are checked instead: after a seed is made, the generator names any mod
 // switched on in the mods folder that replaces some of the seed's files, and before it is made, mods conflicting with
@@ -2501,10 +2501,10 @@ fn bool is_seed_overlay_path(String path_in_record) @local => path_in_record.sta
 
 // ------------------------------------------------------------------------------------------------------------ helpers
 
-<* A seed's id from its name: "seed-abc123" for GogglesOfTruth_ABC123 (lower-case letters, digits and "-"). *>
+<* A seed's id from its name: "seed-abc123" for GoT_ABC123 or GogglesOfTruth_ABC123 (lower-case letters, digits and "-"). *>
 fn DString seed_id_for(Allocator allocator, String seed_name)
 {
-	String short_name = seed_name.starts_with("GogglesOfTruth_") ? seed_name["GogglesOfTruth_".len..] : seed_name;
+	String short_name = longshot::seed_name_without_prefix(seed_name);
 	DString id = dstring::new(allocator, "seed-");
 	foreach (character : short_name)
 	{
@@ -2671,7 +2671,7 @@ fn String deploy_folder_name_for(Allocator allocator, String display_name, Strin
 	name = name.trim_left("_-. ");
 	name = name.trim_right(". ");
 	if (name.len == 0) return mod_id.copy(allocator);
-	foreach (taken_prefix : (String[3]){ "GogglesOfTruth_", "OoTR_Remake_", DEPLOYED_FOLDER_PREFIX })
+	foreach (taken_prefix : (String[4]){ longshot::MOD_PREFIX, longshot::LEGACY_MOD_PREFIX, longshot::PRE_RENAME_MOD_PREFIX, DEPLOYED_FOLDER_PREFIX })
 	{
 		if (ascii_starts_with_ignoring_case(name, taken_prefix)) return string::format(allocator, "Mod %s", name);
 	}

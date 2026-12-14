@@ -3,7 +3,7 @@
 //
 // `prepare` reads the plan and works out everything the generator needs: the settings (the plan's settings string, else
 // the caller's base settings; then its preset, [settings] and [forbid] on top), the seed folder's name
-// (GogglesOfTruth_<name>), the seed number and whether making it again is a rebuild. A rebuild keeps the folder's saves:
+// (GoT_<name>), the seed number and whether making it again is a rebuild. A rebuild keeps the folder's saves:
 // the seed, settings and placements are the same, only the start changed, and a start only applies to new games.
 //
 // Memory: as in Zig (an arena), nothing is freed piecewise. Pass `tmem` inside a `@pool()` or an arena that lives as
@@ -103,13 +103,14 @@ fn Prepared? prepare(Allocator allocator, String plan_text, Settings base, Strin
 	Cosmetics plan_cosmetics = cosmetics::read_toml_entries(allocator, plan.cosmetics_entries, &cosmetic_warnings, "");
 	if (cosmetic_warnings.len() > 0) return refuse(problem, cosmetic_warnings[0])~;
 
-	String mod_name = string::format(allocator, "%s%s", longshot::MOD_PREFIX, plan.name);
+	// GoT_<name>, or the plan's legacy GogglesOfTruth_<name> folder from before 0.9.0, made again in place
+	String mod_name = longshot::seed_folder_name_in(allocator, out_dir, plan.name);
 	String folder = fs::join(allocator, out_dir, mod_name);
 	List{String} notes;
 	notes.init(allocator);
-	// the plan's seed made before and switched off since (another seed made after it renamed it _GogglesOfTruth_<name>):
+	// the plan's seed made before and switched off since (another seed made after it renamed it _GoT_<name>):
 	// made again in its own folder with its saves, not as a second copy beside it (test report:
-	// _GogglesOfTruth_UNDERWATER1, "(2)", "(3)" piling up in the mods folder). The generator switches it back on, and
+	// _GoT_UNDERWATER1, "(2)", "(3)" piling up in the mods folder). The generator switches it back on, and
 	// only once every check has passed: renamed here, a refused seed (the game running) left two seeds switched on.
 	String switched_off = fs::join(allocator, out_dir, string::format(allocator, "_%s", mod_name));
 	String switch_back_on_folder; // a null String: none

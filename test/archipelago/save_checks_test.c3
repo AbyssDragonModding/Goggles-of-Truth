@@ -31,5 +31,6 @@ fn void a_save_shows_each_check_once() @test => @pool()
 
 fn void a_slot_seed_has_a_folder_of_its_own() @test => @pool()
 {
-	assert(slot_seed::slot_mod_name(tmem, "ABC123") == "GogglesOfTruth_AP_ABC123");
+	// no folder there yet: the new name
+	assert(slot_seed::slot_mod_name(tmem, "no such folder (save_checks_test)", "ABC123") == "GoT_AP_ABC123");
 }

@@ -246,6 +246,35 @@ fn void other_seeds_are_switched_off_and_manifests_written_once() @test => @pool
 	assert((String)fs::read_all(tmem, fs::join(tmem, seed, "mod.json"))!! == "kept");
 }
 
+fn void new_seeds_are_got_folders_and_legacy_goggles_of_truth_folders_stay_seeds() @test => @pool()
+{
+	assert(longshot::MOD_PREFIX == "GoT_" && longshot::LEGACY_MOD_PREFIX == "GogglesOfTruth_");
+	assert(longshot::is_seed_name("GoT_ABC") && longshot::is_seed_name("GogglesOfTruth_ABC") && longshot::is_seed_name("OoTR_Remake_ABC"));
+	assert(!longshot::is_seed_name("_GoT_ABC") && !longshot::is_seed_name("Got Milk"));
+	assert(longshot::seed_name_without_prefix("GoT_ABC") == "ABC");
+	assert(longshot::seed_name_without_prefix("GogglesOfTruth_ABC") == "ABC");
+	assert(longshot::seed_name_without_prefix("SomeMod") == "SomeMod");
+	assert(longshot::is_folder_of_seed("GoT_123", "123") && longshot::is_folder_of_seed("GogglesOfTruth_123", "123"));
+	assert(!longshot::is_folder_of_seed("GoT_1234", "123") && !longshot::is_folder_of_seed("Other_123", "123"));
+
+	// a legacy seed is switched off by a new GoT_ seed, as any other seed
+	String mods = make_scratch_folder("got_prefix");
+	defer (void)fs::delete_tree(mods);
+	foreach (name : (String[]){ "GoT_NEW", "GogglesOfTruth_OLD", "GoT_OTHER", "SomeMod" }) fs::make_path(fs::join(tmem, mods, name))!!;
+	RenamedSeed[] renamed = longshot::switch_off_other_seeds(tmem, mods, "GoT_NEW");
+	assert(renamed.len == 2, "%d", renamed.len);
+	assert(fs::is_dir(fs::join(tmem, mods, "_GogglesOfTruth_OLD")) && fs::is_dir(fs::join(tmem, mods, "_GoT_OTHER")));
+	assert(fs::is_dir(fs::join(tmem, mods, "SomeMod")));
+
+	// a named seed (test plan, Archipelago slot) keeps its legacy folder, switched on or off, when only that one is there
+	assert(longshot::seed_folder_name_in(tmem, mods, "NEW") == "GoT_NEW");
+	assert(longshot::seed_folder_name_in(tmem, mods, "OLD") == "GogglesOfTruth_OLD");
+	assert(longshot::seed_folder_name_in(tmem, mods, "NONE") == "GoT_NONE");
+	fs::make_path(fs::join(tmem, mods, "GogglesOfTruth_BOTH"))!!;
+	fs::make_path(fs::join(tmem, mods, "GoT_BOTH"))!!;
+	assert(longshot::seed_folder_name_in(tmem, mods, "BOTH") == "GoT_BOTH");
+}
+
 fn void natural_order_and_version_edge_cases() @test
 {
 	assert(longshot::natural_less("v9", "v10") && !longshot::natural_less("v10", "v9"));

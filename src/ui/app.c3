@@ -257,7 +257,6 @@ struct App
 	TextInput longshot_in;
 	TextInput emulator_in;
 	TextInput emulator_game_in;
-	TextInput name_in;
 	TextInput seed_in;
 	Label hash_lab;
 	Label game_lab;
@@ -672,7 +671,6 @@ fn void? App.init(&self, alloc::Allocator allocator, ProgramEnvironment* environ
 	self.longshot_in = (TextInput)find(root, "longshot_in", TEXT_INPUT)!;
 	self.emulator_in = (TextInput)find(root, "emulator_in", TEXT_INPUT)!;
 	self.emulator_game_in = (TextInput)find(root, "emulator_game_in", TEXT_INPUT)!;
-	self.name_in = (TextInput)find(root, "name_in", TEXT_INPUT)!;
 	self.seed_in = (TextInput)find(root, "seed_in", TEXT_INPUT)!;
 	self.hash_lab = (Label)find(root, "hash_lab", LABEL)!;
 	self.game_lab = (Label)find(root, "game_lab", LABEL)!;
@@ -871,7 +869,6 @@ fn void? App.bind(&self)
 		{ "rando.launch_game", &on_launch_game },
 		{ "rando.path.romfs", &on_path_changed },
 		{ "rando.path.out", &on_path_changed },
-		{ "rando.path.name", &on_path_changed },
 		{ "rando.path.seed", &on_path_changed },
 		{ "rando.save_preset", &on_save_preset },
 		{ "rando.delete_preset", &on_delete_preset },
@@ -1370,8 +1367,7 @@ fn bool App.seed_used(&self, String seed) => @pool()
 {
 	if (seed == self.last_seed) return true;
 	String out = self.out_in.get_text().str_view().trim(" \t");
-	String name = string::tformat("%s%s", longshot::MOD_PREFIX, seed);
-	// switched-off seeds are "_<name>" or "_<name> (2)"
+	// GoT_<seed> or a legacy GogglesOfTruth_<seed>; switched-off seeds are "_<name>" or "_<name> (2)"
 	String off = fs::join(tmem, out, saves::EMULATOR_OFF_FOLDER);
 	foreach (folder : (String[]){ out, off })
 	{
@@ -1379,7 +1375,7 @@ fn bool App.seed_used(&self, String seed) => @pool()
 		if (catch names) continue;
 		foreach (entry : names)
 		{
-			if (saves::seed_name(entry) == name) return true;
+			if (longshot::is_folder_of_seed(saves::seed_name(entry), seed)) return true;
 		}
 	}
 	return false;
@@ -1799,7 +1795,6 @@ enum PathField : char
 {
 	GAME,
 	OUTPUT,
-	NAME,
 	SEED,
 	LONGSHOT,
 	EMULATOR,
@@ -1811,11 +1806,10 @@ fn PathField path_field_of_action(String action)
 {
 	if (action.ends_with(".romfs")) return GAME;
 	if (action.ends_with(".out")) return OUTPUT;
-	if (action.ends_with(".seed")) return SEED;
 	if (action.ends_with(".longshot")) return LONGSHOT;
 	if (action.ends_with(".emulator")) return EMULATOR;
 	if (action.ends_with(".emugame")) return EMULATOR_GAME;
-	return NAME;
+	return SEED; // rando.path.seed
 }
 
 fn void on_path_changed(App* self, Widget sender, String action) @local
@@ -1834,11 +1828,10 @@ fn void App.path_changed(&self, PathField field, String text)
 		case LONGSHOT: self.set_owned(&self.longshot_path, text);
 		case EMULATOR: self.set_owned(&self.emulator_path, text);
 		case EMULATOR_GAME: self.set_owned(&self.emulator_game_path, text);
-		case NAME: break;
 	}
 	if (field == OUTPUT) self.fill_seeds();
 	if (field == GAME) self.verify_game();
-	bool is_saved_path = field != NAME && field != SEED;
+	bool is_saved_path = field != SEED;
 	if (is_saved_path && self.loaded) self.save();
 }
 
@@ -2206,32 +2199,6 @@ fn void on_random_seed(App* self, Widget sender, String action) @local
 	self.random_seed();
 }
 
-<*
- The mod folder name to write: "" (named after the seed, which is new) as it is; a chosen name that is already a
- folder in the output folder gets " (2)", " (3)"... so a new seed never overwrites the earlier one. Allocated with
- `allocator`.
-*>
-fn String App.unused_mod_name(&self, alloc::Allocator allocator, String out, String chosen_name)
-{
-	String candidate = unused_name_in_folder(allocator, out, chosen_name);
-	if (candidate.ptr != chosen_name.ptr) self.write_fmt("Mod folder %s already exists: writing %s instead.", chosen_name, candidate);
-	return candidate;
-}
-
-<* `chosen_name`, or the first of "<name> (2)", "<name> (3)"... that isn't in `out` (Zig: unusedModName without the log). *>
-fn String unused_name_in_folder(alloc::Allocator allocator, String out, String chosen_name)
-{
-	if (chosen_name.len == 0) return chosen_name;
-	String candidate = chosen_name;
-	for (usz copy_number = 2; ; copy_number++)
-	{
-		String folder = fs::join(allocator, out, candidate);
-		if (!fs::exists(folder)) break;
-		candidate = string::format(allocator, "%s (%d)", chosen_name, copy_number);
-	}
-	return candidate;
-}
-
 struct CheckedPaths
 {
 	String game;
@@ -2306,7 +2273,7 @@ struct Job
 }
 
 <*
- The Test Seeds tab's Generate Test Seed: the plan made into GogglesOfTruth_<name> on the worker, with the window's
+ The Test Seeds tab's Generate Test Seed: the plan made into GoT_<name> on the worker, with the window's
  settings standing in for a plan without a settings string (generator/testseed, as `goggles_cli test` does with
  user_settings.toml).
 *>
@@ -2664,8 +2631,7 @@ fn void on_generate(App* self, Widget sender, String action) @local
 		self.write_fmt("New seed number %s (seed %s is already made).", self.seed_text, old_seed);
 	}
 	String seed = self.seed_in.get_text().str_view().trim(" \t").copy(frame_memory);
-	String typed_name = self.name_in.get_text().str_view().trim(" \t").copy(frame_memory);
-	String name = self.unused_mod_name(frame_memory, paths.out, typed_name);
+	// the folder is always GoT_<seed> (the generator names it): the seed number is new, so it is never taken
 	self.set_owned(&self.game_path, paths.game);
 	self.set_owned(&self.out_path, paths.out);
 	self.save();
@@ -2674,7 +2640,6 @@ fn void on_generate(App* self, Widget sender, String action) @local
 		.out_dir = paths.out,
 		.settings = current,
 		.seed = seed.len > 0 ? seed : (String){},
-		.mod_name = name.len > 0 ? name : (String){},
 		.exefs = "",
 		.cosmetics = self.cosmetics_tab.cosmetics,
 		.has_cosmetics = true,
@@ -2975,7 +2940,7 @@ fn void App.play_seed(&self, CInt index)
 }
 
 <*
- Play This Seed for seed `seed_name` (GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (the
+ Play This Seed for seed `seed_name` (GoT_<seed>, or a legacy GogglesOfTruth_<seed>): the only seed switched on, its saves switched to (the
  seed list's Play button, and a seed ticked on the Mod Manager tab).
 *>
 fn void App.play_seed_named(&self, String seed_name) => @pool()
