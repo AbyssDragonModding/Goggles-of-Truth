@@ -139,7 +139,6 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 ### Known issues
 - **The in-game overlay (Longshot and Triforce) hasn't been tried in a game yet with this version.** Use Install to
   game in the Checklist tab again after updating, and report anything that looks different from 0.8.9.
-- On Windows, the program has no icon in File Explorer yet.
 
 ## 0.8.9 - 2026-12-10
 
