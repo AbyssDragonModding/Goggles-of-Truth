@@ -20,6 +20,8 @@ import std::io, std::sort;
 import std::collections::list, std::collections::map, std::collections::set;
 
 const String SPOILER_FILE_NAME = "spoiler.json";
+<* The spoiler log's text version: the only one with the prices of shop shelves and Business Scrubs. *>
+const String SPOILER_TEXT_FILE_NAME = "spoiler.txt";
 const String PROGRESS_FILE_NAME = "checklist.toml";
 
 <* Check name -> hint area key ("KokiriForest", "FireTemple"), from the scanned game (hints::area_of of each location). *>
@@ -62,6 +64,9 @@ struct Check
 	   stand-in the seed holds); both "" for this player's own items (seedchecklist_archipelago.c3) *>
 	String owner_name;
 	String owner_item_name;
+	<* what it costs in rupees, from spoiler.txt (a shop shelf or a Business Scrub holding a shuffled item; 0: free
+	   or unknown). Reachable only asks for the wallet that holds it (seedchecklist_reachable.c3). *>
+	long price;
 }
 
 <* The checks of one hint area: `checks[check_start : check_count]`. *>
@@ -609,6 +614,11 @@ fn SeedChecklist? load_from_seed_folder(Allocator allocator, String seed_folder,
 	if (catch spoiler_text) return SPOILER_MISSING~;
 	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas)!;
 	checklist.load_archipelago_items();
+	// why no fault: a seed without spoiler.txt only loses its prices (Reachable only then asks for no wallet)
+	if (try price_text = fs::read_all(tmem, fs::join(tmem, seed_folder, SPOILER_TEXT_FILE_NAME)))
+	{
+		checklist.apply_spoiler_prices((String)price_text);
+	}
 	return checklist;
 }
 

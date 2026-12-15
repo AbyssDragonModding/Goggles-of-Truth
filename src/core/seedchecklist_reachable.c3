@@ -1,6 +1,9 @@
 // Reachable only (the Checklist tab's and the in-game overlay's switch): the check list shows only the checks the items
 // on the tracker reach, by the seed's own logic (logic/logic.c3), the one the generator placed the items with.
 //
+// Shop shelves and Business Scrubs also need a wallet that holds their price (read from spoiler.txt), as the
+// generator asked when it placed their items.
+//
 // Three things are needed:
 //   - each check's logic rule (`CheckRules`): fill.location_rule_for needs the scanned game, so the window's scan
 //     works them out and writes them into checklist_locations.tsv for the overlay (logic/rule_text.c3);
@@ -17,6 +20,57 @@ import goggles::settings::settings, goggles::settings::table, goggles::settings:
 import goggles::generator::fill;
 import goggles::formats::toml;
 import std::collections::list, std::collections::map;
+
+<* The line that starts spoiler.txt's list of every location and its item (generator.write_spoiler). *>
+const String SPOILER_TEXT_LOCATIONS_HEADING @local = "Locations:";
+<* How a price ends an item's text there: "Hookshot  [150 rupees]". *>
+const String SPOILER_TEXT_PRICE_END @local = " rupees]";
+
+<*
+ Reads each check's price from spoiler.txt's Locations list, where a shop shelf or a Business Scrub holding a
+ shuffled item ends its row with "[N rupees]". A row is "    <location> <item>", the location padded with spaces:
+ the check is the one whose name starts the row and is followed by a space (the longest one, should two names start
+ alike). Rows that match no check, or prices that aren't numbers, are left out. Why spoiler.txt: spoiler.json has no
+ prices, and every seed has spoiler.txt.
+*>
+fn void SeedChecklist.apply_spoiler_prices(&self, String spoiler_text)
+{
+	sz? locations_at = spoiler_text.index_of(SPOILER_TEXT_LOCATIONS_HEADING);
+	if (catch locations_at) return;
+	foreach (raw_line : spoiler_text[locations_at..].tsplit("\n"))
+	{
+		String row = raw_line.trim_right("\r").trim_left(" ");
+		if (!row.ends_with(SPOILER_TEXT_PRICE_END)) continue;
+		sz? open_at = row.rindex_of_char('[');
+		if (catch open_at) continue;
+		usz digits_start = (usz)open_at + 1;
+		usz digits_end = row.len - SPOILER_TEXT_PRICE_END.len;
+		if (digits_end <= digits_start) continue;
+		long? price = row[digits_start:digits_end - digits_start].to_long();
+		if (catch price) continue;
+		usz best_match_length = 0;
+		Check* priced = null;
+		foreach (&check : self.checks)
+		{
+			String name = check.location_name;
+			if (name.len <= best_match_length || name.len >= row.len) continue;
+			if (row.starts_with(name) && row[name.len] == ' ')
+			{
+				best_match_length = name.len;
+				priced = check;
+			}
+		}
+		if (priced) priced.price = price;
+	}
+}
+
+<* Can Link pay `price` rupees with the wallets the tracker shows? The generator's wallet sizes (fill.needs_wallet_for). *>
+fn bool can_pay(logic::State* state, long price) @local
+{
+	if (price > fill::ADULT_WALLET) return logic::giant_wallet(state);
+	if (price > fill::CHILD_WALLET) return logic::adult_wallet(state);
+	return true;
+}
 
 <* Check name -> its logic rule, from the scanned game (the window's scan, or checklist_locations.tsv). *>
 alias CheckRules = HashMap{String, LocationRule};
@@ -215,7 +269,8 @@ fn ReachableFilter SeedChecklist.mark_shown_checks(&self, CheckRules* rules, boo
 		if (check.done) continue;
 		LocationRule? rule = rules.get(check.location_name);
 		if (catch rule) continue;
-		shown[check_index] = logic::check(&state, rule);
+		// a price above a wallet needs the next wallet, as the generator placed it (fill.Plan.reachable)
+		shown[check_index] = logic::check(&state, rule) && can_pay(&state, check.price);
 	}
 	return FILTERED;
 }

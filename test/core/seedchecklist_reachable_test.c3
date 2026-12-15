@@ -311,3 +311,70 @@ fn void an_unknown_rule_text_is_refused() @test
 		assert(!@ok(logic::rule_from_text(text)), "%s", text);
 	}
 }
+
+// ------------------------------------------------------------------------------------- shop and scrub prices
+
+<* spoiler.txt's rows as generator.write_spoiler pads them: four spaces, the location padded to 55, a space, the item. *>
+fn String spoiler_row(String location, String item) @local
+{
+	DString row;
+	row.init(tmem);
+	row.append("    ");
+	row.append(location);
+	for (usz n = location.len; n < 55; n++) row.append_char(' ');
+	row.append_char(' ');
+	row.append(item);
+	row.append_char('\n');
+	return row.str_view();
+}
+
+fn void prices_are_read_from_spoiler_txts_locations() @test => @pool()
+{
+	SeedChecklist checklist = checklist_with(`"logic_rules": "glitchless"`);
+	defer checklist.free();
+	String long_name = "Forest Temple Boss Key Chest";
+	String text = string::tformat("Playthrough:\n  Sphere 1\n%s\nLocations:\n  Kokiri Forest\n%s%s%s  Zora's Domain\n%s",
+		// the playthrough has no prices; a priced row there would be someone else's text: only Locations is read
+		spoiler_row("KF Kokiri Sword Chest", "Kokiri Sword  [999 rupees]"),
+		spoiler_row("KF Kokiri Sword Chest", "Kokiri Sword  [250 rupees]"),
+		spoiler_row("KF Midos Top Left Chest", "(normal shop goods)"),
+		// a name past the padding is followed by one space
+		string::tformat("    %s%s Boss Key (Forest Temple)  [600 rupees]\n", long_name, "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"),
+		spoiler_row("ZD King Zora Thawed", "Ruto's Letter  [lots of rupees]"));
+	checklist.apply_spoiler_prices(text);
+	assert(checklist.checks[check_named(&checklist, "KF Kokiri Sword Chest")].price == 250);
+	assert(checklist.checks[check_named(&checklist, "KF Midos Top Left Chest")].price == 0);
+	// "Forest Temple Boss Key Chestxxx..." is no check of this seed
+	assert(checklist.checks[check_named(&checklist, long_name)].price == 0);
+	assert(checklist.checks[check_named(&checklist, "ZD King Zora Thawed")].price == 0);
+	checklist.apply_spoiler_prices(string::tformat("Locations:\n    %s Boss Key (Forest Temple)  [600 rupees]\n", long_name));
+	assert(checklist.checks[check_named(&checklist, long_name)].price == 600);
+}
+
+fn void a_price_above_a_wallet_waits_for_the_next_wallet() @test => @pool()
+{
+	SeedChecklist checklist = checklist_with(`"logic_rules": "glitchless"`);
+	defer checklist.free();
+	CheckRules rules;
+	rules.init(tmem);
+	rules.set("KF Kokiri Sword Chest", logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true }));
+	usz shelf = check_named(&checklist, "KF Kokiri Sword Chest");
+	bool[] shown = alloc::new_array(tmem, bool, (sz)checklist.checks.len);
+	// 200 fits the Child's Wallet
+	checklist.checks[shelf].price = 200;
+	checklist.mark_shown_checks(&rules, shown);
+	assert(shown[shelf]);
+	// 250 needs the Adult's Wallet (level 2), 600 the Giant's (level 3)
+	checklist.checks[shelf].price = 250;
+	checklist.mark_shown_checks(&rules, shown);
+	assert(!shown[shelf]);
+	checklist.tracker_levels[entry("wallet")] = 2;
+	checklist.mark_shown_checks(&rules, shown);
+	assert(shown[shelf]);
+	checklist.checks[shelf].price = 600;
+	checklist.mark_shown_checks(&rules, shown);
+	assert(!shown[shelf]);
+	checklist.tracker_levels[entry("wallet")] = 3;
+	checklist.mark_shown_checks(&rules, shown);
+	assert(shown[shelf]);
+}
