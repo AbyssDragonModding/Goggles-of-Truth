@@ -30,7 +30,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   own colour, and switches at the top hide the kinds you don't want to see.
 - **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
   the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
-  overlay remembers where you put it. The bar and the Settings window have a switch for it. Not tested in-game yet.
+  overlay remembers where you put it. The bar and the Settings window have a switch for it.
 - **Archipelago: join the room from inside the game.** The in-game overlay's bar (F9) has a Connect button:
   it joins the room and slot you last joined in the randomizer window, sends the room the checks you find and hands
   you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
@@ -113,7 +113,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **The Checklist and the in-game tracker follow the save back.** When Death Erases the Save put your save back to
   the start of the run, or you started a new game from the menu, the Checklist and the in-game tracker kept showing
   everything from before. Now, with Track save on, the checks the save no longer shows are unmarked and the item
-  tracker starts over from what the save holds. Checks you marked by hand stay marked. Not tested in-game yet.
+  tracker starts over from what the save holds. Checks you marked by hand stay marked.
 - **The Water Temple's gate opens without a visit to the Ice Cavern first.** If you found the Iron Boots somewhere
   else, the Hookshot target above the Water Temple's gate at the bottom of Lake Hylia never lit up until you had been
   inside the Ice Cavern, so the temple stayed shut. Now it works as soon as you own the Iron Boots, wherever you found
@@ -144,10 +144,6 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   shows the error and keeps working, and the next time you apply your mods it cleans up properly.
 - **The command-line game scan shows the right shop and fairy counts.** It printed nonsense numbers for how many
   shop items and fairy spots your game has. Seeds were never affected.
-
-### Known issues
-- **The in-game overlay (Longshot and Triforce) hasn't been tried in a game yet with this version.** Use Install to
-  game in the Checklist tab again after updating, and report anything that looks different from 0.8.9.
 
 ## 0.8.9 - 2026-12-10
 
