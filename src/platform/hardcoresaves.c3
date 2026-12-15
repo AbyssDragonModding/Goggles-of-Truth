@@ -87,7 +87,7 @@ fn bool save_folder_belongs_to_seed(Allocator scratch, String save_dir, String s
 {
 	String? save_owner = saves::owner(scratch, save_dir);
 	if (catch save_owner) return false;
-	return saves::seed_name(save_owner) == seed_name;
+	return saves::is_same_seed(save_owner, seed_name);
 }
 
 <* The game's working copies of save folder `save_dir` that exist (save-work/<account>, save-tx/<account>), in order. *>

@@ -374,6 +374,16 @@ fn String seed_name(String folder_name)
 	return name;
 }
 
+<*
+ Do two seed folder names (or save-folder markers) name the same seed? GoT_X and the legacy GogglesOfTruth_X do, so a
+ seed made again under the 0.9.0 name still owns the saves its marker gives the old name (switched off "_" and " (2)"
+ copies count too).
+*>
+fn bool is_same_seed(String first_name, String second_name)
+{
+	return longshot::seed_name_without_prefix(seed_name(first_name)) == longshot::seed_name_without_prefix(seed_name(second_name));
+}
+
 <* One seed folder in a target (Zig: `Seed`). *>
 struct SaveTargetSeed
 {

@@ -148,6 +148,32 @@ fn int128 WatcherTestFolder.modified_time(&self, String slot_name)
 	return fs::modified_time(self.slot_path(slot_name))!!;
 }
 
+<*
+ Track save of a GoT_<seed> seed follows the save folder whose Per-Seed Saves marker still names the seed's legacy
+ GogglesOfTruth_<seed> folder (the seed made again under the 0.9.0 name), not another seed's.
+*>
+fn void track_save_a_got_seed_reads_the_saves_marked_with_its_legacy_goggles_of_truth_name() @test => @pool()
+{
+	String root = make_scratch_folder("legacy_marker");
+	defer (void)fs::delete_tree(root);
+	String own_dir = fs::join(tmem, root, "save", "0000000000000001");
+	String other_dir = fs::join(tmem, root, "save", "0000000000000002");
+	fs::make_path(own_dir)!!;
+	fs::make_path(other_dir)!!;
+	fs::write_all(fs::join(tmem, own_dir, saves::MARKER), "GogglesOfTruth_ABC\n")!!;
+	fs::write_all(fs::join(tmem, other_dir, saves::MARKER), "GoT_XYZ\n")!!;
+	foreach (save_dir : (String[2]){ own_dir, other_dir })
+	{
+		fs::make_path(fs::join(tmem, save_dir, "slot_00"))!!;
+	}
+	String[2] save_dirs = { own_dir, other_dir };
+	SaveTarget target = { .kind = EMULATOR, .mods = root, .save_dirs = &save_dirs };
+
+	String[] paths = gamesave::progress_file_paths(tmem, target, "GoT_ABC");
+	assert(paths.len == 1, "%d save paths", paths.len);
+	assert(paths[0] == fs::join(tmem, own_dir, "slot_00", gamesave::PROGRESS_FILE_NAME), "%s", paths[0]);
+}
+
 const int128 NANOSECONDS_PER_SECOND @local = 1_000_000_000;
 
 fn void track_save_a_save_is_read_once_it_holds_still_and_again_only_after_the_game_writes_it_again() @test => @pool()

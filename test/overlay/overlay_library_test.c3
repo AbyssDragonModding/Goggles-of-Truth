@@ -47,7 +47,8 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		overlay_library::Area area;
 		assert(overlay_library::Area::size == 48 && offset_in(&area, &area.collapsed) == 40);
 		overlay_library::Check check;
-		assert(overlay_library::Check::size == 40 && offset_in(&check, &check.done) == 32);
+		assert(overlay_library::Check::size == 56 && offset_in(&check, &check.done) == 32);
+		assert(offset_in(&check, &check.owner_name) == 40);
 	$endif
 }
 
@@ -189,4 +190,41 @@ fn void the_ladder_and_the_bronze_scale_show_in_the_overlay_only_with_their_sett
 	overlay_library::TrackerEntry none;
 	overlay_library::tracker_entry_of(&empty, ladder, &none);
 	assert(none.group == overlay_library::NO_TRACKER_GROUP);
+}
+
+fn void an_archipelago_seeds_checks_and_log_reach_the_view() @test => @pool()
+{
+	Path temporary_root = path::temp_directory(tmem)!!;
+	String root = fs::join(tmem, (String)temporary_root, string::tformat("goggles_overlay_ap_test_%d", (long)time::now()));
+	defer (void)fs::delete_tree(root);
+	String seed_folder = fs::join(tmem, root, "GoT_AP_LIB_ABCDEF");
+	fs::make_path(seed_folder)!!;
+	fs::write_all(fs::join(tmem, seed_folder, "spoiler.json"),
+		`{"seed": "1", "locations": {"KF Midos Top Left Chest": "Archipelago Item", "Song from Saria": "Bow"}}`)!!;
+	fs::write_all(fs::join(tmem, seed_folder, seedchecklist::ARCHIPELAGO_ITEMS_FILE_NAME),
+		"other_player\tKF Midos Top Left Chest\tMalon\tProgressive Sword\n")!!;
+	EnvironmentVariables variables;
+	variables.init(mem);
+	defer variables.free();
+	OverlayModel model;
+	model.init(mem, { .variables = &variables, .app_dir = root }, root)!!;
+	defer model.free();
+	model.checklist = seedchecklist::load_from_seed_folder(mem, seed_folder, null)!!;
+	model.has_checklist = true;
+	usz chest = 0;
+	foreach (usz index, check : model.checklist.checks) if (check.location_name == "KF Midos Top Left Chest") chest = index;
+	overlay_library::Check check;
+	overlay_library::check_of(&model, chest, &check);
+	// another player's item: its own name and its owner, not the stand-in
+	assert(text_string(check.item_name) == "Progressive Sword" && text_string(check.owner_name) == "Malon");
+	overlay_library::check_of(&model, 1 - chest, &check);
+	assert(text_string(check.item_name) == "Bow" && text_string(check.owner_name) == "");
+
+	model.archipelago_lines = overlay_model::archipelago_log_lines(tmem, "sent\tYou found Malon's Progressive Sword\nchat\tMalon: thanks\n");
+	assert(text_string(overlay_library::archipelago_line_of(&model, 0)) == "You found Malon's Progressive Sword");
+	// the header's GogglesOverlayLogKind numbers
+	assert(overlay_library::archipelago_line_kind_of(&model, 0) == 5);
+	assert(overlay_library::archipelago_line_kind_of(&model, 1) == 4);
+	assert(overlay_library::archipelago_line_kind_of(&model, 2) == 0, "past the end: the window's own kind");
+	model.archipelago_lines = {};
 }

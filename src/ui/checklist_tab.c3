@@ -73,6 +73,9 @@ enum ChecklistMessageKind : char
 	INSTALL_OVERLAY_REQUESTED,
 	<* an overlay key picker (`slot`) chose a key (`item_index` into overlay_settings::HOTKEY_NAMES; -1 for none) *>
 	OVERLAY_KEY_CHOSEN,
+	<* the Archipelago tab (Debug builds): the room's checks and the items it sent for the slot seed in folder `text`
+	   (`room`, valid during the call) *>
+	ARCHIPELAGO_ROOM_CHANGED,
 }
 
 <* A message and its payload (Zig: the union's fields); only the fields its kind names are read. *>
@@ -86,6 +89,7 @@ struct ChecklistMessage
 	bool on;
 	HotkeySlot slot;
 	int item_index;
+	ArchipelagoRoomState room;
 }
 
 // ----------------------------------------------------------------------------------------------------- model
@@ -451,6 +455,8 @@ fn void update(App* app, ChecklistMessage message)
 			self.install_overlay(app);
 		case OVERLAY_KEY_CHOSEN:
 			self.choose_overlay_key(app, message.slot, message.item_index);
+		case ARCHIPELAGO_ROOM_CHANGED:
+			self.apply_archipelago_room(app, message.text, message.room);
 		case LOCATION_AREAS_CHANGED:
 			// a scan may have just taken the icons from the game: look for the files that were missing again
 			self.forget_icon_textures();
@@ -715,6 +721,31 @@ fn void ChecklistTab.follow_game_save(&self, App* app, bool force) => @pool()
 		if (newly_done > 0) app.write_fmt("Checklist: the game's save (%s) marked %d more check(s) done.", slot_name, newly_done);
 	}
 	self.show_seed_line(app);
+}
+
+<*
+ What an Archipelago room says about its slot seed in `seed_folder` (seedchecklist_archipelago.c3): marked in the
+ checklist shown when it is that seed, else in the seed's own checklist.toml (read, marked, written), so the in-game
+ overlay, which follows that file, shows it either way. A file that can't be read or written now is tried again with
+ the room's next news (the Archipelago tab sends it again until it is applied).
+*>
+fn void ChecklistTab.apply_archipelago_room(&self, App* app, String seed_folder, ArchipelagoRoomState room) => @pool()
+{
+	if (self.has_checklist && fs::same_path(self.checklist.seed_folder, seed_folder))
+	{
+		// the overlay's newer file first, so what it marked isn't written over
+		self.follow_progress_written_by_overlay(app);
+		if (!self.checklist.apply_archipelago_room(room)) return;
+		self.save_progress(app);
+		self.show_all(app);
+		return;
+	}
+	SeedChecklist? loaded = seedchecklist::load_from_seed_folder(self.allocator, seed_folder, self.areas_or_null());
+	if (catch loaded) return;
+	defer loaded.free();
+	if (!loaded.load_progress()) return;
+	if (!loaded.apply_archipelago_room(room)) return;
+	(void)loaded.save_progress(WINDOW);
 }
 
 <* The seed line's Track save part (cut to a short text when too long, as Zig's buffer did); shown when it changed. *>
@@ -1350,6 +1381,12 @@ fn String heading_text(alloc::Allocator allocator, AreaGroup area)
 <* A check's row: indented under its heading; a done check shows its item. *>
 fn String check_text(alloc::Allocator allocator, Check check)
 {
+	if (check.done && check.holds_other_players_item())
+	{
+		// an Archipelago seed: another player's item, sent to them when the check was found
+		return string::format(allocator, "      ✓  %s   →   %s (for %s)", check.location_name, check.owner_item_name,
+			check.owner_name);
+	}
 	if (check.done) return string::format(allocator, "      ✓  %s   →   %s", check.location_name, check.item_name);
 	return string::format(allocator, "            %s", check.location_name);
 }

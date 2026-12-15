@@ -190,7 +190,7 @@ fn void a_live_rooms_slot_makes_its_seed() @test
 		archipelago::connect(parts[0], parts[1], "", { "seed", "settings_string", "locations_hash", "incoming", "own_items" });
 		defer archipelago::disconnect();
 		for (usz wait = 0; wait < 200 && archipelago::status() != AUTHENTICATED; wait++) (void)thread::sleep_ms(100);
-		while (try line = archipelago::next_log_line(tmem)) io::printfn("ap: %s", line);
+		while (try line = archipelago::next_log_line(tmem)) io::printfn("ap: %s", line.text);
 		assert(archipelago::status() == AUTHENTICATED, "the room didn't accept the slot");
 		String seed;
 		String settings_string;

@@ -14,6 +14,15 @@ New placement version 0.9.0: a seed made with 0.9.0 puts items in different plac
 same seed number and settings. Finish a run you started with 0.8.9 on that version, or make a new seed.
 
 ### Added
+- **Archipelago (Debug builds): the Checklist and the in-game tracker follow your multiworld seed.** Items other
+  players send you light up on the item tracker, checks the room has for you are marked done, and a check holding
+  another player's item shows whose it is ("Master Sword (for Malon)") instead of the Archipelago item. Make a new
+  room's seed to get this: seeds made before it don't know whose items are where.
+- **Archipelago (Debug builds): the in-game overlay's Archipelago window colours the server log.** Items others
+  found for you, items you found for others, chat, hints, players joining and leaving, and errors each have their
+  own colour, and switches at the top hide the kinds you don't want to see.
+- **A new look for the in-game overlay.** Dark backgrounds with Hyrule green and Triforce gold, rounded corners and
+  more room between things. Not tested in-game yet.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
   finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
   (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still
@@ -59,6 +68,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   saves go back to the start of the run.
 
 ### Fixed
+- **Track save and Hardcore find the saves of a seed you made again under the new GoT_ name.** If you made one of your
+  older `GogglesOfTruth_` seeds again with the same seed number, the item tracker now follows the saves you played
+  it with, and Death Resets the Save watches them too.
 - **A new seed no longer conflicts with your older seeds.** Making a seed used to leave the older seeds switched on,
   so the Mod Manager asked which seed should win (both buttons said "Randomizer") and could stop new seeds from being
   made. Now the new seed is switched on and the older ones are switched off. If you already have several seeds

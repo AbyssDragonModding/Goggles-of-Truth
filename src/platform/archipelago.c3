@@ -13,6 +13,7 @@
 // The window calls everything here from its UI thread (the wrapper's queues are filled by APCpp's own thread).
 module goggles::platform::archipelago @feat(GOGGLES_ARCHIPELAGO);
 import archipelago::c;
+import goggles::core::archipelago_log;
 import std::collections::list;
 
 <*
@@ -63,8 +64,10 @@ struct ScoutedItem
 	int player;
 	<* AP's item flags: 1 progression, 2 useful, 4 trap *>
 	int flags;
-	<* the item's name in its owner's game (in the allocator given to next_scouted_item) *>
+	<* the item's name in its owner's game, and the owner's name in the room (in the allocator given to
+	   next_scouted_item) *>
 	String item_name;
+	String player_name;
 }
 
 <* True when this build can talk to an AP server here (the library is linked and its API version matches). *>
@@ -123,14 +126,16 @@ fn ConnectionStatus status()
 	$endif
 }
 
-<* The next line for the log, in `allocator`; none when nothing is waiting. *>
-fn String? next_log_line(Allocator allocator)
+<* The next line for the log and its kind, its text in `allocator`; none when nothing is waiting. *>
+fn LogLine? next_log_line(Allocator allocator)
 {
 	if (!is_available()) return NOTHING_WAITING~;
 	$if c::LIBRARY_LINKED:
 		char[LOG_LINE_CAPACITY] buffer;
-		if (c::next_log_line(&buffer, buffer.len) == 0) return NOTHING_WAITING~;
-		return ((ZString)&buffer).str_view().copy(allocator);
+		CInt kind_number;
+		if (c::next_log_line(&buffer, buffer.len, &kind_number) == 0) return NOTHING_WAITING~;
+		return { .text = ((ZString)&buffer).str_view().copy(allocator),
+			.kind = archipelago_log::kind_of_client_number(kind_number) };
 	$else
 		return NOTHING_WAITING~;
 	$endif
@@ -241,16 +246,19 @@ fn ScoutedItem? next_scouted_item(Allocator allocator)
 	$if c::LIBRARY_LINKED:
 		if (!is_available()) return NOTHING_WAITING~;
 		char[LOG_LINE_CAPACITY] name_buffer;
+		char[LOG_LINE_CAPACITY] player_name_buffer;
 		ScoutedItem scouted;
 		CInt player;
 		CInt flags;
-		if (!c::next_scouted_item(&scouted.location_id, &scouted.item_id, &player, &flags, &name_buffer, name_buffer.len))
+		if (!c::next_scouted_item(&scouted.location_id, &scouted.item_id, &player, &flags, &name_buffer, name_buffer.len,
+			&player_name_buffer, player_name_buffer.len))
 		{
 			return NOTHING_WAITING~;
 		}
 		scouted.player = player;
 		scouted.flags = flags;
 		scouted.item_name = ((ZString)&name_buffer).str_view().copy(allocator);
+		scouted.player_name = ((ZString)&player_name_buffer).str_view().copy(allocator);
 		return scouted;
 	$else
 		return NOTHING_WAITING~;

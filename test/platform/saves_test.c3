@@ -43,6 +43,15 @@ fn void seed_names() @test
 	assert(!saves::is_slot_name("slot_x"));
 }
 
+fn void a_seeds_new_got_name_and_its_legacy_goggles_of_truth_name_are_the_same_seed() @test
+{
+	assert(saves::is_same_seed("GoT_X", "GogglesOfTruth_X"));
+	assert(saves::is_same_seed("_GogglesOfTruth_X (2)", "GoT_X"));
+	assert(saves::is_same_seed("GoT_X", "GoT_X"));
+	assert(!saves::is_same_seed("GoT_X", "GoT_Y"));
+	assert(!saves::is_same_seed("GoT_X", "GogglesOfTruth_XY"));
+}
+
 fn void a_rebuild_keeps_the_seeds_saves() @test => @pool()
 {
 	String root = make_scratch_folder("rebuild");

@@ -54,7 +54,31 @@ The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago:
    joined, checks go to the room when the game saves (every game), and items other players find arrive in the game
    (Longshot and the other PC ports only, for now: the courier reads the game's memory). The in-game overlay's
    **Archipelago** window shows the server log: the tab writes its last 100 lines to `archipelago_log.txt` in the
-   seed's folder, which the overlay reads when it changes (`src/overlay/overlay_model.c3`).
+   seed's folder, one per line as `<kind><TAB><text>` (`src/core/archipelago_log.c3`), which the overlay reads when it
+   changes (`src/overlay/overlay_model.c3`) and colours by kind: items others found for you (gold), items you found
+   for others (blue), your own (green), chat, hints, the server, errors (red). Its switches hide items, other
+   players' items, chat or the server's lines; errors always show. The kinds come from the C wrapper (API version 3:
+   `goggles_ap_next_log_line` gives each line's `goggles_ap_log_kind`).
+
+## The tracker in a slot seed
+
+The Checklist tab and the in-game overlay track a slot seed like any other (`src/core/seedchecklist_archipelago.c3`):
+
+- **Whose items are at your checks.** When the tab makes the seed, the scouts' answers (the C wrapper gives each
+  answer's owner name too) go into `archipelago_items.tsv` in the seed's folder: for each location holding another
+  player's item, that player and the item's name; and each record of your items other players hold, with the item's
+  name in this game. A done check shows "→ Master Sword (for Malon)" (blue in the overlay) instead of the
+  Archipelago item. The seed itself keeps the stand-in, so another player's item never counts on your tracker. A
+  dungeon's keys or Pieces of Heart in other worlds still count toward the tracker's highest level.
+- **What the room says.** Once a second while joined, the tab sends the Checklist (`ARCHIPELAGO_ROOM_CHANGED`) this
+  slot's locations the room has as checked (and those sent from the saves) and the records other players have sent
+  (`delivery::sent_records`). Checks are marked done (never unmarked; this player's own item steps the tracker as
+  Track save does), and each record sent steps its item's tracker button up once. The records counted are kept in
+  `checklist.toml`'s `[archipelago] received`, so each counts once whoever writes the file next (the window or the
+  overlay); a seed that isn't a slot seed never gets the section. When the Checklist tab shows another seed, the
+  slot seed's `checklist.toml` is read, marked and written, so the overlay follows it all the same.
+- **Known gap:** a slot seed made before this (no `archipelago_items.tsv`) still shows the Archipelago item at other
+  players' checks and counts no received items; make the room's seed again (a new room) for the tracker.
 
 ## The plan (chosen 2026-12-13: option A)
 

@@ -35,6 +35,18 @@ enum goggles_ap_status {
     GOGGLES_AP_STATUS_REFUSED = 4,       /* the server refused the slot (wrong name, password or game) */
 };
 
+/* What a log line is (goggles_ap_next_log_line), so the window and the in-game overlay can colour them. */
+enum goggles_ap_log_kind {
+    GOGGLES_AP_LOG_CLIENT = 0,        /* APCpp's own log: connecting, connection errors */
+    GOGGLES_AP_LOG_SERVER = 1,        /* the server's plain messages: joins, leaves, releases, goals, countdowns */
+    GOGGLES_AP_LOG_CHAT = 2,          /* a player's or the server's chat */
+    GOGGLES_AP_LOG_ITEM_SENT = 3,     /* we found another player's item */
+    GOGGLES_AP_LOG_ITEM_RECEIVED = 4, /* another player found one of our items */
+    GOGGLES_AP_LOG_ITEM_OWN = 5,      /* we found one of our own items */
+    GOGGLES_AP_LOG_ITEM_OTHER = 6,    /* an item between two other players */
+    GOGGLES_AP_LOG_HINT = 7,          /* a hint */
+};
+
 /* The wrapper's version, so the C3 side can tell an old DLL apart (bumped when this API changes). */
 GOGGLES_AP_API int goggles_ap_api_version(void);
 
@@ -84,10 +96,10 @@ GOGGLES_AP_API int goggles_ap_next_checked_location(int64_t *location_id);
 
 /*
  The next line for the window's log (APCpp's own log, and the server's messages: items sent and received, hints,
- chat), oldest first. Copies it into `buffer` (NUL-terminated, cut at `capacity` - 1 bytes) and returns 1, or 0 when
- none is waiting.
+ chat), oldest first. Copies it into `buffer` (NUL-terminated, cut at `capacity` - 1 bytes), sets `kind` (a
+ goggles_ap_log_kind; may be null) and returns 1, or 0 when none is waiting.
 */
-GOGGLES_AP_API int goggles_ap_next_log_line(char *buffer, size_t capacity);
+GOGGLES_AP_API int goggles_ap_next_log_line(char *buffer, size_t capacity, int *kind);
 
 /* Tells the server these locations are checked (LocationChecks; a location sent twice is harmless). */
 GOGGLES_AP_API void goggles_ap_send_checks(const int64_t *location_ids, size_t count);
@@ -105,11 +117,12 @@ GOGGLES_AP_API void goggles_ap_say(const char *text);
 GOGGLES_AP_API void goggles_ap_scout_locations(const int64_t *location_ids, size_t count);
 /*
  The next scouted location, oldest first: returns 1 and fills `location_id`, `item_id` (in the item owner's game),
- `player` (the owner's slot number), `flags` (AP's item flags: 1 progression, 2 useful, 4 trap) and the item's name
- (`item_name`, NUL-terminated, cut at `capacity` - 1 bytes), or returns 0 when none is waiting.
+ `player` (the owner's slot number), `flags` (AP's item flags: 1 progression, 2 useful, 4 trap), the item's name
+ (`item_name`, NUL-terminated, cut at `name_capacity` - 1 bytes) and its owner's name (`player_name`, the same way),
+ or returns 0 when none is waiting.
 */
 GOGGLES_AP_API int goggles_ap_next_scouted_item(int64_t *location_id, int64_t *item_id, int *player, int *flags,
-    char *item_name, size_t capacity);
+    char *item_name, size_t name_capacity, char *player_name, size_t player_name_capacity);
 
 #ifdef __cplusplus
 }

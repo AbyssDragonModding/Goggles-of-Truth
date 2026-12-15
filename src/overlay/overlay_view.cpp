@@ -9,6 +9,12 @@
 //                       and keys by dungeon, and the Notes box
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
+//   "Archipelago"       an Archipelago seed's server log (the randomizer window writes it while joined to the room):
+//                       chat, items found and sent, players joining and leaving, errors, each kind in its colour;
+//                       its switches hide kinds of lines
+//
+// The look (applyZeldaStyle): dark green-black backgrounds, Hyrule green for buttons, headers and title bars, gold
+// (the Triforce's) for what is active or ticked, rounded corners and roomy padding; text stays light on dark.
 // Two keys: one (Home unless changed) shows and hides Checks and Items, the other (F9 unless changed; never Insert or Esc, which open Longshot's menu) the bar and
 // Settings, so the trackers can stay on screen without the bar.
 //
@@ -39,6 +45,8 @@ static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySet
 static_assert(sizeof(GogglesOverlayTrackerEntry) == 88 && offsetof(GogglesOverlayTrackerEntry, group) == 52 &&
                   offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 80,
               "GogglesOverlayTrackerEntry must match overlay_library.zig's TrackerEntry");
+static_assert(sizeof(GogglesOverlayCheck) == 56 && offsetof(GogglesOverlayCheck, done) == 32 && offsetof(GogglesOverlayCheck, owner_name) == 40,
+              "GogglesOverlayCheck must match overlay_library.c3's Check");
 
 namespace {
 
@@ -59,12 +67,122 @@ std::unordered_map<std::string, ImTextureData*> icon_textures;
 std::string layout_file_path;
 // windows of their own were allowed in the last frame (ImGui's viewports)
 bool own_windows_were_enabled = false;
-// the dark style's colors before the Settings window's opacity is applied
+// the style's colors (applyZeldaStyle) before the Settings window's opacity is applied
 ImVec4 base_colors[ImGuiCol_COUNT];
 
-const ImVec4 heading_color(0.93f, 0.78f, 0.36f, 1.0f);
-const ImVec4 done_color(0.42f, 0.85f, 0.45f, 1.0f);
-const ImVec4 muted_color(0.70f, 0.70f, 0.72f, 1.0f);
+// Triforce gold, Hyrule green and the light text of the style (applyZeldaStyle); every text colour here keeps a
+// contrast of 7:1 or more on the windows' near-black background
+const ImVec4 heading_color(0.96f, 0.80f, 0.36f, 1.0f);
+const ImVec4 done_color(0.50f, 0.88f, 0.52f, 1.0f);
+const ImVec4 muted_color(0.72f, 0.75f, 0.70f, 1.0f);
+// another player's item in an Archipelago seed, and the log's colours
+const ImVec4 other_player_color(0.58f, 0.80f, 1.00f, 1.0f);
+const ImVec4 error_color(1.00f, 0.52f, 0.48f, 1.0f);
+const ImVec4 hint_color(0.82f, 0.72f, 1.00f, 1.0f);
+const ImVec4 server_color(0.62f, 0.84f, 0.82f, 1.0f);
+
+// RGBA from 0..255 values (the palette below reads easier that way)
+constexpr ImVec4 rgba(int red, int green, int blue, float alpha = 1.0f) {
+    return ImVec4(red / 255.0f, green / 255.0f, blue / 255.0f, alpha);
+}
+
+// The overlay's look: a modern dark style in the game's colours. Backgrounds are near-black with a green cast, the
+// frames and buttons Hyrule green, and gold marks what is active, ticked or dragged. Rounded corners and roomier
+// padding than ImGui's own; the sizes are pixels at the 18 px font (the font grows with the game window).
+void applyZeldaStyle() {
+    ImGui::StyleColorsDark();
+    ImGuiStyle& style = ImGui::GetStyle();
+    style.WindowPadding = ImVec2(14.0f, 12.0f);
+    style.FramePadding = ImVec2(10.0f, 6.0f);
+    style.CellPadding = ImVec2(8.0f, 5.0f);
+    style.ItemSpacing = ImVec2(10.0f, 8.0f);
+    style.ItemInnerSpacing = ImVec2(8.0f, 6.0f);
+    style.IndentSpacing = 20.0f;
+    style.ScrollbarSize = 14.0f;
+    style.GrabMinSize = 12.0f;
+    style.WindowRounding = 10.0f;
+    style.ChildRounding = 8.0f;
+    style.FrameRounding = 6.0f;
+    style.PopupRounding = 8.0f;
+    style.ScrollbarRounding = 10.0f;
+    style.GrabRounding = 6.0f;
+    style.TabRounding = 6.0f;
+    style.WindowBorderSize = 1.0f;
+    style.ChildBorderSize = 1.0f;
+    style.PopupBorderSize = 1.0f;
+    style.FrameBorderSize = 0.0f;
+    style.TabBorderSize = 0.0f;
+    style.TabBarOverlineSize = 2.0f;
+    style.SeparatorTextBorderSize = 2.0f;
+    style.WindowTitleAlign = ImVec2(0.5f, 0.5f);
+    style.WindowMenuButtonPosition = ImGuiDir_None;
+    style.DockingSeparatorSize = 3.0f;
+
+    const ImVec4 gold = rgba(232, 188, 72);
+    const ImVec4 bright_gold = rgba(250, 210, 92);
+    const ImVec4 hyrule_green = rgba(38, 104, 58);
+    const ImVec4 light_green = rgba(56, 136, 76);
+    const ImVec4 deep_green = rgba(24, 66, 38);
+    ImVec4* colors = style.Colors;
+    colors[ImGuiCol_Text] = rgba(240, 238, 226);
+    colors[ImGuiCol_TextDisabled] = rgba(140, 146, 134);
+    colors[ImGuiCol_WindowBg] = rgba(14, 20, 16, 0.94f);
+    colors[ImGuiCol_ChildBg] = rgba(20, 28, 22, 0.55f);
+    colors[ImGuiCol_PopupBg] = rgba(16, 23, 18, 0.97f);
+    colors[ImGuiCol_Border] = rgba(232, 188, 72, 0.28f);
+    colors[ImGuiCol_BorderShadow] = rgba(0, 0, 0, 0.0f);
+    colors[ImGuiCol_FrameBg] = rgba(30, 42, 33);
+    colors[ImGuiCol_FrameBgHovered] = rgba(40, 62, 45);
+    colors[ImGuiCol_FrameBgActive] = rgba(48, 78, 55);
+    colors[ImGuiCol_TitleBg] = rgba(16, 30, 20);
+    colors[ImGuiCol_TitleBgActive] = deep_green;
+    colors[ImGuiCol_TitleBgCollapsed] = rgba(16, 30, 20, 0.75f);
+    colors[ImGuiCol_MenuBarBg] = rgba(20, 30, 23);
+    colors[ImGuiCol_ScrollbarBg] = rgba(10, 14, 11, 0.5f);
+    colors[ImGuiCol_ScrollbarGrab] = rgba(56, 82, 61);
+    colors[ImGuiCol_ScrollbarGrabHovered] = rgba(74, 108, 80);
+    colors[ImGuiCol_ScrollbarGrabActive] = gold;
+    colors[ImGuiCol_CheckMark] = bright_gold;
+    colors[ImGuiCol_CheckboxSelectedBg] = rgba(30, 42, 33);
+    colors[ImGuiCol_SliderGrab] = gold;
+    colors[ImGuiCol_SliderGrabActive] = bright_gold;
+    colors[ImGuiCol_Button] = hyrule_green;
+    colors[ImGuiCol_ButtonHovered] = light_green;
+    colors[ImGuiCol_ButtonActive] = rgba(176, 140, 44);
+    colors[ImGuiCol_Header] = rgba(38, 104, 58, 0.55f);
+    colors[ImGuiCol_HeaderHovered] = rgba(56, 136, 76, 0.80f);
+    colors[ImGuiCol_HeaderActive] = rgba(66, 152, 86);
+    colors[ImGuiCol_Separator] = rgba(232, 188, 72, 0.30f);
+    colors[ImGuiCol_SeparatorHovered] = rgba(232, 188, 72, 0.65f);
+    colors[ImGuiCol_SeparatorActive] = gold;
+    colors[ImGuiCol_ResizeGrip] = rgba(232, 188, 72, 0.20f);
+    colors[ImGuiCol_ResizeGripHovered] = rgba(232, 188, 72, 0.60f);
+    colors[ImGuiCol_ResizeGripActive] = gold;
+    colors[ImGuiCol_InputTextCursor] = bright_gold;
+    colors[ImGuiCol_Tab] = rgba(22, 44, 28);
+    colors[ImGuiCol_TabHovered] = light_green;
+    colors[ImGuiCol_TabSelected] = hyrule_green;
+    colors[ImGuiCol_TabSelectedOverline] = gold;
+    colors[ImGuiCol_TabDimmed] = rgba(18, 30, 22);
+    colors[ImGuiCol_TabDimmedSelected] = deep_green;
+    colors[ImGuiCol_TabDimmedSelectedOverline] = rgba(232, 188, 72, 0.45f);
+    colors[ImGuiCol_DockingPreview] = rgba(232, 188, 72, 0.55f);
+    colors[ImGuiCol_DockingEmptyBg] = rgba(0, 0, 0, 0.0f);
+    colors[ImGuiCol_PlotHistogram] = gold;
+    colors[ImGuiCol_PlotHistogramHovered] = bright_gold;
+    colors[ImGuiCol_TableHeaderBg] = rgba(24, 46, 30);
+    colors[ImGuiCol_TableBorderStrong] = rgba(232, 188, 72, 0.30f);
+    colors[ImGuiCol_TableBorderLight] = rgba(232, 188, 72, 0.12f);
+    colors[ImGuiCol_TableRowBg] = rgba(0, 0, 0, 0.0f);
+    colors[ImGuiCol_TableRowBgAlt] = rgba(255, 255, 255, 0.035f);
+    colors[ImGuiCol_TextLink] = other_player_color;
+    colors[ImGuiCol_TextSelectedBg] = rgba(232, 188, 72, 0.35f);
+    colors[ImGuiCol_DragDropTarget] = bright_gold;
+    colors[ImGuiCol_NavCursor] = gold;
+    colors[ImGuiCol_NavWindowingHighlight] = rgba(250, 210, 92, 0.70f);
+    colors[ImGuiCol_NavWindowingDimBg] = rgba(0, 0, 0, 0.45f);
+    colors[ImGuiCol_ModalWindowDimBg] = rgba(0, 0, 0, 0.50f);
+}
 
 std::string stringOf(GogglesOverlayText text) {
     return std::string(text.bytes, text.length);
@@ -105,10 +223,8 @@ void makeContext(const std::string& overlay_folder) {
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
     // the game may hide its pointer: ImGui draws its own while the overlay shows, and leaves the system's alone
     io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
-    ImGui::StyleColorsDark();
+    applyZeldaStyle();
     ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 8.0f;
-    style.FrameRounding = 5.0f;
     for (int color = 0; color < ImGuiCol_COUNT; color += 1) base_colors[color] = style.Colors[color];
     std::string ui_font = overlay_platform_ui_font_path();
     if (!ui_font.empty()) {
@@ -134,7 +250,7 @@ void applyWindowOpacity(float opacity) {
         style.Colors[color] = base_colors[color];
         style.Colors[color].w = base_colors[color].w * opacity;
     }
-    // the dark style's window background is a little see-through to begin with: 100% means solid
+    // the style's window background is a little see-through to begin with: 100% means solid
     style.Colors[ImGuiCol_WindowBg].w = opacity;
 }
 
@@ -313,7 +429,13 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
             } else {
                 GogglesOverlayCheck check = {};
                 goggles_overlay_check(row.index, &check);
-                if (check.done) {
+                if (check.done && check.owner_name.length > 0) {
+                    // an Archipelago seed: another player's item, in their colour, with their name
+                    std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %.*s   \xE2\x86\x92   %.*s (for %.*s)", static_cast<int>(check.location_name.length),
+                                  check.location_name.bytes, static_cast<int>(check.item_name.length), check.item_name.bytes,
+                                  static_cast<int>(check.owner_name.length), check.owner_name.bytes);
+                    ImGui::PushStyleColor(ImGuiCol_Text, other_player_color);
+                } else if (check.done) {
                     std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %.*s   \xE2\x86\x92   %.*s", static_cast<int>(check.location_name.length), check.location_name.bytes,
                                   static_cast<int>(check.item_name.length), check.item_name.bytes);
                     ImGui::PushStyleColor(ImGuiCol_Text, done_color);
@@ -511,6 +633,44 @@ bool hotkeyCombo(const char* label, size_t& hotkey_index, size_t other_key_index
 // The newest Archipelago log line the window showed last frame (the file keeps only its last lines, so a new newest
 // line, not the count, says lines came): new lines scroll it to the bottom.
 std::string archipelago_newest_line_shown;
+// the Archipelago window's switches: which kinds of lines it shows (only how it shows them: not the model's)
+bool archipelago_shows_items = true;
+bool archipelago_shows_other_players_items = true;
+bool archipelago_shows_chat = true;
+bool archipelago_shows_server = true;
+
+// A log line's colour by its kind (GogglesOverlayLogKind).
+ImVec4 archipelagoLineColor(int kind) {
+    switch (kind) {
+    case GOGGLES_LOG_ERROR: return error_color;
+    case GOGGLES_LOG_CLIENT:
+    case GOGGLES_LOG_ITEM_OTHER: return muted_color;
+    case GOGGLES_LOG_SERVER: return server_color;
+    case GOGGLES_LOG_ITEM_SENT: return other_player_color;
+    case GOGGLES_LOG_ITEM_RECEIVED: return heading_color;
+    case GOGGLES_LOG_ITEM_OWN: return done_color;
+    case GOGGLES_LOG_HINT: return hint_color;
+    case GOGGLES_LOG_CHAT:
+    case GOGGLES_LOG_INFO:
+    default: return ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    }
+}
+
+// Does the Archipelago window show lines of `kind` now (its switches)? Errors always show.
+bool archipelagoShowsKind(int kind) {
+    switch (kind) {
+    case GOGGLES_LOG_ITEM_SENT:
+    case GOGGLES_LOG_ITEM_RECEIVED:
+    case GOGGLES_LOG_ITEM_OWN:
+    case GOGGLES_LOG_HINT: return archipelago_shows_items;
+    case GOGGLES_LOG_ITEM_OTHER: return archipelago_shows_items && archipelago_shows_other_players_items;
+    case GOGGLES_LOG_CHAT: return archipelago_shows_chat;
+    case GOGGLES_LOG_SERVER:
+    case GOGGLES_LOG_CLIENT:
+    case GOGGLES_LOG_INFO: return archipelago_shows_server;
+    default: return true;
+    }
+}
 
 // The Archipelago window: the multiworld room's log (what was found and sent, chat), shown with the Checks and Items
 // windows while the seed has one.
@@ -529,13 +689,27 @@ void drawArchipelagoWindow() {
         ImGui::End();
         return;
     }
+    ImGui::Checkbox("Items", &archipelago_shows_items);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Items you found and were sent (gold: yours from others, blue: yours for others), and hints.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!archipelago_shows_items);
+    ImGui::Checkbox("Others' items", &archipelago_shows_other_players_items);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("Items other players found for each other.");
+    ImGui::SameLine();
+    ImGui::Checkbox("Chat", &archipelago_shows_chat);
+    ImGui::SameLine();
+    ImGui::Checkbox("Server", &archipelago_shows_server);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Players joining and leaving, the connection, and what the randomizer did. Errors always show.");
     ImGui::BeginChild("archipelago_lines", ImVec2(0, 0), ImGuiChildFlags_Borders);
     // new lines scroll to the newest one, unless the player scrolled up to read older ones
     std::string newest_line = stringOf(goggles_overlay_archipelago_line(line_count - 1));
     bool lines_came = newest_line != archipelago_newest_line_shown;
     bool was_at_bottom = archipelago_newest_line_shown.empty() || ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
     for (size_t line_index = 0; line_index < line_count; line_index += 1) {
-        wrappedTextOf(goggles_overlay_archipelago_line(line_index), ImGui::GetStyleColorVec4(ImGuiCol_Text));
+        int kind = goggles_overlay_archipelago_line_kind(line_index);
+        if (!archipelagoShowsKind(kind)) continue;
+        wrappedTextOf(goggles_overlay_archipelago_line(line_index), archipelagoLineColor(kind));
     }
     if (was_at_bottom && lines_came) ImGui::SetScrollHereY(1.0f);
     archipelago_newest_line_shown = newest_line;

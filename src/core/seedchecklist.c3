@@ -56,6 +56,10 @@ struct Check
 	<* index into `SeedChecklist.areas` *>
 	usz area_index;
 	bool done;
+	<* an Archipelago seed's check holding another player's item: that player's name and the item (`item_name` is the
+	   stand-in the seed holds); both "" for this player's own items (seedchecklist_archipelago.c3) *>
+	String owner_name;
+	String owner_item_name;
 }
 
 <* The checks of one hint area: `checks[check_start : check_count]`. *>
@@ -558,6 +562,11 @@ struct SeedChecklist
 	<* Track save: the tab follows the game's save (kept in checklist.toml). On for a new seed: the player turns it
 	   off, and that choice is kept. *>
 	bool track_save;
+	<* an Archipelago slot seed (its folder has archipelago_items.tsv): this slot's items other players hold, and the
+	   ones the room has sent that the tracker counted (kept in checklist.toml); seedchecklist_archipelago.c3 *>
+	bool is_archipelago_seed;
+	ArchipelagoIncomingItem[] archipelago_incoming;
+	List{String} archipelago_received;
 }
 
 <* Zig: deinit. *>
@@ -588,7 +597,9 @@ fn SeedChecklist? load_from_seed_folder(Allocator allocator, String seed_folder,
 	String spoiler_path = fs::join(tmem, seed_folder, SPOILER_FILE_NAME);
 	char[]? spoiler_text = fs::read_all(tmem, spoiler_path);
 	if (catch spoiler_text) return SPOILER_MISSING~;
-	return from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas);
+	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas)!;
+	checklist.load_archipelago_items();
+	return checklist;
 }
 
 struct SortableCheck @local
@@ -634,6 +645,7 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	checklist.arena.init(allocator, CHECKLIST_ARENA_PAGE_SIZE);
 	checklist.notes.init(allocator);
 	Allocator arena = checklist.arena;
+	checklist.archipelago_received.init(arena);
 	checklist.seed_folder = seed_folder.copy(arena);
 	checklist.seed_number = spoiler.seed_number.copy(arena);
 	checklist.features = spoiler.features;
@@ -705,6 +717,11 @@ fn void SeedChecklist.count_tracker_maximums(&self)
 					{
 						if (item_steps_up(check.item_name, entry_index)) heart_piece_count++;
 					}
+					// an Archipelago seed's pieces other players hold count too
+					foreach (incoming : self.archipelago_incoming)
+					{
+						if (item_steps_up(incoming.item_name, entry_index)) heart_piece_count++;
+					}
 					if (heart_piece_count > 0) self.tracker_max[entry_index] = (char)min(heart_piece_count, HIGHEST_LEVEL);
 					continue;
 				}
@@ -715,6 +732,11 @@ fn void SeedChecklist.count_tracker_maximums(&self)
 				{
 					if (is_dungeon_item(check.item_name, "Key Ring (", dungeon.folder, dungeon.name)) self.tracker_is_key_ring[entry_index] = true;
 					if (is_dungeon_item(check.item_name, "Small Key (", dungeon.folder, dungeon.name)) small_key_count++;
+				}
+				foreach (incoming : self.archipelago_incoming)
+				{
+					if (is_dungeon_item(incoming.item_name, "Key Ring (", dungeon.folder, dungeon.name)) self.tracker_is_key_ring[entry_index] = true;
+					if (is_dungeon_item(incoming.item_name, "Small Key (", dungeon.folder, dungeon.name)) small_key_count++;
 				}
 				if (self.tracker_is_key_ring[entry_index])
 				{
@@ -948,6 +970,18 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 		if (!self.features.shows(entry_index)) continue;
 		text.appendf("%s = %d\n", entry.id, (int)self.tracker_levels[entry_index]);
 	}
+	// only an Archipelago seed has the section: every other seed's file stays as it was
+	if (self.is_archipelago_seed)
+	{
+		text.append("\n[archipelago]\n# the items other players sent you that the tracker counted (the room's record of each)\nreceived = [\n");
+		foreach (record_key : self.archipelago_received)
+		{
+			text.append("    ");
+			append_quoted(&text, record_key);
+			text.append(",\n");
+		}
+		text.append("]\n");
+	}
 	return text;
 }
 
@@ -1023,6 +1057,21 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 					joined.append(line_value.string);
 				}
 				self.set_notes(joined.str_view());
+			}
+		}
+	}
+	if (try archipelago_table = document.table("archipelago"))
+	{
+		if (try received_value = archipelago_table.get("received"))
+		{
+			// the file's list exactly (not added to): the tracker levels beside it already count those records
+			if (received_value.kind == ARRAY)
+			{
+				self.archipelago_received.clear();
+				foreach (key_value : received_value.array)
+				{
+					if (key_value.kind == STRING) self.archipelago_received.push(key_value.string.copy(self.arena));
+				}
 			}
 		}
 	}

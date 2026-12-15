@@ -24,6 +24,13 @@
 //    - items and the goal: every 0.5 s it hands the running game the next item other players sent
 //      (archipelago/delivery.c3, through the seed's mailbox) and tells the room once the game's goal flag is set. The
 //      game light says what it found (platform/game_memory: no game, loading, this seed, another seed).
+//    - the tracker: once a second it tells the Checklist (checklist_tab's ARCHIPELAGO_ROOM_CHANGED) which of the slot's
+//      locations the room has as checked and which of the slot's items other players have sent, so the Checklist tab
+//      and the in-game overlay (through checklist.toml) mark them. When the seed is made, archipelago_items.tsv goes
+//      into its folder: whose item lies at each check, and the slot's items other players hold
+//      (core/seedchecklist_archipelago.c3).
+// The log's lines keep their kind (core/archipelago_log: chat, items sent and received, the server, errors), which the
+// in-game overlay's Archipelago window colours.
 //
 // Model, update, view (AGENTS.md's ELM pattern):
 // - Model: ArchipelagoModel: where the connection stands, the log lines, the items received (in the server's order),
@@ -49,8 +56,8 @@ import std::encoding::json, std::collections::object;
 import goggles::core::fs, goggles::generator::generator, goggles::settings::settings;
 import goggles::archipelago::apworld_package, goggles::platform::archipelago_install;
 import goggles::platform::longshot, goggles::platform::modsfolders, goggles::formats::toml;
-import goggles::ui::themes, goggles::platform::overlayinstall;
-import std::collections::list;
+import goggles::ui::themes, goggles::platform::overlayinstall, goggles::core::archipelago_log;
+import std::collections::list, std::collections::map;
 
 // ------------------------------------------------------------------------------------------------- the model
 
@@ -75,7 +82,7 @@ enum ArchipelagoMessageKind : char
 	EXPORT_PLAYER_REQUESTED,
 	<* the connection's status is now `status` *>
 	STATUS_CHANGED,
-	<* a line for the log: `text` (borrowed; the model copies it) *>
+	<* a line for the log: `text` (borrowed; the model copies it) of kind `log_kind` *>
 	LOG_LINE_ARRIVED,
 	<* the server gave `item` *>
 	ITEM_RECEIVED,
@@ -83,7 +90,8 @@ enum ArchipelagoMessageKind : char
 	ITEMS_CLEARED,
 	<* the server says `location_id` is checked *>
 	LOCATION_CHECKED,
-	<* the server answered a scout: `scout` *>
+	<* the server answered a scout: `scout`, whose item's owner and name are `scout_player_name` and
+	   `scout_item_name` (borrowed; the model copies them) *>
 	SCOUT_ARRIVED,
 	<* the Install Into Archipelago button *>
 	INSTALL_REQUESTED,
@@ -153,6 +161,9 @@ struct ArchipelagoMessage
 	ReceivedItem item;
 	long location_id;
 	Scout scout;
+	String scout_player_name;
+	String scout_item_name;
+	LogKind log_kind;
 	SeedState seed_state;
 	GameState game_state;
 }
@@ -160,12 +171,21 @@ struct ArchipelagoMessage
 <* The slot data the tab keeps (the apworld's fill_slot_data). *>
 const String[] SLOT_DATA_KEYS = { "seed", "settings_string", "locations_hash", "incoming", "own_items", "room" };
 
+<* A scout's answer for one of this slot's locations that holds another player's item: who and what (owned). *>
+struct ScoutOwner
+{
+	long location_id;
+	String player_name;
+	String item_name;
+}
+
 struct ArchipelagoModel
 {
 	alloc::Allocator allocator;
 	ConnectionStatus status;
-	<* the log, oldest first (owned; at most LOG_LINE_LIMIT) *>
+	<* the log, oldest first (owned; at most LOG_LINE_LIMIT), and each line's kind (the in-game overlay colours them) *>
 	List{String} log_lines;
+	List{LogKind} log_kinds;
 	<* how many of the oldest lines were dropped since the view last drew the whole list *>
 	usz dropped_log_line_count;
 	<* the items the server gave, in its order (its item index is the position) *>
@@ -175,6 +195,8 @@ struct ArchipelagoModel
 	<* the seed step: how many scout answers it waits for (0: not scouting), and those in so far *>
 	usz scouts_expected;
 	List{Scout} scouts;
+	<* the scouted locations holding other players' items: whose and what, for the tracker (archipelago_items.tsv) *>
+	List{ScoutOwner} scout_owners;
 	<* the checks found in the slot's saves and sent to the room since connecting *>
 	List{long} sent_checks;
 	<* every log line added so far (the list keeps only the last LOG_LINE_LIMIT): a change means new lines *>
@@ -188,9 +210,11 @@ fn void ArchipelagoModel.init(&self, alloc::Allocator allocator)
 {
 	*self = { .allocator = allocator, .status = IDLE, .seed_state = NO_ROOM, .game_state = NOT_WATCHED };
 	self.log_lines.init(allocator);
+	self.log_kinds.init(allocator);
 	self.received_items.init(allocator);
 	self.checked_locations.init(allocator);
 	self.scouts.init(allocator);
+	self.scout_owners.init(allocator);
 	self.sent_checks.init(allocator);
 }
 
@@ -198,22 +222,40 @@ fn void ArchipelagoModel.free(&self)
 {
 	foreach (line : self.log_lines) line.free(self.allocator);
 	self.log_lines.free();
+	self.log_kinds.free();
 	self.received_items.free();
 	self.checked_locations.free();
+	self.clear_scouts();
 	self.scouts.free();
+	self.scout_owners.free();
 	self.sent_checks.free();
 }
 
-<* Adds a line to the log (copied), dropping the oldest past LOG_LINE_LIMIT. *>
-fn void ArchipelagoModel.add_log_line(&self, String line)
+<* Forgets the scouts' answers (a seed made, a join, a connection closed). *>
+fn void ArchipelagoModel.clear_scouts(&self)
+{
+	self.scouts.clear();
+	foreach (owner : self.scout_owners)
+	{
+		owner.player_name.free(self.allocator);
+		owner.item_name.free(self.allocator);
+	}
+	self.scout_owners.clear();
+}
+
+<* Adds a line of kind `kind` to the log (copied), dropping the oldest past LOG_LINE_LIMIT. *>
+fn void ArchipelagoModel.add_log_line(&self, String line, LogKind kind = INFO)
 {
 	if ((usz)self.log_lines.len() >= LOG_LINE_LIMIT)
 	{
+		// why !!: the list is full here, so it has a first line
 		String oldest = self.log_lines.pop_first()!!;
 		oldest.free(self.allocator);
+		(void)self.log_kinds.pop_first();
 		self.dropped_log_line_count++;
 	}
 	self.log_lines.push(line.copy(self.allocator));
+	self.log_kinds.push(kind);
 	self.log_line_total++;
 }
 
@@ -229,7 +271,7 @@ fn void ArchipelagoModel.apply(&self, ArchipelagoMessage message)
 			if (message.status == self.status) return;
 			self.status = message.status;
 			// a line too, so the log shows when the connection came and went among the server's messages
-			self.add_log_line(status_text(message.status));
+			self.add_log_line(status_text(message.status), status_log_kind(message.status));
 			switch (message.status)
 			{
 				case AUTHENTICATED:
@@ -248,7 +290,7 @@ fn void ArchipelagoModel.apply(&self, ArchipelagoMessage message)
 					if (self.seed_state != READY) self.seed_state = NO_ROOM;
 			}
 		case LOG_LINE_ARRIVED:
-			self.add_log_line(message.text);
+			self.add_log_line(message.text, message.log_kind);
 		case ITEM_RECEIVED:
 			self.received_items.push(message.item);
 		case ITEMS_CLEARED:
@@ -257,7 +299,14 @@ fn void ArchipelagoModel.apply(&self, ArchipelagoMessage message)
 			if (!self.checked_locations.contains(message.location_id)) self.checked_locations.push(message.location_id);
 		case SCOUT_ARRIVED:
 			// only while a seed is being made (a late answer to a cancelled one is dropped)
-			if (self.scouts_expected > 0) self.scouts.push(message.scout);
+			if (self.scouts_expected == 0) return;
+			self.scouts.push(message.scout);
+			if (!message.scout.own)
+			{
+				self.scout_owners.push({ .location_id = message.scout.location_id,
+					.player_name = message.scout_player_name.copy(self.allocator),
+					.item_name = message.scout_item_name.copy(self.allocator) });
+			}
 		case SEED_STATE_CHANGED:
 			self.seed_state = message.seed_state;
 		case GAME_STATE_CHANGED:
@@ -285,6 +334,17 @@ fn String status_text(ConnectionStatus status)
 		case AUTHENTICATED: return "Connected as your slot";
 		case REFUSED: return "The server refused the slot (check the slot name and password)";
 		case UNAVAILABLE: return "Archipelago isn't available in this build on this platform";
+	}
+}
+
+<* The log kind of a connection status's line: a refused slot or a missing library is an error. *>
+fn LogKind status_log_kind(ConnectionStatus status)
+{
+	switch (status)
+	{
+		case REFUSED:
+		case UNAVAILABLE: return ERROR;
+		default: return CLIENT;
 	}
 }
 
@@ -511,6 +571,9 @@ struct ArchipelagoTab
 	DString ready_seed_folder;
 	<* the overlay's copy of the log: the model's log_line_total when it was last written *>
 	usz overlay_log_line_total;
+	<* the tracker: how big the room's news was when last shared with the Checklist, and the looks since *>
+	usz shared_room_size;
+	uint looks_since_room_shared;
 	<* how many of the model's log lines the list shows *>
 	usz shown_log_line_count;
 	bool model_made;
@@ -622,6 +685,7 @@ fn void update(App* app, ArchipelagoMessage message)
 			{
 				self.save_ticks = 0;
 				looked = self.send_checks_in_saves(app);
+				self.share_room_with_checklist(app);
 			}
 			if (++self.delivery_ticks >= DELIVERY_INTERVAL_TICKS)
 			{
@@ -664,7 +728,7 @@ fn void update(App* app, ArchipelagoMessage message)
 				model.received_items.clear();
 				model.checked_locations.clear();
 				model.scouts_expected = 0;
-				model.scouts.clear();
+				model.clear_scouts();
 				model.sent_checks.clear();
 				self.forget_tracked_slot();
 				self.seed_job_started = false;
@@ -725,11 +789,11 @@ fn void export_world_data(App* app, ArchipelagoModel* model) @local
 		{
 			if (failure == world_data::ID_CLASH || failure == world_data::PLAN_FAILED)
 			{
-				model.add_log_line(string::tformat("Export failed: %s.", problem));
+				model.add_log_line(string::tformat("Export failed: %s.", problem), ERROR);
 			}
 			else
 			{
-				model.add_log_line("Export failed: the world data file couldn't be written.");
+				model.add_log_line("Export failed: the world data file couldn't be written.", ERROR);
 			}
 			return;
 		}
@@ -789,11 +853,11 @@ fn char[]? write_apworld(App* app, ArchipelagoModel* model, alloc::Allocator all
 	{
 		if (failure == world_data::ID_CLASH || failure == world_data::PLAN_FAILED)
 		{
-			model.add_log_line(string::tformat("The game's world couldn't be written: %s.", problem));
+			model.add_log_line(string::tformat("The game's world couldn't be written: %s.", problem), ERROR);
 		}
 		else
 		{
-			model.add_log_line("The game's world couldn't be written.");
+			model.add_log_line("The game's world couldn't be written.", ERROR);
 		}
 		return failure~;
 	}
@@ -802,7 +866,7 @@ fn char[]? write_apworld(App* app, ArchipelagoModel* model, alloc::Allocator all
 	if (catch failure = fs::make_path(folder)) return failure~;
 	if (catch failure = fs::write_atomic(fs::join(tmem, folder, apworld_package::FILE_NAME), apworld))
 	{
-		model.add_log_line(string::tformat("%s couldn't be written to %s.", apworld_package::FILE_NAME, folder));
+		model.add_log_line(string::tformat("%s couldn't be written to %s.", apworld_package::FILE_NAME, folder), ERROR);
 		return failure~;
 	}
 	return apworld;
@@ -851,7 +915,7 @@ fn PlayerFiles? make_player_files(App* app, ArchipelagoModel* model, String slot
 		files.player_file = player_settings_yaml(allocator, slot_name, plan_json);
 		if (catch failure = fs::write_all(files.player_file_path, files.player_file))
 		{
-			model.add_log_line("The player file couldn't be written.");
+			model.add_log_line("The player file couldn't be written.", ERROR);
 			return failure~;
 		}
 		model.add_log_line(string::tformat("Made the player file of %s (seed %s): %s, with %s next to it. Send both to the room's host, or press Install Into Archipelago if you host the room on this computer.",
@@ -900,7 +964,7 @@ fn void install_into_archipelago(App* app, ArchipelagoModel* model, String slot_
 	if (catch archipelago_install::install(archipelago_folder, apworld_package::FILE_NAME, apworld,
 		player_file_name(tmem, slot_name), player_file))
 	{
-		model.add_log_line(string::tformat("Install: the files couldn't be written into %s (is Archipelago running with them open, or does the folder need administrator rights?).", archipelago_folder));
+		model.add_log_line(string::tformat("Install: the files couldn't be written into %s (is Archipelago running with them open, or does the folder need administrator rights?).", archipelago_folder), ERROR);
 		return;
 	}
 	model.add_log_line(string::tformat("Installed into %s: %s in custom_worlds, %s in Players. Now generate the room (Generate in the Archipelago Launcher) and host it (Host, or upload the output file at archipelago.gg/uploads), then join it in step 2.",
@@ -929,7 +993,7 @@ fn Plan* slot_plan_from_room(App* app, ArchipelagoModel* model, alloc::Allocator
 	String room_hash = slot_data_string(arena, "locations_hash");
 	if (!slot_seed_name.ptr || !settings_string.ptr || !room_hash.ptr)
 	{
-		model.add_log_line("Seed: the room sent no seed for this slot (is it a Goggles of Truth slot?).");
+		model.add_log_line("Seed: the room sent no seed for this slot (is it a Goggles of Truth slot?).", ERROR);
 		return null;
 	}
 	if (room_hash != string::tformat("%016x", slot_plan::locations_hash(app.world)))
@@ -940,7 +1004,7 @@ fn Plan* slot_plan_from_room(App* app, ArchipelagoModel* model, alloc::Allocator
 	Settings? parsed = settings::from_string(arena, settings_string);
 	if (catch parsed)
 	{
-		model.add_log_line("Seed: this release can't read the slot's settings string.");
+		model.add_log_line("Seed: this release can't read the slot's settings string.", ERROR);
 		return null;
 	}
 	*chosen = parsed;
@@ -980,7 +1044,7 @@ fn bool ArchipelagoTab.switch_seed_on(&self, App* app, String mods_folder, Strin
 	messages.init(tmem);
 	if (catch saves::play(tmem, app.environment, target, name, &messages))
 	{
-		self.model.add_log_line(string::tformat("Seed: %s is there but couldn't be switched on: %s", name, messages.failure));
+		self.model.add_log_line(string::tformat("Seed: %s is there but couldn't be switched on: %s", name, messages.failure), ERROR);
 		return false;
 	}
 	if (try nightly_profile = modsfolders::longshot_nightly_profile_of(tmem, mods_folder))
@@ -988,7 +1052,7 @@ fn bool ArchipelagoTab.switch_seed_on(&self, App* app, String mods_folder, Strin
 		String seed_folder = fs::join(tmem, mods_folder, name);
 		bool switched_on = @ok(longshot::write_mod_manifest_if_missing(seed_folder, name))
 			&& (longshot::switch_mod_on_in_profile(nightly_profile, name, longshot::mod_id_of(tmem, name)) ?? false);
-		if (!switched_on) self.model.add_log_line(string::tformat("Seed: Longshot's mod list couldn't be changed: switch %s on in Longshot's Mods tab.", name));
+		if (!switched_on) self.model.add_log_line(string::tformat("Seed: Longshot's mod list couldn't be changed: switch %s on in Longshot's Mods tab.", name), ERROR);
 	}
 	return true;
 }
@@ -1014,7 +1078,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 				if (self.scan_started)
 				{
 					// the scan ended without a game
-					model.add_log_line("Seed: the game couldn't be scanned (see the main tab's log). Join again once it is fixed.");
+					model.add_log_line("Seed: the game couldn't be scanned (see the main tab's log). Join again once it is fixed.", ERROR);
 					model.seed_state = PROBLEM;
 				}
 				else if (app.start_quiet_scan())
@@ -1033,7 +1097,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 			// the slot data comes with the room's welcome: a slot of another game has none
 			if (!seed.ptr)
 			{
-				model.add_log_line("Seed: the room sent no seed for this slot (is it a Goggles of Truth slot?).");
+				model.add_log_line("Seed: the room sent no seed for this slot (is it a Goggles of Truth slot?).", ERROR);
 				model.seed_state = PROBLEM;
 				break;
 			}
@@ -1062,7 +1126,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 			}
 			else
 			{
-				model.add_log_line("Seed: making it failed (the main tab's log says why). Join again to try again.");
+				model.add_log_line("Seed: making it failed (the main tab's log says why). Join again to try again.", ERROR);
 				model.seed_state = PROBLEM;
 			}
 		case NO_ROOM:
@@ -1094,7 +1158,7 @@ fn bool start_slot_seed(App* app, ArchipelagoModel* model) @local => @pool()
 		if (unreachable[index]) continue;
 		location_ids.push(world_data::stable_id(world_data::LOCATION_ID_BASE, plan.location(index).id));
 	}
-	model.scouts.clear();
+	model.clear_scouts();
 	model.scouts_expected = (usz)location_ids.len();
 	archipelago::scout_locations(location_ids.array_view());
 	model.add_log_line(string::tformat("Seed: first time in this room: asking it what is at your %d locations (seed %s)...",
@@ -1112,7 +1176,7 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 	model.scouts_expected = 0;
 	@pool()
 	{
-		defer model.scouts.clear();
+		defer model.clear_scouts();
 		if (app.busy || !app.world)
 		{
 			model.add_log_line("Seed: the window is busy with another job: join again when it is done.");
@@ -1129,20 +1193,20 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 		SlotPlacements? placements = slot_seed::placements_for_scouts(tmem, plan, model.scouts.array_view(), tmem, &problem);
 		if (catch placements)
 		{
-			model.add_log_line(string::tformat("Seed: the room doesn't fit these settings: %s.", problem));
+			model.add_log_line(string::tformat("Seed: the room doesn't fit these settings: %s.", problem), ERROR);
 			return false;
 		}
 		String? incoming_json = archipelago::slot_data(tmem, "incoming");
 		Incoming[]? incoming = delivery::parse_incoming(tmem, incoming_json ?? "");
 		if (catch incoming)
 		{
-			model.add_log_line("Seed: the room sent no list of the items other players hold for you: make the room again with this program's .apworld.");
+			model.add_log_line("Seed: the room sent no list of the items other players hold for you: make the room again with this program's .apworld.", ERROR);
 			return false;
 		}
 		RemoteItem[]? remote_items = delivery::remote_items_for(tmem, app.world, incoming, &problem);
 		if (catch remote_items)
 		{
-			model.add_log_line(string::tformat("Seed: the room holds an item this release doesn't know (%s): make the room again with this program's .apworld.", problem));
+			model.add_log_line(string::tformat("Seed: the room holds an item this release doesn't know (%s): make the room again with this program's .apworld.", problem), ERROR);
 			return false;
 		}
 		// the game is checked as for Generate; the output folder is the seed's own
@@ -1158,10 +1222,22 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 		}
 		if (catch fs::make_path(folder))
 		{
-			model.add_log_line(string::tformat("Seed: the folder %s couldn't be made.", folder));
+			model.add_log_line(string::tformat("Seed: the folder %s couldn't be made.", folder), ERROR);
 			return false;
 		}
 		String mod_name = slot_seed::slot_mod_name(tmem, folder, seed, slot_room(tmem));
+		// the tracker's part of the room (whose item lies at each check, and this slot's items other players hold):
+		// written before the seed, so the Checklist finds it as soon as the seed is there. The generator's rebuild
+		// leaves it (generator::GENERATED_ENTRIES), so it stays with the seed.
+		String mod_root = fs::join(tmem, folder, mod_name);
+		String items_text = archipelago_items_text(tmem, app.world, model.scout_owners.array_view(), remote_items);
+		if (catch fs::make_path(mod_root)) {}
+		if (catch fs::write_atomic(fs::join(tmem, mod_root, seedchecklist::ARCHIPELAGO_ITEMS_FILE_NAME), items_text))
+		{
+			// the seed still plays; only the tracker can't say whose items are at the checks
+			model.add_log_line(string::tformat("Seed: %s couldn't be written into %s: the Checklist won't know whose items are at your checks.",
+				seedchecklist::ARCHIPELAGO_ITEMS_FILE_NAME, mod_root), ERROR);
+		}
 		Request request = {
 			.game_path = paths.game,
 			.out_dir = folder,
@@ -1185,6 +1261,38 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 	return true;
 }
 
+<*
+ archipelago_items.tsv's text (core/seedchecklist_archipelago) for a seed made from the room, in `allocator`: each scouted
+ location holding another player's item (`owners`), by the game's location name, and each record of this slot's items
+ other players hold (`remote_items`), by the item's name as spoiler.json writes it. A location the game doesn't have
+ is left out.
+*>
+fn String archipelago_items_text(alloc::Allocator allocator, World* game_world, ScoutOwner[] owners,
+	RemoteItem[] remote_items) => @pool()
+{
+	HashMap{long, String} location_name_by_id;
+	location_name_by_id.tinit();
+	foreach (&location : game_world.locations)
+	{
+		location_name_by_id.set(world_data::stable_id(world_data::LOCATION_ID_BASE, location.id), location.name);
+	}
+	List{ArchipelagoOtherPlayerItem} other_player_items;
+	other_player_items.tinit();
+	foreach (owner : owners)
+	{
+		String? location_name = location_name_by_id.get(owner.location_id);
+		if (catch location_name) continue;
+		other_player_items.push({ .location_name = location_name, .player_name = owner.player_name,
+			.item_name = owner.item_name });
+	}
+	ArchipelagoIncomingItem[] incoming = mem::temp_array(ArchipelagoIncomingItem, remote_items.len);
+	foreach (usz index, record : remote_items)
+	{
+		incoming[index] = { .record_key = record.key, .item_name = game_world.item_name_by_id(tmem, record.item) };
+	}
+	return seedchecklist::archipelago_items_text(allocator, other_player_items.array_view(), incoming);
+}
+
 <* Timer ticks (0.1 s each) between two looks at the slot seed's saves, as the Checklist tab's Track save. *>
 const uint SAVE_LOOK_INTERVAL_TICKS = 10;
 
@@ -1195,6 +1303,8 @@ fn void ArchipelagoTab.forget_tracked_slot(&self)
 	self.tracked = {};
 	self.tracked_seed = {};
 	self.told_no_seed_folder = false;
+	// the next look shares the room with the Checklist again
+	self.shared_room_size = usz::max;
 	self.save_watcher.forget();
 	self.incoming = {};
 	self.own_items = {};
@@ -1224,7 +1334,7 @@ fn bool ArchipelagoTab.send_checks_in_saves(&self, App* app) => @pool()
 	{
 		if (self.told_no_seed_folder) return false;
 		self.told_no_seed_folder = true;
-		model.add_log_line(string::tformat("Checks: %s isn't in %s any more: join again to make it again.", seed_folder_name, out));
+		model.add_log_line(string::tformat("Checks: %s isn't in %s any more: join again to make it again.", seed_folder_name, out), ERROR);
 		return true;
 	}
 	if (self.tracked_seed != seed)
@@ -1283,7 +1393,7 @@ fn bool ArchipelagoTab.take_server_news(&self)
 		{
 			if (try line = archipelago::next_log_line(tmem))
 			{
-				model.apply({ .kind = LOG_LINE_ARRIVED, .text = line });
+				model.apply({ .kind = LOG_LINE_ARRIVED, .text = line.text, .log_kind = line.kind });
 				got_line = true;
 			}
 		};
@@ -1314,7 +1424,8 @@ fn bool ArchipelagoTab.take_server_news(&self)
 			if (try scouted = archipelago::next_scouted_item(tmem))
 			{
 				model.apply({ .kind = SCOUT_ARRIVED, .scout = {
-					.location_id = scouted.location_id, .item_id = scouted.item_id, .own = scouted.player == own_player } });
+					.location_id = scouted.location_id, .item_id = scouted.item_id, .own = scouted.player == own_player },
+					.scout_player_name = scouted.player_name, .scout_item_name = scouted.item_name });
 				got_scout = true;
 			}
 		};
@@ -1323,9 +1434,9 @@ fn bool ArchipelagoTab.take_server_news(&self)
 	}
 	if (model.scouts_expected > 0 && model.status != AUTHENTICATED)
 	{
-		model.add_log_line("Seed: the connection closed before the room answered. Join again to make your seed.");
+		model.add_log_line("Seed: the connection closed before the room answered. Join again to make your seed.", ERROR);
 		model.scouts_expected = 0;
-		model.scouts.clear();
+		model.clear_scouts();
 		changed = true;
 	}
 	return changed;
@@ -1418,18 +1529,18 @@ fn void ArchipelagoTab.install_seed_to_game(&self, App* app) => @pool()
 	{
 		if (!fs::is_dir(source))
 		{
-			model.add_log_line(string::tformat("Install Seed to Game: %s isn't there any more: join the room again to make your seed.", source));
+			model.add_log_line(string::tformat("Install Seed to Game: %s isn't there any more: join the room again to make your seed.", source), ERROR);
 			return;
 		}
 		// an older copy (a seed made again) is replaced
 		if (fs::exists(destination) && @catch(fs::delete_tree(destination)))
 		{
-			model.add_log_line(string::tformat("Install Seed to Game: the older copy in %s couldn't be replaced (close the game first).", mods_folder));
+			model.add_log_line(string::tformat("Install Seed to Game: the older copy in %s couldn't be replaced (close the game first).", mods_folder), ERROR);
 			return;
 		}
 		if (@catch(fs::make_path(mods_folder)) || @catch(fs::copy_tree(source, destination)))
 		{
-			model.add_log_line(string::tformat("Install Seed to Game: your seed couldn't be copied into %s.", mods_folder));
+			model.add_log_line(string::tformat("Install Seed to Game: your seed couldn't be copied into %s.", mods_folder), ERROR);
 			return;
 		}
 	}
@@ -1453,19 +1564,13 @@ fn void ArchipelagoTab.write_overlay_log(&self, App* app) => @pool()
 {
 	ArchipelagoModel* model = &self.model;
 	if (model.seed_state != READY || model.log_line_total == self.overlay_log_line_total) return;
-	DString text;
-	text.tinit();
 	usz line_count = (usz)model.log_lines.len();
-	usz first = line_count > OVERLAY_LOG_LINE_LIMIT ? line_count - OVERLAY_LOG_LINE_LIMIT : 0;
-	for (usz index = first; index < line_count; index++)
-	{
-		// one line each: a chat line with a line break in it stays one line
-		text.append(model.log_lines[(sz)index].treplace("\n", " "));
-		text.append_char('\n');
-	}
+	LogLine[] lines = mem::temp_array(LogLine, (sz)line_count);
+	foreach (usz index, &line : lines) *line = { .text = model.log_lines[(sz)index], .kind = model.log_kinds[(sz)index] };
+	String text = archipelago_log::file_text(tmem, lines, OVERLAY_LOG_LINE_LIMIT);
 	String seed_folder = self.ready_seed_folder.tcopy_str();
 	if (!fs::is_dir(seed_folder)) return;
-	bool written = @ok(fs::write_atomic(fs::join(tmem, seed_folder, overlayinstall::ARCHIPELAGO_LOG_FILE_NAME), text.str_view()));
+	bool written = @ok(fs::write_atomic(fs::join(tmem, seed_folder, overlayinstall::ARCHIPELAGO_LOG_FILE_NAME), text));
 	if (written) self.overlay_log_line_total = model.log_line_total;
 }
 
@@ -1579,12 +1684,64 @@ fn bool ArchipelagoTab.deliver_to_game(&self, App* app) => @pool()
 			case ARRIVED:
 				model.add_log_line(string::tformat("Items: %s arrived in the game.", self.record_item_name(step.key)));
 			case SET_ASIDE:
-				model.add_log_line(string::tformat("Items: %s didn't arrive after %d tries: set aside until you connect again.", self.record_item_name(step.key), delivery::MAX_TRIES));
+				model.add_log_line(string::tformat("Items: %s didn't arrive after %d tries: set aside until you connect again.", self.record_item_name(step.key), delivery::MAX_TRIES), ERROR);
 		}
 		return true;
 	$else
 		return self.set_game_state(CANT_WATCH);
 	$endif
+}
+
+<* Looks (of SAVE_LOOK_INTERVAL_TICKS) between two shares of an unchanged room with the Checklist: a share the
+   checklist couldn't take (its file open for a moment) is tried again. *>
+const uint LOOKS_PER_ROOM_SHARE = 10;
+
+<*
+ The tracker (Checklist tab and in-game overlay): tells the Checklist what the room says about the slot seed, when it
+ changed or every LOOKS_PER_ROOM_SHARE looks: this slot's locations the room has as checked (the server's list and the
+ checks sent from the saves) and the records of this slot's items other players have sent (delivery::sent_records).
+ Quiet when not joined, the seed isn't ready, the game isn't scanned or a job runs.
+*>
+fn void ArchipelagoTab.share_room_with_checklist(&self, App* app) => @pool()
+{
+	ArchipelagoModel* model = &self.model;
+	if (model.status != AUTHENTICATED || model.seed_state != READY || !app.world || app.busy) return;
+	if (self.ready_seed_folder.len() == 0) return;
+	String seed = slot_data_string(tmem, "seed");
+	if (!seed.ptr || !self.read_incoming(app, seed)) return;
+	usz room_size = (usz)(model.checked_locations.len() + model.sent_checks.len() + model.received_items.len());
+	bool room_changed = room_size != self.shared_room_size;
+	if (!room_changed && ++self.looks_since_room_shared < LOOKS_PER_ROOM_SHARE) return;
+	self.shared_room_size = room_size;
+	self.looks_since_room_shared = 0;
+
+	HashMap{long, String} location_name_by_id;
+	location_name_by_id.tinit();
+	foreach (&location : app.world.locations)
+	{
+		location_name_by_id.set(world_data::stable_id(world_data::LOCATION_ID_BASE, location.id), location.name);
+	}
+	List{String} checked_names;
+	checked_names.tinit();
+	foreach (location_id : model.checked_locations)
+	{
+		if (try name = location_name_by_id.get(location_id)) checked_names.push(name);
+	}
+	foreach (location_id : model.sent_checks)
+	{
+		if (try name = location_name_by_id.get(location_id)) checked_names.push(name);
+	}
+	List{long} received_ids;
+	received_ids.tinit();
+	foreach (received : model.received_items) received_ids.push(received.item_id);
+	List{usz} sent_places;
+	sent_places.tinit();
+	delivery::sent_records(self.incoming, received_ids.array_view(), model.checked_locations.array_view(),
+		self.own_items, &sent_places);
+	String[] received_keys = mem::temp_array(String, sent_places.len());
+	foreach (usz index, place : sent_places) received_keys[index] = self.record_keys[place];
+	checklist_tab::update(app, { .kind = ARCHIPELAGO_ROOM_CHANGED, .text = self.ready_seed_folder.str_view(),
+		.room = { .checked_location_names = checked_names.array_view(), .received_record_keys = received_keys } });
 }
 
 <* Sets the game light. True when it changed. *>

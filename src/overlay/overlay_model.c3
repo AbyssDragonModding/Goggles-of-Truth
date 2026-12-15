@@ -19,6 +19,7 @@ import std::collections::list, std::collections::map;
 import std::thread;
 import goggles::core::fs;
 import goggles::core::seedchecklist;
+import goggles::core::archipelago_log;
 import goggles::formats::png;
 import goggles::formats::toml;
 import goggles::game::itemicons;
@@ -163,8 +164,8 @@ struct OverlayModel
 	KnownTime known_settings_mtime;
 
 	<* the Archipelago server log of the seed switched on (overlayinstall::ARCHIPELAGO_LOG_FILE_NAME, written by the
-	   window's Archipelago tab), its lines in `archipelago_arena`; empty when the seed has none *>
-	String[] archipelago_lines;
+	   window's Archipelago tab), its lines and their kinds in `archipelago_arena`; empty when the seed has none *>
+	LogLine[] archipelago_lines;
 	DynamicArenaAllocator archipelago_arena;
 	KnownTime archipelago_log_mtime;
 
@@ -511,18 +512,8 @@ fn void OverlayModel.follow_archipelago_log(&self) => @pool()
 	self.archipelago_lines = archipelago_log_lines(&self.archipelago_arena, text);
 }
 
-<* The lines of an Archipelago log file's text (empty ones dropped), in `allocator`. *>
-fn String[] archipelago_log_lines(Allocator allocator, String text)
-{
-	List{String} lines;
-	lines.init(allocator);
-	foreach (line : split_keeping_empty(allocator, text, '\n'))
-	{
-		String kept = trim_end_carriage_returns(line);
-		if (kept.len > 0) lines.push(kept.copy(allocator));
-	}
-	return lines.array_view();
-}
+<* The lines of an Archipelago log file's text with their kinds (empty ones dropped), in `allocator`. *>
+fn LogLine[] archipelago_log_lines(Allocator allocator, String text) => archipelago_log::parse_file_text(allocator, text);
 
 <* Zig: takeReloadWanted. *>
 fn bool OverlayModel.take_reload_wanted(&self)

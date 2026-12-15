@@ -195,7 +195,7 @@ fn String[] progress_file_paths(Allocator allocator, SaveTarget target, String s
 	{
 		String? owner = saves::owner(allocator, save_dir);
 		if (catch owner) continue;
-		if (saves::seed_name(owner) == saves::seed_name(seed_name)) owned_dirs.push(save_dir);
+		if (saves::is_same_seed(owner, seed_name)) owned_dirs.push(save_dir);
 	}
 	String[] dirs = owned_dirs.len() > 0 ? owned_dirs.array_view() : target.save_dirs;
 	List{String} paths;

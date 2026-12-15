@@ -11,6 +11,7 @@ module goggles::overlay::overlay_library;
 
 import goggles::core::fs;
 import goggles::core::seedchecklist;
+import goggles::core::archipelago_log;
 import goggles::logic::logic;
 import goggles::overlay::overlay_model;
 import goggles::platform::overlay_settings;
@@ -46,8 +47,11 @@ struct Area
 struct Check
 {
 	Text location_name;
+	<* another player's item by its name in an Archipelago seed *>
 	Text item_name;
 	bool done;
+	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
+	Text owner_name;
 }
 
 <* GogglesOverlayTrackerEntry *>
@@ -84,7 +88,7 @@ struct Settings
 // TrackerEntry.group 52, dungeon_rank 80) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member).
 $assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 88 && Text::size == 16 && Area::size == 48
-	&& Check::size == 40);
+	&& Check::size == 56);
 
 <* TrackerEntry.group of a button the seed doesn't have: no section of the view's has it. *>
 const CInt NO_TRACKER_GROUP = -1;
@@ -197,7 +201,15 @@ fn void area_of(OverlayModel* model, usz area_index, Area* out)
 fn Text archipelago_line_of(OverlayModel* model, usz line_index)
 {
 	if (line_index >= model.archipelago_lines.len) return text_of("");
-	return text_of(model.archipelago_lines[line_index]);
+	return text_of(model.archipelago_lines[line_index].text);
+}
+
+<* An Archipelago log line's kind (goggles_overlay_archipelago_line_kind: its place in archipelago_log::LogKind, the
+   header's GogglesOverlayLogKind); INFO past the end. *>
+fn CInt archipelago_line_kind_of(OverlayModel* model, usz line_index)
+{
+	if (line_index >= model.archipelago_lines.len) return (CInt)LogKind.INFO.ordinal;
+	return (CInt)model.archipelago_lines[line_index].kind.ordinal;
 }
 
 <* goggles_overlay_check_count *>
@@ -209,7 +221,8 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 	if (!model.has_checklist) return;
 	if (check_index >= model.checklist.checks.len) return;
 	seedchecklist::Check check = model.checklist.checks[check_index];
-	*out = { .location_name = text_of(check.location_name), .item_name = text_of(check.item_name), .done = check.done };
+	*out = { .location_name = text_of(check.location_name), .item_name = text_of(check.shown_item_name()), .done = check.done,
+		.owner_name = text_of(check.owner_name) };
 }
 
 <* goggles_overlay_tracker_entry: the button `entry_index` (texts in the model's view arena); `out` is left as it is
@@ -448,6 +461,12 @@ fn Text goggles_overlay_archipelago_line(usz line_index) @export("goggles_overla
 {
 	allow_scratch_memory_on_this_thread();
 	return archipelago_line_of(&model, line_index);
+}
+
+fn CInt goggles_overlay_archipelago_line_kind(usz line_index) @export("goggles_overlay_archipelago_line_kind")
+{
+	allow_scratch_memory_on_this_thread();
+	return archipelago_line_kind_of(&model, line_index);
 }
 
 fn usz goggles_overlay_check_count() @export("goggles_overlay_check_count")

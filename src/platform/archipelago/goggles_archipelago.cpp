@@ -17,10 +17,15 @@
 namespace {
 
 // Bumped when the C API changes (goggles_ap_api_version); src/platform/archipelago.c3 checks it.
-constexpr int API_VERSION = 2;
+constexpr int API_VERSION = 3;
 
 // The longest the log queue grows before the oldest lines go: a window that never reads it can't fill memory.
 constexpr size_t LOG_QUEUE_LIMIT = 2000;
+
+struct LogLine {
+    std::string text;
+    int kind;
+};
 
 struct ReceivedItem {
     int64_t item_id;
@@ -30,7 +35,10 @@ struct ReceivedItem {
 std::mutex queue_lock;
 std::deque<ReceivedItem> received_items;
 std::deque<int64_t> checked_locations;
-std::deque<std::string> log_lines;
+std::deque<LogLine> log_lines;
+// the slot name we joined as: the server's messages name players by their alias, which is the slot name unless the
+// player changed it (/alias), so ours tells which items we sent and which we were sent
+std::string own_slot_name;
 std::deque<AP_NetworkItem> scouted_items;
 bool items_cleared = false;
 std::vector<std::string> watched_slot_data_keys;
@@ -38,10 +46,35 @@ std::map<std::string, std::string> slot_data_by_key;
 // true between goggles_ap_connect and goggles_ap_disconnect: APCpp's own AP_IsInit is also true then
 bool started = false;
 
-void push_log_line(std::string line) {
+void push_log_line(std::string line, int kind) {
     std::lock_guard<std::mutex> guard(queue_lock);
     if (log_lines.size() >= LOG_QUEUE_LIMIT) log_lines.pop_front();
-    log_lines.push_back(std::move(line));
+    log_lines.push_back({std::move(line), kind});
+}
+
+// A server message as a log line: its kind, and for items a text that says who found what for whom.
+LogLine log_line_of(AP_Message *message) {
+    switch (message->type) {
+    case AP_MessageType::ItemSend: {
+        // APCpp leaves out the ones sent to us (the ItemRecv below says them)
+        auto *sent = static_cast<AP_ItemSendMessage *>(message);
+        if (sent->sendPlayer == own_slot_name) {
+            return {"You found " + sent->recvPlayer + "'s " + sent->item, GOGGLES_AP_LOG_ITEM_SENT};
+        }
+        return {sent->sendPlayer + " found " + sent->recvPlayer + "'s " + sent->item, GOGGLES_AP_LOG_ITEM_OTHER};
+    }
+    case AP_MessageType::ItemRecv: {
+        auto *received = static_cast<AP_ItemRecvMessage *>(message);
+        if (received->sendPlayer == own_slot_name) return {"You found your " + received->item, GOGGLES_AP_LOG_ITEM_OWN};
+        return {received->sendPlayer + " found your " + received->item, GOGGLES_AP_LOG_ITEM_RECEIVED};
+    }
+    case AP_MessageType::Hint: return {"Hint: " + message->text, GOGGLES_AP_LOG_HINT};
+    case AP_MessageType::Chat:
+    case AP_MessageType::ServerChat: return {message->text, GOGGLES_AP_LOG_CHAT};
+    case AP_MessageType::Plaintext:
+    case AP_MessageType::Countdown: return {message->text, GOGGLES_AP_LOG_SERVER};
+    }
+    return {message->text, GOGGLES_AP_LOG_SERVER};
 }
 
 // Copies `text` into `buffer` (NUL-terminated, cut to fit). Nothing is written when there is no room at all.
@@ -57,7 +90,10 @@ void drain_server_messages() {
     if (!AP_IsInit()) return;
     while (AP_IsMessagePending()) {
         AP_Message *message = AP_GetLatestMessage();
-        if (message != nullptr && !message->text.empty()) push_log_line(message->text);
+        if (message != nullptr && !message->text.empty()) {
+            LogLine line = log_line_of(message);
+            push_log_line(std::move(line.text), line.kind);
+        }
         AP_ClearLatestMessage();
     }
 }
@@ -82,7 +118,8 @@ void goggles_ap_connect(const char *address, const char *game, const char *slot_
     goggles_ap_disconnect();
     forget_queues();
     // before AP_Init, which already logs the address it uses (APCpp prints to stdout otherwise)
-    AP_SetLoggingCallback([](std::string line) { push_log_line(std::move(line)); });
+    own_slot_name = slot_name != nullptr ? slot_name : "";
+    AP_SetLoggingCallback([](std::string line) { push_log_line(std::move(line), GOGGLES_AP_LOG_CLIENT); });
     AP_Init(address != nullptr ? address : "", game, slot_name, password != nullptr ? password : "");
     AP_SetItemClearCallback([]() {
         std::lock_guard<std::mutex> guard(queue_lock);
@@ -176,11 +213,12 @@ int goggles_ap_next_checked_location(int64_t *location_id) {
     return 1;
 }
 
-int goggles_ap_next_log_line(char *buffer, size_t capacity) {
+int goggles_ap_next_log_line(char *buffer, size_t capacity, int *kind) {
     drain_server_messages();
     std::lock_guard<std::mutex> guard(queue_lock);
     if (log_lines.empty()) return 0;
-    copy_out(log_lines.front(), buffer, capacity);
+    copy_out(log_lines.front().text, buffer, capacity);
+    if (kind != nullptr) *kind = log_lines.front().kind;
     log_lines.pop_front();
     return 1;
 }
@@ -208,7 +246,7 @@ void goggles_ap_scout_locations(const int64_t *location_ids, size_t count) {
 }
 
 int goggles_ap_next_scouted_item(int64_t *location_id, int64_t *item_id, int *player, int *flags, char *item_name,
-    size_t capacity) {
+    size_t name_capacity, char *player_name, size_t player_name_capacity) {
     std::lock_guard<std::mutex> guard(queue_lock);
     if (scouted_items.empty()) return 0;
     AP_NetworkItem next = std::move(scouted_items.front());
@@ -217,7 +255,8 @@ int goggles_ap_next_scouted_item(int64_t *location_id, int64_t *item_id, int *pl
     if (item_id != nullptr) *item_id = next.item;
     if (player != nullptr) *player = next.player;
     if (flags != nullptr) *flags = next.flags;
-    copy_out(next.itemName, item_name, capacity);
+    copy_out(next.itemName, item_name, name_capacity);
+    copy_out(next.playerName, player_name, player_name_capacity);
     return 1;
 }
 

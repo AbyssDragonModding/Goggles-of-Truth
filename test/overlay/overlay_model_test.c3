@@ -3,7 +3,7 @@
 // The user's real game, emulator and save folders are never read or written.
 module goggles::tests::overlay::overlay_model;
 import goggles::overlay::overlay_model, goggles::core::fs, goggles::platform::env, goggles::platform::overlay_settings;
-import goggles::core::seedchecklist;
+import goggles::core::seedchecklist, goggles::core::archipelago_log;
 import goggles::formats::png, goggles::game::itemicons;
 import std::io, std::time, std::thread;
 
@@ -264,10 +264,17 @@ fn void icons_are_read_once_from_the_randomizers_cache() @test => @pool()
 
 fn void an_archipelago_log_file_becomes_its_lines() @test => @pool()
 {
-	String[] lines = overlay_model::archipelago_log_lines(tmem, "Joining archipelago.gg:38281 as Link...\r\n\r\nConnected as your slot\nItems: Hookshot arrived in the game.");
+	// a file from before the kinds: every line is the window's own
+	LogLine[] lines = overlay_model::archipelago_log_lines(tmem, "Joining archipelago.gg:38281 as Link...\r\n\r\nConnected as your slot\nItems: Hookshot arrived in the game.");
 	assert(lines.len == 3, "%d lines", lines.len);
-	assert(lines[0] == "Joining archipelago.gg:38281 as Link...");
-	assert(lines[1] == "Connected as your slot");
-	assert(lines[2] == "Items: Hookshot arrived in the game.");
+	assert(lines[0].text == "Joining archipelago.gg:38281 as Link..." && lines[0].kind == INFO);
+	assert(lines[1].text == "Connected as your slot");
+	assert(lines[2].text == "Items: Hookshot arrived in the game.");
 	assert(overlay_model::archipelago_log_lines(tmem, "").len == 0, "no file: no lines (the window hides)");
+	// the window's file: each line's kind before a tab
+	LogLine[] kinds = overlay_model::archipelago_log_lines(tmem, "chat\tZelda: hi\nreceived\tMalon found your Hookshot\nerror\tSeed: making it failed.\n");
+	assert(kinds.len == 3);
+	assert(kinds[0].kind == CHAT && kinds[0].text == "Zelda: hi");
+	assert(kinds[1].kind == ITEM_RECEIVED && kinds[1].text == "Malon found your Hookshot");
+	assert(kinds[2].kind == ERROR);
 }

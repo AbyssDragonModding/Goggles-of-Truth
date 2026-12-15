@@ -31,9 +31,26 @@ typedef struct GogglesOverlayArea {
 
 typedef struct GogglesOverlayCheck {
     GogglesOverlayText location_name;
+    // in an Archipelago seed, another player's item by its name
     GogglesOverlayText item_name;
     bool done;
+    // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
+    GogglesOverlayText owner_name;
 } GogglesOverlayCheck;
+
+// What an Archipelago log line is (core/archipelago_log.c3's LogKind, in its order), for its colour.
+enum GogglesOverlayLogKind {
+    GOGGLES_LOG_INFO = 0,          // the randomizer window's own lines
+    GOGGLES_LOG_ERROR = 1,         // something went wrong
+    GOGGLES_LOG_CLIENT = 2,        // connecting, the connection's state
+    GOGGLES_LOG_SERVER = 3,        // players joining and leaving, releases, goals
+    GOGGLES_LOG_CHAT = 4,          // chat
+    GOGGLES_LOG_ITEM_SENT = 5,     // you found another player's item
+    GOGGLES_LOG_ITEM_RECEIVED = 6, // another player found your item
+    GOGGLES_LOG_ITEM_OWN = 7,      // you found your own item
+    GOGGLES_LOG_ITEM_OTHER = 8,    // an item between two other players
+    GOGGLES_LOG_HINT = 9,          // a hint
+};
 
 // core/seedchecklist.zig's TrackerGroup, in its order
 enum GogglesOverlayTrackerGroup {
@@ -113,6 +130,8 @@ bool goggles_overlay_track_save(void);
 // it is joined to the room), oldest line first; no lines when the seed has none.
 size_t goggles_overlay_archipelago_line_count(void);
 GogglesOverlayText goggles_overlay_archipelago_line(size_t line_index);
+// A log line's GogglesOverlayLogKind.
+int goggles_overlay_archipelago_line_kind(size_t line_index);
 
 size_t goggles_overlay_area_count(void);
 void goggles_overlay_area(size_t area_index, GogglesOverlayArea* out);
