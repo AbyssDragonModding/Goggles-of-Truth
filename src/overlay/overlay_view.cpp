@@ -74,6 +74,12 @@ std::unordered_map<std::string, ImTextureData*> icon_textures;
 std::string layout_file_path;
 // windows of their own were allowed in the last frame (ImGui's viewports)
 bool own_windows_were_enabled = false;
+// Seconds after the overlay's first frame before windows of their own are made. A window left outside the game window
+// (the layout keeps it there) was made again in the game's first frames, and a few seconds later Longshot crashed
+// inside the graphics driver, on a thread of its own, while it was still starting (the Archipelago window, with a
+// multiworld seed). Every step of making and drawing the window had finished by then; made later, as when a window is
+// dragged out while playing, it never crashed. Until then those windows wait (outside the picture, unseen).
+constexpr double OWN_WINDOWS_START_DELAY_SECONDS = 15.0;
 // the style's colors (applyZeldaStyle) before the Settings window's opacity is applied
 ImVec4 base_colors[ImGuiCol_COUNT];
 
@@ -923,7 +929,9 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     GogglesOverlaySettings switches = {};
     goggles_overlay_settings(&switches);
     goggles_overlay_view_end();
-    bool own_windows_wanted = switches.windows_leave_game && overlay_platform_supports_own_windows();
+    bool game_settled = ImGui::GetTime() >= OWN_WINDOWS_START_DELAY_SECONDS;
+    bool own_windows_wanted = switches.windows_leave_game && overlay_platform_supports_own_windows() && game_settled;
+    if (own_windows_wanted && !own_windows_were_enabled) goggles_overlay_log("windows of their own: on");
     if (own_windows_wanted) {
         io.ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
     } else {

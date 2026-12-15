@@ -96,6 +96,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
+- **The game no longer crashes at start when an overlay window was left outside the game window.** If you had
+  dragged one of the in-game overlay's windows (such as the Archipelago window, with a multiworld seed) out of the
+  game window, the game could crash a few seconds after starting. Now those windows show up outside the game about
+  15 seconds after it starts. Press Install to game again on the Checklist tab.
 - **The windmill man in Kakariko gives his check even if you already have the Song of Storms.** If you found the
   Song of Storms somewhere else first, the man in the windmill just chatted when you came back as an adult, and his
   check could never be had. Now he plays his song for you until you've had his check, whatever songs you own. Make
