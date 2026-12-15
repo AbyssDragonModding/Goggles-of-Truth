@@ -36,6 +36,9 @@ FIXED_SUFFIX = " (fixed)"
 #: (progressive items kept out of big chests) stay in the shared fill, so they can still go to other worlds.
 PRE_FILL_SHARE = 0.5
 
+#: The Gold Skulltula Token's item key: the logic counts them (the Skulltula House rewards), see fill_hook.
+TOKEN_KEY = "Token_Gold"
+
 #: A location's index in the world data, by its name.
 LOCATION_INDEX: dict[str, int] = {location["name"]: index for index, location in enumerate(WORLD_DATA.locations)}
 
@@ -218,6 +221,23 @@ class GogglesOfTruthWorld(World):
             if other_items:
                 fill_restrictive(self.multiworld, state, spots, other_items, single_player_placement=True,
                                  lock=True, allow_excluded=True, name=f"{GAME_NAME} limited items")
+
+    def fill_hook(self, progitempool: list[Item], usefulitempool: list[Item], filleritempool: list[Item],
+                  fill_locations: list[Location]) -> None:
+        """Has the shared fill place this player's Gold Skulltula Tokens before its other items the logic reads.
+        The fill places items in reverse: each goes where the items still to place reach, so the last ones placed get
+        the fewest spots. The Skulltula House rewards need 10 to 50 tokens; with a token among the last items, a key
+        item at the 50 reward (the Forest Temple's Boss Key, say) can be cut off for want of that one token, and with
+        it most of the world, so the token finds no spot (Archipelago: "No more spots to place"). Placed first, the
+        tokens are placed while every other item still counts as found. Other players' items keep their places."""
+        token_name = WORLD_DATA.item_by_key[TOKEN_KEY]["name"]
+        positions = [index for index, item in enumerate(progitempool) if item.player == self.player]
+        own_items = [progitempool[index] for index in positions]
+        # the fill takes each player's items from the end of the list: the tokens go last, so they're placed first
+        reordered = ([item for item in own_items if item.name != token_name]
+                     + [item for item in own_items if item.name == token_name])
+        for index, item in zip(positions, reordered):
+            progitempool[index] = item
 
     # ------------------------------------------------------------------------------------------ the seed
 

@@ -211,9 +211,17 @@ each, on every core, with the installed Archipelago (`--archipelago`, default `C
 apworld it packs from `apworld/goggles_of_truth` and `build/archipelago/world_data.json` goes in `custom_worlds` for
 the run, and the one there is put back afterwards. `--with <player file>` adds another game's player to every seed,
 `--seeds n` tries n seeds of each, and `--logs <folder>` keeps the output of the seeds that fail. With the fix
-(2026-12-15, Archipelago 0.6.8): 570 of 570 seeds with a Bloodborne player, and 850 of 855 alone. The 5 that fail alone are all on the busy
-settings, and Archipelago's main fill stops with "No more spots to place" (another seed number works). Before the
-fix, 10 of 285 failed with the Bloodborne player, defaults among them.
+(2026-12-15, Archipelago 0.6.8): 570 of 570 seeds with a Bloodborne player, and 850 of 855 alone. Before the fix, 10
+of 285 failed with the Bloodborne player, defaults among them.
+
+The 5 that failed alone were all on the busy settings: Archipelago's main fill stopped with "No more spots to place".
+The fill places items in reverse, each where the items still to place reach, so the last ones get the fewest spots.
+The tokens came among the last, and a key item sat at the 50-token Skulltula House reward (the Forest Temple's Boss
+Key, which most of the world waited on). Short of the one token being placed, the fill found 49: the reward and
+everything after it fell away, and the 5 spots left open refused tokens. So the apworld's `fill_hook` has the shared
+fill place this player's tokens before its other progression items, while every other item still counts as found
+(other players' items keep their order). Since then (2026-12-15): 822 of 822 busy seeds alone (`--seeds 6 --only
+busy`), 855 of 855 alone over every plan (`--seeds 3`), and 570 of 570 with the Bloodborne player.
 
 The live test (`a_live_rooms_slot_makes_its_seed` in `test/archipelago/slot_seed_test.c3`) runs only when
 `GOGGLES_AP_TEST_ROOM` is `address|slot name`: host a room with `ArchipelagoServer.exe --host 127.0.0.1 --port 38999
