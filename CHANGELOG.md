@@ -45,10 +45,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   the left. A button switches to one column. Game files that aren't text show as their bytes. For most files your game
   must be chosen on the General Settings tab to see them.
 - **A new list of your seeds and saves.** On the General Settings tab each seed now has its own row with three
-  buttons: an arrow plays it, a circle of arrows rebuilds it, and a bin deletes it. Deleting asks first and moves the
-  seed's folder, with its saves, to the Recycle Bin (the Trash on macOS and Linux), so you can get it back. A seed
-  whose saves are in the game can't be deleted until you play another seed. The Play Seed and Rebuild Seed buttons
-  are gone.
+  buttons: an arrow plays it, a circle of arrows rebuilds it, and a bin removes it. Removing asks first, then cleans up
+  safely: the seed's folder and every save of that seed (also its save slots in the game, if they are there now) go
+  to the Recycle Bin (the Trash on macOS and Linux), so you can get them back, and Longshot Nightly's mod list forgets
+  the seed. Your other seeds and their saves are never touched. The Play Seed and Rebuild Seed buttons are gone.
 
 ### Changed
 - **The randomizer has been rewritten in C3.** The randomizer and its GUI program has been rewritten in C3. This does nothing on the user side of things, its just easier for me to read as I like the C style syntax more.

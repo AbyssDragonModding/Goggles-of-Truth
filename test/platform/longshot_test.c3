@@ -288,3 +288,26 @@ fn void natural_order_and_version_edge_cases() @test
 	assert(!beta.release && beta.pre_name == "Beta" && beta.pre_number == 2);
 	assert(beta.less(rc) && !rc.less(beta));
 }
+
+<* Not in the Zig reference (0.9.0's safe seed remove): a removed seed leaves a Nightly profile's mod list. *>
+fn void a_removed_seed_leaves_a_nightly_profiles_mod_list_the_rest_kept() @test => @pool()
+{
+	String profile = make_scratch_folder("profile_remove");
+	defer (void)fs::delete_tree(profile);
+	String profile_path = fs::join(tmem, profile, "profile.json");
+	// the seed by path, a second entry of it by id in other case, another mod
+	fs::write_all(profile_path, `{"v": 1, "mods": [{"id":"local/got_a","path":"mods/GoT_A","on":true},{"id":"local/other","path":"mods/Other","on":true},{"id":"LOCAL/GOT_A","on":false}]}`)!!;
+	assert(longshot::remove_mod_from_profile(profile, "GoT_A", "local/got_a")!!);
+	JsonValue profile_json = longshot::read_json(tmem, profile_path)!!;
+	JsonArray* mods = profile_json.object.get("mods")!!.array;
+	assert(mods.len() == 1);
+	assert(longshot::json_string((*mods)[0].object, "id")!! == "local/other");
+	assert(profile_json.object.get("v")!!.integer == 1);
+	// no such entry, or no profile: false, nothing written
+	String after = (String)fs::read_all(tmem, profile_path)!!;
+	assert(!longshot::remove_mod_from_profile(profile, "GoT_A", "local/got_a")!!);
+	assert((String)fs::read_all(tmem, profile_path)!! == after);
+	fs::write_all(profile_path, "[1, 2]")!!;
+	assert(!longshot::remove_mod_from_profile(profile, "GoT_A", "local/got_a")!!);
+	assert((String)fs::read_all(tmem, profile_path)!! == "[1, 2]");
+}

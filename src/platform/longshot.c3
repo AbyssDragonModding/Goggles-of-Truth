@@ -602,6 +602,39 @@ fn bool? switch_mod_on_in_profile(String profile_folder, String mod_folder_name,
 	return true;
 }
 
+<*
+ Takes mod folder `mod_folder_name` (with the id `mod_id`) out of the Nightly profile's profile.json mod list, as
+ Longshot's own Mods tab does when a mod is removed: every entry in "mods" whose path is "mods/<folder>" or whose id
+ is `mod_id` goes. Written in C3 (0.9.0) for removing a seed safely (saves::remove_seed). Every other field and
+ entry is kept. True when an entry was taken out; false when the file can't be read as a profile or has no such
+ entry (nothing is written then); a failed write is its fs fault.
+*>
+fn bool? remove_mod_from_profile(String profile_folder, String mod_folder_name, String mod_id) => @pool()
+{
+	String profile_path = fs::join(tmem, profile_folder, NIGHTLY_PROFILE_FILE);
+	JsonValue? root = read_json(tmem, profile_path);
+	if (catch root) return false;
+	if (root.kind != OBJECT) return false;
+	JsonValue*? mods_value = root.object.get_ref("mods");
+	if (catch mods_value) return false;
+	if (mods_value.kind != ARRAY) return false;
+	String mod_path = string::tformat("mods/%s", mod_folder_name);
+	bool removed_any = false;
+	for (sz index = mods_value.array.items.len() - 1; index >= 0; index--)
+	{
+		JsonValue entry = mods_value.array.items[index];
+		if (entry.kind != OBJECT) continue;
+		String entry_path = json_string(entry.object, "path") ?? "";
+		String entry_id = json_string(entry.object, "id") ?? "";
+		if (entry_path != mod_path && order_ignoring_case(entry_id, mod_id) != 0) continue;
+		mods_value.array.items.remove_at(index);
+		removed_any = true;
+	}
+	if (!removed_any) return false;
+	fs::write_all(profile_path, json_indented_text(tmem, root))!;
+	return true;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Switching seeds and finding clashing mods
 // ---------------------------------------------------------------------------------------------------------------------

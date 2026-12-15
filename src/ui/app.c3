@@ -2878,14 +2878,13 @@ fn void App.run_seed_list_command(&self, SeedListCommand command)
 			self.play_seed_named(seed_name);
 		case REBUILD_SEED:
 			self.rebuild_seed_named(seed_name);
-		case EXPLAIN_DELETE_REFUSED:
-			self.message_box("Delete Seed", seed_list::delete_refused_text(frame_memory, seed_name));
 		case ASK_TO_DELETE:
 			if (self.busy) return;
 			SeedListRow* row = self.seed_list.row_of_folder(folder);
-			String question = seed_list::delete_question_text(frame_memory, seed_name, row != null && row.switched_on);
+			String question = seed_list::delete_question_text(frame_memory, seed_name, row != null && row.switched_on,
+				row != null && row.saves_in_game);
 			bool confirmed = self.seed_list.auto_confirm
-				|| raven::message_box(self.window, "Delete Seed", self.z(question), MessageButtons.YES_NO) == MessageResult.YES;
+				|| raven::message_box(self.window, "Remove Seed", self.z(question), MessageButtons.YES_NO) == MessageResult.YES;
 			self.run_seed_list_command(self.seed_list.update({ .kind = DELETE_ANSWERED, .confirmed = confirmed }));
 		case DELETE_SEED:
 			self.delete_seed_folder(seed_name, folder);
@@ -2893,50 +2892,29 @@ fn void App.run_seed_list_command(&self, SeedListCommand command)
 }
 
 <*
- Delete Seed, after the player said yes: seed `seed_name`'s folder `folder` (with the saves stored in it) goes to the
- Recycle Bin. Checked again first, since the disk may have changed since the list was read: the folder must still be
- one of the target's seed folders, the game closed, and the game's saves not this seed's.
+ Remove Seed, after the player said yes: seed `seed_name` (its folder `folder`) is removed safely (saves::remove_seed):
+ its save slots in the game, when they are its own, are copied into its folder and leave the game; the folder goes to
+ the Recycle Bin; Longshot Nightly's mod list forgets it. Everything is checked again there first, since the disk may
+ have changed since the list was read (the folder still one of the target's seeds, the game closed).
 *>
 fn void App.delete_seed_folder(&self, String seed_name, String folder) => @pool()
 {
 	if (self.busy) return;
 	SaveTarget? target = saves::target_for(tmem, self.environment, self.out_path.trim(" \t"));
 	if (catch target) return;
-	bool listed = false;
-	foreach (seed : saves::seeds(tmem, target))
+	SaveMessages messages;
+	messages.init(tmem);
+	defer self.fill_seeds();
+	if (catch failure = saves::remove_seed(tmem, target, seed_name, folder, &recycle_bin::move_to_recycle_bin, &messages))
 	{
-		if (seed.name == seed_name && fs::same_path(seed.folder, folder)) listed = true;
-	}
-	if (!listed)
-	{
-		self.message_box("Delete Seed", "That seed's folder wasn't found; click Refresh.");
-		self.fill_seeds();
+		foreach (line : messages.lines) self.write(line);
+		String detail = failure == saves::SAVE_FAILED ? messages.failure : recycle_bin::failure_text(failure);
+		self.report_error("Remove Seed", error_context::make(failure, "Seed remove").with_detail(detail));
 		return;
 	}
-	foreach (owner : save_owners(tmem, target))
-	{
-		if (owner != seed_name) continue;
-		self.message_box("Delete Seed", seed_list::delete_refused_text(tmem, seed_name));
-		self.fill_seeds();
-		return;
-	}
-	if (try running = saves::game_running(tmem, target))
-	{
-		if (running.len > 0)
-		{
-			self.message_box("Delete Seed", self.fmt_z("%s is running: close the game first, then delete the seed.", running).str_view());
-			return;
-		}
-	}
-	if (catch failure = recycle_bin::move_to_recycle_bin(folder))
-	{
-		self.report_error("Delete Seed", error_context::make(failure, "Seed delete").with_detail(recycle_bin::failure_text(failure)));
-		self.fill_seeds();
-		return;
-	}
+	foreach (line : messages.lines) self.write(line);
 	self.write(seed_list::deleted_log_text(tmem, seed_name));
 	self.seed_list.update({ .kind = SEED_DELETED, .folder = folder });
-	self.fill_seeds();
 }
 
 <*

@@ -234,3 +234,71 @@ fn void a_running_program_in_a_portable_emulators_folder_is_found() @test => @po
 	// this program isn't the game
 	if (try running_game = saves::game_running(tmem, longshot_target)) assert(running_game == "");
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Removing a seed (0.9.0, not in the Zig reference)
+// ---------------------------------------------------------------------------------------------------------------------
+
+<* Where the test's discarder puts a removed seed's folder (standing in for the Recycle Bin). *>
+String removed_seeds_bin @local;
+
+fn void? move_to_test_bin(String folder) @local
+{
+	fs::make_path(removed_seeds_bin)!;
+	fs::rename(folder, fs::join(tmem, removed_seeds_bin, fs::basename(folder)))!;
+}
+
+fn void? refuse_to_discard(String folder) @local => saves::SAVE_FAILED~;
+
+<*
+ Removing a seed takes its folder and its save slots in the game (copied into the folder first, so they leave with it),
+ and never another seed's folder or saves; a seed not in the target, or a folder that can't be discarded, changes
+ nothing in the game.
+*>
+fn void removing_a_seed_takes_its_folder_and_its_own_saves_only() @test => @pool()
+{
+	String root = make_scratch_folder("remove_seed");
+	defer (void)fs::delete_tree(root);
+	removed_seeds_bin = fs::join(tmem, root, "bin");
+	String mods = fs::join(tmem, root, "mods");
+	String first_account = fs::join(tmem, root, "save", "0000000000000001");
+	String second_account = fs::join(tmem, root, "save", "0000000000000002");
+	String[] save_dirs = { first_account, second_account };
+	// Triforce: the test doesn't depend on an emulator or Longshot being closed on this computer
+	SaveTarget target = { .kind = TRIFORCE, .mods = mods, .save_dirs = save_dirs };
+	write_test_file(fs::join(tmem, mods, "GoT_A"), "settings.txt", "seed A");
+	write_test_file(fs::join(tmem, mods, "GoT_A", "saves", "0000000000000002"), "slot_00/progress.sav", "A stored");
+	write_test_file(fs::join(tmem, mods, "_GoT_B"), "settings.txt", "seed B");
+	write_test_file(first_account, saves::MARKER, "GoT_A\n");
+	write_test_file(first_account, "slot_00/progress.sav", "A in the game");
+	write_test_file(first_account, "account.sav", "A's account");
+	write_test_file(first_account, "option.sav", "options");
+	write_test_file(second_account, saves::MARKER, "GoT_B\n");
+	write_test_file(second_account, "slot_01/progress.sav", "B in the game");
+	SaveMessages messages;
+	messages.init(tmem);
+
+	// a seed that isn't there, and a folder that can't go: nothing changes
+	assert(@catch(saves::remove_seed(tmem, target, "GoT_C", fs::join(tmem, mods, "GoT_C"), &move_to_test_bin, &messages)) == saves::SAVE_FAILED);
+	assert(@catch(saves::remove_seed(tmem, target, "GoT_A", fs::join(tmem, mods, "GoT_A"), &refuse_to_discard, &messages)) == saves::SAVE_FAILED);
+	assert(read_test_file(first_account, "slot_00/progress.sav")!! == "A in the game");
+	assert(read_test_file(first_account, saves::MARKER)!! == "GoT_A\n");
+
+	saves::remove_seed(tmem, target, "GoT_A", fs::join(tmem, mods, "GoT_A"), &move_to_test_bin, &messages)!!;
+	// the folder left, with the slots that were in the game and its stored ones
+	assert(!fs::exists(fs::join(tmem, mods, "GoT_A")));
+	String removed = fs::join(tmem, removed_seeds_bin, "GoT_A");
+	String kept_from_game = fs::join(tmem, removed, saves::SAVES_IN_GAME_WHEN_REMOVED_FOLDER, "0000000000000001");
+	assert(read_test_file(kept_from_game, "slot_00/progress.sav")!! == "A in the game");
+	assert(read_test_file(kept_from_game, "account.sav")!! == "A's account");
+	assert(read_test_file(removed, "saves/0000000000000002/slot_00/progress.sav")!! == "A stored");
+	// its slots and marker left the game; the options and account stay
+	assert(!fs::exists(fs::join(tmem, first_account, "slot_00")));
+	assert(!fs::exists(fs::join(tmem, first_account, saves::MARKER)));
+	assert(read_test_file(first_account, "option.sav")!! == "options");
+	assert(read_test_file(first_account, "account.sav")!! == "A's account");
+	// the other seed and its saves are untouched
+	assert(read_test_file(fs::join(tmem, mods, "_GoT_B"), "settings.txt")!! == "seed B");
+	assert(read_test_file(second_account, saves::MARKER)!! == "GoT_B\n");
+	assert(read_test_file(second_account, "slot_01/progress.sav")!! == "B in the game");
+}

@@ -7,10 +7,10 @@
     seed_row_name        the seed's name (GoT_<seed>, or a legacy GogglesOfTruth_<seed>)
     seed_row_state       switched on, and whether the game's saves are this seed's
     seed_row_play        Play: the text symbol &#x25B6; (BLACK RIGHT-POINTING TRIANGLE)
-    seed_row_*_icon      Rebuild's and Delete's icons (src/ui/icons/seed_rebuild.svg, mod_uninstall.svg, drawn in the
+    seed_row_*_icon      Rebuild's and Remove's icons (src/ui/icons/seed_rebuild.svg, mod_uninstall.svg, drawn in the
                          text's colour)
   The buttons on the right act on their own row (seeds.row.play, seeds.row.rebuild, seeds.row.delete: the row's index
-  rides on each button). The Delete button's tooltip is set by the code (it names the Recycle Bin or the Trash).
+  rides on each button). The Remove button's tooltip is set by the code (it names the Recycle Bin or the Trash).
   The root is the row itself, not a <Window>.
 -->
 <Border Name="seed_row" CornerRadius="10" Padding="10,4,6,4">
@@ -22,7 +22,7 @@
 			<Button Name="seed_row_rebuild" Style="Flat" OnClicked="seeds.row.rebuild" Slot.Auto="true" Tooltip="Rebuild this seed with this version's fixes: the same seed number and settings string, so every item stays where it was and your saves still fit. Its folder is made again (its stored saves are kept). Only for seeds made by a version with the same placements. Close the game first.">
 				<Image Name="seed_row_rebuild_icon"/>
 			</Button>
-			<Button Name="seed_row_delete" Style="Flat" OnClicked="seeds.row.delete" Slot.Auto="true" Tooltip="Delete this seed (to the Recycle Bin).">
+			<Button Name="seed_row_delete" Style="Flat" OnClicked="seeds.row.delete" Slot.Auto="true" Tooltip="Remove this seed (to the Recycle Bin).">
 				<Image Name="seed_row_delete_icon"/>
 			</Button>
 		</HBox>

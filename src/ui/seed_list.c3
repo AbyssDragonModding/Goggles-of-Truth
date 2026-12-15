@@ -3,18 +3,19 @@
 // buttons.
 //
 // Each row is one seed folder in the output folder (GoT_<seed>, or a legacy GogglesOfTruth_<seed>; switched on or
-// off), with its state and three buttons on the right (Rebuild's and Delete's icons drawn from src/ui/icons/):
+// off), with its state and three buttons on the right (Rebuild's and Remove's icons drawn from src/ui/icons/):
 //   - Play (the text symbol ▶, U+25B6, in seed_row.xml): the seed becomes the only one switched on and its saves go
 //     into the game (App.play_seed_named);
 //   - Rebuild (seed_rebuild.svg, a circle of two arrows): the seed is made again in its own folder with this
 //     release's fixes, keeping its stored saves (App.rebuild_seed_named);
-//   - Delete (mod_uninstall.svg, the Mod Manager's bin): after a question naming the seed, its whole folder, with the
-//     saves stored in it, goes to the Recycle Bin (the Trash on macOS and Linux), where it can be restored
-//     (App.delete_seed_folder; goggles::platform::recycle_bin). A seed whose saves are in the game right now isn't
-//     deleted: those slots would have no seed to go back to.
+//   - Remove (mod_uninstall.svg, the Mod Manager's bin): after a question naming the seed, it is removed safely
+//     (App.delete_seed_folder; saves::remove_seed): its game save slots, when they are in the game now, are copied into
+//     its folder and leave the game; the folder, with every save of the seed, goes to the Recycle Bin (the Trash on
+//     macOS and Linux, goggles::platform::recycle_bin), where it can be restored; Longshot Nightly's mod list forgets
+//     it. Other seeds and their saves are never touched.
 //
 // Model, update, view (AGENTS.md's ELM pattern):
-// - Model: the rows (`SeedListRow`: name, folder, switched on, saves in the game) and the seed a Delete question is
+// - Model: the rows (`SeedListRow`: name, folder, switched on, saves in the game) and the seed a Remove question is
 //   about. Owned copies, so the view never reads the saves code.
 // - Update: `update` takes a `SeedListMessage` (the seeds were read again, a row's button, the answer to the
 //   question, a seed deleted) and returns a `SeedListCommand` saying what the window must do (play, rebuild, ask,
@@ -72,9 +73,9 @@ enum SeedListMessageKind : char
 	PLAY_PRESSED,
 	<* a row's Rebuild button: `row` *>
 	REBUILD_PRESSED,
-	<* a row's Delete button: `row` *>
+	<* a row's Remove button: `row` *>
 	DELETE_PRESSED,
-	<* the player answered the Delete question: `confirmed` *>
+	<* the player answered the Remove question: `confirmed` *>
 	DELETE_ANSWERED,
 	<* the folder `folder` went to the Recycle Bin: its row leaves the list *>
 	SEED_DELETED,
@@ -97,11 +98,10 @@ enum SeedListCommandKind : char
 	PLAY_SEED,
 	<* rebuild `seed_name` *>
 	REBUILD_SEED,
-	<* ask whether `seed_name` (in `folder`) goes to the Recycle Bin: the answer is a DELETE_ANSWERED message *>
+	<* ask whether `seed_name` (in `folder`) is removed: the answer is a DELETE_ANSWERED message *>
 	ASK_TO_DELETE,
-	<* say why `seed_name` can't be deleted now (`delete_refused_text`) *>
-	EXPLAIN_DELETE_REFUSED,
-	<* move `folder` (seed `seed_name`) to the Recycle Bin; then send SEED_DELETED *>
+	<* remove seed `seed_name` (its folder `folder`, to the Recycle Bin, and its saves: saves::remove_seed); then send
+	   SEED_DELETED *>
 	DELETE_SEED,
 }
 
@@ -117,11 +117,11 @@ struct SeedList
 {
 	alloc::Allocator allocator;
 	List{SeedListRow} rows;
-	<* the folder the open Delete question is about ("": none) *>
+	<* the folder the open Remove question is about ("": none) *>
 	String folder_asked_about;
 	<* the rows on screen must be made again, or updated in place (on the next timer tick) *>
 	bool rows_dirty;
-	<* the Delete question answers yes by itself (the UI scripts' auto_confirm) *>
+	<* the Remove question answers yes by itself (the UI scripts' auto_confirm) *>
 	bool auto_confirm;
 	// widgets (general_settings.xml and the rows made from seed_row.xml)
 	Widget rows_box;
@@ -214,7 +214,6 @@ fn SeedListCommand SeedList.update(&self, SeedListMessage message)
 		case DELETE_PRESSED:
 			SeedListRow* row = self.row_at(message.row);
 			if (!row) return {};
-			if (row.saves_in_game) return { .kind = EXPLAIN_DELETE_REFUSED, .seed_name = row.seed_name, .folder = row.folder };
 			self.forget_question();
 			self.folder_asked_about = row.folder.copy(self.allocator);
 			return { .kind = ASK_TO_DELETE, .seed_name = row.seed_name, .folder = row.folder };
@@ -222,7 +221,7 @@ fn SeedListCommand SeedList.update(&self, SeedListMessage message)
 			// why the row is looked up again: the answer only counts for a seed still in the list
 			SeedListRow* row = self.folder_asked_about.len > 0 ? self.row_of_folder(self.folder_asked_about) : null;
 			self.forget_question();
-			if (!message.confirmed || !row || row.saves_in_game) return {};
+			if (!message.confirmed || !row) return {};
 			return { .kind = DELETE_SEED, .seed_name = row.seed_name, .folder = row.folder };
 		case SEED_DELETED:
 			foreach (index, &row : self.rows)
@@ -249,32 +248,27 @@ fn String row_state_text(bool switched_on, bool saves_in_game)
 	return "";
 }
 
-<* The Delete question, naming the seed. *>
-fn String delete_question_text(alloc::Allocator allocator, String seed_name, bool switched_on)
+<* The Remove question, naming the seed and saying what goes with it. *>
+fn String delete_question_text(alloc::Allocator allocator, String seed_name, bool switched_on, bool saves_in_game)
 {
+	String saves_note = saves_in_game
+		? " Its save slots are in the game now: they go with it, and the game starts with empty slots."
+		: "";
 	String switched_on_note = switched_on
 		? "\n\nIt is switched on: the game loads no seed until you play another one."
 		: "";
 	return string::format(allocator,
-		"Move %s to the %s?\n\nIts folder goes to the %s with the saves stored in it for this seed. You can get it back from the %s until it is emptied.%s",
-		seed_name, RECYCLE_BIN_NAME, RECYCLE_BIN_NAME, RECYCLE_BIN_NAME, switched_on_note);
+		"Remove %s?\n\nIts folder goes to the %s with every save of this seed.%s Longshot's mod list forgets it. Other seeds and their saves aren't touched.\n\nYou can get it back from the %s until it is emptied.%s",
+		seed_name, RECYCLE_BIN_NAME, saves_note, RECYCLE_BIN_NAME, switched_on_note);
 }
 
-<* Why a seed whose saves are in the game isn't deleted. *>
-fn String delete_refused_text(alloc::Allocator allocator, String seed_name)
-{
-	return string::format(allocator,
-		"%s's saves are in the game right now, so it can't be deleted: they would have no seed to go back to.\n\nPlay another seed first (%s's saves are then kept in its folder), and then delete it.",
-		seed_name, seed_name);
-}
-
-<* The log line after a seed went to the Recycle Bin. *>
+<* The log line after a seed was removed. *>
 fn String deleted_log_text(alloc::Allocator allocator, String seed_name)
-	=> string::format(allocator, "Moved %s to the %s (with its stored saves).", seed_name, RECYCLE_BIN_NAME);
+	=> string::format(allocator, "Removed %s: its folder and its saves are in the %s.", seed_name, RECYCLE_BIN_NAME);
 
-<* The Delete button's tooltip. *>
+<* The Remove button's tooltip. *>
 fn String delete_tooltip_text(alloc::Allocator allocator)
-	=> string::format(allocator, "Delete this seed: its folder, with the saves stored in it, goes to the %s (you can get it back from there). Close the game first.", RECYCLE_BIN_NAME);
+	=> string::format(allocator, "Remove this seed: its folder and every save of it (also its slots in the game) go to the %s, where you can get them back; Longshot's mod list forgets it. Other seeds' saves aren't touched. Close the game first.", RECYCLE_BIN_NAME);
 
 // ------------------------------------------------------------------------------------------------------- view
 

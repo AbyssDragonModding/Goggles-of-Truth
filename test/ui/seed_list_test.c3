@@ -1,5 +1,5 @@
 // Tests for goggles::ui::seed_list (src/ui/seed_list.c3): the seed list's model and update (rows loaded, each row's
-// Play, Rebuild and Delete, the Delete question and its answer, a deleted seed leaving the list) and the texts it
+// Play, Rebuild and Remove, the Remove question and its answer, a deleted seed leaving the list) and the texts it
 // shows. The rows' widgets need a Raven window and aren't made here (the UI script's `click seed_row_delete seed_row N`
 // does).
 module goggles::tests::ui::seed_list;
@@ -85,13 +85,15 @@ fn void answering_no_deletes_nothing() @test
 	assert(fresh.update({ .kind = DELETE_ANSWERED, .confirmed = true }).kind == NOTHING);
 }
 
-fn void a_seed_whose_saves_are_in_the_game_is_not_deleted() @test
+fn void a_seed_whose_saves_are_in_the_game_is_removed_after_yes_too() @test
 {
 	SeedList list = loaded_list();
 	defer list.free();
-	SeedListCommand refused = list.update({ .kind = DELETE_PRESSED, .row = 0 });
-	assert(refused.kind == EXPLAIN_DELETE_REFUSED && refused.seed_name == "GoT_111");
-	assert(list.update({ .kind = DELETE_ANSWERED, .confirmed = true }).kind == NOTHING);
+	// its saves go with it (saves::remove_seed copies them into its folder first)
+	SeedListCommand ask = list.update({ .kind = DELETE_PRESSED, .row = 0 });
+	assert(ask.kind == ASK_TO_DELETE && ask.seed_name == "GoT_111");
+	SeedListCommand remove = list.update({ .kind = DELETE_ANSWERED, .confirmed = true });
+	assert(remove.kind == DELETE_SEED && remove.folder == "mods/GoT_111");
 }
 
 fn void a_yes_counts_only_for_a_seed_still_in_the_list() @test
@@ -122,14 +124,14 @@ fn void rows_say_whether_the_seed_is_on_and_has_the_saves() @test
 	assert(seed_list::row_state_text(false, false) == "");
 }
 
-fn void the_delete_question_names_the_seed_and_says_it_can_be_restored() @test => @pool()
+fn void the_remove_question_names_the_seed_and_says_it_can_be_restored() @test => @pool()
 {
-	String question = seed_list::delete_question_text(tmem, "GoT_222", false);
-	assert(question.starts_with(string::tformat("Move GoT_222 to the %s?", seed_list::RECYCLE_BIN_NAME)));
-	assert(question.contains("saves stored in it") && question.contains("get it back"));
-	assert(!question.contains("switched on"));
-	assert(seed_list::delete_question_text(tmem, "GoT_111", true).contains("It is switched on"));
-	String refused = seed_list::delete_refused_text(tmem, "GoT_111");
-	assert(refused.starts_with("GoT_111's saves are in the game right now") && refused.contains("Play another seed first"));
-	assert(seed_list::deleted_log_text(tmem, "GoT_222").starts_with("Moved GoT_222 to the "));
+	String question = seed_list::delete_question_text(tmem, "GoT_222", false, false);
+	assert(question.starts_with("Remove GoT_222?"));
+	assert(question.contains(seed_list::RECYCLE_BIN_NAME) && question.contains("every save of this seed") && question.contains("get it back"));
+	assert(question.contains("Other seeds and their saves aren't touched"));
+	assert(!question.contains("switched on") && !question.contains("in the game now"));
+	String playing = seed_list::delete_question_text(tmem, "GoT_111", true, true);
+	assert(playing.contains("It is switched on") && playing.contains("Its save slots are in the game now"));
+	assert(seed_list::deleted_log_text(tmem, "GoT_222").starts_with("Removed GoT_222: "));
 }

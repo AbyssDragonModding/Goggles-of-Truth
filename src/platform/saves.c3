@@ -22,6 +22,8 @@
 //   2. the game's slots are replaced by the new seed's stored ones, or emptied for a seed that has none (account.sav
 //      is then kept), and the marker names the new seed.
 // Nothing is deleted before it has been copied somewhere. option.sav is never touched. The game must be closed.
+// Removing a seed (remove_seed, the seed list's Remove button) copies its slots in the game into its folder before the
+// folder goes to the Recycle Bin, then empties those slots.
 //
 // Like Longshot stable's save-work folder, Nightly's saves/save-work and Triforce's user/save-tx are the game's own
 // working copies while it runs; only the save folders above are switched (the game must be closed anyway).
@@ -994,4 +996,122 @@ fn void? play(Allocator allocator, ProgramEnvironment* environment, SaveTarget t
 	}
 	switch_on(allocator, target, name, messages)!;
 	switch_saves(allocator, environment, target, name, messages)!;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Removing a seed (written in C3, 0.9.0: the seed list's Remove button)
+// ---------------------------------------------------------------------------------------------------------------------
+
+<*
+ Where removing a seed puts the save slots that were in the game for it: inside the seed's own folder, next to its
+ stored saves (<seed folder>/saves), so they go wherever the folder goes (the Recycle Bin) and can be restored with it.
+*>
+const String SAVES_IN_GAME_WHEN_REMOVED_FOLDER = "saves_in_game_when_removed";
+
+<* How a removed seed's folder leaves the disk: the window moves it to the Recycle Bin; the tests delete it. *>
+alias SeedFolderDiscarder = fn void?(String folder);
+
+<*
+ Do the game's saves in a folder whose marker says `marker_seed` belong to seed `seed_name` (in folder `seed_folder`)?
+ They do when the marker names it, or names the same seed under its other prefix (GoT_ / GogglesOfTruth_) while no
+ other folder of that seed is left to own them.
+*>
+fn bool saves_belong_to_removed_seed(Allocator allocator, SaveTarget target, String marker_seed, String seed_name,
+	String seed_folder) @local
+{
+	if (marker_seed == seed_name) return true;
+	if (!is_same_seed(marker_seed, seed_name)) return false;
+	foreach (other : seeds(allocator, target))
+	{
+		if (is_same_seed(other.name, seed_name) && !fs::same_path(other.folder, seed_folder)) return false;
+	}
+	return true;
+}
+
+<*
+ Removes seed `seed_name` (its folder `seed_folder`) and everything it changed in the game, never touching another
+ seed's saves or folders:
+   1. the game's save slots that are this seed's (their marker names it) are copied into the seed's folder
+      (SAVES_IN_GAME_WHEN_REMOVED_FOLDER/<account>), so they leave with it;
+   2. the seed's folder, with its stored saves, goes (`discard_folder`: the Recycle Bin);
+   3. those save slots and their marker leave the game's save folders: the game starts with empty slots, as before
+      any seed (option.sav, the game's own options, and account.sav stay, as when switching seeds);
+   4. Longshot Nightly: the seed leaves the profile's mod list (profile.json), unless another folder of the same name
+      is still there; emulators: the GogglesOfTruth_off folder goes once no switched-off seed is left in it.
+ Nothing is changed before the game is known to be closed and the folder known to be one of the target's seeds. Faults:
+ SAVE_FAILED (game running, folder not found, a save that couldn't be copied: nothing is removed), or
+ `discard_folder`'s own fault (the folder is still there, and so are the game's slots). The lines say what happened.
+*>
+fn void? remove_seed(Allocator allocator, SaveTarget target, String seed_name, String seed_folder,
+	SeedFolderDiscarder discard_folder, SaveMessages* messages)
+{
+	if (try running = game_running(allocator, target))
+	{
+		if (running.len > 0) return messages.fail("%s is running; close it first, then remove the seed", running)~;
+	}
+	bool listed = false;
+	foreach (seed : seeds(allocator, target))
+	{
+		if (seed.name == seed_name && fs::same_path(seed.folder, seed_folder)) listed = true;
+	}
+	if (!listed) return messages.fail("%s's folder wasn't found in %s", seed_name, target.mods)~;
+
+	// 1. the save slots in the game that are this seed's go into its folder first
+	List{String} save_dirs_to_empty;
+	save_dirs_to_empty.init(allocator, 2);
+	foreach (save_dir : target.save_dirs)
+	{
+		String? marker_seed = owner(allocator, save_dir);
+		if (catch marker_seed) continue;
+		if (!saves_belong_to_removed_seed(allocator, target, marker_seed, seed_name, seed_folder)) continue;
+		// every file that belongs to a seed is copied (account.sav too, so the copy is whole); only the slots leave
+		String[] items = seed_files(allocator, save_dir);
+		if (has_progress(allocator, save_dir))
+		{
+			String kept_at = fs::join(allocator, seed_folder, SAVES_IN_GAME_WHEN_REMOVED_FOLDER, fs::basename(save_dir));
+			copy_items(allocator, save_dir, kept_at, items, messages)!;
+		}
+		save_dirs_to_empty.push(save_dir);
+	}
+
+	// 2. the folder, with every save copied into it
+	if (catch failure = discard_folder(seed_folder))
+	{
+		// the discarder's own fault goes back (the window explains a Recycle Bin's), the reason in the messages
+		messages.failure = string::format(messages.allocator, "couldn't remove %s (close the game and any window showing that folder)", seed_folder);
+		return failure~;
+	}
+	messages.add("%s's folder and the saves kept in it are removed", seed_name);
+
+	// 3. the game's slots that were this seed's
+	foreach (save_dir : save_dirs_to_empty)
+	{
+		foreach (name : seed_files(allocator, save_dir)) if (is_slot_name(name)) remove_any(fs::join(allocator, save_dir, name));
+		remove_any(fs::join(allocator, save_dir, MARKER));
+		messages.add("%s: %s's save slots left the game (it starts with empty slots)", fs::basename(save_dir), seed_name);
+	}
+
+	// 4. what the game keeps about its mods
+	bool same_name_left = false;
+	foreach (seed : seeds(allocator, target)) if (seed.name == seed_name) same_name_left = true;
+	if (target.kind == LONGSHOT_NIGHTLY && !same_name_left)
+	{
+		if (try profile_folder = modsfolders::longshot_nightly_profile_of(allocator, target.mods))
+		{
+			bool? taken_out = longshot::remove_mod_from_profile(profile_folder, seed_name, longshot::mod_id_of(allocator, seed_name));
+			if (catch taken_out)
+			{
+				messages.add("Longshot's mod list (profile.json) couldn't be changed: remove %s in Longshot's Mods tab", seed_name);
+			}
+			else if (taken_out)
+			{
+				messages.add("%s left Longshot's mod list", seed_name);
+			}
+		}
+	}
+	if (target.kind == EMULATOR && target.off.len > 0 && fs::is_dir(target.off))
+	{
+		String[]? left_off = fs::list_dir(allocator, target.off);
+		if (try left_off && left_off.len == 0) (void)fs::delete_tree(target.off);
+	}
 }
