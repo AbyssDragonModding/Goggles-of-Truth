@@ -399,14 +399,6 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         ImGui::End();
         return;
     }
-    // Reachable only, at the top: the list (and each area's count) holds only the checks the tracker's items reach
-    bool reachable_only = goggles_overlay_reachable_only();
-    if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
-    if (ImGui::IsItemHovered()) {
-        ImGui::SetTooltip("Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
-                          "(checks you marked done stay; each area counts only the checks shown). Dungeon checks\n"
-                          "show only once you can finish the whole dungeon. Needs a game scan in the randomizer.");
-    }
     // the seed and how far it is: "GogglesOfTruth_ABC123   12 / 544 checks done"
     const char* seed_name = goggles_overlay_seed_name();
     size_t check_count = goggles_overlay_check_count();
@@ -415,6 +407,16 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
     ImGui::SameLine();
     ImGui::TextColored(done_count == check_count ? done_color : ImGui::GetStyleColorVec4(ImGuiCol_Text), "  %zu / %zu checks done", done_count, check_count);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("This seed has %zu checks; %zu are left.", check_count, check_count - done_count);
+    ImGui::SameLine();
+    // Reachable only, on the seed line right of the count: the list (and each area's count) holds only the checks
+    // the tracker's items reach
+    bool reachable_only = goggles_overlay_reachable_only();
+    if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
+                          "(checks you marked done stay; each area counts only the checks shown). Dungeon checks\n"
+                          "show only once you can finish the whole dungeon. Needs a game scan in the randomizer.");
+    }
 
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Collapse All  Expand All  ").x - ImGui::GetStyle().ItemSpacing.x * 4);
     ImGui::InputTextWithHint("##area_filter", "Filter areas (part of a name, such as Kokiri or Temple)", area_filter, sizeof(area_filter));
