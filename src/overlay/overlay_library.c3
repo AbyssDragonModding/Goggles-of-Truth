@@ -526,10 +526,11 @@ fn void goggles_overlay_archipelago_client(ArchipelagoClientView* out) @export("
 	};
 }
 
-fn void goggles_overlay_archipelago_connect(char* password_bytes, usz length) @export("goggles_overlay_archipelago_connect")
+fn void goggles_overlay_archipelago_connect(char* server_bytes, usz server_length, char* password_bytes, usz length)
+	@export("goggles_overlay_archipelago_connect")
 {
 	allow_scratch_memory_on_this_thread();
-	archipelago_client.want_connect((String)password_bytes[:length]);
+	archipelago_client.want_connect((String)server_bytes[:server_length], (String)password_bytes[:length]);
 }
 
 fn void goggles_overlay_archipelago_disconnect() @export("goggles_overlay_archipelago_disconnect")

@@ -158,8 +158,9 @@ typedef struct {
 } GogglesOverlayArchipelago;
 
 void goggles_overlay_archipelago_client(GogglesOverlayArchipelago* out);
-// Connect pressed, with the password typed (may be empty); the overlay forgets it once handed to the library.
-void goggles_overlay_archipelago_connect(const char* password, size_t length);
+// Connect pressed, with the server address typed (empty: the remembered one; saved in last_room.toml when changed)
+// and the password typed (may be empty; the overlay forgets it once handed to the library).
+void goggles_overlay_archipelago_connect(const char* server, size_t server_length, const char* password, size_t length);
 void goggles_overlay_archipelago_disconnect(void);
 
 size_t goggles_overlay_area_count(void);

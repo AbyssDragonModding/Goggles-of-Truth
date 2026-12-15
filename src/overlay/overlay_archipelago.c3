@@ -1,8 +1,11 @@
 // The in-game overlay as an Archipelago client: the player joins the room from inside the game, without keeping the
 // randomizer window open. It does what the window's Archipelago tab does while joined (ui/archipelago_tab.c3, steps 6
 // and 7 of docs/ARCHIPELAGO.md), with what the overlay has:
-//   - the room and slot: the last room the window joined (`archipelago/last_room.toml` in the randomizer's folder).
-//     The password is never stored anywhere: the player types it into the overlay's Settings window (F9) each time.
+//   - the room and slot: the last room joined (`archipelago/last_room.toml` in the randomizer's folder), written by
+//     the window and by the overlay. The server address can be changed in the overlay (a room on archipelago.gg gets
+//     a new port when it is opened again): Connect saves it there, for the window too. The slot name stays the
+//     window's: the seed is made for that slot. The password is never stored anywhere: the player types it into the
+//     overlay's Settings window (F9) each time.
 //   - the slot's locations: `archipelago_locations.tsv` in the seed's folder (core/seedchecklist_archipelago), which
 //     the window writes when it makes the slot's seed. The overlay has no scan of the game to work them out.
 //   - checks: the seed's saves, read as the window reads them (archipelago/save_checks), sent to the room.
@@ -100,6 +103,33 @@ fn RememberedRoom remembered_room_from(Allocator allocator, String text)
 	return room;
 }
 
+<* last_room.toml's text for `room`, in `allocator`: the format the window writes (ui/archipelago_tab.c3
+   remembered_room_text), so either can read what the other saved. Never the password. *>
+fn String remembered_room_text(Allocator allocator, RememberedRoom room) => @pool()
+{
+	DString out;
+	out.tinit();
+	out.append("# The last Archipelago room joined, from the window's Archipelago tab or the overlay (its password is never kept).\n");
+	out.append("server = ");
+	append_toml_text(&out, room.server.trim());
+	out.append("\nslot_name = ");
+	append_toml_text(&out, room.slot_name.trim());
+	out.append("\n");
+	return out.copy_str(allocator);
+}
+
+<* `text` as a TOML basic string (quotes and backslashes escaped, control characters left out). *>
+fn void append_toml_text(DString* out, String text) @local
+{
+	out.append_char('"');
+	foreach (c : text)
+	{
+		if (c == '"' || c == '\\') out.append_char('\\');
+		if (c >= 0x20) out.append_char(c);
+	}
+	out.append_char('"');
+}
+
 <* The server address to join for the remembered `server` (empty: the library's default), in `allocator`. *>
 fn String server_address_of(Allocator allocator, String server)
 {
@@ -146,6 +176,8 @@ struct OverlayArchipelagoClient
 	DString status_text;
 	DString server;
 	DString slot_name;
+	<* Connect was pressed: the server address typed (empty: the remembered one) *>
+	DString server_typed;
 	<* Connect was pressed: the password typed, kept only until it is handed to the library *>
 	bool connect_wanted;
 	DString password;
@@ -191,6 +223,7 @@ fn void OverlayArchipelagoClient.init(&self, Allocator allocator, String overlay
 	self.status_text.init(allocator);
 	self.server.init(allocator);
 	self.slot_name.init(allocator);
+	self.server_typed.init(allocator);
 	self.password.init(allocator);
 	self.received_item_ids.init(allocator);
 	self.checked_locations.init(allocator);
@@ -210,6 +243,7 @@ fn void OverlayArchipelagoClient.free(&self)
 	self.status_text.free();
 	self.server.free();
 	self.slot_name.free();
+	self.server_typed.free();
 	self.forget_password();
 	self.password.free();
 	self.received_item_ids.free();
@@ -229,10 +263,13 @@ fn void OverlayArchipelagoClient.forget_password(&self)
 	self.password.clear();
 }
 
-<* Connect was pressed with `password` (the view's lock is held). *>
-fn void OverlayArchipelagoClient.want_connect(&self, String password)
+<* Connect was pressed with the server address `server` (empty: the remembered one) and `password` (the view's lock
+   is held). *>
+fn void OverlayArchipelagoClient.want_connect(&self, String server, String password)
 {
 	if (!can_connect(self.state)) return;
+	self.server_typed.clear();
+	self.server_typed.append(server.trim());
 	self.forget_password();
 	self.password.append(password);
 	self.connect_wanted = true;
@@ -376,6 +413,7 @@ fn void OverlayArchipelagoClient.take_requests(&self, OverlayModel* model)
 	bool disconnect;
 	String password;
 	String server;
+	String server_typed;
 	String slot_name;
 	String app_folder;
 	{
@@ -388,12 +426,19 @@ fn void OverlayArchipelagoClient.take_requests(&self, OverlayModel* model)
 		password = self.password.copy_str(tmem);
 		self.forget_password();
 		server = self.server.copy_str(tmem);
+		server_typed = self.server_typed.copy_str(tmem);
+		self.server_typed.clear();
 		slot_name = self.slot_name.copy_str(tmem);
 		app_folder = model.app_folder.copy(tmem);
 	}
 	defer foreach (&c : password) *c = 0;
 	if (disconnect && self.joined) self.leave_room(model, "Left the room.");
 	if (!connect || !self.has_slot_file || slot_name.len == 0) return;
+	if (server_typed.len > 0 && server_address_of(tmem, server_typed) != server)
+	{
+		server = server_address_of(tmem, server_typed);
+		self.remember_server(model, app_folder, server_typed, slot_name);
+	}
 	long now = archipelago_slot_lock::now_ms(wall_clock::now_nanoseconds());
 	if (try found = archipelago_slot_lock::read_claim(tmem, app_folder))
 	{
@@ -418,6 +463,27 @@ fn void OverlayArchipelagoClient.take_requests(&self, OverlayModel* model)
 	self.add_log_line(string::tformat("Joining %s as %s from the overlay...", server, slot_name));
 	archipelago::connect(server, slot_name, password, SLOT_DATA_KEYS);
 	self.joined = true;
+}
+
+<* Saves `server_typed` as the room's server in last_room.toml (the slot name kept), and shows its address now. *>
+fn void OverlayArchipelagoClient.remember_server(&self, OverlayModel* model, String app_folder, String server_typed,
+	String slot_name)
+{
+	{
+		model.mutex.lock();
+		defer model.mutex.unlock();
+		self.server.clear();
+		self.server.append(server_address_of(tmem, server_typed));
+	}
+	if (app_folder.len == 0) return;
+	String folder = fs::join(tmem, app_folder, archipelago_slot_lock::ARCHIPELAGO_FOLDER_NAME);
+	String text = remembered_room_text(tmem, { .server = server_typed, .slot_name = slot_name });
+	bool saved = @ok(fs::make_path(folder)) && @ok(fs::write_all(fs::join(tmem, folder, REMEMBERED_ROOM_FILE), text));
+	if (!saved)
+	{
+		// joining still works: only the next start (and the window) keep the old address
+		self.add_log_line("The new server address couldn't be saved in the randomizer's folder.", ERROR);
+	}
 }
 
 <* Leaves the room and gives up the claim on the slot; `line` (if any) goes into the log. *>

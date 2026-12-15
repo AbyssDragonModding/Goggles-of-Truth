@@ -12,7 +12,8 @@
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are; for an
 //                       Archipelago seed, the overlay's own connection to the room (overlay_archipelago.c3): its
-//                       state, a password box and Connect / Disconnect (with the bar, behind the F9 key)
+//                       state, the server address (editable), a password box and Connect / Disconnect (with the
+//                       bar, behind the F9 key)
 //   "Archipelago"       an Archipelago seed's server log (written by whichever is joined to the room: the randomizer
 //                       window or the overlay itself): chat, items found and sent, players joining and leaving,
 //                       errors, each kind in its colour; its switches hide kinds of lines
@@ -704,10 +705,14 @@ bool archipelagoShowsKind(int kind) {
 
 // The password typed into the Settings window: only until Connect hands it over (then wiped), never stored.
 char archipelago_password[128] = {};
+// The server address box: filled with the remembered room's address, and again whenever that changes (the window
+// joined somewhere else); what the player types stays until then. Connect saves a changed one (last_room.toml).
+char archipelago_server[256] = {};
+std::string archipelago_server_filled_from;
 
 // The Settings window's Archipelago section (the F9 key shows it, with the bar): the overlay's own connection to the
-// room (the randomizer window's last room and slot, a password typed here), so the player can join without keeping
-// the randomizer window open. Only for a slot seed; the room's log stays in the Archipelago window.
+// room (the last room's address, which can be changed here, its slot, a password typed here), so the player can join
+// without keeping the randomizer window open. Only for a slot seed; the room's log stays in the Archipelago window.
 void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
     std::string room = stringOf(client.server);
     std::string slot = stringOf(client.slot_name);
@@ -717,17 +722,28 @@ void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
     ImGui::TextUnformatted(client.status_text.bytes, client.status_text.bytes + client.status_text.length);
     ImGui::PopTextWrapPos();
     if (client.state == GOGGLES_AP_NO_ROOM) return;
+    if (room != archipelago_server_filled_from) {
+        snprintf(archipelago_server, sizeof(archipelago_server), "%s", room.c_str());
+        archipelago_server_filled_from = room;
+    }
     if (client.can_connect) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        ImGui::InputTextWithHint("Server", "archipelago.gg:38281", archipelago_server, sizeof(archipelago_server));
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("The room's address and port. A room on archipelago.gg gets a new port when it is opened\n"
+                              "again: type the new one here. Connect saves it for next time (the window uses it too).");
+        }
+        ImGui::TextColored(muted_color, "Slot: %s", slot.c_str());
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
         bool pressed_enter = ImGui::InputTextWithHint("##archipelago_password", "room password (if any)", archipelago_password,
             sizeof(archipelago_password), ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("The room's password. It is never saved: type it each time you join.");
         ImGui::SameLine();
         if (ImGui::Button("Connect") || pressed_enter) {
-            goggles_overlay_archipelago_connect(archipelago_password, strlen(archipelago_password));
+            goggles_overlay_archipelago_connect(archipelago_server, strlen(archipelago_server), archipelago_password, strlen(archipelago_password));
             memset(archipelago_password, 0, sizeof(archipelago_password));
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Join %s as %s from the game (the room the randomizer window joined last).", room.c_str(), slot.c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Join the room at the address above as %s from the game.", slot.c_str());
     }
     if (client.can_disconnect) {
         if (ImGui::Button("Disconnect")) goggles_overlay_archipelago_disconnect();

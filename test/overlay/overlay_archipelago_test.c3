@@ -15,6 +15,15 @@ fn void the_room_the_window_remembered_is_read() @test => @pool()
 	assert(broken.server.len == 0 && broken.slot_name.len == 0);
 }
 
+fn void a_room_saved_by_the_overlay_reads_back_the_same() @test => @pool()
+{
+	RememberedRoom saved = { .server = " archipelago.gg:51234 ", .slot_name = "Li\"nk\\" };
+	String text = overlay_archipelago::remembered_room_text(tmem, saved);
+	RememberedRoom read_back = overlay_archipelago::remembered_room_from(tmem, text);
+	assert(read_back.server == "archipelago.gg:51234");
+	assert(read_back.slot_name == "Li\"nk\\");
+}
+
 fn void a_server_without_a_port_gets_archipelagos_and_none_is_the_default() @test => @pool()
 {
 	assert(overlay_archipelago::server_address_of(tmem, " archipelago.gg ") == "archipelago.gg:38281");

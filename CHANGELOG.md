@@ -31,7 +31,8 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **Archipelago: join the room from inside the game.** The in-game overlay's Settings window (open the bar with F9) has a Connect button:
   it joins the room and slot you last joined in the randomizer window, sends the room the checks you find and hands
   you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
-  if it has one; it is never saved. The window and the overlay can't both be joined as the same slot: disconnect one
+  if it has one; it is never saved. If the room's address changed (a room on archipelago.gg
+  gets a new port when it is opened again), type the new one there too: it is kept for next time. The window and the overlay can't both be joined as the same slot: disconnect one
   before connecting the other. To get this, install the overlay again (Install to game)
   and join the room once in the window, which gets your seed ready for it. You will have to build your seed with a connection first in the apps gui once before this to place your seed in the game.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
