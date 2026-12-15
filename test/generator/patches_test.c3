@@ -289,7 +289,10 @@ time = 21
 items = ["Hookshot", "Fairy Bow"]
 `;
 
-// the Zig harness's digests of the same seeds (computed from its output folder and log)
-const String ZIG_DIGEST_1074 = "262ffe38d11c36639734078a793ab01746e1670c2dadf618092b6ebecbb11fe9"; // 212 files
-const String ZIG_DIGEST_POTS_COLORS = "83f08c5f86152e5219c8d5b6565f7fdad1c2d71be0dd6a159dd132a6730b91be"; // 261 files
-const String ZIG_DIGEST_TEST_START = "7eeea376bd148278db093bb92ae4830e68bafea4a40429a576f1fa303919d331"; // 180 files
+// the Zig harness's digests of the same seeds (computed from its output folder and log), re-pinned for the 0.9.0
+// Song from Windmill fix (qol::windmill_teaches_until_its_song_is_given), which every seed gets. Zig's digests were
+// 262ffe38... (1074), 83f08c5f... (Potsanity with colors) and 7eeea376... (test start); with the fix the only
+// differences were the windmill man's flow (one file more), its entry in the resource size table and one log line.
+const String ZIG_DIGEST_1074 = "81602b88ec0f990866e178f48946b82d1571aa0b0451044664d4080e07ef5729"; // 213 files
+const String ZIG_DIGEST_POTS_COLORS = "23aa7934c4a28d65829c3b3d2cec570e7da5c1c65722fa8bab154f9847d69792"; // 262 files
+const String ZIG_DIGEST_TEST_START = "3e9f6087a9f732400d18a430e5be8a6a340d6aba152691bf786cb68b4ea30be3"; // 181 files

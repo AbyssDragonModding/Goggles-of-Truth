@@ -1727,3 +1727,50 @@ fn char[]? rolling_goron_quest_guards(Allocator allocator, char[] data, Progress
 	}
 	return flows::write_back(allocator, &document, "SageOfFire", progress);
 }
+
+// --- Song from Windmill: the windmill man teaches until his own song scene has played ------------------------------
+// Bug report (0.9.0, two seeds): the adult windmill man in Kakariko never gave his check. In both seeds Link already
+// had the Song of Storms from another song spot (Malon, Impa) before he went in as an adult.
+//
+// His flow (Npc_Hylia_009_Adult) asks "does Link own the Song of Storms?" (IsGet.Item_Melody_StormSong) before he
+// plays the song for Link (the ocarina entries PlayStormSong_Adult / _Back_Adult), and in the talk and nearby lines.
+// In the base game only he gives that song, so owning it means he has taught it; in a seed the song can come from
+// anywhere, and owning it shut his check (he just chats).
+//
+// Every seed: those checks read "has his song scene (Dm_MelodyGet_Storm, the check) played?" instead, the flag the
+// Checklist tab already reads for this check. Before the check both flags are false and after it both are true in the
+// base game, so nothing changes there. The windmill's own stage logic (playing the song inside to speed it up) still
+// asks whether Link owns the song. Placements don't change.
+const String WINDMILL_MAN_FLOW_NAME = "Npc_Hylia_009_Adult";
+const String WINDMILL_MAN_FLOW = "Event/EventFlow/Npc_Hylia_009_Adult.bfevfl.zs";
+const String STORMS_OWNED_FLAG = "IsGet.Item_Melody_StormSong";
+<* set by the game when the windmill's song scene (the check, its give node is the shuffled item) has played *>
+const String WINDMILL_SONG_GIVEN_FLAG = "HavePlayedEvent.Dm_MelodyGet_Storm";
+
+<*
+ `data` (the windmill man's flow) with each check of the Song of Storms' owned flag reading WINDMILL_SONG_GIVEN_FLAG
+ instead (see above); the new flow's bytes are allocated with `allocator`. NOT_AS_EXPECTED (with a Progress failure
+ message) when the flow has no such check.
+
+ @return? patchset::NOT_AS_EXPECTED
+*>
+fn char[]? windmill_teaches_until_its_song_is_given(Allocator allocator, char[] data, Progress* progress)
+{
+	evfl::Document document = flows::read_flow(allocator, data, WINDMILL_MAN_FLOW_NAME, progress)!;
+	evfl::Flowchart* flowchart = document.flowchart;
+	if (flowchart == null) return progress.fail(patchset::NOT_AS_EXPECTED, "%s has no flowchart", WINDMILL_MAN_FLOW_NAME)~;
+	usz checks_changed = 0;
+	foreach (&event : flowchart.events)
+	{
+		if (!flowchart.is_query(event, "GameDataActor", "EventQueryIsGameDataBool")) continue;
+		evfl::Container* params = event.switch_event.params;
+		if (params == null || !params.is_string("GameDataName", STORMS_OWNED_FLAG)) continue;
+		params.put(allocator, "GameDataName", evfl::string_param(WINDMILL_SONG_GIVEN_FLAG));
+		checks_changed++;
+	}
+	if (checks_changed == 0)
+	{
+		return progress.fail(patchset::NOT_AS_EXPECTED, "%s: no check of %s found", WINDMILL_MAN_FLOW_NAME, STORMS_OWNED_FLAG)~;
+	}
+	return flows::write_back(allocator, &document, WINDMILL_MAN_FLOW_NAME, progress);
+}

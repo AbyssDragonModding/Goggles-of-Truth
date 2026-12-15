@@ -103,10 +103,12 @@ fn void a_zeroed_request_uses_the_games_own_cosmetics() @test
 const String SETTINGS_1070 = "eNodjUEKwjAQRa8SZt0TuKwgXegJRMIkGZKhaUY6CQri3Tu6-nwe__0P0DvWkSj5KhE7S1M43eG6uHPhmtyFtXDLMMEN95W6m2ULsQzLVzXw727GDI8Jsqjy02uXRqaBJn5DXW1sju4Ta985jN-L0YAVW6QE3wN5fC-M";
 <* Baseline seed 1073: the Hardcore options (code patch, Death Erases the Save marker). *>
 const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe23GoeIBUnQUKPkJ8jEnl23nigdOf9Q9QeKjuA0EHTPWamE-QAaOoqzZy5_CIT-i4UeuxBq60qW73JOM-5WUd77hK98fWNFIHg";
-<* The Zig reference's output digests (seed-baseline/zig/manifest.json). *>
-const String ZIG_DIGEST_1001 = "ac80f32fe328c8bc7b85aba68cb123aa21e8cbf8d54e98d39945ff8b6b79fca0";
-const String ZIG_DIGEST_1070 = "902d5f63e0d716fc09896378758e55ebe188388fd0f59372a33da3e456cd7a4d";
-const String ZIG_DIGEST_1073 = "6b6b8210d3e78e3c3986b3652c7b8a3566f9ae2fb6bff2aa7df4f777eca304d1";
+<* The Zig reference's output digests (seed-baseline/zig/manifest.json), re-pinned for the 0.9.0 Song from Windmill fix
+   (qol::windmill_teaches_until_its_song_is_given), which every seed gets: one flow more, its size table entry and a
+   log line. Zig's were ac80f32f... (1001), 902d5f63... (1070) and 6b6b8210... (1073). *>
+const String ZIG_DIGEST_1001 = "ed485ffe370038c46b4d120e03f33babc4cb0a6dda847d27bb93174ad58c266c";
+const String ZIG_DIGEST_1070 = "5a30883910943476ac53124e49054050ec1d91bbe50158ac1f47c88841d87112";
+const String ZIG_DIGEST_1073 = "574b5d7b1b2c78991cf11ef070c98477f82fc5d3aea2d2b0c67d46d24ed36471";
 
 fn void keep_progress_line(void* context, String line) @local
 {
@@ -252,18 +254,21 @@ fn void baseline_seeds_come_out_as_the_zig_references() @test
 		log.init(tmem);
 
 		// default settings, with the file cache
-		assert(make_baseline_seed(&environment, baseline_request(GAME_NUP, out_dir, "1001", "1001", ""), &log) == ZIG_DIGEST_1001);
+		String digest_1001 = make_baseline_seed(&environment, baseline_request(GAME_NUP, out_dir, "1001", "1001", ""), &log);
+		assert(digest_1001 == ZIG_DIGEST_1001, "seed 1001: %s", digest_1001);
 		assert(log.str_view().contains("File cache: 0 of "), "%s", log);
 
 		// hints (the spoiler's Hints section, the placement file's hint records), without the file cache
 		Request hints_request = baseline_request(GAME_NUP, out_dir, "1070", "1070", SETTINGS_1070);
 		hints_request.no_file_cache = true;
-		assert(make_baseline_seed(&environment, hints_request, &log) == ZIG_DIGEST_1070);
+		String digest_1070 = make_baseline_seed(&environment, hints_request, &log);
+		assert(digest_1070 == ZIG_DIGEST_1070, "seed 1070: %s", digest_1070);
 
 		// Hardcore: the game code patch and the Death Erases the Save marker
 		Request hardcore_request = baseline_request(GAME_NUP, out_dir, "1073", "1073", SETTINGS_1073);
 		log.clear();
-		assert(make_baseline_seed(&environment, hardcore_request, &log) == ZIG_DIGEST_1073);
+		String digest_1073 = make_baseline_seed(&environment, hardcore_request, &log);
+		assert(digest_1073 == ZIG_DIGEST_1073, "seed 1073: %s", digest_1073);
 		assert(fs::is_file(fs::join(tmem, out_dir, "seed_1073", hardcoresaves::SEED_MARKER)));
 		assert(log.str_view().contains("Game code patch: "), "%s", log);
 

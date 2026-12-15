@@ -867,6 +867,25 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	}
 	progress.log("Great Fairies: every fountain opens without Din's Fire");
 
+	// every seed: the windmill man teaches until his own song scene has played, not until Link owns the Song of
+	// Storms (qol says why)
+	{
+		Latest windmill_flow = patches.read(qol::WINDMILL_MAN_FLOW)!;
+		char[]? new_flow = qol::windmill_teaches_until_its_song_is_given(s, windmill_flow.data, progress);
+		if (catch failure = new_flow)
+		{
+			if (!is_not_as_expected(failure)) return failure~;
+			progress.log("warning: Song from Windmill: %s not changed (%s); owning the Song of Storms shuts the check",
+				fs::basename(qol::WINDMILL_MAN_FLOW), progress.failure_message());
+		}
+		else
+		{
+			patches.emit_zs(qol::WINDMILL_MAN_FLOW, windmill_flow, new_flow)!;
+			progress.log("Song from Windmill: the windmill man teaches until his song scene has played");
+		}
+		patches.end_step();
+	}
+
 	// every seed: the adult Rolling Goron can still be stopped and talked to after the Fire quest moved past him
 	// (qol says why); its computed flags are added with the save data (gamedata add_rolling_goron_flags)
 	if (gamedata::rolling_goron_fix_possible(game_world)!)
