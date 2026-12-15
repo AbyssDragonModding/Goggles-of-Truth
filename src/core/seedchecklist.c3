@@ -56,6 +56,8 @@ struct Check
 	<* index into `SeedChecklist.areas` *>
 	usz area_index;
 	bool done;
+	<* marked done by Track save (not by hand): unmarked again when the save goes back (rewind_to_game_save) *>
+	bool marked_by_save;
 	<* an Archipelago seed's check holding another player's item: that player's name and the item (`item_name` is the
 	   stand-in the seed holds); both "" for this player's own items (seedchecklist_archipelago.c3) *>
 	String owner_name;
@@ -757,6 +759,8 @@ fn void SeedChecklist.toggle_check(&self, usz check_index)
 {
 	Check* check = &self.checks[check_index];
 	check.done = !check.done;
+	// a check unmarked (by hand or by a rewind) is no longer the save's; Track save sets it again when it marks one
+	check.marked_by_save = false;
 	AreaGroup* area = &self.areas[check.area_index];
 	if (check.done)
 	{
@@ -807,13 +811,94 @@ fn void SeedChecklist.step_tracker_back(&self, usz entry_index)
 	if (*level > 0) (*level)--;
 }
 
+<* What following one save did to the checklist (SeedChecklist.follow_game_save). *>
+struct SaveFollowed
+{
+	<* the save went back to an earlier point of the run (a Hardcore death put it back, a new game was started) *>
+	bool went_back;
+	<* checks Track save had marked that the save no longer shows: unmarked again *>
+	usz unmarked;
+	<* checks newly marked done *>
+	usz newly_done;
+}
+
+<* True when `save` shows check `check` done (as apply_game_save decides it). *>
+fn bool SeedChecklist.save_shows(&self, GameSave* save, Check check, CheckObjectKeys* check_object_keys) @local
+{
+	ulong[] object_keys;
+	if (check_object_keys)
+	{
+		if (try known = check_object_keys.get(check.location_name)) object_keys = known;
+	}
+	return save_shows_check_done(save, check.location_name, object_keys) || self.save_owns_pot_item_there_is_one_of(save, check);
+}
+
+<*
+ Track save with one save whose contents changed (gamesave WrittenSave.contents_changed): first steps back when the
+ save went back to an earlier point of the run (rewind_to_game_save), then marks what it shows (apply_game_save).
+*>
+fn SaveFollowed SeedChecklist.follow_game_save(&self, GameSave* save, CheckObjectKeys* check_object_keys)
+{
+	SaveFollowed followed;
+	if (self.save_went_back(save, check_object_keys))
+	{
+		followed.went_back = true;
+		followed.unmarked = self.rewind_to_game_save(save, check_object_keys);
+	}
+	followed.newly_done = self.apply_game_save(save, check_object_keys);
+	return followed;
+}
+
+<*
+ Did `save` go back to an earlier point of the run? Yes when it no longer shows a check Track save marked from an
+ earlier save, other than a pot: what the save keeps for a chest, a ground item, a Gold Skulltula or a gift never goes
+ away in a run, so the save is a Hardcore death's start snapshot or a new game. A pot's own key can (a pot that comes
+ back, gamedata change_pot_key_resets), so a pot alone never counts.
+*>
+fn bool SeedChecklist.save_went_back(&self, GameSave* save, CheckObjectKeys* check_object_keys) @local
+{
+	foreach (check : self.checks)
+	{
+		if (!check.marked_by_save || is_pot_location_name(check.location_name)) continue;
+		if (!self.save_shows(save, check, check_object_keys)) return true;
+	}
+	return false;
+}
+
+<*
+ The save went back (save_went_back): the checks Track save marked that `save` doesn't show are unmarked, and the
+ tracker starts over from what the save owns (apply_game_save, run next, raises it again, with the checks still
+ marked counted again where the save can't count them). What was marked by hand stays marked; the tracker's own
+ clicks are part of the tracker and start over with it. Returns how many checks were unmarked.
+*>
+fn usz SeedChecklist.rewind_to_game_save(&self, GameSave* save, CheckObjectKeys* check_object_keys)
+{
+	usz unmarked = 0;
+	foreach (usz check_index, check : self.checks)
+	{
+		if (!check.marked_by_save || self.save_shows(save, check, check_object_keys)) continue;
+		self.toggle_check(check_index);
+		unmarked++;
+	}
+	// an Archipelago seed's tracker also counts what the room sent (archipelago_received): left as it is, the room
+	// sends a new game its items again
+	if (self.is_archipelago_seed) return unmarked;
+	self.tracker_levels = {};
+	foreach (check : self.checks)
+	{
+		if (check.marked_by_save) self.step_tracker_for_check_marked_by_save(check.item_name);
+	}
+	return unmarked;
+}
+
 <*
  Track save: marks what the game's save says the player has done and owns. A check is marked done when the save shows
  it (`save_shows_check_done`: a ground item taken, a Gold Skulltula killed, a chest opened, an NPC's gift or a
  minigame's prize given); `check_object_keys` (check name -> the actor hashes of its placed object, from the scanned
  game; may be null) is needed for the ground items, Skulltulas and chests. A newly marked check steps up its item
  where the save can't count it (bottles) or can't overshoot (an item of one tier). Tracker entries go up to what the
- save's flags say. Nothing is ever unmarked or lowered: a check or item the save doesn't know (a shop item, some
+ save's flags say. Nothing is unmarked or lowered here (only follow_game_save's rewind does, for a save that went
+ back to an earlier point of the run): a check or item the save doesn't know (a shop item, some
  minigames) keeps what the player marked by hand. Returns how many checks were newly marked. Zig: applyGameSave.
 *>
 fn usz SeedChecklist.apply_game_save(&self, GameSave* save, CheckObjectKeys* check_object_keys)
@@ -829,6 +914,7 @@ fn usz SeedChecklist.apply_game_save(&self, GameSave* save, CheckObjectKeys* che
 		}
 		if (!save_shows_check_done(save, check.location_name, object_keys) && !self.save_owns_pot_item_there_is_one_of(save, check)) continue;
 		self.toggle_check(check_index);
+		self.checks[check_index].marked_by_save = true;
 		newly_done++;
 		self.step_tracker_for_check_marked_by_save(check.item_name);
 	}
@@ -946,6 +1032,21 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 	}
 	text.append("]\n\n[save]\n# Track save: follow the game's save (the toggle on the tab)\ntrack = ");
 	text.append(self.track_save ? "true" : "false");
+	// written only once Track save has marked something, so a file without it stays as it was
+	bool any_marked_by_save = false;
+	foreach (check : self.checks) any_marked_by_save = any_marked_by_save || check.marked_by_save;
+	if (any_marked_by_save)
+	{
+		text.append("\n# the checks Track save marked (unmarked again if the save goes back to an earlier point of the run)\nmarked = [\n");
+		foreach (check : self.checks)
+		{
+			if (!check.marked_by_save) continue;
+			text.append("    ");
+			append_quoted(&text, check.location_name);
+			text.append(",\n");
+		}
+		text.append("]");
+	}
 	text.append("\n\n[notes]\n# the Notes box, one string per line\nlines = [\n");
 	// Zig: splitScalar on '\n', stopping before an empty last piece (a note ending in a new line, or no note)
 	String notes = self.notes.str_view();
@@ -1039,6 +1140,20 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 		if (try track_value = save_table.get("track"))
 		{
 			if (track_value.kind == BOOL) self.track_save = track_value.boolean;
+		}
+		// after [checks]: only a check marked done can be the save's
+		if (try marked_value = save_table.get("marked"))
+		{
+			if (marked_value.kind == ARRAY)
+			{
+				HashSet{String} marked_names;
+				marked_names.init(scratch);
+				foreach (name_value : marked_value.array) if (name_value.kind == STRING) marked_names.add(name_value.string);
+				foreach (&check : self.checks)
+				{
+					check.marked_by_save = check.done && marked_names.contains(check.location_name);
+				}
+			}
 		}
 	}
 	if (try notes_table = document.table("notes"))

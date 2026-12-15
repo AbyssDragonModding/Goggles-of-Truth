@@ -23,7 +23,8 @@
 // Zig's ParseError is NOT_A_GAME_SAVE.
 module goggles::platform::gamesave;
 import std::collections::list, std::collections::map, std::collections::set;
-import goggles::core::fs, goggles::core::hash, goggles::core::bytes, goggles::platform::saves;
+import goggles::core::fs, goggles::core::hash, goggles::core::bytes, goggles::core::wyhash, goggles::platform::saves;
+import std::sort;
 
 const String PROGRESS_FILE_NAME = "progress.sav";
 const uint SAVE_MAGIC @local = 0x01020304;
@@ -220,13 +221,22 @@ struct WrittenSave
 {
 	String path;
 	GameSave save;
+	<* when it was written (its modification time, nanoseconds since 1970) *>
+	int128 written_nanoseconds;
+	<* its bytes differ from the last ones read for its slot ("slot_02", whatever folder holds it). False for a copy of
+	   what was already read: Longshot copies whole save folders (save-work into save, Per-Seed Saves), which writes
+	   every slot again, the ones not being played too. Track save goes by these only, so an old slot copied again
+	   can't bring an old run back after a new game or a Hardcore reset. *>
+	bool contents_changed;
+	<* a hash of its bytes (wyhash) *>
+	ulong contents_hash;
 }
 
 <* What one look at the game's saves found (allocated with the look's scratch allocator). *>
 struct SaveLook
 {
-	// the saves written since the last look, read whole: each is to be applied (Track save only ever adds marks,
-	// so the order doesn't matter)
+	// the saves written since the last look, read whole, oldest write first (the last one with changed contents is
+	// the save being played)
 	WrittenSave[] written_saves;
 	// the folder ("slot_02") of the progress.sav written last, for the status line; "" (Zig: null) when the game
 	// hasn't saved this seed yet
@@ -275,11 +285,20 @@ struct SaveWatcher
 	// each progress.sav seen: its stamp at the last look and the stamp it had when last read (the map copies the
 	// paths into its own allocator, Zig's `gpa`)
 	WatchedSaveFilesByPath files;
+	// per slot folder name ("slot_02"): a hash of the bytes last read from any copy of it (WrittenSave.contents_changed).
+	// Kept by `forget`, so slots that didn't change still don't count as changed after it.
+	HashMap{String, ulong} latest_contents_by_slot;
+	// the slot whose contents changed last (the one being played), "" before any
+	DString played_slot;
+	// `forget` was called: the played slot's save counts as changed at the next read of it, so it is applied again
+	bool reapply_played_slot;
 }
 
 fn SaveWatcher* SaveWatcher.init(&self, Allocator allocator)
 {
 	self.files.init(allocator);
+	self.latest_contents_by_slot.init(allocator);
+	self.played_slot.init(allocator);
 	return self;
 }
 
@@ -287,15 +306,19 @@ fn SaveWatcher* SaveWatcher.init(&self, Allocator allocator)
 fn void SaveWatcher.free(&self)
 {
 	self.files.free();
+	self.latest_contents_by_slot.free();
+	self.played_slot.free();
 }
 
 <*
  Every save is read again at the next look (another seed, Track save switched on, the checklist read again from
- checklist.toml).
+ checklist.toml). Of the slots, only the one being played counts as changed again (WrittenSave.contents_changed), so a
+ slot holding an older run isn't applied over it; before any slot was seen changing, every slot is.
 *>
 fn void SaveWatcher.forget(&self)
 {
 	self.files.clear();
+	self.reapply_played_slot = true;
 }
 
 <*
@@ -347,10 +370,40 @@ fn SaveLook SaveWatcher.look(&self, Allocator scratch, SaveTarget target, String
 			unreadable_path = path;
 			continue;
 		}
-		written_saves.push({ .path = path, .save = save });
+		written_saves.push({
+			.path = path,
+			.save = save,
+			.written_nanoseconds = stamp.modified_nanoseconds,
+			.contents_hash = wyhash::hash(0, data),
+		});
 	}
+	// oldest write first, then which of them hold bytes their slot didn't have (copies of one slot keep one entry)
+	WrittenSave[] in_write_order = written_saves.array_view();
+	sort::quicksort(in_write_order, &compare_saves_by_write_time);
+	bool played_slot_read = false;
+	foreach (&written : in_write_order)
+	{
+		String slot_name = fs::basename(fs::dirname(written.path));
+		bool is_played_slot = slot_name == self.played_slot.str_view();
+		played_slot_read = played_slot_read || is_played_slot;
+		if (try latest = self.latest_contents_by_slot.get(slot_name))
+		{
+			written.contents_changed = latest != written.contents_hash || (self.reapply_played_slot && is_played_slot);
+		}
+		else
+		{
+			written.contents_changed = true;
+		}
+		self.latest_contents_by_slot.set(slot_name, written.contents_hash);
+		if (written.contents_changed && !is_played_slot)
+		{
+			self.played_slot.clear();
+			self.played_slot.append(slot_name);
+		}
+	}
+	if (played_slot_read) self.reapply_played_slot = false;
 	return {
-		.written_saves = written_saves.array_view(),
+		.written_saves = in_write_order,
 		.newest_slot_name = found_any ? fs::basename(fs::dirname(newest_path)) : "",
 		.unreadable_path = unreadable_path,
 	};
@@ -398,4 +451,12 @@ fn char[] test_save_bytes_with_flags(Allocator allocator, String[] true_flags)
 	}
 	foreach (key_index, key : removed_keys) bytes::put_u64(data, (sz)data_offset + (sz)key_index * 8, key);
 	return data;
+}
+
+<* For SaveWatcher.look's sort: the save written first comes first. *>
+fn int compare_saves_by_write_time(WrittenSave a, WrittenSave b) @local
+{
+	if (a.written_nanoseconds < b.written_nanoseconds) return -1;
+	if (a.written_nanoseconds > b.written_nanoseconds) return 1;
+	return 0;
 }

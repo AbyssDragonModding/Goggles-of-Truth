@@ -99,6 +99,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
+- **The Checklist and the in-game tracker follow the save back.** When Death Erases the Save put your save back to
+  the start of the run, or you started a new game from the menu, the Checklist and the in-game tracker kept showing
+  everything from before. Now, with Track save on, the checks the save no longer shows are unmarked and the item
+  tracker starts over from what the save holds. Checks you marked by hand stay marked. Not tested in-game yet.
 - **The Water Temple's gate opens without a visit to the Ice Cavern first.** If you found the Iron Boots somewhere
   else, the Hookshot target above the Water Temple's gate at the bottom of Lake Hylia never lit up until you had been
   inside the Ice Cavern, so the temple stayed shut. Now it works as soon as you own the Iron Boots, wherever you found

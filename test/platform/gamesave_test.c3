@@ -257,6 +257,62 @@ fn void track_save_every_slot_is_followed_so_a_copy_of_all_the_slots_doesnt_hide
 	assert(broken_again.unreadable_path == "");
 }
 
+<* The written save of slot `slot_name` in `found` (there is one). *>
+fn WrittenSave written_slot(SaveLook found, String slot_name) @local
+{
+	foreach (written : found.written_saves)
+	{
+		if (fs::basename(fs::dirname(written.path)) == slot_name) return written;
+	}
+	unreachable("slot %s wasn't read", slot_name);
+}
+
+<*
+ A new game (or a Hardcore reset) in one slot while another slot holds an older run: Longshot copying the save folders
+ writes the old slot again, but its bytes didn't change, so Track save doesn't take it as played; after `forget` only
+ the slot being played counts as changed again.
+*>
+fn void track_save_a_slot_copied_again_without_changes_isnt_taken_as_played() @test => @pool()
+{
+	WatcherTestFolder folder;
+	folder.create("copied_slot");
+	defer folder.destroy();
+	SaveWatcher watcher;
+	watcher.init(mem);
+	defer watcher.free();
+	String seed = "GogglesOfTruth_TEST";
+	char[] old_run = gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Longshot" });
+
+	// first look: both slots are new to the watcher
+	folder.write_slot("slot_00", old_run);
+	folder.write_slot("slot_01", gamesave::test_save_bytes(tmem));
+	int128 now = folder.modified_time("slot_01") + gamesave::SAVE_QUIET_NANOSECONDS;
+	SaveLook found = watcher.look(tmem, folder.target(), seed, now);
+	assert(found.written_saves.len == 2);
+	foreach (written : found.written_saves) assert(written.contents_changed);
+
+	// the game saves the new run in slot_01
+	folder.write_slot("slot_01", gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Boomerang" }));
+	now = folder.modified_time("slot_01") + gamesave::SAVE_QUIET_NANOSECONDS;
+	found = watcher.look(tmem, folder.target(), seed, now);
+	assert(found.written_saves.len == 1 && written_slot(found, "slot_01").contents_changed);
+
+	// Longshot copies the folder: slot_00 written again with the same bytes
+	folder.write_slot("slot_00", old_run);
+	now = folder.modified_time("slot_00") + gamesave::SAVE_QUIET_NANOSECONDS;
+	found = watcher.look(tmem, folder.target(), seed, now);
+	assert(found.written_saves.len == 1 && !written_slot(found, "slot_00").contents_changed);
+
+	// read everything again: only the played slot counts as changed
+	watcher.forget();
+	found = watcher.look(tmem, folder.target(), seed, now);
+	assert(found.written_saves.len == 2);
+	assert(!written_slot(found, "slot_00").contents_changed);
+	assert(written_slot(found, "slot_01").contents_changed);
+	// oldest write first
+	assert(found.written_saves[0].written_nanoseconds <= found.written_saves[1].written_nanoseconds);
+}
+
 // ------------------------------------------------------------------------- a game that writes its save in pieces
 
 struct GameImitation

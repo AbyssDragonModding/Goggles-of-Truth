@@ -710,14 +710,24 @@ fn void ChecklistTab.follow_game_save(&self, App* app, bool force) => @pool()
 	CheckObjectKeys* keys = self.object_keys_or_null();
 	char[seedchecklist::TRACKER_ENTRY_COUNT] levels_before = self.checklist.tracker_levels;
 	usz newly_done = 0;
-	foreach (&written : found.written_saves) newly_done += self.checklist.apply_game_save(&written.save, keys);
+	usz unmarked = 0;
+	// oldest write first; a copy of a slot that didn't change (Longshot copying save folders) is skipped, so an older
+	// run in another slot can't come back over the one being played
+	foreach (&written : found.written_saves)
+	{
+		if (!written.contents_changed) continue;
+		SaveFollowed followed = self.checklist.follow_game_save(&written.save, keys);
+		newly_done += followed.newly_done;
+		unmarked += followed.unmarked;
+	}
 	bool tracker_changed = levels_before != self.checklist.tracker_levels;
 	self.set_save_status(app, track_save_status_text(tmem, slot_name, self.save_unreadable, keys != null));
-	if (newly_done > 0 || tracker_changed)
+	if (newly_done > 0 || unmarked > 0 || tracker_changed)
 	{
 		self.save_progress(app);
 		self.show_check_row_texts(app);
 		for (usz entry_index = 0; entry_index < seedchecklist::TRACKER_ENTRY_COUNT; entry_index++) self.show_tracker_button(app, entry_index);
+		if (unmarked > 0) app.write_fmt("Checklist: the game's save (%s) went back to an earlier point of the run: %d check(s) unmarked.", slot_name, unmarked);
 		if (newly_done > 0) app.write_fmt("Checklist: the game's save (%s) marked %d more check(s) done.", slot_name, newly_done);
 	}
 	self.show_seed_line(app);

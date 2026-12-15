@@ -881,8 +881,17 @@ fn void OverlayModel.follow_game_save(&self) => @pool()
 	CheckObjectKeys* keys = self.has_locations ? &self.check_object_keys : null;
 	char[seedchecklist::TRACKER_ENTRY_COUNT] levels_before = checklist.tracker_levels;
 	usz newly_done = 0;
-	foreach (&written : found.written_saves) newly_done += checklist.apply_game_save(&written.save, keys);
-	if (newly_done > 0 || !mem::equals(levels_before[..], checklist.tracker_levels[..]))
+	usz unmarked = 0;
+	// as the window's Checklist tab: only saves whose contents changed, oldest write first (a Hardcore reset to the
+	// start snapshot or a new game unmarks what the save no longer shows)
+	foreach (&written : found.written_saves)
+	{
+		if (!written.contents_changed) continue;
+		SaveFollowed followed = checklist.follow_game_save(&written.save, keys);
+		newly_done += followed.newly_done;
+		unmarked += followed.unmarked;
+	}
+	if (newly_done > 0 || unmarked > 0 || !mem::equals(levels_before[..], checklist.tracker_levels[..]))
 	{
 		self.progress_unsaved = true;
 		self.refresh_status();

@@ -307,6 +307,78 @@ fn void track_save_marks_opened_chests_and_given_gifts_and_counts_the_bottles_th
 	assert(checklist.apply_game_save(&save, &object_keys) == 0);
 }
 
+<*
+ Hardcore's Death Erases the Save puts the save back to the run's start snapshot, and a new game starts from nothing:
+ the checks Track save marked that the save no longer shows are unmarked and the tracker starts over from the save;
+ what was marked by hand stays. A pot alone never counts as the save going back.
+*>
+fn void track_save_follows_a_save_that_went_back_to_an_earlier_point_of_the_run() @test => @pool()
+{
+	String spoiler = `{"seed": "REWIND", "locations": {
+  "Kokiri Forest Chest 4": "Empty Bottle",
+  "Kak Anju as Child": "Empty Bottle",
+  "LLR Talons Chickens": "Hover Boots",
+  "Market Child Pot 3": "Green Rupee"
+}}`;
+	CheckObjectKeys object_keys;
+	object_keys.init(tmem);
+	object_keys.set("Kokiri Forest Chest 4", { 4555665598794293658 });
+	// the test save's removed objects hold this key: the pot is broken in every test save
+	object_keys.set("Market Child Pot 3", { 6618764049130440222 });
+
+	// later in the run: Chest 4 opened, Anju's cuccos brought back
+	GameSave later = gamesave::parse(tmem, gamesave::test_save_bytes_with_flags(tmem, { "IsTreasureBoxOpen.4555665598794293658", "MiniGame_CatchCucco_IsCompleted" }))!!;
+	// the start snapshot: none of it
+	GameSave snapshot = gamesave::parse(tmem, gamesave::test_save_bytes(tmem))!!;
+
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, spoiler, "", null)!!;
+	defer checklist.free();
+	SaveFollowed followed = checklist.follow_game_save(&later, &object_keys);
+	assert(!followed.went_back && followed.newly_done == 3);
+	assert(checklist.tracker_levels[entry("bottles")] == 2);
+	// Talon's game marked by hand (the save has no flag of its own for it here)
+	foreach (usz check_index, check : checklist.checks)
+	{
+		if (check.location_name == "LLR Talons Chickens") checklist.toggle_check(check_index);
+	}
+
+	// the list of the save's marks survives checklist.toml
+	DString text = checklist.progress_text(tmem);
+	SeedChecklist reloaded = seedchecklist::from_spoiler_text(mem, spoiler, "", null)!!;
+	defer reloaded.free();
+	reloaded.apply_saved_progress(tmem, text.str_view())!!;
+	foreach (usz check_index, check : reloaded.checks)
+	{
+		assert(check.marked_by_save == checklist.checks[check_index].marked_by_save);
+		assert(check.done == checklist.checks[check_index].done);
+	}
+
+	followed = reloaded.follow_game_save(&snapshot, &object_keys);
+	assert(followed.went_back && followed.unmarked == 2 && followed.newly_done == 0);
+	foreach (check : reloaded.checks)
+	{
+		// the pot (still broken in the snapshot) and Talon's hand mark stay
+		bool expected = check.location_name == "LLR Talons Chickens" || check.location_name == "Market Child Pot 3";
+		assert(check.done == expected, "%s", check.location_name);
+	}
+	assert(reloaded.tracker_levels[entry("bottles")] == 0);
+	// the save's own counts come back at once
+	assert(reloaded.tracker_levels[entry("hookshot")] == 1);
+	assert(reloaded.tracker_levels[entry("skulltula_tokens")] == 7);
+
+	// the same snapshot again: nothing more to do
+	followed = reloaded.follow_game_save(&snapshot, &object_keys);
+	assert(!followed.went_back && followed.unmarked == 0);
+
+	// a pot the save no longer shows (a pot that comes back) isn't the save going back
+	GameSave pot_back = gamesave::parse(tmem, gamesave::test_save_bytes(tmem))!!;
+	CheckObjectKeys other_pot;
+	other_pot.init(tmem);
+	other_pot.set("Market Child Pot 3", { 1234 });
+	followed = reloaded.follow_game_save(&pot_back, &other_pot);
+	assert(!followed.went_back);
+}
+
 fn void track_save_a_dampes_dig_spot_by_its_dug_flag_a_pot_by_its_own_key() @test => @pool()
 {
 	char[] bytes = gamesave::test_save_bytes_with_flags(tmem, { "Rando_DampeDig_Soil_C" });
