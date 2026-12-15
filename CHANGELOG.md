@@ -72,7 +72,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   dungeon only shows once you have everything needed to finish that whole dungeon, so dungeon checks show up late.
   Keep the tracker up to date (Track save does it for you). The randomizer has to read your game once with this
   version (Scan Game; the Checklist tab does it by itself when it can), and install the overlay again to get the
-  switch in the game. Not tested in-game yet.
+  switch in the game.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold
