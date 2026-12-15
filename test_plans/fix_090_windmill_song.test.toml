@@ -1,0 +1,32 @@
+# 0.9.0 fix: the windmill man gives his check even if Link already owns the Song of Storms.
+# Start: adult Link in Kakariko by the well, in the day, with the Fairy Ocarina and the Song of Storms already
+# learned (as if from another song spot). The windmill man's check (Song from Windmill) holds the Prelude of Light.
+# No logic, so nothing else waits.
+#
+# Check:
+# 1. Go into the windmill and talk to the man on the turning platform: he complains about the young man with the
+#    ocarina (not his chat for after the song).
+# 2. Take out the ocarina in front of him (or behind him): he plays his song and the song scene gives the Prelude of
+#    Light, not the Song of Storms.
+# 3. Talk to him or take out the ocarina again: no second gift.
+# 4. Before the fix (a seed made with 0.8.9), step 2 did nothing: he only chatted.
+name = "FIX090WINDMILL"
+seed = "FIX090WM1"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "adult"
+shuffle_songs = "song"
+barren_dungeons = "off"
+randomize_enemies = false
+
+[place]
+"Song from Windmill" = "Prelude of Light"
+
+[start]
+age = "adult"
+scene = "KakarikoVillage"
+start_spot = "Kakariko_WellSide"
+time = 12
+items = ["Fairy Ocarina", "Song of Storms"]
