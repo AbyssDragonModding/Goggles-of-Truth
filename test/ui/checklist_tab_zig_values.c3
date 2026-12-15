@@ -80,7 +80,12 @@ const String SPOILER_TEXT = `{
  }
 }`;
 
-<* The dump of Zig: its line count, length in bytes and FNV-1a 64 hash. *>
+<*
+ The dump of Zig: its line count, length in bytes and FNV-1a 64 hash. Since 0.9.0 the object keys are read with C3's
+ String.to_ulong instead of a copy of Zig's parseInt, which also read "-0" (as 0) and "1__2" (as 12): the triples dump
+ lost those two keys ("0;" and "12;", 5 bytes; Zig's was 257791 bytes, FNV-1a 0x7f0f6942eef65d74). The program's own
+ files never hold either form. Everything else is Zig's.
+*>
 const usz DUMP_LINES = 2700;
-const usz DUMP_LENGTH = 257791;
-const ulong DUMP_FNV1A = 0x7f0f6942eef65d74;
+const usz DUMP_LENGTH = 257786;
+const ulong DUMP_FNV1A = 0x6318218a516f032d;
