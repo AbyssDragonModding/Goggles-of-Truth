@@ -175,8 +175,8 @@ class GogglesOfTruthWorld(World):
     def pre_fill(self) -> None:
         """Places this player's items that only a few of its locations may hold (PRE_FILL_SHARE), before the shared
         fill: the fewest allowed spots first, and in each group the items the logic reads before the others (which
-        alone may go to excluded spots). The rest of the pool counts as found meanwhile, as Archipelago's own worlds
-        place dungeon items."""
+        alone may go to excluded spots). The items still to be placed count as found meanwhile, as Archipelago's own
+        worlds place dungeon items; an item an earlier group placed counts only once its spot is reached."""
         own_locations = [location for location in self.multiworld.get_region("Hyrule", self.player).locations
                          if location.address is not None]
         limit = len(own_locations) * PRE_FILL_SHARE
@@ -194,17 +194,19 @@ class GogglesOfTruthWorld(World):
             groups.setdefault(frozenset(location.name for location in allowed), []).append(item)
         if not groups:
             return
-        # every item still to be placed counts as found; each group's own items are taken out again for its fill
-        everything_found = self.multiworld.get_all_state(False)
-        for items in groups.values():
-            for item in items:
-                everything_found.collect(item)
-        for spot_names, items in sorted(groups.items(), key=lambda group: (len(group[0]), sorted(group[0]))):
+        ordered = sorted(groups.items(), key=lambda group: (len(group[0]), sorted(group[0])))
+        for position, (spot_names, items) in enumerate(ordered):
             items.sort(key=lambda item: item.name)
             self.random.shuffle(items)
-            state = everything_found.copy()
-            for item in items:
-                state.remove(item)
+            # the shared pool and the later groups' items count as found; the earlier groups' items don't: they sit at
+            # their spots now, and the state's sweep finds them there once those spots are reached. (Counting them as
+            # found too let two groups each lean on the other: the Slingshot locked where only a song reaches, and
+            # that song where only the Slingshot reaches, so neither was ever found and the seed couldn't be won.)
+            state = self.multiworld.get_all_state(False)
+            for _, later_items in ordered[position + 1:]:
+                for item in later_items:
+                    state.collect(item, True)
+            state.sweep_for_advancements()
             spots = [location for location in own_locations if location.name in spot_names and location.item is None]
             logic_items = [item for item in items if item.advancement]
             other_items = [item for item in items if not item.advancement]

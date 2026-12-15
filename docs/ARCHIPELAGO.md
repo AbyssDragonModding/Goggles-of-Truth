@@ -196,6 +196,25 @@ their dungeon, songs at song spots) are placed first, in `pre_fill`, fewest spot
 place dungeon items; left to the shared fill they could find all their spots taken ("No more spots to place 1 items":
 a one-player room failed so on the Water Temple map). Eleven one-player generations then all succeeded.
 
+`pre_fill` counts as found only the items still to be placed: the pool and the later groups. An earlier group's items
+sit at their spots by then, and count once the sweep reaches those spots. (It used to count them as found too, so
+two groups could each lean on the other: a player's report (2026-12-15) had the Slingshot locked in a Kokiri Forest
+chest only a song reached, and the songs where only the Slingshot reached. With another game in the room, the fill
+went on and progression balancing stopped: "Not all required items reachable".)
+
+Every option of every setting: `test/archipelago/every_option_test.c3` (`c3c test`) makes the slot plan of each
+option of each setting, on the defaults and on that report's busy settings, plus 12 random mixes (285 plans). For
+each one it checks that the items Archipelago collects (start inventory, pool, fixed spots, only the progression
+ones) reach the goal and every location the plan keeps, and it leaves the player file in
+`build/archipelago/every_option`. `python apworld/tests/generate_every_option.py` then makes an Archipelago seed of
+each, on every core, with the installed Archipelago (`--archipelago`, default `C:/ProgramData/Archipelago`). The
+apworld it packs from `apworld/goggles_of_truth` and `build/archipelago/world_data.json` goes in `custom_worlds` for
+the run, and the one there is put back afterwards. `--with <player file>` adds another game's player to every seed,
+`--seeds n` tries n seeds of each, and `--logs <folder>` keeps the output of the seeds that fail. With the fix
+(2026-12-15, Archipelago 0.6.8): 570 of 570 seeds with a Bloodborne player, and 850 of 855 alone. The 5 that fail alone are all on the busy
+settings, and Archipelago's main fill stops with "No more spots to place" (another seed number works). Before the
+fix, 10 of 285 failed with the Bloodborne player, defaults among them.
+
 The live test (`a_live_rooms_slot_makes_its_seed` in `test/archipelago/slot_seed_test.c3`) runs only when
 `GOGGLES_AP_TEST_ROOM` is `address|slot name`: host a room with `ArchipelagoServer.exe --host 127.0.0.1 --port 38999
 <the generated .zip>`, then run the test program with `GOGGLES_AP_TEST_ROOM="127.0.0.1:38999|Preset2"` (no `ws://`:

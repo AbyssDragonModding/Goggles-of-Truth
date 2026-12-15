@@ -92,6 +92,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
+- **Archipelago: rooms with your seed fail to generate far less often.** Archipelago could stop with "Not all
+  required items reachable" while making a room, with some settings even the defaults: a few of your items could be
+  placed where only each other could reach. Install the apworld again (Archipelago tab) and make the room again.
 - **A seed you made again under the new GoT_ name keeps its saves.** If you made one of your older `GogglesOfTruth_`
   seeds again with the same seed number, playing it keeps the saves you played the old one with (also ones put
   away while you played another seed), the item tracker's Track save follows them, and Death Resets the Save watches
