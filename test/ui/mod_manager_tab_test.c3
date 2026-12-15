@@ -371,7 +371,8 @@ fn void an_install_that_needs_a_file_choice_opens_the_chooser_once() @test
 	assert(!mod_manager_tab::needs_file_choice(RELOAD, false, archive::SEVERAL_MOD_VARIANTS));
 	assert(!mod_manager_tab::needs_file_choice(INSTALL, false, io::FILE_NOT_FOUND));
 
-	assert(mod_manager_tab::deploys_after(INSTALL) && mod_manager_tab::deploys_after(UNINSTALL));
+	// an uninstall deploys by itself, before the mod is deleted (manager.remove_mod_safely)
+	assert(mod_manager_tab::deploys_after(INSTALL) && !mod_manager_tab::deploys_after(UNINSTALL));
 	assert(mod_manager_tab::deploys_after(ADOPT_SEED) && mod_manager_tab::deploys_after(RELOAD));
 	assert(!mod_manager_tab::deploys_after(DEPLOY));
 

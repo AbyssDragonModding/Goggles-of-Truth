@@ -1506,6 +1506,51 @@ fn void? ModManager.uninstall_mod(&self, String mod_id) => @pool()
 	self.save()!;
 }
 
+<*
+ Removes a mod safely (written in C3, 0.9.0): the game's mods folder first, then the mod. It is switched off and the
+ mods are put into the game again (`deploy_merged_mod_assets`): its files leave the mods folder, and where it replaced
+ the game's own file or another mod's, that comes back (another mod's version, or a merge without it, or nothing:
+ the game's own file). Only once that worked is it uninstalled (`uninstall_mod`: its kept copy, merges and diffs go).
+ When the deploy fails (a conflict left unresolved between other mods, the game needed for a merge, a file the game
+ keeps open), the mod is switched back as it was and stays installed: nothing is removed, and `progress` says why.
+ Returns what the deploy did.
+*>
+fn DeployReport? ModManager.remove_mod_safely(&self, String mod_id, String mods_folder, CodeTargets code_targets,
+	VanillaBase* vanilla, Progress* progress)
+{
+	ModManifest* mod = self.find_mod(mod_id);
+	if (mod == null) return MOD_NOT_INSTALLED~;
+	bool was_switched_on = mod.state != DISABLED;
+	if (was_switched_on) self.set_mod_enabled(mod_id, false)!;
+	DeployReport? report = self.deploy_merged_mod_assets(mods_folder, code_targets, vanilla, progress);
+	if (catch failure = report)
+	{
+		// why ignored: the switch is only put back as it was; the failure reported is the deploy's
+		if (was_switched_on) (void)self.set_mod_enabled(mod_id, true);
+		return progress.fail(failure, "%s Nothing was removed: the mod stays installed.", progress.failure_message())~;
+	}
+	self.uninstall_mod(mod_id)!;
+	return report;
+}
+
+<*
+ Takes each of `folder_names` (folders of `mods_folder` the manager had deployed into) that is no longer there out of
+ the mod list of the Longshot Nightly profile `mods_folder` belongs to (profile.json), so the profile doesn't keep a
+ mod that is gone. Nothing for another kind of mods folder; a profile that can't be changed is left as it is (Longshot
+ drops a missing mod from its own list).
+*>
+fn void forget_vanished_folders_in_nightly_profile(Allocator allocator, String mods_folder, String[] folder_names) @local
+{
+	if (mods_folder.len == 0) return;
+	String? nightly_profile = modsfolders::longshot_nightly_profile_of(allocator, mods_folder);
+	if (catch nightly_profile) return;
+	foreach (folder_name : folder_names)
+	{
+		if (fs::exists(fs::join(allocator, mods_folder, folder_name))) continue;
+		(void)longshot::remove_mod_from_profile(nightly_profile, folder_name, longshot::mod_id_of(allocator, folder_name));
+	}
+}
+
 // --------------------------------------------------------------------------------------------------------------- seeds
 
 <*
@@ -1927,6 +1972,8 @@ fn DeployReport? ModManager.deploy_merged_mod_assets(&self, String mods_folder, 
 		});
 	}
 	CodeDeployFailure code_failure = self.deploy_code_mods(code_targets, progress, &report, &new_record_files);
+	// a folder of the manager's that is gone now (its mod uninstalled or switched off) leaves a Nightly profile's list
+	forget_vanished_folders_in_nightly_profile(tmem, old_mods_folder, old_top_folders.array_view());
 	foreach (&file : self.system.deployment.files) file.free();
 	self.system.deployment.files.free();
 	self.system.deployment.files = new_record_files;

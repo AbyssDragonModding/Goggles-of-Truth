@@ -493,7 +493,7 @@ fn String uninstall_question(alloc::Allocator allocator, bool is_seed, String sh
 	{
 		return string::format(allocator, "Remove %s from the Mod Manager?\n\nOther mods are no longer merged into it, and its own files are put back. The seed itself stays in the mods folder (the General Settings tab's seed list has it).", shown_name);
 	}
-	return string::format(allocator, "Uninstall %s?\n\nIts files leave the game's mods folder and its kept copy in the randomizer's mods folder is deleted. To use it again, install its .zip again.", shown_name);
+	return string::format(allocator, "Uninstall %s?\n\nIts files leave the game's mods folder, and the game's own files or other mods' versions it replaced come back. Only then is its kept copy in the randomizer's mods folder deleted: if the game's mods folder can't be cleaned up, nothing is removed. To use it again, install its .zip again.", shown_name);
 }
 
 fn ZString uninstall_box_title(bool is_seed) => is_seed ? "Remove seed" : "Uninstall mod";
@@ -641,8 +641,11 @@ fn bool needs_file_choice(JobKind kind, bool has_choice, fault failure)
 	return kind == INSTALL && !has_choice && (failure == archive::SEVERAL_MOD_VARIANTS || failure == archive::NO_ROMFS_IN_ARCHIVE);
 }
 
-<* After which jobs the mods are deployed again (an install, uninstall, seed or reload changed what goes into the game). *>
-fn bool deploys_after(JobKind kind) => kind == INSTALL || kind == UNINSTALL || kind == ADOPT_SEED || kind == RELOAD;
+<*
+ After which jobs the mods are deployed again (an install, seed or reload changed what goes into the game). An
+ uninstall deploys by itself, before the mod is deleted (ModManagerTab.remove_mod_safely).
+*>
+fn bool deploys_after(JobKind kind) => kind == INSTALL || kind == ADOPT_SEED || kind == RELOAD;
 
 <*
  The job's copies of what it works on, all in `arena`: the argument (install: the archive; uninstall: the mod's id;
@@ -1417,7 +1420,9 @@ fn String? ModManagerTab.run_job(&self, Job* job, Progress* progress)
 			if (!mod) return manager::MOD_NOT_INSTALLED~;
 			// made first: uninstalling frees the mod's name
 			String summary = uninstalled_summary_text(allocator, mod.is_seed(), mod.shown_name());
-			if (catch failure = mod_manager.uninstall_mod(job.argument))
+			// a safe remove: the game's mods folder is cleaned (and what the mod replaced put back) before the mod is
+			// deleted, so a failure leaves it installed (manager.remove_mod_safely)
+			if (catch failure = self.remove_mod_safely(job, progress))
 			{
 				summary.free(allocator);
 				return failure~;
@@ -1458,6 +1463,21 @@ fn String? ModManagerTab.run_deploy(&self, Job* job, Progress* progress) => @poo
 		progress.log("Mod Manager: wrote mod.toml for %d mod folders and switched them on (Longshot Nightly needs one in each).", manifests_written);
 	}
 	return deploy_summary_text(self.allocator, report);
+}
+
+<*
+ The uninstall job (on the worker): ModManager.remove_mod_safely into the output folder, then Longshot's mod manifests
+ as after a deploy; the deploy's summary goes to the log.
+*>
+fn void? ModManagerTab.remove_mod_safely(&self, Job* job, Progress* progress) => @pool()
+{
+	ModManager* mod_manager = &self.manager;
+	// the game is only needed to merge (other mods' files that the removed one shared)
+	VanillaBase* base = job.game_path.len > 0 ? self.open_vanilla(job.game_path, progress) ?? null : null;
+	manager::CodeTargets code_targets = manager::code_targets_for(tmem, self.environment, job.mods_folder);
+	manager::DeployReport report = mod_manager.remove_mod_safely(job.argument, job.mods_folder, code_targets, base, progress)!;
+	(void)manager::write_longshot_mod_manifests(tmem, self.environment, job.mods_folder, mod_manager.deployed_folder_names(tmem));
+	progress.log("Mod Manager: %s", deploy_summary_text(tmem, report));
 }
 
 <* The game, opened once and kept for the next jobs (opened again when another game is chosen). Zig: openVanilla. *>

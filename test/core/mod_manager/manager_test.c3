@@ -574,3 +574,59 @@ fn void a_mods_folder_is_named_after_it_safely_and_never_written_over_the_player
 	assert(read_text(own_file) == "mine");
 	(void)fs::delete_tree(root);
 }
+
+<*
+ Not in the Zig reference (0.9.0's safe remove): removing a mod cleans the game's mods folder before the mod is deleted.
+ The other mod's version of the file they shared comes back (unmerged, in its own folder), the merged folder leaves a
+ Longshot Nightly profile's mod list, and a remove that can't clean up (other mods' unresolved conflict) removes
+ nothing: the mod stays installed, switched on and in the game.
+*>
+fn void removing_a_mod_safely_puts_back_what_it_replaced_or_removes_nothing() @test => @pool()
+{
+	String root = make_scratch_folder("safe_remove");
+	String game_romfs = fs::join(tmem, root, "game", "romfs");
+	make_test_game(game_romfs, { { "Data/Table.bin", "................................" } });
+	String profile = fs::join(tmem, root, "data", "profiles", "p-12345678");
+	String mods_folder = fs::join(tmem, profile, "mods");
+	fs::make_path(mods_folder)!!;
+	write_file(fs::join(tmem, profile, "profile.json"), "{\"name\":\"Default\"}");
+	EnvironmentVariables variables;
+	variables.init(tmem);
+	ProgramEnvironment environment = { .variables = &variables, .app_dir = fs::join(tmem, root, "app") };
+
+	Progress progress = progress::silent();
+	VanillaBase* base = vanilla_cache::open(mem, game_romfs, &progress)!!;
+	defer base.free();
+	ModManager manager = manager::load(mem, environment.app_dir);
+	defer manager.free();
+	install_test_mod(&manager, "tweak-a-11111111", 2, { { "Data/Table.bin", "..........AAAA.................." } });
+	install_test_mod(&manager, "tweak-b-22222222", 1, { { "Data/Table.bin", "BBBB............................" } });
+	manager.evaluate_all_mod_diffs(base, &progress)!!;
+	DeployReport merged = manager.deploy_merged_mod_assets(mods_folder, {}, base, &progress)!!;
+	assert(merged.files_merged == 1);
+	(void)manager::write_longshot_mod_manifests(mem, &environment, mods_folder, manager.deployed_folder_names(tmem))!!;
+	String merged_file = fs::join(tmem, mods_folder, manager::MERGED_DEPLOYED_FOLDER, "romfs", "Data", "Table.bin");
+	assert(read_text(merged_file) == "BBBB......AAAA..................");
+	assert(read_text(fs::join(tmem, profile, "profile.json")).contains(manager::MERGED_DEPLOYED_FOLDER));
+
+	manager.remove_mod_safely("tweak-a-11111111", mods_folder, {}, base, &progress)!!;
+	// the other mod's own version is back, in its own folder; the merge and the removed mod are gone
+	assert(read_text(fs::join(tmem, mods_folder, "tweak-b-22222222", "romfs", "Data", "Table.bin")) == "BBBB............................");
+	assert(!fs::exists(fs::join(tmem, mods_folder, manager::MERGED_DEPLOYED_FOLDER)));
+	assert(!fs::exists(fs::join(tmem, mods_folder, "tweak-a-11111111")));
+	assert(!fs::exists(fs::join(tmem, environment.app_dir, "mods", "backups", "tweak-a-11111111")));
+	assert(manager.find_mod("tweak-a-11111111") == null);
+	// the merged folder left Longshot's list
+	assert(!read_text(fs::join(tmem, profile, "profile.json")).contains(manager::MERGED_DEPLOYED_FOLDER));
+
+	// two other mods in a conflict nobody settled: the deploy can't run, so nothing is removed
+	install_test_mod(&manager, "red-tunic-33333333", 4, { { "Model/Tunic.txt", "red" } });
+	install_test_mod(&manager, "blue-tunic-44444444", 3, { { "Model/Tunic.txt", "blue" } });
+	assert(@catch(manager.remove_mod_safely("tweak-b-22222222", mods_folder, {}, base, &progress)) == manager::UNRESOLVED_MOD_CONFLICTS);
+	assert(progress.failure_message().contains("Nothing was removed"));
+	ModManifest* kept = manager.find_mod("tweak-b-22222222");
+	assert(kept != null && kept.state == ENABLED);
+	assert(fs::exists(fs::join(tmem, environment.app_dir, "mods", "backups", "tweak-b-22222222")));
+	assert(read_text(fs::join(tmem, mods_folder, "tweak-b-22222222", "romfs", "Data", "Table.bin")) == "BBBB............................");
+	(void)fs::delete_tree(root);
+}

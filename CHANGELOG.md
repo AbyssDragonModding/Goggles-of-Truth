@@ -66,6 +66,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   theme, the window opens in Raven Dark. You can pick another theme on the General Settings tab.
 - **The Hardcore switch Death Erases the Save is now called Death Resets the Save.** It works the same way: your
   saves go back to the start of the run.
+- **Uninstalling a mod in the Mod Manager is safer.** After you confirm, the mod's files leave your game's mods folder
+  first, and whatever it replaced comes back: another mod's version of the same file, or the game's own. Only then is
+  the mod deleted, so if your mods folder can't be cleaned up (the game is running, or two other mods still need you to
+  pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
 - **A seed you made again under the new GoT_ name keeps its saves.** If you made one of your older `GogglesOfTruth_`
