@@ -74,7 +74,10 @@ fn void messages_decode_as_overlay_model_api_numbers_them() @test
 	assert(overlay_library::message_of(8, 0, true)!!.kind == SET_REACHABLE_ONLY);
 	assert(overlay_library::message_of(8, 0, true)!!.on);
 	assert(overlay_library::message_of(7, 0, false)!!.kind == RELOAD);
-	assert(!@ok(overlay_library::message_of(9, 0, false)));
+	// 9 and 10 are the Map window's (test/overlay/overlay_map_test.c3)
+	assert(overlay_library::message_of(9, 2, false)!!.kind == SELECT_MAP);
+	assert(overlay_library::message_of(10, 0, true)!!.kind == SET_MAP_FOLLOW);
+	assert(!@ok(overlay_library::message_of(11, 0, false)));
 	assert(!@ok(overlay_library::message_of(-1, 0, false)));
 }
 

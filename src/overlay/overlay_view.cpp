@@ -13,6 +13,9 @@
 //                       Archipelago seed, the overlay's own connection to the room (overlay_archipelago.c3): its
 //                       state, the server address (editable), a password box and Connect / Disconnect
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
+//   "Map (in development)"  the game's area and dungeon maps (off by default: the Settings window's switch), each
+//                       check an icon on its spot for its original item, with a checkmark once done; pick a map, or
+//                       let it follow the check marked done last; double-click an icon to mark its check
 //   "Archipelago"       an Archipelago seed's server log (written by whichever is joined to the room: the randomizer
 //                       window or the overlay itself): chat, items found and sent, players joining and leaving,
 //                       errors, each kind in its colour; its switches hide kinds of lines
@@ -29,6 +32,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdint>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -55,6 +60,10 @@ static_assert(sizeof(GogglesOverlayCheck) == 32 && offsetof(GogglesOverlayCheck,
               "GogglesOverlayCheck must match overlay_library.c3's Check");
 static_assert(sizeof(GogglesOverlayArea) == 40 && offsetof(GogglesOverlayArea, hidden) == 33 && sizeof(GogglesOverlayArchipelago) == 32,
               "GogglesOverlayArea and GogglesOverlayArchipelago must match overlay_library.c3's Area and ArchipelagoClientView");
+static_assert(offsetof(GogglesOverlaySettings, show_map_window) == 5 && sizeof(GogglesOverlayMapSpot) == 24 &&
+                  offsetof(GogglesOverlayMapSpot, icon) == 8 && offsetof(GogglesOverlayMapSpot, done) == 12 &&
+                  offsetof(GogglesOverlayMapSpot, hidden) == 13 && offsetof(GogglesOverlayMapSpot, check_index) == 16,
+              "GogglesOverlayMapSpot and show_map_window must match overlay_library.c3's MapSpot and Settings");
 
 namespace {
 
@@ -71,6 +80,11 @@ std::string notes_being_typed;
 bool notes_box_active = false;
 // item icons by "<name>|<gray>", made once (the texture data lives as long as the game)
 std::unordered_map<std::string, ImTextureData*> icon_textures;
+// the Map window's picture: one map's at a time (a 1024-pixel map is 3 MB); the ones before wait in
+// retiring_map_textures until the Vulkan backend has let them go, then are freed
+ImTextureData* map_texture = nullptr;
+size_t map_texture_index = SIZE_MAX;
+std::vector<ImTextureData*> retiring_map_textures;
 // goggles_overlay/overlay_layout.ini: ImGui keeps the pointer, so the text lives as long as the game
 std::string layout_file_path;
 // windows of their own were allowed in the last frame (ImGui's viewports)
@@ -673,6 +687,377 @@ void drawNotesWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::End();
 }
 
+// ------------------------------------------------------------------------------------------- the Map window
+
+// The kinds of a spot's original item (overlay_model_api.h's goggles_overlay_map_icon_name; map_layout's MapIconKind).
+enum MapIcon {
+    MAP_ICON_CHEST = 0,
+    MAP_ICON_SMALL_KEY,
+    MAP_ICON_BOSS_KEY,
+    MAP_ICON_DUNGEON_MAP,
+    MAP_ICON_COMPASS,
+    MAP_ICON_HEART_PIECE,
+    MAP_ICON_HEART_CONTAINER,
+    MAP_ICON_SKULLTULA,
+    MAP_ICON_SONG,
+    MAP_ICON_RUPEE,
+    MAP_ICON_POT,
+    MAP_ICON_FAIRY,
+    MAP_ICON_SHOP,
+    MAP_ICON_DIG,
+    MAP_ICON_SCRUB,
+    MAP_ICON_ITEM,
+    MAP_ICON_NPC,
+};
+
+// Frees the map pictures the backend has let go of (their textures destroyed after they were last drawn).
+void freeRetiredMapTextures() {
+    for (size_t index = 0; index < retiring_map_textures.size();) {
+        ImTextureData* texture = retiring_map_textures[index];
+        if (texture->Status != ImTextureStatus_Destroyed) {
+            index += 1;
+            continue;
+        }
+        ImGui::UnregisterUserTexture(texture);
+        IM_DELETE(texture);
+        retiring_map_textures.erase(retiring_map_textures.begin() + static_cast<std::ptrdiff_t>(index));
+    }
+}
+
+// The texture of map `map_index`'s picture, or null when the randomizer's map cache has none. The one shown before
+// is let go (ImGui asks the backend to destroy it once no frame draws it).
+ImTextureData* mapTexture(size_t map_index) {
+    if (map_index == map_texture_index) return map_texture;
+    if (map_texture != nullptr) {
+        map_texture->WantDestroyNextFrame = true;
+        retiring_map_textures.push_back(map_texture);
+        map_texture = nullptr;
+    }
+    map_texture_index = map_index;
+    const uint8_t* pixels = nullptr;
+    uint32_t width = 0;
+    uint32_t height = 0;
+    if (!goggles_overlay_map_pixels(map_index, &pixels, &width, &height)) return nullptr;
+    map_texture = IM_NEW(ImTextureData)();
+    map_texture->Create(ImTextureFormat_RGBA32, static_cast<int>(width), static_cast<int>(height));
+    std::memcpy(map_texture->GetPixels(), pixels, static_cast<size_t>(width) * height * 4);
+    ImGui::RegisterUserTexture(map_texture);
+    return map_texture;
+}
+
+ImU32 colorOf(int red, int green, int blue, float alpha) {
+    return IM_COL32(red, green, blue, static_cast<int>(alpha * 255.0f));
+}
+
+// A heart of `size` (its width) centred on `center`: two circles and a point.
+void drawHeart(ImDrawList* draw, ImVec2 center, float size, ImU32 fill, ImU32 outline) {
+    float lobe = size * 0.27f;
+    ImVec2 left(center.x - lobe, center.y - lobe * 0.6f);
+    ImVec2 right(center.x + lobe, center.y - lobe * 0.6f);
+    ImVec2 point(center.x, center.y + size * 0.48f);
+    ImVec2 left_edge(center.x - size * 0.5f, center.y - lobe * 0.3f);
+    ImVec2 right_edge(center.x + size * 0.5f, center.y - lobe * 0.3f);
+    draw->AddCircleFilled(left, lobe + 1.0f, outline);
+    draw->AddCircleFilled(right, lobe + 1.0f, outline);
+    draw->AddTriangleFilled(ImVec2(left_edge.x - 1.0f, left_edge.y), ImVec2(right_edge.x + 1.0f, right_edge.y), ImVec2(point.x, point.y + 1.5f), outline);
+    draw->AddCircleFilled(left, lobe, fill);
+    draw->AddCircleFilled(right, lobe, fill);
+    draw->AddTriangleFilled(left_edge, right_edge, point, fill);
+}
+
+// A key of height `size`: a ring and a shaft with two teeth.
+void drawKey(ImDrawList* draw, ImVec2 center, float size, ImU32 fill, ImU32 outline) {
+    float ring = size * 0.2f;
+    ImVec2 ring_center(center.x, center.y - size * 0.28f);
+    float shaft = std::max(2.0f, size * 0.13f);
+    ImVec2 shaft_top(center.x, ring_center.y + ring);
+    ImVec2 shaft_bottom(center.x, center.y + size * 0.48f);
+    draw->AddLine(shaft_top, shaft_bottom, outline, shaft + 2.0f);
+    draw->AddCircle(ring_center, ring, outline, 0, shaft + 2.0f);
+    draw->AddLine(shaft_top, shaft_bottom, fill, shaft);
+    draw->AddCircle(ring_center, ring, fill, 0, shaft);
+    draw->AddLine(ImVec2(center.x, center.y + size * 0.22f), ImVec2(center.x + size * 0.22f, center.y + size * 0.22f), fill, shaft);
+    draw->AddLine(ImVec2(center.x, center.y + size * 0.4f), ImVec2(center.x + size * 0.18f, center.y + size * 0.4f), fill, shaft);
+}
+
+// One spot's icon, `size` pixels across, centred on `center`: a shape and colour for each kind of original item
+// (drawn here, not the game's art). `alpha` dims it (Reachable only's unreachable checks).
+void drawMapIcon(ImDrawList* draw, ImVec2 center, float size, int icon, float alpha) {
+    float half = size * 0.5f;
+    ImU32 outline = colorOf(20, 16, 10, alpha);
+    ImVec2 top_left(center.x - half, center.y - half);
+    ImVec2 bottom_right(center.x + half, center.y + half);
+    switch (icon) {
+    case MAP_ICON_CHEST: {
+        ImVec2 box_top_left(center.x - half, center.y - half * 0.6f);
+        ImVec2 box_bottom_right(center.x + half, center.y + half * 0.7f);
+        draw->AddRectFilled(ImVec2(box_top_left.x - 1, box_top_left.y - 1), ImVec2(box_bottom_right.x + 1, box_bottom_right.y + 1), outline, 2.0f);
+        draw->AddRectFilled(box_top_left, box_bottom_right, colorOf(150, 92, 40, alpha), 2.0f);
+        draw->AddRectFilled(ImVec2(box_top_left.x, center.y - size * 0.08f), ImVec2(box_bottom_right.x, center.y + size * 0.04f), colorOf(236, 190, 70, alpha));
+        draw->AddRectFilled(ImVec2(center.x - size * 0.08f, center.y - size * 0.12f), ImVec2(center.x + size * 0.08f, center.y + size * 0.14f), colorOf(236, 190, 70, alpha));
+        break;
+    }
+    case MAP_ICON_SMALL_KEY:
+        drawKey(draw, center, size, colorOf(200, 205, 215, alpha), outline);
+        break;
+    case MAP_ICON_BOSS_KEY:
+        drawKey(draw, center, size * 1.15f, colorOf(232, 72, 52, alpha), outline);
+        break;
+    case MAP_ICON_DUNGEON_MAP:
+        draw->AddRectFilled(ImVec2(top_left.x - 1, top_left.y - 1), ImVec2(bottom_right.x + 1, bottom_right.y + 1), outline, 2.0f);
+        draw->AddRectFilled(top_left, bottom_right, colorOf(226, 208, 160, alpha), 2.0f);
+        for (int line = 1; line <= 3; line += 1) {
+            float y = top_left.y + size * line / 4.0f;
+            draw->AddLine(ImVec2(top_left.x + size * 0.18f, y), ImVec2(bottom_right.x - size * 0.18f, y), colorOf(60, 90, 160, alpha), 1.5f);
+        }
+        break;
+    case MAP_ICON_COMPASS:
+        draw->AddCircleFilled(center, half + 1.0f, outline);
+        draw->AddCircleFilled(center, half, colorOf(210, 214, 222, alpha));
+        draw->AddTriangleFilled(ImVec2(center.x, center.y - half * 0.85f), ImVec2(center.x - half * 0.3f, center.y), ImVec2(center.x + half * 0.3f, center.y), colorOf(220, 50, 40, alpha));
+        draw->AddTriangleFilled(ImVec2(center.x, center.y + half * 0.85f), ImVec2(center.x + half * 0.3f, center.y), ImVec2(center.x - half * 0.3f, center.y), colorOf(60, 60, 70, alpha));
+        break;
+    case MAP_ICON_HEART_PIECE:
+        drawHeart(draw, center, size, colorOf(250, 140, 170, alpha), outline);
+        break;
+    case MAP_ICON_HEART_CONTAINER:
+        drawHeart(draw, center, size * 1.15f, colorOf(230, 40, 60, alpha), outline);
+        break;
+    case MAP_ICON_SKULLTULA: {
+        // a gold body with eight legs
+        for (int leg = 0; leg < 8; leg += 1) {
+            float angle = (leg + 0.5f) * 3.14159265f / 4.0f;
+            ImVec2 end(center.x + std::cos(angle) * half, center.y + std::sin(angle) * half);
+            draw->AddLine(center, end, outline, 2.0f);
+        }
+        draw->AddCircleFilled(center, size * 0.3f + 1.0f, outline);
+        draw->AddCircleFilled(center, size * 0.3f, colorOf(250, 210, 60, alpha));
+        break;
+    }
+    case MAP_ICON_SONG: {
+        // a note
+        ImVec2 head(center.x - size * 0.12f, center.y + size * 0.22f);
+        draw->AddCircleFilled(head, size * 0.24f + 1.0f, outline);
+        draw->AddLine(ImVec2(head.x + size * 0.2f, head.y), ImVec2(head.x + size * 0.2f, center.y - half), outline, 4.0f);
+        draw->AddCircleFilled(head, size * 0.24f, colorOf(180, 120, 240, alpha));
+        draw->AddLine(ImVec2(head.x + size * 0.2f, head.y), ImVec2(head.x + size * 0.2f, center.y - half), colorOf(180, 120, 240, alpha), 2.0f);
+        draw->AddLine(ImVec2(head.x + size * 0.2f, center.y - half), ImVec2(head.x + size * 0.45f, center.y - half * 0.55f), colorOf(180, 120, 240, alpha), 2.0f);
+        break;
+    }
+    case MAP_ICON_RUPEE: {
+        ImVec2 points[6] = {
+            ImVec2(center.x, center.y - half), ImVec2(center.x + half * 0.6f, center.y - half * 0.45f),
+            ImVec2(center.x + half * 0.6f, center.y + half * 0.45f), ImVec2(center.x, center.y + half),
+            ImVec2(center.x - half * 0.6f, center.y + half * 0.45f), ImVec2(center.x - half * 0.6f, center.y - half * 0.45f),
+        };
+        draw->AddConvexPolyFilled(points, 6, colorOf(60, 200, 90, alpha));
+        draw->AddPolyline(points, 6, outline, ImDrawFlags_Closed, 1.5f);
+        break;
+    }
+    case MAP_ICON_POT:
+        draw->AddCircleFilled(ImVec2(center.x, center.y + size * 0.08f), half * 0.85f + 1.0f, outline);
+        draw->AddCircleFilled(ImVec2(center.x, center.y + size * 0.08f), half * 0.85f, colorOf(176, 120, 80, alpha));
+        draw->AddRectFilled(ImVec2(center.x - size * 0.22f, center.y - half), ImVec2(center.x + size * 0.22f, center.y - size * 0.25f), colorOf(120, 76, 46, alpha));
+        break;
+    case MAP_ICON_FAIRY:
+        draw->AddCircleFilled(ImVec2(center.x - size * 0.25f, center.y - size * 0.1f), size * 0.25f, colorOf(170, 220, 255, alpha * 0.9f));
+        draw->AddCircleFilled(ImVec2(center.x + size * 0.25f, center.y - size * 0.1f), size * 0.25f, colorOf(170, 220, 255, alpha * 0.9f));
+        draw->AddCircleFilled(center, size * 0.2f + 1.0f, outline);
+        draw->AddCircleFilled(center, size * 0.2f, colorOf(255, 180, 220, alpha));
+        break;
+    case MAP_ICON_SHOP:
+        draw->AddCircleFilled(ImVec2(center.x, center.y + size * 0.1f), half * 0.8f + 1.0f, outline);
+        draw->AddCircleFilled(ImVec2(center.x, center.y + size * 0.1f), half * 0.8f, colorOf(80, 130, 220, alpha));
+        draw->AddRectFilled(ImVec2(center.x - size * 0.15f, center.y - half), ImVec2(center.x + size * 0.15f, center.y - size * 0.2f), colorOf(80, 130, 220, alpha));
+        break;
+    case MAP_ICON_DIG:
+        draw->AddTriangleFilled(ImVec2(center.x, center.y - half * 0.7f), ImVec2(center.x + half + 1, center.y + half * 0.7f + 1), ImVec2(center.x - half - 1, center.y + half * 0.7f + 1), outline);
+        draw->AddTriangleFilled(ImVec2(center.x, center.y - half * 0.55f), ImVec2(center.x + half, center.y + half * 0.7f), ImVec2(center.x - half, center.y + half * 0.7f), colorOf(130, 90, 50, alpha));
+        break;
+    case MAP_ICON_SCRUB:
+        draw->AddCircleFilled(center, half * 0.9f + 1.0f, outline);
+        draw->AddCircleFilled(center, half * 0.9f, colorOf(110, 150, 60, alpha));
+        draw->AddCircleFilled(ImVec2(center.x, center.y + size * 0.08f), size * 0.15f, colorOf(40, 30, 20, alpha));
+        break;
+    case MAP_ICON_ITEM: {
+        // a five-pointed star
+        ImVec2 points[10];
+        for (int corner = 0; corner < 10; corner += 1) {
+            float angle = -3.14159265f / 2.0f + corner * 3.14159265f / 5.0f;
+            float radius = (corner % 2 == 0) ? half : half * 0.45f;
+            points[corner] = ImVec2(center.x + std::cos(angle) * radius, center.y + std::sin(angle) * radius);
+        }
+        // concave: drawn as triangles from the centre
+        for (int corner = 0; corner < 10; corner += 1) {
+            draw->AddTriangleFilled(center, points[corner], points[(corner + 1) % 10], colorOf(250, 250, 235, alpha));
+        }
+        draw->AddPolyline(points, 10, outline, ImDrawFlags_Closed, 1.5f);
+        break;
+    }
+    default: {
+        // a gift: a speech bubble
+        ImVec2 bubble_top_left(center.x - half, center.y - half * 0.8f);
+        ImVec2 bubble_bottom_right(center.x + half, center.y + half * 0.4f);
+        draw->AddRectFilled(ImVec2(bubble_top_left.x - 1, bubble_top_left.y - 1), ImVec2(bubble_bottom_right.x + 1, bubble_bottom_right.y + 1), outline, size * 0.25f);
+        draw->AddRectFilled(bubble_top_left, bubble_bottom_right, colorOf(240, 160, 60, alpha), size * 0.25f);
+        draw->AddTriangleFilled(ImVec2(center.x - size * 0.2f, bubble_bottom_right.y), ImVec2(center.x, bubble_bottom_right.y), ImVec2(center.x - size * 0.3f, center.y + half), colorOf(240, 160, 60, alpha));
+        break;
+    }
+    }
+}
+
+// The small checkmark beside a done check's icon (to its upper right).
+void drawCheckmark(ImDrawList* draw, ImVec2 icon_center, float icon_size) {
+    float mark = std::max(6.0f, icon_size * 0.6f);
+    ImVec2 corner(icon_center.x + icon_size * 0.45f, icon_center.y - icon_size * 0.55f);
+    ImVec2 start(corner.x, corner.y + mark * 0.5f);
+    ImVec2 bend(corner.x + mark * 0.35f, corner.y + mark * 0.85f);
+    ImVec2 end(corner.x + mark, corner.y);
+    float thickness = std::max(2.0f, mark * 0.22f);
+    ImU32 outline = IM_COL32(10, 30, 10, 255);
+    draw->AddLine(start, bend, outline, thickness + 2.5f);
+    draw->AddLine(bend, end, outline, thickness + 2.5f);
+    ImU32 green = ImGui::ColorConvertFloat4ToU32(done_color);
+    draw->AddLine(start, bend, green, thickness);
+    draw->AddLine(bend, end, green, thickness);
+}
+
+void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
+    freeRetiredMapTextures();
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.15f)), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(760.0f, io.DisplaySize.x * 0.5f), std::min(640.0f, io.DisplaySize.y * 0.6f)), ImGuiCond_FirstUseEver);
+    bool open = true;
+    // "###map": the window keeps its place and docking if the title changes when the map leaves development
+    bool shown = ImGui::Begin("Map (in development)###map", &open);
+    undockWhenBarIsDragged();
+    if (!open) {
+        settings.show_map_window = false;
+        settings_changed = true;
+    }
+    if (!shown) {
+        ImGui::End();
+        return;
+    }
+    size_t map_count = goggles_overlay_map_count();
+    if (map_count == 0) {
+        wrappedTextOf("This version has no maps.", muted_color);
+        ImGui::End();
+        return;
+    }
+    size_t selected = std::min(goggles_overlay_map_selected(), map_count - 1);
+
+    // the picker, Follow, and how many of the map's checks are done
+    ImGui::SetNextItemWidth(std::min(320.0f, ImGui::GetContentRegionAvail().x * 0.5f));
+    if (ImGui::BeginCombo("##map_picker", goggles_overlay_map_name(selected), ImGuiComboFlags_HeightLarge)) {
+        for (size_t map_index = 0; map_index < map_count; map_index += 1) {
+            ImGui::PushID(static_cast<int>(map_index));
+            if (ImGui::Selectable(goggles_overlay_map_name(map_index), map_index == selected)) {
+                goggles_overlay_send(GOGGLES_MESSAGE_SELECT_MAP, map_index, false);
+            }
+            if (map_index == selected) ImGui::SetItemDefaultFocus();
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    bool follows = goggles_overlay_map_follows_checks();
+    if (ImGui::Checkbox("Follow", &follows)) goggles_overlay_send(GOGGLES_MESSAGE_SET_MAP_FOLLOW, 0, follows);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show the map of the check marked done last (by you, Track save or the Archipelago room).");
+    std::vector<GogglesOverlayMapSpot> spots(goggles_overlay_map_spot_count(selected));
+    size_t done_count = 0;
+    for (size_t spot_index = 0; spot_index < spots.size(); spot_index += 1) {
+        goggles_overlay_map_spot(selected, spot_index, &spots[spot_index]);
+        if (spots[spot_index].done) done_count += 1;
+    }
+    ImGui::SameLine();
+    ImGui::TextColored(done_count == spots.size() && !spots.empty() ? done_color : muted_color, "%zu / %zu done here", done_count, spots.size());
+
+    // the legend, folded away until opened
+    if (ImGui::CollapsingHeader("Legend")) {
+        float legend_icon = ImGui::GetTextLineHeight();
+        int icon_count = goggles_overlay_map_icon_count();
+        float column_width = ImGui::CalcTextSize("Heart Container").x + legend_icon * 2.5f;
+        int columns = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / column_width));
+        for (int icon = 0; icon < icon_count; icon += 1) {
+            if (icon % columns != 0) ImGui::SameLine(static_cast<float>(icon % columns) * column_width);
+            ImVec2 at = ImGui::GetCursorScreenPos();
+            drawMapIcon(ImGui::GetWindowDrawList(), ImVec2(at.x + legend_icon * 0.5f, at.y + legend_icon * 0.5f), legend_icon * 0.85f, icon, 1.0f);
+            ImGui::Dummy(ImVec2(legend_icon * 1.3f, legend_icon));
+            ImGui::SameLine();
+            ImGui::TextUnformatted(goggles_overlay_map_icon_name(icon));
+        }
+        ImGui::TextColored(muted_color, "Checks in grottos, graves and rooms the game's map leaves out have no spot yet.");
+    }
+
+    // the picture, as large as the window allows, its shape kept, on a dark ground
+    ImVec2 room = ImGui::GetContentRegionAvail();
+    ImTextureData* texture = mapTexture(selected);
+    if (texture == nullptr) {
+        wrappedTextOf("No picture of this map yet: scan the game in the randomizer (this version takes the maps from the game "
+                      "the first time it scans it).",
+                      muted_color);
+    }
+    float aspect = texture != nullptr ? static_cast<float>(texture->Width) / static_cast<float>(texture->Height) : 2000.0f / 1440.0f;
+    room = ImGui::GetContentRegionAvail();
+    if (room.x < 40.0f || room.y < 40.0f) {
+        ImGui::End();
+        return;
+    }
+    ImVec2 picture_size(room.x, room.x / aspect);
+    if (picture_size.y > room.y) picture_size = ImVec2(room.y * aspect, room.y);
+    ImVec2 corner = ImGui::GetCursorScreenPos();
+    corner.x += (room.x - picture_size.x) * 0.5f;
+    ImVec2 far_corner(corner.x + picture_size.x, corner.y + picture_size.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(corner, far_corner, IM_COL32(18, 22, 16, 255), 4.0f);
+    if (texture != nullptr) draw->AddImage(ImTextureRef(texture), corner, far_corner);
+    ImGui::Dummy(room);
+
+    // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
+    float icon_size = std::max(9.0f, std::min(22.0f, picture_size.x * 0.022f));
+    ImVec2 mouse = io.MousePos;
+    bool window_hovered = ImGui::IsWindowHovered();
+    size_t hovered_spot = SIZE_MAX;
+    float hovered_distance = icon_size * 0.6f;
+    for (size_t spot_index = 0; spot_index < spots.size(); spot_index += 1) {
+        const GogglesOverlayMapSpot& spot = spots[spot_index];
+        ImVec2 center(corner.x + spot.x * picture_size.x, corner.y + spot.y * picture_size.y);
+        drawMapIcon(draw, center, icon_size, spot.icon, spot.hidden ? 0.35f : (spot.done ? 0.75f : 1.0f));
+        if (spot.done) drawCheckmark(draw, center, icon_size);
+        float distance = std::sqrt((mouse.x - center.x) * (mouse.x - center.x) + (mouse.y - center.y) * (mouse.y - center.y));
+        if (window_hovered && distance < hovered_distance) {
+            hovered_distance = distance;
+            hovered_spot = spot_index;
+        }
+    }
+    if (hovered_spot != SIZE_MAX) {
+        const GogglesOverlayMapSpot& spot = spots[hovered_spot];
+        ImVec2 center(corner.x + spot.x * picture_size.x, corner.y + spot.y * picture_size.y);
+        draw->AddCircle(center, icon_size * 0.8f, ImGui::ColorConvertFloat4ToU32(heading_color), 0, 2.0f);
+        GogglesOverlayCheck check = {};
+        bool has_check = spot.check_index != SIZE_MAX && spot.check_index < goggles_overlay_check_count();
+        if (has_check) goggles_overlay_check(spot.check_index, &check);
+        ImGui::BeginTooltip();
+        ImGui::TextColored(heading_color, "%s", goggles_overlay_map_icon_name(spot.icon));
+        if (has_check) {
+            ImGui::TextUnformatted(check.location_name);
+            if (check.done && check.owner_name[0] != '\0') {
+                ImGui::TextColored(other_player_color, "\xE2\x9C\x93  %s (for %s)", check.item_name, check.owner_name);
+            } else if (check.done) {
+                ImGui::TextColored(done_color, "\xE2\x9C\x93  %s", check.item_name);
+            } else {
+                ImGui::TextColored(muted_color, "Double-click when done.");
+            }
+        } else {
+            ImGui::TextColored(muted_color, "Not in this seed's checklist.");
+        }
+        ImGui::EndTooltip();
+        if (has_check && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) goggles_overlay_send(GOGGLES_MESSAGE_TOGGLE_CHECK, spot.check_index, false);
+    }
+    ImGui::End();
+}
+
 // A drop-down of the keys; `other_key_index` (the other key's) isn't offered, so the two keys stay apart.
 bool hotkeyCombo(const char* label, size_t& hotkey_index, size_t other_key_index) {
     bool changed = false;
@@ -836,6 +1221,11 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     settings_changed |= ImGui::Checkbox("Show the Checks window", &settings.show_checks_window);
     settings_changed |= ImGui::Checkbox("Show the Items window", &settings.show_items_window);
     settings_changed |= ImGui::Checkbox("Show the Notes window", &settings.show_notes_window);
+    settings_changed |= ImGui::Checkbox("Show the Map window (in development)", &settings.show_map_window);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
+                          "Still in development: not every check has a spot yet. Shows and hides with the Checks key.");
+    }
     settings_changed |= ImGui::Checkbox("Show Checks, Items and Notes when the game starts", &settings.visible_at_start);
     settings_changed |= hotkeyCombo("Checks, Items and Notes key", settings.hotkey_index, settings.menu_hotkey_index);
     settings_changed |= hotkeyCombo("Bar and Settings key", settings.menu_hotkey_index, settings.hotkey_index);
@@ -1003,6 +1393,7 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     if (trackers_visible && settings.show_checks_window) drawChecksWindow(settings, settings_changed);
     if (trackers_visible && settings.show_items_window) drawItemsWindow(settings, settings_changed);
     if (trackers_visible && settings.show_notes_window) drawNotesWindow(settings, settings_changed);
+    if (trackers_visible && settings.show_map_window) drawMapWindow(settings, settings_changed);
     if (trackers_visible) drawArchipelagoWindow();
     if (menu_visible && settings_window_open) drawSettingsWindow(settings, settings_changed);
     drawNotice();

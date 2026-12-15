@@ -15,6 +15,7 @@ import goggles::core::archipelago_log;
 import goggles::logic::logic;
 import goggles::overlay::overlay_model;
 import goggles::platform::overlay_settings;
+import goggles::game::map_layout;
 
 // ------------------------------------------------------------------------------------------------------ C types
 // (overlay_model_api.h, the same layout)
@@ -79,6 +80,8 @@ struct Settings
 	bool windows_leave_game;
 	<* 0.9.0: in the padding before hotkey_index, so the size and the other offsets stay as they were *>
 	bool show_notes_window;
+	<* the Map window (in development; also in the padding: offset 5) *>
+	bool show_map_window;
 	usz hotkey_index;
 	usz menu_hotkey_index;
 	float icon_size;
@@ -108,6 +111,26 @@ struct ArchipelagoClientView
 
 $assert usz::size != 8 || ArchipelagoClientView::size == 32;
 
+<* GogglesOverlayMapSpot: one check's spot on a map of the Map window (in development; overlay_map.c3) *>
+struct MapSpot
+{
+	<* where it is on the map's picture: 0..1 from its left and top edges *>
+	float x;
+	float y;
+	<* map_layout::MapIconKind's number (GogglesOverlayMapIcon): its original item *>
+	CInt icon;
+	bool done;
+	<* Reachable only leaves its check out *>
+	bool hidden;
+	<* its check (goggles_overlay_check), NO_CHECK_INDEX when the checklist has none of that name *>
+	usz check_index;
+}
+
+$assert usz::size != 8 || MapSpot::size == 24;
+
+<* MapSpot.check_index of a spot whose check the checklist doesn't have (SIZE_MAX). *>
+const usz NO_CHECK_INDEX = usz::max;
+
 <* TrackerEntry.group of a button the seed doesn't have: no section of the view's has it. *>
 const CInt NO_TRACKER_GROUP = -1;
 
@@ -121,6 +144,8 @@ const CInt MESSAGE_EXPAND_ALL = 5;
 const CInt MESSAGE_SET_TRACK_SAVE = 6;
 const CInt MESSAGE_RELOAD = 7;
 const CInt MESSAGE_SET_REACHABLE_ONLY = 8;
+const CInt MESSAGE_SELECT_MAP = 9;
+const CInt MESSAGE_SET_MAP_FOLLOW = 10;
 
 // ------------------------------------------------------------------------------------------- tracker dungeons
 
@@ -297,8 +322,35 @@ fn Message? message_of(CInt message, usz index, bool value)
 		case MESSAGE_SET_TRACK_SAVE: return { .kind = SET_TRACK_SAVE, .on = value };
 		case MESSAGE_RELOAD: return { .kind = RELOAD };
 		case MESSAGE_SET_REACHABLE_ONLY: return { .kind = SET_REACHABLE_ONLY, .on = value };
+		case MESSAGE_SELECT_MAP: return { .kind = SELECT_MAP, .index = index };
+		case MESSAGE_SET_MAP_FOLLOW: return { .kind = SET_MAP_FOLLOW, .on = value };
 		default: return NOT_A_MESSAGE~;
 	}
+}
+
+<* goggles_overlay_map_name: "" past the last map. *>
+fn ZString map_name_of(OverlayModel* model, usz map_index) => text_of(&model.view_arena, model.map_name(&model.view_arena, map_index));
+
+<* goggles_overlay_map_spot: `out` is left as it is past the map's last spot. *>
+fn void map_spot_of(OverlayModel* model, usz map_index, usz spot_number, MapSpot* out)
+{
+	MapSpotView? spot = model.map_spot(map_index, spot_number);
+	if (catch spot) return;
+	*out = {
+		.x = spot.x,
+		.y = spot.y,
+		.icon = (CInt)spot.icon.ordinal,
+		.done = spot.done,
+		.hidden = spot.hidden,
+		.check_index = spot.check_index == overlay_model::NO_CHECK ? NO_CHECK_INDEX : spot.check_index,
+	};
+}
+
+<* goggles_overlay_map_icon_name: the legend's name of icon kind `icon`, "" for an unknown one. *>
+fn ZString map_icon_name_of(CInt icon)
+{
+	if (icon < 0 || icon >= map_layout::MAP_ICON_KIND_NAMES.len) return "";
+	return (ZString)map_layout::MAP_ICON_KIND_NAMES[icon].ptr;
 }
 
 <* goggles_overlay_send got a number overlay_model_api.h doesn't list. *>
@@ -319,6 +371,7 @@ fn Settings settings_of(OverlayModel* model)
 		.show_checks_window = settings.show_checks_window,
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
+		.show_map_window = settings.show_map_window,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -335,6 +388,7 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.show_checks_window = settings.show_checks_window,
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
+		.show_map_window = settings.show_map_window,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -364,6 +418,7 @@ import goggles::overlay::overlay_model;
 import goggles::platform::env;
 import goggles::platform::overlay_settings;
 import goggles::overlay::overlay_archipelago;
+import goggles::game::map_layout;
 
 <* The library's one model. Every call but goggles_overlay_model_start comes after the start made it. *>
 OverlayModel model @local;
@@ -639,4 +694,63 @@ fn void goggles_overlay_log(ZString line) @export("goggles_overlay_log")
 	allow_scratch_memory_on_this_thread();
 	if (!model_ready.load()) return;
 	model.log("%s", line.str_view());
+}
+
+// ------------------------------------------------------------------------- the Map window (in development)
+
+fn usz goggles_overlay_map_count() @export("goggles_overlay_map_count")
+{
+	allow_scratch_memory_on_this_thread();
+	return model.map_count();
+}
+
+fn ZString goggles_overlay_map_name(usz map_index) @export("goggles_overlay_map_name")
+{
+	allow_scratch_memory_on_this_thread();
+	return map_name_of(&model, map_index);
+}
+
+fn usz goggles_overlay_map_selected() @export("goggles_overlay_map_selected")
+{
+	allow_scratch_memory_on_this_thread();
+	return model.map.selected_map;
+}
+
+fn bool goggles_overlay_map_follows_checks() @export("goggles_overlay_map_follows_checks")
+{
+	allow_scratch_memory_on_this_thread();
+	return !model.map.stays_on_chosen_map;
+}
+
+fn usz goggles_overlay_map_spot_count(usz map_index) @export("goggles_overlay_map_spot_count")
+{
+	allow_scratch_memory_on_this_thread();
+	return model.map_spot_count(map_index);
+}
+
+fn void goggles_overlay_map_spot(usz map_index, usz spot_number, MapSpot* out) @export("goggles_overlay_map_spot")
+{
+	allow_scratch_memory_on_this_thread();
+	map_spot_of(&model, map_index, spot_number, out);
+}
+
+fn CInt goggles_overlay_map_icon_count() @export("goggles_overlay_map_icon_count")
+{
+	return (CInt)map_layout::MAP_ICON_KIND_NAMES.len;
+}
+
+fn ZString goggles_overlay_map_icon_name(CInt icon) @export("goggles_overlay_map_icon_name")
+{
+	return map_icon_name_of(icon);
+}
+
+fn bool goggles_overlay_map_pixels(usz map_index, char** pixels, uint* width, uint* height) @export("goggles_overlay_map_pixels")
+{
+	allow_scratch_memory_on_this_thread();
+	DecodedPicture? picture = model.map_picture(map_index);
+	if (catch picture) return false;
+	*pixels = picture.pixels.ptr;
+	*width = picture.width;
+	*height = picture.height;
+	return true;
 }

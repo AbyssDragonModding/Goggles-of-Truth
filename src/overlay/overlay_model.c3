@@ -44,6 +44,10 @@ enum MessageKind : char
 	SET_TRACK_SAVE,
 	RELOAD,
 	SET_REACHABLE_ONLY,
+	<* the Map window's picker (overlay_map.c3): `index` is the map *>
+	SELECT_MAP,
+	<* the Map window's Follow: `on` *>
+	SET_MAP_FOLLOW,
 }
 
 <* Zig's union Message: `index` is the check, area or tracker entry; `on` is SET_TRACK_SAVE's and SET_REACHABLE_ONLY's
@@ -185,6 +189,9 @@ struct OverlayModel
 
 	<* texts handed to the view, made again each frame (the library's view_begin resets it) *>
 	DynamicArenaAllocator view_arena;
+
+	<* the Map window (in development; overlay_map.c3) *>
+	MapTracker map;
 }
 
 <*
@@ -234,6 +241,7 @@ fn void OverlayModel.free(&self)
 	};
 	self.icons.free();
 	self.shown_checks.free();
+	self.map.free(self.allocator);
 	if (self.app_folder.len > 0) self.app_folder.free(self.allocator);
 	if (self.mods_folder.len > 0) self.mods_folder.free(self.allocator);
 	self.overlay_folder.free(self.allocator);
@@ -319,6 +327,11 @@ fn String? played_mods_folder(ProgramEnvironment* environment, String[] listed)
 <* Changes the model by `message` (the view's lock is held). Files are written by the background thread. Zig: update. *>
 fn void OverlayModel.update(&self, Message message)
 {
+	if (message.kind == SELECT_MAP || message.kind == SET_MAP_FOLLOW)
+	{
+		self.update_map(message);
+		return;
+	}
 	if (message.kind == RELOAD) self.reload_wanted = true;
 	if (!self.has_checklist) return;
 	SeedChecklist* checklist = &self.checklist;
@@ -347,6 +360,8 @@ fn void OverlayModel.update(&self, Message message)
 		case SET_REACHABLE_ONLY:
 			checklist.reachable_only = message.on;
 		case RELOAD:
+		case SELECT_MAP:
+		case SET_MAP_FOLLOW:
 			return;
 	}
 	self.progress_unsaved = true;
@@ -384,7 +399,7 @@ fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 {
 	return a.show_checks_window == b.show_checks_window && a.show_items_window == b.show_items_window
-		&& a.show_notes_window == b.show_notes_window
+		&& a.show_notes_window == b.show_notes_window && a.show_map_window == b.show_map_window
 		&& a.hotkey_index == b.hotkey_index && a.menu_hotkey_index == b.menu_hotkey_index && a.icon_size == b.icon_size
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
 		&& a.windows_leave_game == b.windows_leave_game;
@@ -405,6 +420,7 @@ fn void OverlayModel.refresh_status(&self)
 {
 	if (!self.has_checklist) return;
 	self.refresh_shown_checks();
+	self.map.follow_checklist(self.allocator, self.checklist.checks, self.checklist.seed_folder);
 	String sorted_note = self.has_locations ? "" : "   (scan the game in the randomizer to sort every check into its area)";
 	String reachable_note = self.checklist.reachable_only ? self.reachable_filter.note() : "";
 	self.set_status("%s   ·   %d / %d checks done%s%s%s", fs::basename(self.checklist.seed_folder), self.checklist.done_count(),

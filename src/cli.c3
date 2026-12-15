@@ -18,6 +18,9 @@
 //   goggles_cli scan <.nup or romfs>                  scan the game and count the locations of each kind
 //   goggles_cli icons <.nup or romfs> <folder> [size] write the Checklist tab's item icons (colour and grayscale
 //                                                     PNGs), at most <size> pixels (default: the tab's)
+//   goggles_cli maps <.nup or romfs> <folder> [size]  write the overlay's area and dungeon maps (PNGs), at most
+//                                                     <size> pixels (default: the overlay's)
+//   goggles_cli map-table <.nup or romfs> <out.c3>    write the overlay's map table (src/game/map_check_positions.c3)
 //   goggles_cli vanilla-test <.nup or romfs>          is the vanilla placement beatable under the logic?
 //   goggles_cli dump-world <game> <out.jsonl>         every location as JSON lines (for comparing builds)
 //   goggles_cli dump-plan <game> <settings> <out.txt> the shuffled locations and the item pool
@@ -48,7 +51,7 @@ import goggles::core::mod_manager::manager, goggles::core::mod_manager::manifest
 import goggles::core::mod_manager::vanilla_cache, goggles::core::mod_manager::archive;
 import goggles::core::mod_manager::diff_engine;
 import goggles::formats::evfl, goggles::formats::zstd;
-import goggles::game::gamecheck, goggles::game::world, goggles::game::itemicons;
+import goggles::game::gamecheck, goggles::game::world, goggles::game::itemicons, goggles::game::mapimages, goggles::game::map_layout;
 import goggles::settings::settings, goggles::settings::usersettings, goggles::settings::cosmetics;
 import goggles::logic::logic;
 import goggles::generator::generator, goggles::generator::testseed, goggles::generator::teststart;
@@ -125,6 +128,8 @@ fn int run(Allocator gpa, ProgramEnvironment* environment, OutStream out, String
 		case "check": failure = @catch(cli.check_command(rest));
 		case "scan": failure = @catch(cli.scan_command(rest));
 		case "icons": failure = @catch(cli.icons_command(rest));
+		case "maps": failure = @catch(cli.maps_command(rest));
+		case "map-table": failure = @catch(cli.map_table_command(rest));
 		case "vanilla-test": failure = @catch(cli.vanilla_test_command(rest));
 		case "dump-world": failure = @catch(cli.dump_world_command(rest));
 		case "dump-plan": failure = @catch(cli.dump_plan_command(rest));
@@ -625,6 +630,28 @@ fn void? Cli.icons_command(&self, String[] arguments)
 	Progress printer = self.printer();
 	// the workers allocate their pictures at the same time, so they share the thread-safe allocator
 	itemicons::extract_item_icons(self.gpa, game_world, arguments[1], max_side, &printer)!;
+}
+
+<* `goggles_cli maps <game> <folder> [size]`: the overlay's area and dungeon maps (game/mapimages). *>
+fn void? Cli.maps_command(&self, String[] arguments)
+{
+	if (arguments.len != 2 && arguments.len != 3) return BAD_ARGUMENTS~;
+	uint max_side = mapimages::MAX_MAP_SIDE;
+	if (arguments.len == 3) max_side = parse_zig_u32(arguments[2])!;
+	World* game_world = self.open_world(arguments[0], true)!;
+	defer game_world.free();
+	Progress printer = self.printer();
+	// the workers allocate their pictures at the same time, so they share the thread-safe allocator
+	mapimages::extract_map_images(self.gpa, game_world, arguments[1], max_side, &printer)!;
+}
+
+<* `goggles_cli map-table <game> <out.c3>`: the overlay's maps and check spots, as C3 source (game/map_layout). *>
+fn void? Cli.map_table_command(&self, String[] arguments)
+{
+	if (arguments.len != 2) return BAD_ARGUMENTS~;
+	World* game_world = self.open_world(arguments[0], true)!;
+	defer game_world.free();
+	map_layout::write_map_table(self.gpa, game_world, arguments[1])!;
 }
 
 <* `goggles_cli vanilla-test <game>`: is the game's own placement beatable under the logic (Zig: cmdVanillaTest)? *>

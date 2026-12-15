@@ -235,7 +235,7 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
       // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
       "dependency-search-paths": [ "vendor" ],
@@ -261,7 +261,7 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
       // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
       "dependency-search-paths": [ "vendor" ],

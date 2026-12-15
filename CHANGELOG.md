@@ -74,6 +74,13 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   Keep the tracker up to date (Track save does it for you). The randomizer has to read your game once with this
   version (Scan Game; the Checklist tab does it by itself when it can), and install the overlay again to get the
   switch in the game.
+- **In-game map tracker (in development).** The overlay can show the game's own area and dungeon maps with a small
+  icon on each check for what it held in the original game (chest, key, Piece of Heart, Gold Skulltula, pot...),
+  and a checkmark once the check is done, whether you marked it, Track save did, or the Archipelago room did. Pick a
+  map, or let it follow the last check you got; double-click an icon to mark its check. It's off for now: switch on
+  "Show the Map window (in development)" in the overlay's Settings window. Checks in grottos, graves, rooms the map
+  leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
+  version for the maps, and install the overlay again. Not tested in-game yet.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold

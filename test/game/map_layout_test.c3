@@ -1,0 +1,255 @@
+// Tests for the overlay's map tracker data: goggles::game::map_layout (the transform, floors, icons), the generated
+// table goggles::game::map_check_positions, and goggles::game::mapimages (the map pictures).
+//
+// The table tests check what any table must hold (every spot on its picture, no check both placed and unplaced) and
+// a few spots against the game's own pictures (looked at when the table was made: Kokiri Forest's first chest in the
+// Kokiri Sword's maze, the Deku Tree's map chest on the floor above the entrance). The game tests rebuild the table
+// from the game and compare it with the committed one (so a changed generator or game shows), and extract the
+// pictures; they return early when the game is missing.
+module goggles::tests::game::map_layout;
+import goggles::game::map_layout;
+import goggles::game::map_check_positions;
+import goggles::game::mapimages;
+import goggles::game::world;
+import goggles::core::fs;
+import goggles::core::progress;
+import std::collections::list, std::collections::map, std::math, std::time, std::io::path;
+
+const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
+
+fn bool near(float value, float expected) @local => math::abs(value - expected) < 0.002f;
+
+<* The index of the view whose picture is `image_name` (panics when there is none). *>
+fn usz view_named(String image_name) @local
+{
+	foreach (usz index, view : map_check_positions::MAP_VIEWS)
+	{
+		if (view.image_name == image_name) return index;
+	}
+	unreachable("no view %s", image_name);
+}
+
+<* The spot of check `location_name` on map `map_index`. *>
+fn CheckMapSpot? spot_of(String location_name, usz map_index) @local
+{
+	foreach (spot : map_check_positions::CHECK_MAP_SPOTS)
+	{
+		if (spot.location_name == location_name && spot.map_index == map_index) return spot;
+	}
+	return NOT_FOUND~;
+}
+
+<* Why check `location_name` is unplaced. *>
+fn UnplacedReason? unplaced_reason_of(String location_name) @local
+{
+	foreach (unplaced : map_check_positions::UNPLACED_CHECKS)
+	{
+		if (unplaced.location_name == location_name) return unplaced.reason;
+	}
+	return NOT_FOUND~;
+}
+
+// --------------------------------------------------------------------------------------------- the transform
+
+fn void the_camera_is_the_pictures_middle_and_the_view_height_its_height() @test
+{
+	MapView view = { .center_x = -5, .center_z = -12, .view_height = 300, .aspect = 2000.0f / 1440.0f };
+	PicturePoint middle = view.picture_point(-5, -12);
+	assert(near(middle.x, 0.5f) && near(middle.y, 0.5f));
+	// half the view height towards +Z is the bottom edge, towards -Z the top
+	assert(near(view.picture_point(-5, -12 + 150).y, 1.0f));
+	assert(near(view.picture_point(-5, -12 - 150).y, 0.0f));
+	// the width is the height times the picture's shape; +X is the right
+	float half_width = 150.0f * 2000.0f / 1440.0f;
+	assert(near(view.picture_point(-5 + half_width, -12).x, 1.0f));
+	assert(near(view.picture_point(-5 - half_width, -12).x, 0.0f));
+	assert(view.picture_point(-5 + half_width, -12).on_picture());
+	assert(!view.picture_point(-5 + half_width + 1, -12).on_picture());
+	assert(!view.picture_point(-5, -12 - 151).on_picture());
+}
+
+fn void dungeon_floors_are_named_as_the_game_names_their_pictures() @test
+{
+	assert(map_layout::floor_name(tmem, -2) == "B2");
+	assert(map_layout::floor_name(tmem, -1) == "B1");
+	assert(map_layout::floor_name(tmem, 0) == "1F");
+	assert(map_layout::floor_name(tmem, 4) == "5F");
+	assert(mapimages::dungeon_floor_image_name(tmem, "InsideTheDekuTree", "B2") == "InsideTheDekuTree_B2");
+}
+
+fn void the_icon_is_the_vanilla_items_then_the_checks() @test
+{
+	assert(map_layout::icon_for("Dungeon_SmallKey@ForestTemple", CHEST) == SMALL_KEY);
+	assert(map_layout::icon_for("Dungeon_BossKey@FireTemple", CHEST) == BOSS_KEY);
+	assert(map_layout::icon_for("Dungeon_Map@InsideTheDekuTree", CHEST) == DUNGEON_MAP);
+	assert(map_layout::icon_for("Dungeon_Compass@IceCavern", CHEST) == COMPASS);
+	assert(map_layout::icon_for("Heart_Piece", NPC) == HEART_PIECE);
+	assert(map_layout::icon_for("Heart_Container", HEART_CONTAINER) == HEART_CONTAINER);
+	assert(map_layout::icon_for("Token_Gold", GS) == SKULLTULA);
+	assert(map_layout::icon_for("Melody_SariaSong", SONG) == SONG);
+	assert(map_layout::icon_for("Hookshot", CHEST) == CHEST);
+	assert(map_layout::icon_for("Rupee_Green", POT) == POT);
+	assert(map_layout::icon_for("Rupee_Green", RUPEE) == RUPEE);
+	assert(map_layout::icon_for("Rupee_Blue", SHOP) == SHOP);
+	assert(map_layout::icon_for("Rupee_Blue", DIG) == DIG);
+	assert(map_layout::icon_for("Heart", FOUNTAIN_FAIRY) == FAIRY);
+	assert(map_layout::icon_for("Arrow_Fire", FREESTANDING) == ITEM);
+	assert(map_layout::icon_for("WeirdEgg", EGG) == NPC);
+	// every kind has its legend name
+	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.NPC.ordinal + 1);
+}
+
+fn void a_view_says_its_area_and_age_or_floor() @test
+{
+	assert(map_check_positions::MAP_VIEWS[view_named("KokiriForest_Child_00")].display_name(tmem) == "Kokiri Forest (child)");
+	assert(map_check_positions::MAP_VIEWS[view_named("HyruleField_Adult_00")].display_name(tmem) == "Hyrule Field (adult)");
+	assert(map_check_positions::MAP_VIEWS[view_named("InsideTheDekuTree_2F")].display_name(tmem) == "Deku Tree 2F");
+}
+
+// ------------------------------------------------------------------------------------------------- the table
+
+fn void every_spot_is_on_its_maps_picture() @test
+{
+	foreach (spot : map_check_positions::CHECK_MAP_SPOTS)
+	{
+		assert(spot.map_index < map_check_positions::MAP_VIEWS.len, "%s: no map %d", spot.location_name, spot.map_index);
+		MapView view = map_check_positions::MAP_VIEWS[spot.map_index];
+		assert(view.picture_point(spot.x, spot.z).on_picture(), "%s is off %s", spot.location_name, view.image_name);
+	}
+	foreach (view : map_check_positions::MAP_VIEWS)
+	{
+		assert(view.image_name.len > 0 && view.area.len > 0 && view.view_height > 0 && view.aspect > 1);
+		// a dungeon view is a floor and has no age; a field view has an age and no floor
+		assert((view.age == BOTH) == (view.floor.len > 0), "%s", view.image_name);
+	}
+}
+
+fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor() @test => @pool()
+{
+	HashMap{String, usz} spots_by_name;
+	spots_by_name.tinit();
+	foreach (spot : map_check_positions::CHECK_MAP_SPOTS)
+	{
+		usz count = spots_by_name.get(spot.location_name) ?? 0;
+		spots_by_name.set(spot.location_name, count + 1);
+		// a check at most once per map
+		usz same_map = 0;
+		foreach (other : map_check_positions::CHECK_MAP_SPOTS)
+		{
+			if (other.location_name == spot.location_name && other.map_index == spot.map_index) same_map++;
+		}
+		assert(same_map == 1, "%s twice on one map", spot.location_name);
+	}
+	spots_by_name.@each(; String name, usz count)
+	{
+		// a field check is on its child and adult maps at most; a dungeon check on one floor
+		assert(count <= 2, "%s has %d spots", name, count);
+	};
+	HashMap{String, bool} unplaced_names;
+	unplaced_names.tinit();
+	foreach (unplaced : map_check_positions::UNPLACED_CHECKS)
+	{
+		assert(!spots_by_name.has_key(unplaced.location_name), "%s is placed and unplaced", unplaced.location_name);
+		assert(!unplaced_names.has_key(unplaced.location_name), "%s listed twice", unplaced.location_name);
+		unplaced_names.set(unplaced.location_name, true);
+	}
+	// every location of the game scan is in one list or the other (1107 at the time the table was made)
+	assert(spots_by_name.len() + unplaced_names.len() == 1107);
+}
+
+fn void known_spots_land_where_the_game_draws_them() @test
+{
+	// Kokiri Forest's first chest is in the Kokiri Sword's maze, left of the village's centre and below it (looked at
+	// on the picture: 0.31, 0.65)
+	usz kokiri_forest = view_named("KokiriForest_Child_00");
+	CheckMapSpot sword_chest = spot_of("Kokiri Forest Chest 1", kokiri_forest)!!;
+	PicturePoint at = map_check_positions::MAP_VIEWS[kokiri_forest].picture_point(sword_chest.x, sword_chest.z);
+	assert(math::abs(at.x - 0.31f) < 0.02f && math::abs(at.y - 0.65f) < 0.02f);
+	assert(sword_chest.icon == CHEST);
+	// the same spot on the adult map
+	assert(@ok(spot_of("Kokiri Forest Chest 1", view_named("KokiriForest_Adult_00"))));
+	// the Deku Tree's map chest stands on the floor above the entrance, and holds the map
+	CheckMapSpot map_chest = spot_of("Great Deku Tree Chest 1 (room 0)", view_named("InsideTheDekuTree_2F"))!!;
+	assert(map_chest.icon == DUNGEON_MAP);
+	assert(!@ok(spot_of("Great Deku Tree Chest 1 (room 0)", view_named("InsideTheDekuTree_1F"))));
+	// a Hyrule Field grotto's chest is below the field, off the drawn map; Ganon's Castle has no map; a song is an event
+	assert(unplaced_reason_of("Hyrule Field Chest 1")!! == OFF_THE_DRAWN_MAP);
+	assert(unplaced_reason_of("Song from Saria")!! == NO_POSITION);
+	assert(unplaced_reason_of("Inside Ganondorf's Castle Chest 8 (room 12)")!! == NO_MAP);
+	assert(unplaced_reason_of("Gerudo Proving Grounds Chest 1")!! == NO_MAP);
+}
+
+// ---------------------------------------------------------------------------------------------- the pictures
+
+fn void only_the_area_maps_and_each_floors_first_state_are_kept() @test => @pool()
+{
+	List{String} taken;
+	taken.tinit();
+	String field = "UI/CustomTex/Map/Field";
+	String dungeon = "UI/CustomTex/Map/Dungeon";
+	assert(mapimages::chosen_image_name(tmem, field, "KokiriForest_Child_00.bntx.zs", &taken) == "KokiriForest_Child_00");
+	assert(mapimages::chosen_image_name(tmem, field, "Mini_KokiriForest_Child_00.bntx.zs", &taken) == "");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "InsideTheDekuTree_1F_Back.bntx.zs", &taken) == "");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "InsideTheDekuTree_All.bntx.zs", &taken) == "");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "InsideTheDekuTree_1F_State00_Main.bntx.zs", &taken) == "InsideTheDekuTree_1F");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "InsideTheDekuTree_1F_State01_Main.bntx.zs", &taken) == "");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "WaterTemple_1F_Lv1_State00_Main.bntx.zs", &taken) == "WaterTemple_1F");
+	assert(mapimages::chosen_image_name(tmem, dungeon, "IceCavern_1F_Main.bntx.zs", &taken) == "IceCavern_1F");
+}
+
+// --------------------------------------------------------------------------------------------- from the game
+
+fn void the_committed_table_is_what_the_game_gives() @test => @pool()
+{
+	if (!fs::is_dir(GAME_ROMFS)) return;
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	DynamicArenaAllocator arena;
+	arena.init(mem, 1024 * 1024);
+	defer arena.free();
+	MapTable table = map_layout::build_map_table(&arena, game_world)!!;
+	assert(table.views.len() == map_check_positions::MAP_VIEWS.len);
+	foreach (index, view : table.views)
+	{
+		MapView committed = map_check_positions::MAP_VIEWS[index];
+		assert(view.image_name == committed.image_name && view.area == committed.area && view.age == committed.age);
+		assert(view.floor == committed.floor && view.center_x == committed.center_x && view.center_z == committed.center_z);
+		assert(view.view_height == committed.view_height);
+	}
+	assert(table.spots.len() == map_check_positions::CHECK_MAP_SPOTS.len);
+	foreach (index, spot : table.spots)
+	{
+		CheckMapSpot committed = map_check_positions::CHECK_MAP_SPOTS[index];
+		assert(spot.location_name == committed.location_name && spot.map_index == committed.map_index && spot.icon == committed.icon,
+			"spot %d: %s", index, spot.location_name);
+		// the table keeps two decimals
+		assert(math::abs(spot.x - committed.x) < 0.006f && math::abs(spot.z - committed.z) < 0.006f);
+	}
+	assert(table.unplaced.len() == map_check_positions::UNPLACED_CHECKS.len);
+	foreach (index, unplaced : table.unplaced)
+	{
+		UnplacedCheck committed = map_check_positions::UNPLACED_CHECKS[index];
+		assert(unplaced.location_name == committed.location_name && unplaced.reason == committed.reason);
+	}
+}
+
+fn void the_maps_are_taken_from_the_game_for_every_view() @test => @pool()
+{
+	if (!fs::is_dir(GAME_ROMFS)) return;
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	Path temporary_root = path::temp_directory(tmem)!!;
+	String folder = fs::join(tmem, (String)temporary_root, string::tformat("goggles_map_layout_test_%d", (long)time::now()));
+	defer (void)fs::delete_tree(folder);
+	assert(!mapimages::maps_ready(folder));
+	usz written = mapimages::extract_map_images(mem, game_world, folder, 128, &quiet)!!;
+	// 52 field pictures (both ages, and the areas' later states) and 34 dungeon floors
+	assert(written == 86);
+	assert(mapimages::maps_ready(folder));
+	foreach (view : map_check_positions::MAP_VIEWS)
+	{
+		assert(fs::is_file(string::tformat("%s/%s.png", folder, view.image_name)), "no picture of %s", view.image_name);
+	}
+}

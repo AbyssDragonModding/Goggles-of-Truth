@@ -42,7 +42,7 @@ import goggles::settings::cosmetics;
 import goggles::platform::env, goggles::platform::host, goggles::platform::saves, goggles::platform::longshot;
 import goggles::platform::modsfolders, goggles::platform::updater, goggles::platform::recycle_bin;
 import goggles::platform::launcher;
-import goggles::game::gamecheck, goggles::game::gamefiles, goggles::game::world, goggles::game::itemicons;
+import goggles::game::gamecheck, goggles::game::gamefiles, goggles::game::world, goggles::game::itemicons, goggles::game::mapimages;
 import goggles::generator::generator, goggles::generator::hints, goggles::generator::teststart, goggles::generator::fill;
 import goggles::generator::testseed;
 import goggles::logic::progressive;
@@ -2416,6 +2416,7 @@ fn bool App.ensure_world(&self, Job* job, Progress* progress)
 
 	World* scanned = opened;
 	self.extract_item_icons_once(scanned);
+	self.extract_map_images_once(scanned);
 	// the location names, sorted, for the exclusion list
 	String[] names = alloc::new_array(self.allocator, String, scanned.locations.len());
 	foreach (index, &location : scanned.locations) names[index] = location.name.copy(self.allocator);
@@ -2461,6 +2462,26 @@ fn void App.extract_item_icons_once(&self, World* scanned) => @pool()
 		return;
 	}
 	self.queue.push_text(LOG, string::tformat("Checklist: %d item icons taken from the game.", written));
+}
+
+<*
+ The in-game overlay's map pictures (its Map window, in development), taken from the scanned game into the cache
+ folder the first time (game/mapimages; later scans find them there). A failure only leaves the Map window without
+ pictures, so it is said in the log.
+*>
+fn void App.extract_map_images_once(&self, World* scanned) => @pool()
+{
+	String folder = mapimages::cache_folder(tmem, self.environment.app_dir);
+	if (mapimages::maps_ready(folder)) return;
+	Progress quiet = progress::silent();
+	// the workers allocate their pictures at the same time: the program's heap is thread-safe
+	usz? written = mapimages::extract_map_images(self.allocator, scanned, folder, mapimages::MAX_MAP_SIDE, &quiet);
+	if (catch failure = written)
+	{
+		self.queue.push_text(LOG, string::tformat("Overlay map: the maps couldn't be taken from the game (%s).", generator::zig_error_name(failure)));
+		return;
+	}
+	self.queue.push_text(LOG, string::tformat("Overlay map: %d maps taken from the game.", written));
 }
 
 <*

@@ -87,6 +87,8 @@ typedef struct GogglesOverlaySettings {
     bool windows_leave_game;
     // the Notes window (0.9.0; in the padding before hotkey_index, so the size and the other offsets stay)
     bool show_notes_window;
+    // the Map window (in development, off by default; also in the padding)
+    bool show_map_window;
     // shows and hides the Checks, Items and Notes windows (index of goggles_overlay_hotkey_name)
     size_t hotkey_index;
     // shows and hides the Goggles of Truth bar and the Settings window
@@ -107,6 +109,8 @@ enum GogglesOverlayMessage {
     GOGGLES_MESSAGE_SET_TRACK_SAVE = 6,
     GOGGLES_MESSAGE_RELOAD = 7,
     GOGGLES_MESSAGE_SET_REACHABLE_ONLY = 8,
+    GOGGLES_MESSAGE_SELECT_MAP = 9,      // the Map window's picker: `index` is the map
+    GOGGLES_MESSAGE_SET_MAP_FOLLOW = 10, // the Map window's Follow: `value`
 };
 
 // Starts the model once: reads goggles_overlay/overlay_config.toml next to `overlay_library_folder` (UTF-8) and starts
@@ -187,6 +191,36 @@ const char* goggles_overlay_hotkey_name(size_t hotkey_index);
 // An item icon's pixels (RGBA, width x height), read from the randomizer's icon cache the first time; false when there
 // is no such file (the game wasn't scanned). The pixels stay valid while the overlay runs.
 bool goggles_overlay_icon_pixels(const char* icon_name, bool gray, const uint8_t** pixels, uint32_t* width, uint32_t* height);
+
+// The Map window (in development; overlay_map.c3): the game's area and dungeon maps, from the randomizer's map cache
+// (its game scan writes it), with each check's spot. The maps are the same whatever the seed.
+typedef struct GogglesOverlayMapSpot {
+    // where it is on the map's picture: 0..1 from its left and top edges
+    float x;
+    float y;
+    // its original item's kind (an index of goggles_overlay_map_icon_name)
+    int icon;
+    bool done;
+    // Reachable only leaves its check out
+    bool hidden;
+    // its check (goggles_overlay_check), SIZE_MAX when the checklist has no check of that name
+    size_t check_index;
+} GogglesOverlayMapSpot;
+
+size_t goggles_overlay_map_count(void);
+// "Kokiri Forest (child)", "Deku Tree 1F"; "" past the last map
+const char* goggles_overlay_map_name(size_t map_index);
+// the map shown (changed by GOGGLES_MESSAGE_SELECT_MAP, and by Follow when a check becomes done)
+size_t goggles_overlay_map_selected(void);
+bool goggles_overlay_map_follows_checks(void);
+size_t goggles_overlay_map_spot_count(size_t map_index);
+void goggles_overlay_map_spot(size_t map_index, size_t spot_index, GogglesOverlayMapSpot* out);
+// the icon kinds (Chest, Small key...), for the legend
+int goggles_overlay_map_icon_count(void);
+const char* goggles_overlay_map_icon_name(int icon);
+// A map's picture (RGBA, width x height) from the map cache; false when there is none (the game wasn't scanned by a
+// version with maps). Valid until another map's picture is asked for: copy it.
+bool goggles_overlay_map_pixels(size_t map_index, const uint8_t** pixels, uint32_t* width, uint32_t* height);
 
 // Writes a line to goggles_overlay/overlay_log.txt (what went wrong, for the player and for bug reports).
 void goggles_overlay_log(const char* line);
