@@ -715,6 +715,14 @@ It builds `winmm.dll`, `goggles_overlay.dll` and `goggles_overlay_layer.json` in
 into an `overlay` folder next to the programs in `build/debug` and `build/release`, where **Install to game** looks for
 them. The overlay needs the Visual C++ runtime, which almost every Windows PC has. `build_all.c3` runs this script too.
 
+`c3c build release` doesn't build the overlay (c3c 0.8.6 can't run build steps of a target on Windows), so a
+release build with an old `build/release/overlay` installs that old overlay. To build the release program and its
+overlay in one go:
+
+```bash
+c3c compile-run --output-dir build scripts/build_release.c3
+```
+
 Other systems need their cross tools (`--cc`, `--linux-crt` / `--linux-crtbegin`, `--macos-sdk`) or are skipped with
 the reason; the options are listed at the top of `scripts/build_all.c3`. Raven has no prebuilt library for ARM yet,
 so ARM systems get the command-line tool only.
