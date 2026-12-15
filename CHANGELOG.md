@@ -103,7 +103,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **The windmill man in Kakariko gives his check even if you already have the Song of Storms.** If you found the
   Song of Storms somewhere else first, the man in the windmill just chatted when you came back as an adult, and his
   check could never be had. Now he plays his song for you until you've had his check, whatever songs you own. Make
-  a new seed. Not tested in-game yet.
+  a new seed.
 - **Archipelago: rooms with your seed fail to generate far less often.** Archipelago could stop with "Not all
   required items reachable" while making a room, with some settings even the defaults: a few of your items could be
   placed where only each other could reach. Install the apworld again (Archipelago tab) and make the room again.
