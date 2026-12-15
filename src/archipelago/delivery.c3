@@ -18,7 +18,7 @@
 // RETRY_AFTER is signalled again (the game may have been busy: a cutscene, a menu); after MAX_TRIES it is set aside
 // until the window reconnects. One record at a time: the game runs one event at a time.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::delivery @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::mailbox, goggles::archipelago::world_data;
 import goggles::platform::game_memory, goggles::game::world, goggles::logic::logic, goggles::generator::patches;

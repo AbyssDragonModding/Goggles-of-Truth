@@ -58,10 +58,11 @@
   "targets": {
     // Debug / Safe: runtime bounds checks and fault traces on, no optimization (local builds; the window's Debug-only
     // Test Seeds tab).
-    // Only this target has the Archipelago tab: the GOGGLES_ARCHIPELAGO feature and the Archipelago client library
-    // (vendor/archipelago.c3l: APCpp behind a small C wrapper, prebuilt for Windows x64; rebuilt by
-    // scripts/build_archipelago.c3). Its DLLs must sit next to the program, which copies them there when it starts
-    // (src/platform/runtime_libraries.c3; they are delay-loaded, as Raven is).
+    // This target and `release` have the Archipelago tab (experimental): the GOGGLES_ARCHIPELAGO feature and the
+    // Archipelago client library (vendor/archipelago.c3l: APCpp behind a small C wrapper, prebuilt for Windows x64;
+    // rebuilt by scripts/build_archipelago.c3). Its DLLs must sit next to the program, which copies them there when it
+    // starts from the project (src/platform/runtime_libraries.c3; they are delay-loaded, as Raven is); a release
+    // download has them next to it (scripts/build_all.c3, scripts/copy_raven_libs.c3).
     "debug": {
       "type": "executable",
       "name": "goggles_of_truth_rando",
@@ -78,6 +79,9 @@
       "type": "executable",
       "name": "goggles_of_truth_rando",
       "output": "build/release",
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies": [ "archipelago" ],
+      "features": [ "GOGGLES_ARCHIPELAGO" ],
       "opt": "O3",
       "debug-info": "none",
     },

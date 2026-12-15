@@ -25,7 +25,7 @@
 // table), moved by the difference in size. Every pointer to the moved part, the sections after the buffer, the
 // buffer's two sections and the header's sizes follow it. Every level of detail draws the new mesh.
 //
-// Debug builds only, as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature, as everything Archipelago.
 module goggles::formats::bfres_mesh @feat(GOGGLES_ARCHIPELAGO);
 import goggles::core::bytes;
 import std::math;

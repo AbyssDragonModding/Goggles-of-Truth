@@ -29,6 +29,10 @@
 //      and the in-game overlay (through checklist.toml) mark them. When the seed is made, archipelago_items.tsv goes
 //      into its folder: whose item lies at each check, and the slot's items other players hold
 //      (core/seedchecklist_archipelago.c3).
+// The window and the in-game overlay (which can join the room itself: overlay/overlay_archipelago.c3) are never joined
+// as the same slot at once: Join Room claims the slot (platform/archipelago_slot_lock), refreshes the claim while
+// joined and gives it up on leaving. For the overlay, the seed's folder also gets archipelago_locations.tsv (the slot's
+// locations, which the overlay can't work out without a scan of the game).
 // The log's lines keep their kind (core/archipelago_log: chat, items sent and received, the server, errors), which the
 // in-game overlay's Archipelago window colours.
 //
@@ -43,7 +47,7 @@
 // - View: `show` writes the model into the widgets: the three lights, the counts, the buttons that apply now, and the
 //   log (new lines are added; the whole list again only after old lines were dropped).
 //
-// Developer: Export World Data writes the scanned game's items, locations and rules (archipelago/world_data.c3) into
+// Developer (Debug builds only: pages/archipelago_developer.xml, layout::ARCHIPELAGO_DEVELOPER_CARD): Export World Data writes the scanned game's items, locations and rules (archipelago/world_data.c3) into
 // the program's archipelago folder, for scripts/build_apworld.c3.
 module goggles::ui::archipelago_tab @feat(GOGGLES_ARCHIPELAGO);
 import raven, goggles::ui::app, goggles::platform::archipelago;
@@ -57,6 +61,7 @@ import goggles::core::fs, goggles::generator::generator, goggles::settings::sett
 import goggles::archipelago::apworld_package, goggles::platform::archipelago_install;
 import goggles::platform::longshot, goggles::platform::modsfolders, goggles::formats::toml;
 import goggles::ui::themes, goggles::platform::overlayinstall, goggles::core::archipelago_log;
+import goggles::platform::archipelago_slot_lock;
 import std::collections::list, std::collections::map;
 
 // ------------------------------------------------------------------------------------------------- the model
@@ -548,6 +553,9 @@ struct ArchipelagoTab
 	DynamicArenaAllocator tracked_arena;
 	TrackedLocation[] tracked;
 	String tracked_seed;
+	<* `tracked` was worked out for `tracked_seed` (it isn't when only the items below were read for it: the item
+	   step runs while the seed is still being made, and the save step looks after) *>
+	bool has_tracked_locations;
 	bool told_no_seed_folder;
 	<* step 7: the items other players found for this slot (the room's slot data; in `tracked_arena`, for
 	   `tracked_seed`), their record keys and item names, and the courier handing them to the running game *>
@@ -579,6 +587,9 @@ struct ArchipelagoTab
 	bool model_made;
 	<* the app's folder, for the remembered room (borrowed from the app) *>
 	String app_dir;
+	<* this window holds the claim on the slot it joins (platform/archipelago_slot_lock), and when it last wrote it *>
+	bool holds_slot_claim;
+	long slot_claim_written_ms;
 }
 
 <* Finds the page's widgets. A fault is app::WINDOW_FAILED (made with app::fail). *>
@@ -612,6 +623,7 @@ fn void? ArchipelagoTab.init(&self, alloc::Allocator allocator, Widget root)
 fn void ArchipelagoTab.free(&self)
 {
 	archipelago::disconnect();
+	self.give_up_slot_claim();
 	if (self.model_made)
 	{
 		self.model.free();
@@ -635,6 +647,74 @@ fn void bind_actions(App* app)
 	app.bind_action("ap.install_seed", &on_install_seed);
 	app.archipelago_tab.recall_room(app);
 	app.archipelago_tab.show();
+}
+
+<*
+ Claims the slot before joining it (platform/archipelago_slot_lock, step 1 and 2): false, with the log saying why,
+ when the in-game overlay is joined as it now.
+*>
+fn bool ArchipelagoTab.claim_slot(&self, String server_address, String slot_name) => @pool()
+{
+	if (!self.app_dir.ptr) return true;
+	SlotHolder me = archipelago_slot_lock::this_program(WINDOW);
+	long now = archipelago_slot_lock::now_ms(wall_clock::now_nanoseconds());
+	if (try found = archipelago_slot_lock::read_claim(tmem, self.app_dir))
+	{
+		if (archipelago_slot_lock::blocks(found, me, server_address, slot_name, now))
+		{
+			self.model.add_log_line(string::tformat("%s is joined as %s: disconnect it there first (its Archipelago window), then join here.",
+				found.holder.kind.display_name, slot_name.trim()), ERROR);
+			return false;
+		}
+	}
+	SlotClaim claim = { .holder = me, .server = server_address, .slot_name = slot_name.trim(), .heartbeat_ms = now };
+	// a folder that can't be written only loses the guard: the window still joins
+	(void)archipelago_slot_lock::write_claim(self.app_dir, claim);
+	self.holds_slot_claim = true;
+	self.slot_claim_written_ms = now;
+	return true;
+}
+
+<*
+ While joined: refreshes the claim on the slot every few seconds, and leaves the room when the overlay claimed it at
+ the same moment (step 3); gives the claim up once the room refused the slot. True when the log changed.
+*>
+fn bool ArchipelagoTab.keep_slot_claim(&self) => @pool()
+{
+	if (!self.holds_slot_claim) return false;
+	long now = archipelago_slot_lock::now_ms(wall_clock::now_nanoseconds());
+	bool heartbeat_due = now - self.slot_claim_written_ms >= archipelago_slot_lock::HEARTBEAT_INTERVAL_MS;
+	// IDLE only once a heartbeat is due: right after Join Room the library may not say CONNECTING yet
+	if (self.model.status == REFUSED || (self.model.status == IDLE && heartbeat_due))
+	{
+		self.give_up_slot_claim();
+		return false;
+	}
+	if (!heartbeat_due) return false;
+	self.slot_claim_written_ms = now;
+	SlotHolder me = archipelago_slot_lock::this_program(WINDOW);
+	SlotClaim? found = archipelago_slot_lock::read_claim(tmem, self.app_dir);
+	SlotClaim found_claim = found ?? (SlotClaim){};
+	if (archipelago_slot_lock::lost_to_other(@ok(found), found_claim, me, now))
+	{
+		archipelago::disconnect();
+		self.holds_slot_claim = false;
+		self.model.add_log_line(string::tformat("%s joined as this slot at the same moment: the window left the room.",
+			found_claim.holder.kind.display_name), ERROR);
+		return true;
+	}
+	(void)archipelago_slot_lock::write_claim(self.app_dir, { .holder = me,
+		.server = server_address_from(tmem, self.server_input.get_text().str_view()),
+		.slot_name = self.slot_input.get_text().str_view().trim(), .heartbeat_ms = now });
+	return false;
+}
+
+<* Gives up the claim on the slot (leaving the room, or the window closing). *>
+fn void ArchipelagoTab.give_up_slot_claim(&self)
+{
+	if (!self.holds_slot_claim) return;
+	self.holds_slot_claim = false;
+	if (self.app_dir.ptr) archipelago_slot_lock::release(self.app_dir, archipelago_slot_lock::this_program(WINDOW));
 }
 
 <* Fills the fields with the room remembered last time, and says where Install Into Archipelago would put the files. *>
@@ -693,6 +773,7 @@ fn void update(App* app, ArchipelagoMessage message)
 				if (self.deliver_to_game(app)) looked = true;
 			}
 			if (self.take_server_news()) looked = true;
+			if (self.keep_slot_claim()) looked = true;
 			if (model.scouts_expected > 0 && (usz)model.scouts.len() >= model.scouts_expected)
 			{
 				if (!finish_slot_seed(app, self)) model.apply({ .kind = SEED_STATE_CHANGED, .seed_state = PROBLEM });
@@ -711,11 +792,19 @@ fn void update(App* app, ArchipelagoMessage message)
 		case CONNECT_REQUESTED:
 			String slot_name = self.slot_input.get_text().str_view();
 			String problem = connect_problem(slot_name);
+			bool claimed;
+			if (problem.len == 0)
+			{
+				@pool()
+				{
+					claimed = self.claim_slot(server_address_from(tmem, self.server_input.get_text().str_view()), slot_name);
+				};
+			}
 			if (problem.len > 0)
 			{
 				model.add_log_line(problem);
 			}
-			else
+			else if (claimed)
 			{
 				@pool()
 				{
@@ -738,6 +827,7 @@ fn void update(App* app, ArchipelagoMessage message)
 			}
 		case DISCONNECT_REQUESTED:
 			archipelago::disconnect();
+			self.give_up_slot_claim();
 			self.take_server_news();
 		case SAY_REQUESTED:
 			String text = self.say_input.get_text().str_view();
@@ -1238,6 +1328,7 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 			model.add_log_line(string::tformat("Seed: %s couldn't be written into %s: the Checklist won't know whose items are at your checks.",
 				seedchecklist::ARCHIPELAGO_ITEMS_FILE_NAME, mod_root), ERROR);
 		}
+		write_slot_locations(mod_root, seed, save_checks::tracked_locations(tmem, plan));
 		Request request = {
 			.game_path = paths.game,
 			.out_dir = folder,
@@ -1293,6 +1384,20 @@ fn String archipelago_items_text(alloc::Allocator allocator, World* game_world, 
 	return seedchecklist::archipelago_items_text(allocator, other_player_items.array_view(), incoming);
 }
 
+<*
+ Writes archipelago_locations.tsv (core/seedchecklist_archipelago) into the seed's folder `mod_root`: the room's
+ `seed` and the slot's locations, so the in-game overlay can join the room and send checks without a scan of the
+ game. A file that can't be written only keeps the overlay from joining (its Archipelago window says the seed isn't
+ a slot seed); the window plays on.
+*>
+fn void write_slot_locations(String mod_root, String seed, TrackedLocation[] tracked) @local => @pool()
+{
+	ArchipelagoSlotLocation[] locations = mem::temp_array(ArchipelagoSlotLocation, tracked.len);
+	foreach (usz index, location : tracked) locations[index] = { .name = location.name, .id = location.id };
+	(void)fs::write_atomic(fs::join(tmem, mod_root, seedchecklist::ARCHIPELAGO_LOCATIONS_FILE_NAME),
+		seedchecklist::archipelago_locations_text(tmem, seed, locations));
+}
+
 <* Timer ticks (0.1 s each) between two looks at the slot seed's saves, as the Checklist tab's Track save. *>
 const uint SAVE_LOOK_INTERVAL_TICKS = 10;
 
@@ -1302,6 +1407,7 @@ fn void ArchipelagoTab.forget_tracked_slot(&self)
 	self.tracked_arena.reset();
 	self.tracked = {};
 	self.tracked_seed = {};
+	self.has_tracked_locations = false;
 	self.told_no_seed_folder = false;
 	// the next look shares the room with the Checklist again
 	self.shared_room_size = usz::max;
@@ -1340,17 +1446,28 @@ fn bool ArchipelagoTab.send_checks_in_saves(&self, App* app) => @pool()
 	if (self.tracked_seed != seed)
 	{
 		self.forget_tracked_slot();
+		self.tracked_seed = seed.copy(&self.tracked_arena);
+	}
+	// the item step (read_incoming) may have taken the seed first: the locations are their own step
+	if (!self.has_tracked_locations)
+	{
 		alloc::Allocator arena = &self.tracked_arena;
 		String plan_seed;
 		Settings chosen;
 		DynamicArenaAllocator plan_arena;
 		plan_arena.init(mem, 256 * 1024);
 		defer plan_arena.free();
-		// the seed is remembered either way: a slot the window can't make is said once, not every second
-		self.tracked_seed = seed.copy(arena);
+		// worked out once either way: a slot the window can't make is said once, not every second
+		self.has_tracked_locations = true;
 		Plan* plan = slot_plan_from_room(app, model, &plan_arena, &plan_seed, &chosen);
 		if (!plan) return true;
 		self.tracked = save_checks::tracked_locations(arena, plan);
+		// a seed made before the overlay could join the room gets the overlay's file now
+		String seed_root = fs::join(tmem, out, seed_folder_name);
+		if (!fs::is_file(fs::join(tmem, seed_root, seedchecklist::ARCHIPELAGO_LOCATIONS_FILE_NAME)))
+		{
+			write_slot_locations(seed_root, seed, self.tracked);
+		}
 	}
 	SaveTarget? target = saves::target_for(tmem, app.environment, out);
 	if (catch target) return false;

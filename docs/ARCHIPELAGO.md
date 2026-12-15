@@ -1,9 +1,10 @@
-# Archipelago multiworld (Debug builds only, work in progress)
+# Archipelago multiworld (experimental)
 
 [Archipelago](https://archipelago.gg) (AP) runs one multiworld game across many players' games: each player's items
-can be anywhere in anyone's world. This is how the C3 randomizer takes part. Only the window's **Debug** build has it
-for now (project.json's `debug` target: the `GOGGLES_ARCHIPELAGO` feature and the `archipelago` library); release
-builds, the launchers and `goggles_cli` contain none of it.
+can be anywhere in anyone's world. This is how the C3 randomizer takes part. The window's **Debug** and **Release** builds
+have it, as a tab of its own marked Experimental (project.json's `debug` and `release` targets: the
+`GOGGLES_ARCHIPELAGO` feature and the `archipelago` library; Debug-only until the first in-game multiworld tests
+passed). The launchers and `goggles_cli` contain none of it.
 
 ## The parts
 
@@ -29,8 +30,10 @@ builds, the launchers and `goggles_cli` contain none of it.
 | apworld packer | `scripts/build_apworld.c3` | For developers: packs the apworld files on disk and a world data file into `build/archipelago/goggles_of_truth.apworld` (with `apworld_package.c3`). |
 | Build script | `scripts/build_archipelago.c3` | Rebuilds both DLLs from source (CMake + Ninja + clang-cl for APCpp, clang++ for the wrapper). |
 
-The DLLs are kept prebuilt in git (as Raven's are), so `c3c build` needs no CMake. They must sit next to the Debug
-program and the test runner, which copy them there when they start (`src/platform/runtime_libraries.c3`).
+The DLLs are kept prebuilt in git (as Raven's are), so `c3c build` needs no CMake. They must sit next to the window
+and the test runner, which copy them there from the project when they start (`src/platform/runtime_libraries.c3`);
+`scripts/build_all.c3` and `scripts/copy_raven_libs.c3` put them in the debug and release folders, so a release
+download has them next to the program.
 Windows x64 only for now; on other platforms the tab says Archipelago isn't available.
 
 The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago::GAME_NAME`), not OotrR's
@@ -88,8 +91,7 @@ item itself. So the randomizer's own fill doesn't place items in an AP seed; AP 
 1. **Connection (done):** the tab connects a slot, shows the server's log and counts what it sends.
 2. **Export (done):** the tab's Export World Data writes `archipelago/world_data.json` next to the program: the items
    and locations with stable AP ids, the options the logic reads, and the access rules in a small rule format (the
-   format is at the top of `src/archipelago/world_data.c3`). It is in the Debug window, not in `goggles_cli`, so no
-   release program has it. See "The rules as data" below.
+   format is at the top of `src/archipelago/world_data.c3`). It is in the window, not in `goggles_cli`. See "The rules as data" below.
 3. **apworld (done; generates with Archipelago 0.6.7):** a thin Python world (`apworld/goggles_of_truth`) that reads
    that data (packed inside the `.apworld`) and the player's slot plan, and evaluates the rules. Our logic stays the
    only source of truth: the Python side has no rules or settings of its own. See "The apworld" below.
@@ -297,7 +299,7 @@ game. It is a key item like the Ladder: the Silver Scale's resting height and an
 name and get message, no pause-menu button.
 
 Its model is the artist's (`models/ArchipelagoItem.fbx` and its texture maps), turned once into the game's forms by
-the importer, and kept in the repo as `assets/archipelago_item.bin`, which the Debug program embeds. Run it again after
+the importer, and kept in the repo as `assets/archipelago_item.bin`, which the window embeds. Run it again after
 changing the model or a map (from the repo's folder, one line):
 
     c3c compile-run -D GOGGLES_ARCHIPELAGO --output-dir build/import scripts/import_archipelago_model.c3

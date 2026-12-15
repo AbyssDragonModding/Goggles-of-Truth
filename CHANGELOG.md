@@ -8,21 +8,23 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
-## 0.9.0 - Unreleased
+## 0.9.0 - WIP
 
 New placement version 0.9.0: a seed made with 0.9.0 puts items in different places than 0.8.9 did, even with the
 same seed number and settings. Finish a run you started with 0.8.9 on that version, or make a new seed.
 
 ### Added
-- **Archipelago (Debug builds): the Checklist and the in-game tracker follow your multiworld seed.** Items other
+- **Archipelago multiworld (experimental).** A new Archipelago tab lets you play your seed in an Archipelago
+  multiworld room with other games: make your player file, join the room, then play. Keep the window open while you
+  play: it sends the room the checks you find and hands you the items other players find for you. Windows only for
+  now. Still being tested, so expect rough edges.
+- **Archipelago: the Checklist and the in-game tracker follow your multiworld seed.** Items other
   players send you light up on the item tracker, checks the room has for you are marked done, and a check holding
   another player's item shows whose it is ("Master Sword (for Malon)") instead of the Archipelago item. Make a new
   room's seed to get this: seeds made before it don't know whose items are where.
-- **Archipelago (Debug builds): the in-game overlay's Archipelago window colours the server log.** Items others
+- **Archipelago: the in-game overlay's Archipelago window colours the server log.** Items others
   found for you, items you found for others, chat, hints, players joining and leaving, and errors each have their
   own colour, and switches at the top hide the kinds you don't want to see.
-- **A new look for the in-game overlay.** Dark backgrounds with Hyrule green and Triforce gold, rounded corners and
-  more room between things. Not tested in-game yet.
 - **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
   the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
   overlay remembers where you put it. The bar and the Settings window have a switch for it. Not tested in-game yet.
@@ -31,7 +33,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
   if it has one; it is never saved. The window and the overlay can't both be joined as the same slot: disconnect one
   before connecting the other. To get this, install the overlay again (Install to game)
-  and join the room once in the window, which gets your seed ready for it. Not tested in-game yet.
+  and join the room once in the window, which gets your seed ready for it. You will have to build your seed with a connection first in the apps gui once before this to place your seed in the game.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
   finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
   (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still
@@ -72,18 +74,19 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   colors for Navi and every tunic, and the swatches show them. Turn it off to keep colors you chose. Rebuild Seed keeps
   the colors shown. Colors never change where items are.
 - **The randomizer has been rewritten in C3.** The randomizer and its GUI program has been rewritten in C3. This does nothing on the user side of things, its just easier for me to read as I like the C style syntax more.
+- **Internally renames placement_version**: the old placement_version in code is now changed to logic_version.
 - **Updated Raven GUI to 0.31** Upgraded from Raven 0.3 to 0.31 includes a new diff view widget that is now used for mod conflicts
 - **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 - **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
   Seeds come out the same.
-- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and its sub tabs now, the gui has not had its general style updated since 0.1. Your settings are kept.
+- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and its sub tabs now, the gui has not had its general style updated since 0.1. At the same time the in game overlays theme has been updated too. Your settings are kept.
 - **New seeds go in a folder named GoT_ and the seed number** (for example `GoT_123456`), instead of
   `GogglesOfTruth_` and the seed number. Your older `GogglesOfTruth_` seeds keep working: they are still switched off
   when you make a new seed, can still be rebuilt and played, and keep their saves and checklist. The Mod folder name
   option is gone, and the Seed box moved down next to the settings string.
 - **Raven Dark is now the default theme, and the Goggles of Truth theme is gone.** If you used the Goggles of Truth
-  theme, the window opens in Raven Dark. You can pick another theme on the General Settings tab.
+  theme, the window opens in Raven Dark. You can pick another theme on the navigation bar combo box.
 - **The Hardcore switch Death Erases the Save is now called Death Resets the Save.** It works the same way: your
   saves go back to the start of the run.
 - **Uninstalling a mod in the Mod Manager is safer.** After you confirm, the mod's files leave your game's mods folder

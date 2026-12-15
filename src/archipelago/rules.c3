@@ -19,7 +19,7 @@
 // evaluates every named rule and every kind of location rule both ways on many random item sets and options, so a
 // rule changed in logic.c3 and not here fails the tests.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::rules @feat(GOGGLES_ARCHIPELAGO);
 import goggles::logic::logic;
 import std::collections::list;

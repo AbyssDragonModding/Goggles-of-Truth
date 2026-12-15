@@ -48,13 +48,17 @@ fn String without_new_setting_rows(String xml) @local
 }
 
 <*
- `xml` without the Archipelago tab's page (Debug builds only, not in the Zig reference): main.xml has its marker
- on the Test Seeds marker's line, so taking the page out leaves Zig's text. In scratch memory.
+ `xml` without the Archipelago tab's page (not in the Zig reference), so its own changes don't move the pins. In
+ scratch memory.
 *>
 fn String without_archipelago_page(String xml) @local
 {
 	if (!layout::ARCHIPELAGO_TAB) return xml;
 	String page = without_carriage_returns(tmem, (String)$embed("../../src/ui/pages/archipelago.xml"));
+	// the page as put in: its developer card in Debug builds, nothing at the card's marker in Release builds
+	String developer_card = layout::ARCHIPELAGO_DEVELOPER_CARD
+		? without_carriage_returns(tmem, (String)$embed("../../src/ui/pages/archipelago_developer.xml")) : "";
+	page = page.treplace("<!--@@page archipelago_developer@@-->", developer_card);
 	usz page_start = (usz)xml.index_of(page)!!;
 	return string::tformat("%s%s", xml[:page_start], xml[page_start + page.len..]);
 }
@@ -78,6 +82,7 @@ fn String without_archipelago_page(String xml) @local
    - the Theme picker moved from General Settings' Window card into the title bar (main.xml); the card is gone.
    - the 0.9.0 preset review: the presets' tips and the preset drop-down's tooltip (filled in by layout.c3), and the
      Cosmetics section's "New Navi and tunic colors for every seed" switch (cosmetics.xml).
+   - the Archipelago tab moved out of the Debug tab into a tab of its own, in Release builds too (experimental).
  The settings added since Zig and the Archipelago page are still taken out first, so their own changes don't move it.
 *>
 fn void window_xml_is_pinned() @test
@@ -89,20 +94,24 @@ fn void window_xml_is_pinned() @test
 	// without the rows of the settings added since Zig (zig_release_text)
 	String xml = without_new_setting_rows(full_xml);
 	assert(!xml.contains("@@"), "a marker was left in the window XML");
+	// the Archipelago page is in Debug and Release builds alike: taken out of both
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 148722, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0xe4d24ef9079317de, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 148813, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0x7285104be7f23b10, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
+		assert(!layout::ARCHIPELAGO_TAB || xml.contains("Name=\"ap_export\""), "no Archipelago developer card in a Debug build");
 	}
 	else
 	{
 		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
 		assert(!xml.contains("Name=\"debug_tabs\""), "a Debug tab in a release build");
-		assert(xml.len == 137860, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0xfca0fbeb08fa75b9, "window XML hash %x", fnv1a(xml));
+		assert(!xml.contains("Name=\"ap_export\""), "the Archipelago developer card in a release build");
+		String release_xml = without_archipelago_page(xml);
+		assert(release_xml.len == 137988, "window XML length %d", release_xml.len);
+		assert(fnv1a(release_xml) == 0xb1ab1e1fcbd1fc96, "window XML hash %x", fnv1a(release_xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("colors never change where items are.&#10;&#10;Beginner: A first randomizer"));

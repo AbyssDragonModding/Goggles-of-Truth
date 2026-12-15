@@ -20,8 +20,9 @@ const char[] APP_ICON_PNG = $embed("GogglesRandoAppIcon.png");
 <* Debug builds (the local ones) have the Test Seeds tab; release builds (the GitHub ones) leave its marker empty. *>
 const bool DEBUG_BUILD = env::COMPILER_SAFE_MODE && env::COMPILER_OPT_LEVEL == O0;
 <*
- The Archipelago tab (src/ui/archipelago_tab.c3): only builds with the GOGGLES_ARCHIPELAGO feature, which only
- project.json's `debug` target has (with the Archipelago client library). Every other build leaves its marker empty.
+ The Archipelago tab (src/ui/archipelago_tab.c3; experimental): a tab of its own in the builds with the
+ GOGGLES_ARCHIPELAGO feature, which project.json's `debug` and `release` targets have (with the Archipelago client
+ library). Every other build leaves its marker empty.
 *>
 const bool ARCHIPELAGO_TAB = $feat(GOGGLES_ARCHIPELAGO);
 
@@ -43,13 +44,15 @@ struct PageDefinition
 <*
  The Debug tab (pages/debug_tools.xml): a tab of its own tabs for the Debug-only pages, in builds that have one of them.
 *>
-const bool DEBUG_TOOLS_TAB = DEBUG_BUILD || ARCHIPELAGO_TAB;
+const bool DEBUG_TOOLS_TAB = DEBUG_BUILD;
+<* The Archipelago page's developer card (pages/archipelago_developer.xml): only what developers need, Debug builds only. *>
+const bool ARCHIPELAGO_DEVELOPER_CARD = ARCHIPELAGO_TAB && DEBUG_BUILD;
 
 <*
  Every page of the window, in tab order. A page that is a tab of a grouped tab (Randomizer, Debug) comes after the page
  or file holding its marker: the Randomizer tab's markers are in main.xml, the Debug tab's in pages/debug_tools.xml.
 *>
-const PageDefinition[13] PAGE_DEFINITIONS = {
+const PageDefinition[14] PAGE_DEFINITIONS = {
 	{ "general_settings", (String)$embed("pages/general_settings.xml") },
 	{ "world", (String)$embed("pages/world.xml") },
 	{ "items", (String)$embed("pages/items.xml") },
@@ -62,11 +65,13 @@ const PageDefinition[13] PAGE_DEFINITIONS = {
 	{ "cosmetics", (String)$embed("pages/cosmetics.xml") },
 	{ "checklist", (String)$embed("pages/checklist.xml") },
 	{ "mod_manager", (String)$embed("pages/mod_manager.xml") },
-	// release builds leave the Debug tab out, and with it the markers of the two pages after it
+	// a build without the tab has not even its marker's name (such a build holds no Archipelago text)
+	{ ARCHIPELAGO_TAB ? "archipelago" : "", ARCHIPELAGO_TAB ? (String)$embed("pages/archipelago.xml") : "" },
+	// the Archipelago page's developer card (Export World Data): Debug builds only, its marker is inside archipelago.xml
+	{ ARCHIPELAGO_TAB ? "archipelago_developer" : "", ARCHIPELAGO_DEVELOPER_CARD ? (String)$embed("pages/archipelago_developer.xml") : "" },
+	// release builds leave the Debug tab out, and with it the marker of the page after it
 	{ "debug_tools", DEBUG_TOOLS_TAB ? (String)$embed("pages/debug_tools.xml") : "" },
 	{ "test_seeds", DEBUG_BUILD ? (String)$embed("pages/test_seeds.xml") : "" },
-	// a build without the tab has not even its marker's name (release builds hold no Archipelago text)
-	{ ARCHIPELAGO_TAB ? "archipelago" : "", ARCHIPELAGO_TAB ? (String)$embed("pages/archipelago.xml") : "" },
 };
 
 <*

@@ -6,7 +6,7 @@
 //     Windows: %ProgramData%\Archipelago (the installer's default), or a folder the player chose
 //     Linux:   the AppImage keeps it in ~/Archipelago, or the folder a source checkout is in
 //     macOS:   ~/Archipelago (source installs)
-// $ARCHIPELAGO_FOLDER names another one. Debug builds only (GOGGLES_ARCHIPELAGO), like the tab.
+// $ARCHIPELAGO_FOLDER names another one. Only with the GOGGLES_ARCHIPELAGO feature, like the tab.
 module goggles::platform::archipelago_install @feat(GOGGLES_ARCHIPELAGO);
 import goggles::core::fs, goggles::platform::env, goggles::platform::host;
 

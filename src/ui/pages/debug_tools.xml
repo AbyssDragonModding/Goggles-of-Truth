@@ -8,10 +8,8 @@
 <VBox Spacing="0" Slot.Title="Debug">
 	<HBox Name="debug_tabs_bar" Spacing="4" Slot.Auto="true" Slot.Padding="8,0,8,0">
 		<TabButton Text="Test Seeds"/>
-		<TabButton Text="Archipelago"/>
 	</HBox>
 	<Switcher Name="debug_tabs" Slot.Fill="1">
 		<!--@@page test_seeds@@-->
-		<!--@@page archipelago@@-->
 	</Switcher>
 </VBox>

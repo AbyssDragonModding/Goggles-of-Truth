@@ -5,8 +5,8 @@
 // built into goggles_archipelago.dll); vendor/archipelago.c3l binds that wrapper as `extern fn` (module
 // archipelago::c). This module is the only C3 code that calls it, and turns its C types into C3 ones.
 //
-// Debug builds of the window only, for now: the module exists only with the GOGGLES_ARCHIPELAGO feature, which only
-// project.json's `debug` target turns on (with the archipelago library), so release builds, the launchers and the
+// The window's Debug and Release builds (experimental): the module exists only with the GOGGLES_ARCHIPELAGO feature,
+// which project.json's `debug` and `release` targets turn on (with the archipelago library), so the launchers and the
 // command line have none of it. Windows x64 only for now (archipelago::c::LIBRARY_LINKED): elsewhere `is_available`
 // is false and nothing reaches the library.
 //

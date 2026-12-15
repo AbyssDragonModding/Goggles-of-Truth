@@ -1,0 +1,14 @@
+<!--
+  The developer card of the Archipelago page (Raven XML), in Debug builds only: src/ui/layout.c3 puts it into
+  src/ui/pages/archipelago.xml at the page marker of the same name (after the server log), and leaves the marker
+  empty in Release builds. What only the randomizer's developers need: Export World Data (src/ui/archipelago_tab.c3).
+-->
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
+				<VBox Spacing="10">
+					<Label Text="Developer" TextSize="16" Class="Heading"/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Not needed to play. Export World Data writes every item and location of the scanned game, with the randomizer's logic, into the archipelago folder next to this program (scripts/build_apworld.c3 packs an .apworld from it)."/>
+					<HBox Spacing="10">
+						<Button Name="ap_export" Text="Export World Data" OnClicked="ap.export" Slot.Fill="0.3"/>
+					</HBox>
+				</VBox>
+			</Border>

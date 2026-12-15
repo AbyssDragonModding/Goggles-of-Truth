@@ -6,7 +6,7 @@
 // Known gap: a Potsanity pot that comes back when its area is entered again shows as done only through its item
 // (SeedChecklist.save_owns_pot_item_there_is_one_of), which this doesn't read yet.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::save_checks @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::slot_plan, goggles::archipelago::world_data;
 import goggles::generator::fill, goggles::core::seedchecklist, goggles::platform::gamesave;

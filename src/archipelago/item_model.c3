@@ -29,7 +29,7 @@
 // indices (u16, padded to 4 bytes) and each texture's levels in turn.
 //
 // Memory: everything is allocated with the caller's allocator, meant to be an arena (nothing freed piece by piece).
-// Debug builds only, as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature, as everything Archipelago.
 module goggles::archipelago::item_model @feat(GOGGLES_ARCHIPELAGO);
 import goggles::formats::fbx, goggles::formats::png, goggles::formats::bc1, goggles::formats::bc4;
 import goggles::formats::bntx, goggles::formats::bfres, goggles::core::bytes;

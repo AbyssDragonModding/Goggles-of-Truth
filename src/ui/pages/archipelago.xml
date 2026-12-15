@@ -1,11 +1,13 @@
 <!--
-  The "Archipelago" page of the randomizer window (Raven XML): Archipelago multiworld. Debug builds only (the
-  GOGGLES_ARCHIPELAGO feature of project.json's `debug` target): src/ui/layout.c3 puts it into main.xml's TabView at
-  the page marker of the same name, and leaves the marker empty in every other build.
+  The "Archipelago" page of the randomizer window (Raven XML): Archipelago multiworld, experimental (its badge says
+  so). A tab of its own in the Debug and Release builds (the GOGGLES_ARCHIPELAGO feature of project.json's `debug` and
+  `release` targets): src/ui/layout.c3 puts it into main.xml's tabs at the page marker of the same name, and leaves
+  the marker empty in every other build.
   src/ui/archipelago_tab.c3 is its model, update and view; src/platform/archipelago.c3 talks to the server.
 
   The page is three numbered steps in the order a player does them (1 the player file, 2 join the room, 3 play), then
-  the server log and chat, then what only the randomizer's developers need.
+  the server log and chat. Debug builds add a card only the randomizer's developers need
+  (pages/archipelago_developer.xml, put in at its marker at the end; Release builds leave the marker empty).
 -->
 <VBox Spacing="12" Slot.Title="Archipelago">
 	<ScrollBox Slot.Fill="1">
@@ -17,7 +19,7 @@
 						<Label Text="Archipelago multiworld" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
 						<ExperimentalBadge/>
 					</HBox>
-					<Label TextSize="13" Class="Muted" Wrap="true" Text="Play your seed in a multiworld room with other games. Three steps: make your player file once, join the room, then play. Keep this window open while you play: it sends the room what you find and hands you the items other players find for you. Debug builds only, and a work in progress."/>
+					<Label TextSize="13" Class="Muted" Wrap="true" Text="Play your seed in a multiworld room with other games. Three steps: make your player file once, join the room, then play. While you play, this window sends the room what you find and hands you the items other players find for you; or close it and connect from the in-game overlay's Archipelago window instead. Experimental: still being tested, so expect rough edges, and tell us what goes wrong."/>
 				</VBox>
 			</Border>
 			<!-- Step 1: the player file -->
@@ -71,7 +73,7 @@
 				</VBox>
 			</Border>
 			<!-- What the server says, and chat -->
-			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
 				<VBox Spacing="10">
 					<Label Text="Server log" TextSize="16" Class="Heading"/>
 					<ListView Name="ap_log" Slot.Auto="true" MinHeight="300"/>
@@ -81,16 +83,7 @@
 					</HBox>
 				</VBox>
 			</Border>
-			<!-- For the randomizer's developers -->
-			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
-				<VBox Spacing="10">
-					<Label Text="Developer" TextSize="16" Class="Heading"/>
-					<Label TextSize="13" Class="Muted" Wrap="true" Text="Not needed to play. Export World Data writes every item and location of the scanned game, with the randomizer's logic, into the archipelago folder next to this program (scripts/build_apworld.c3 packs an .apworld from it)."/>
-					<HBox Spacing="10">
-						<Button Name="ap_export" Text="Export World Data" OnClicked="ap.export" Slot.Fill="0.3"/>
-					</HBox>
-				</VBox>
-			</Border>
+			<!--@@page archipelago_developer@@-->
 		</VBox>
 	</ScrollBox>
 </VBox>

@@ -13,7 +13,7 @@
 // What is read and written goes through `GuestMemory`, so the tests run on memory of their own; the Longshot process
 // (Windows) is game_memory_windows.c3.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::platform::game_memory @feat(GOGGLES_ARCHIPELAGO);
 import goggles::core::hash;
 

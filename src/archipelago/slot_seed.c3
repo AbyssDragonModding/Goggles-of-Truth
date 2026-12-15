@@ -15,7 +15,7 @@
 //
 // Known gap: a shop shelf given junk or a stand-in sells its normal goods.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::slot_seed @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::slot_plan, goggles::archipelago::world_data, goggles::archipelago::archipelago_item;
 import goggles::logic::logic, goggles::game::world, goggles::generator::fill;

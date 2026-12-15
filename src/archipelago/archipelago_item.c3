@@ -19,7 +19,7 @@
 // yet: its RSDB model box (the Ocarina's).
 //
 // Memory: everything lives in the step's scratch memory (patches.allocator), never freed piece by piece.
-// Debug builds only, as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature, as everything Archipelago.
 module goggles::archipelago::archipelago_item @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::item_model;
 import goggles::formats::bntx, goggles::formats::bfres_mesh, goggles::formats::msbt, goggles::formats::restbl;

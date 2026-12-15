@@ -26,7 +26,7 @@
 // commonest junk first): step 5 puts those there. So "pool" holds one item per shuffled, reachable spot.
 // `locations_hash` is the world data's: a plan made from another scan of the game is refused.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::slot_plan @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::rules, goggles::logic::logic;
 import goggles::game::world, goggles::generator::fill;

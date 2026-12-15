@@ -31,7 +31,7 @@ import raven;
 import goggles::ui::layout, goggles::ui::themes, goggles::ui::search_picker, goggles::ui::tab_bar, goggles::ui::segment_button;
 import goggles::ui::error_box, goggles::ui::auto_detect_box, goggles::ui::seed_list;
 import goggles::ui::checklist_tab, goggles::ui::cosmetics_tab, goggles::ui::mod_manager_tab, goggles::ui::test_seeds_tab;
-// the Archipelago tab: Debug builds only (layout::ARCHIPELAGO_TAB; the module is empty in every other build)
+// the Archipelago tab: the window's Debug and Release builds (layout::ARCHIPELAGO_TAB; the module is empty in every other build)
 import goggles::ui::archipelago_tab;
 import goggles::ui::ui_script;
 import goggles::core::error_context, goggles::core::error_log, goggles::core::fs, goggles::core::progress;

@@ -11,9 +11,10 @@
 
      c3c compile-run --output-dir build scripts/copy_raven_libs.c3 -- some/other/folder
 
- Debug folders (a destination whose name ends in "debug") also get the Archipelago client's libraries
- (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll), which the Debug window and
- the test runner load when they start (project.json's `debug` target depends on them). Release folders never do.
+ Every folder also gets the Archipelago client's libraries where the platform has them
+ (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll, Windows x64 only), which the
+ window (Debug and Release: project.json's `debug` and `release` targets depend on them) and the test runner load
+ when they start. The launchers and the command line don't load them; they only sit beside them.
 
  On Windows the programs also copy these themselves when they start (src/platform/runtime_libraries.c3), so this is
  only needed to fill a folder without running anything. Why not a project.json `exec` step: c3c 0.8.6 runs `exec`
@@ -104,7 +105,6 @@ fn int main(String[] args)
 			io::eprintfn("%s has no library files to copy.", source_folder);
 			return 1;
 		}
-		if (!destination_folder.ends_with("debug")) continue;
 		String archipelago_source_folder = string::tformat("%s/%s", ARCHIPELAGO_LINKED_LIBS_FOLDER, platform_folder_name);
 		// only Windows x64 has the Archipelago libraries for now: elsewhere the folder is missing and there's nothing to copy
 		if (!path::is_dir(path::tnew(archipelago_source_folder)!!)) continue;

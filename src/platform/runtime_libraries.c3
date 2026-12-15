@@ -1,7 +1,7 @@
 // The shared libraries a program built in this project loads, put next to it when it starts (Windows).
 //
-// The window, the splash launcher and the test runner load Raven (raven.dll); the Debug window and test runner also
-// load the Archipelago client (goggles_archipelago.dll, which loads APCpp.dll). Windows looks for them next to the
+// The window, the splash launcher and the test runner load Raven (raven.dll); the window (Debug and Release) and the
+// test runner also load the Archipelago client (goggles_archipelago.dll, which loads APCpp.dll). Windows looks for them next to the
 // program, but `c3c build` doesn't copy them there: c3c 0.8.6 runs a project's `exec` copy steps only with
 // --trust=full, which also makes a plain `c3c build` stop with an error. So the libraries are delay-loaded (the
 // /DELAYLOAD link args in vendor/raven.c3l and vendor/archipelago.c3l: loaded at the first call into them, not when the
@@ -27,8 +27,8 @@ const usz MAX_FOLDERS_UP = 4;
 
 <* The vendor folders whose libraries this program loads, relative to the project. *>
 const String[] RAVEN_FOLDERS @local = { "vendor/raven.c3l/linked-libs/windows-x64" };
-const String[] DEBUG_FOLDERS @local = { "vendor/raven.c3l/linked-libs/windows-x64", "vendor/archipelago.c3l/linked-libs/windows-x64" };
-const String[] LIBRARY_FOLDERS @local = LOADS_ARCHIPELAGO ? DEBUG_FOLDERS : RAVEN_FOLDERS;
+const String[] RAVEN_AND_ARCHIPELAGO_FOLDERS @local = { "vendor/raven.c3l/linked-libs/windows-x64", "vendor/archipelago.c3l/linked-libs/windows-x64" };
+const String[] LIBRARY_FOLDERS @local = LOADS_ARCHIPELAGO ? RAVEN_AND_ARCHIPELAGO_FOLDERS : RAVEN_FOLDERS;
 
 <* Copies this program's libraries next to it (module comment). Runs before `main` and the tests. *>
 fn void put_libraries_next_to_program() @init

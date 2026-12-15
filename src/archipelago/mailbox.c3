@@ -30,7 +30,7 @@
 //
 // Not tested in-game yet.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::mailbox @feat(GOGGLES_ARCHIPELAGO);
 import goggles::formats::evfl, goggles::formats::byml, goggles::formats::ainb;
 import goggles::game::world, goggles::logic::logic, goggles::logic::progressive;

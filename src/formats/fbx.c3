@@ -13,7 +13,7 @@
 // "name\x00\x01Class" form as they are.
 //
 // Everything parsed is allocated with the caller's allocator, meant to be an arena (nothing is freed piece by
-// piece). Debug builds only, as everything Archipelago.
+// piece). Only in builds with the GOGGLES_ARCHIPELAGO feature, as everything Archipelago.
 module goggles::formats::fbx @feat(GOGGLES_ARCHIPELAGO);
 import goggles::formats::flate, goggles::core::bytes;
 import std::collections::list;

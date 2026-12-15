@@ -43,8 +43,9 @@ import std::io, std::io::file, std::io::path, std::os::process, std::collections
 
 const String RAVEN_LINKED_LIBS_FOLDER = "vendor/raven.c3l/linked-libs";
 <*
- The Archipelago client's libraries (goggles_archipelago.dll, APCpp.dll): the Debug window (project.json's `debug`
- target) and the test runner load them when they start, so debug folders get them too. Only windows-x64 has them.
+ The Archipelago client's libraries (goggles_archipelago.dll, APCpp.dll): the window (project.json's `debug` and
+ `release` targets) and the test runner load them when they start, so debug and release folders get them. Only
+ windows-x64 has them.
 *>
 const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 const String[] ALL_PLATFORMS = { "windows-x64", "linux-x64", "macos-x64" };
@@ -219,14 +220,11 @@ fn usz? copy_archipelago_shared_libraries(String platform, String destination_fo
 
 fn void copy_raven_shared_library_and_record(String platform, String destination_folder)
 {
-	// a debug folder also gets the Archipelago client's libraries (the `debug` target links them)
-	if (destination_folder.ends_with("debug"))
+	// the Archipelago client's libraries too (the `debug` and `release` window targets link them)
+	if (catch copy_fault = copy_archipelago_shared_libraries(platform, destination_folder))
 	{
-		if (catch copy_fault = copy_archipelago_shared_libraries(platform, destination_folder))
-		{
-			record_step(string::tformat("%s: the Archipelago libraries -> %s", platform, destination_folder), FAILED,
-				string::tformat("couldn't copy them: %s", copy_fault));
-		}
+		record_step(string::tformat("%s: the Archipelago libraries -> %s", platform, destination_folder), FAILED,
+			string::tformat("couldn't copy them: %s", copy_fault));
 	}
 	String description = string::tformat("%s: Raven's shared library -> %s", platform, destination_folder);
 	usz? copied_file_count = copy_raven_shared_library(platform, destination_folder);

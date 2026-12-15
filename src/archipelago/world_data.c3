@@ -27,7 +27,7 @@
 // Archipelago ids: an item's and a location's id come from its key (the item key, the location's stable id) by
 // stable_id, so they stay the same from one export to the next whatever else changes; a clash is a fault.
 //
-// Debug builds only (the GOGGLES_ARCHIPELAGO feature), as everything Archipelago.
+// Only in builds with the GOGGLES_ARCHIPELAGO feature (the window's Debug and Release builds), as everything Archipelago.
 module goggles::archipelago::world_data @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::rules, goggles::archipelago::slot_plan, goggles::logic::logic, goggles::logic::progressive;
 import goggles::settings::settings, goggles::settings::table;

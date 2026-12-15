@@ -1,15 +1,18 @@
 // Tests for goggles::ui::archipelago_tab (src/ui/archipelago_tab.c3): the pure model (no window, no network), and
-// that the Archipelago tab is in this build exactly when it should be. Debug builds only, as the tab (the
-// GOGGLES_ARCHIPELAGO feature; `c3c test` builds the `debug` target).
+// that the Archipelago tab is in this build exactly when it should be. Only with the GOGGLES_ARCHIPELAGO feature, as the
+// tab (the window's `debug` and `release` targets; `c3c test` builds the `debug` target).
 module goggles::tests::ui::archipelago_tab @feat(GOGGLES_ARCHIPELAGO);
 import goggles::ui::archipelago_tab, goggles::ui::layout, goggles::platform::archipelago;
 import goggles::archipelago::apworld_package, goggles::platform::archipelago_install, goggles::platform::env;
 import goggles::core::fs, goggles::core::bytes;
 import std::io, std::time;
 
-fn void the_tab_is_only_in_debug_builds() @test
+fn void the_tab_is_a_tab_of_its_own() @test
 {
-	assert(layout::DEBUG_BUILD, "the Archipelago feature in a build that isn't Debug");
+	// in Release builds too, so never inside the Debug tab
+	assert(!layout::DEBUG_TOOLS_TAB || !((String)$embed("../../src/ui/pages/debug_tools.xml")).contains("@@page archipelago@@"),
+		"the Archipelago page's marker is in the Debug tab");
+	assert(((String)$embed("../../src/ui/main.xml")).contains("@@page archipelago@@"), "main.xml has no Archipelago page marker");
 	String window_xml = layout::window_xml(mem)!!;
 	defer free(window_xml);
 	assert(window_xml.contains("Name=\"ap_server\""), "no Archipelago page in the window");

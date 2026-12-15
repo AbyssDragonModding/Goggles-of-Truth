@@ -24,7 +24,7 @@
 			<HBox Spacing="10" Slot.VAlign="Center" Slot.HAlign="Right">
 				<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Raven Dark" Slot.Fill="1"/>
 			</HBox>
-			<HBox Spacing="0" Slot.VAlign="Center" Slot.HAlign="Right">
+			<HBox Spacing="0" Slot.VAlign="Center" Slot.HAlign="Right" Slot.Padding="0,6">
 				<SegmentButton ButtonName="open_folder" Text="Open Folder" Action="rando.open_folder" Corners="Left" Tooltip="Open the output folder, where your generated seeds are"/>
 				<SegmentDivider/>
 				<SegmentButton ButtonName="launch_game" Text="Launch Game" Action="rando.launch_game" Corners="None" Tooltip="Start the game or emulator the output folder belongs to: Longshot (stable, or the Nightly profile through its launcher), Triforce or an emulator (set their paths on the General Settings tab's Launch Game card). Generate first: the newest seed is the one switched on."/>
@@ -42,6 +42,8 @@
 				<TabButton Text="QOL &amp; Cosmetics"/>
 				<TabButton Text="Checklist"/>
 				<TabButton Text="Mod Manager"/>
+				<!-- experimental: its page says so (pages/archipelago.xml) -->
+				<TabButton Text="Archipelago"/>
 				<!-- Debug builds only: a release build has no Debug page, so the tab bar hides this one -->
 				<TabButton Text="Debug"/>
 			</HBox>
@@ -68,6 +70,7 @@
 				<!--@@page quality_of_life@@-->
 				<!--@@page checklist@@-->
 				<!--@@page mod_manager@@-->
+				<!--@@page archipelago@@-->
 				<!--@@page debug_tools@@-->
 			</Switcher>
 		</VBox>
