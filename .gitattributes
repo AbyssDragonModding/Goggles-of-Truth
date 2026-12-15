@@ -2,3 +2,5 @@
 # a CRLF checkout would change the embedded XML and the tests that pin it, so Git never converts these files.
 *.xml -text
 *.svg -text
+# Shell scripts run in Linux and WSL, where bash refuses CRLF line ends.
+*.sh text eol=lf
