@@ -41,6 +41,20 @@ fn void the_scans_locations_are_read_from_checklist_locations_tsv() @test => @po
 	assert(!@ok(keys.get("Song from Saria")));
 }
 
+fn void the_scans_rules_are_read_from_the_fourth_column() @test => @pool()
+{
+	DynamicArenaAllocator arena;
+	arena.init(mem, 4096);
+	defer arena.free();
+	LocationAreas areas;
+	CheckObjectKeys keys;
+	CheckRules rules;
+	overlay_model::parse_locations(&arena, "KF Kokiri Sword Chest\tKokiriForest\t\toverworld:KokiriForest:cf\r\nOld\tKokiriForest\t\nNew\t\t\tnot_a_rule\n", &areas, &keys, &rules);
+	assert(rules.len() == 1);
+	assert(rules.get("KF Kokiri Sword Chest")!!.overworld.kf_free);
+	assert(areas.get("KF Kokiri Sword Chest")!! == "KokiriForest");
+}
+
 fn void the_mods_folder_the_launcher_handed_the_game_is_the_one_shown() @test => @pool()
 {
 	EnvironmentVariables variables;

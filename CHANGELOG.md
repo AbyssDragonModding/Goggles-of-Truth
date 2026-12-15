@@ -64,6 +64,13 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   safely: the seed's folder and every save of that seed (also its save slots in the game, if they are there now) go
   to the Recycle Bin (the Trash on macOS and Linux), so you can get them back, and Longshot Nightly's mod list forgets
   the seed. Your other seeds and their saves are never touched. The Play Seed and Rebuild Seed buttons are gone.
+- **The Checklist can show only the checks you can reach.** A new Reachable only switch, in the Checklist tab and
+  on the in-game overlay's bar, hides the checks you can't get to yet with the items on your item tracker, using the
+  same logic the seed was made with. Checks you marked done stay in the list. The logic is careful: a check inside a
+  dungeon only shows once you have everything needed to finish that whole dungeon, so dungeon checks show up late.
+  Keep the tracker up to date (Track save does it for you). The randomizer has to read your game once with this
+  version (Scan Game; the Checklist tab does it by itself when it can), and install the overlay again to get the
+  switch in the game. Not tested in-game yet.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold

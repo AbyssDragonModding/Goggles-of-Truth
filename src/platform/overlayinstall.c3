@@ -734,16 +734,20 @@ fn void append_toml_string(DString* text, String value)
 
 <*
  checklist_locations.tsv's text from the window's scan (the window's location triples: name, hint area key,
- object hashes in decimal with "," between them): one line per check, the three fields split by tabs. In
- `allocator`. Zig: `locationsText`.
+ object hashes in decimal with "," between them; and `rule_texts`, one per triple: the check's logic rule as text,
+ logic/rule_text.c3, for Reachable only): one line per check, the fields split by tabs. Without rule texts the line
+ has Zig's three fields. In `allocator`. Zig: `locationsText`.
 *>
-fn String locations_text(Allocator allocator, String[] location_triples) => @pool()
+fn String locations_text(Allocator allocator, String[] location_triples, String[] rule_texts = {}) => @pool()
 {
 	DString text = dstring::temp_with_capacity(4096);
-	text.append("# check name\thint area\tobject hashes (written by Goggles of Truth's game scan, read by the overlay)\n");
+	text.append("# check name\thint area\tobject hashes\tlogic rule (written by Goggles of Truth's game scan, read by the overlay)\n");
 	for (usz index = 0; index + 2 < location_triples.len; index += 3)
 	{
-		text.appendf("%s\t%s\t%s\n", location_triples[index], location_triples[index + 1], location_triples[index + 2]);
+		text.appendf("%s\t%s\t%s", location_triples[index], location_triples[index + 1], location_triples[index + 2]);
+		usz location_index = index / 3;
+		if (location_index < rule_texts.len) text.appendf("\t%s", rule_texts[location_index]);
+		text.append_char('\n');
 	}
 	return text.copy_str(allocator);
 }

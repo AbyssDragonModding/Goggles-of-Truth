@@ -45,6 +45,11 @@ fn void checklist_locations_has_one_line_per_check() @test => @pool()
 		{ "KF Midos Top Left Chest", "KokiriForest", "1,2", "Song from Saria", "", "" });
 	assert(text.contains("KF Midos Top Left Chest\tKokiriForest\t1,2\n"));
 	assert(text.contains("Song from Saria\t\t\n"));
+	// with the scan's logic rules: a fourth column
+	String with_rules = overlayinstall::locations_text(tmem,
+		{ "KF Midos Top Left Chest", "KokiriForest", "1,2", "Song from Saria", "", "" }, { "adult_only", "special:song_saria" });
+	assert(with_rules.contains("KF Midos Top Left Chest\tKokiriForest\t1,2\tadult_only\n"));
+	assert(with_rules.contains("Song from Saria\t\t\tspecial:song_saria\n"));
 }
 
 fn void the_linux_layers_manifest_is_json_naming_the_library_and_the_switch_off_variable() @test => @pool()

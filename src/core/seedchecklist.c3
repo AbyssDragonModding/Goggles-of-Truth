@@ -343,7 +343,7 @@ fn usz? tracker_entry_index(String id)
 
 <* The tracker entry whose id is `id_prefix` followed by `dungeon_folder` ("small_keys_" "FireTemple"), without
    building the id (Zig: trackerEntryIndex("small_keys_" ++ dungeon.folder) at compile time). *>
-fn usz? dungeon_tracker_entry_index(String id_prefix, String dungeon_folder) @local
+fn usz? dungeon_tracker_entry_index(String id_prefix, String dungeon_folder) @private
 {
 	foreach (usz index, entry : TRACKER_ENTRIES)
 	{
@@ -564,6 +564,14 @@ struct SeedChecklist
 	<* Track save: the tab follows the game's save (kept in checklist.toml). On for a new seed: the player turns it
 	   off, and that choice is kept. *>
 	bool track_save;
+	<* Reachable only: the check list shows only the checks the items on the tracker reach, by the seed's logic (kept
+	   in checklist.toml; off for a new seed). seedchecklist_reachable.c3 *>
+	bool reachable_only;
+	<* the seed's settings as spoiler.json's "settings" lists them (key names and values; lists left out) and its
+	   random key ("<logic version>|<seed>|<settings string>", "" when spoiler.json lacks one of them): Reachable only
+	   makes the seed's logic options from them. In the arena. *>
+	toml::Entry[] seed_settings;
+	String seed_key;
 	<* an Archipelago slot seed (its folder has archipelago_items.tsv): this slot's items other players hold, and the
 	   ones the room has sent that the tracker counted (kept in checklist.toml); seedchecklist_archipelago.c3 *>
 	bool is_archipelago_seed;
@@ -651,6 +659,17 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	checklist.seed_folder = seed_folder.copy(arena);
 	checklist.seed_number = spoiler.seed_number.copy(arena);
 	checklist.features = spoiler.features;
+	checklist.seed_settings = alloc::new_array(arena, toml::Entry, spoiler.settings.len());
+	foreach (usz index, entry : spoiler.settings)
+	{
+		toml::Value value = entry.value;
+		if (value.kind == STRING) value.string = value.string.copy(arena);
+		checklist.seed_settings[index] = { .key = entry.key.copy(arena), .value = value };
+	}
+	bool has_seed_key = spoiler.logic_version.len > 0 && spoiler.seed_number.len > 0 && spoiler.settings_string.len > 0;
+	checklist.seed_key = has_seed_key
+		? string::format(arena, "%s|%s|%s", spoiler.logic_version, spoiler.seed_number, spoiler.settings_string)
+		: "";
 
 	// each check with the area it goes under
 	List{SortableCheck} sortable;
@@ -1032,6 +1051,8 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 	}
 	text.append("]\n\n[save]\n# Track save: follow the game's save (the toggle on the tab)\ntrack = ");
 	text.append(self.track_save ? "true" : "false");
+	// written only while it is on, so a file without it stays as it was
+	if (self.reachable_only) text.append("\n# Reachable only: show only the checks the tracker's items reach (the toggle on the tab)\nreachable_only = true");
 	// written only once Track save has marked something, so a file without it stays as it was
 	bool any_marked_by_save = false;
 	foreach (check : self.checks) any_marked_by_save = any_marked_by_save || check.marked_by_save;
@@ -1140,6 +1161,11 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 		if (try track_value = save_table.get("track"))
 		{
 			if (track_value.kind == BOOL) self.track_save = track_value.boolean;
+		}
+		self.reachable_only = false;
+		if (try reachable_value = save_table.get("reachable_only"))
+		{
+			if (reachable_value.kind == BOOL) self.reachable_only = reachable_value.boolean;
 		}
 		// after [checks]: only a check marked done can be the save's
 		if (try marked_value = save_table.get("marked"))
@@ -1520,6 +1546,12 @@ struct SpoilerLocations @local
 	List{SpoilerPair} pairs;
 	<* the "settings" object's settings that change the tracker (true there; anything else or missing is off) *>
 	TrackerFeatures features;
+	<* the "settings" object's settings whose value is a string, true/false or a whole number (lists are left out), by
+	   key name: the seed's logic options are made from them (seedchecklist_reachable.c3) *>
+	List{toml::Entry} settings;
+	<* "placement_version" and "settings_string" ("" when missing): with the seed number, the seed's random key *>
+	String logic_version;
+	String settings_string;
 }
 
 enum JsonValueKind : char @local
@@ -1557,8 +1589,9 @@ struct SpoilerJsonReader @local
 fn SpoilerLocations? read_spoiler_locations(String text) @local
 {
 	SpoilerJsonReader reader = { .text = text };
-	SpoilerLocations found = { .seed_number = "" };
+	SpoilerLocations found = { .seed_number = "", .logic_version = "", .settings_string = "" };
 	found.pairs.init(tmem);
+	found.settings.init(tmem);
 	bool root_is_object = false;
 	bool has_locations_object = false;
 
@@ -1570,6 +1603,8 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 		JsonValueKind completed_kind;
 		String completed_string;
 		bool completed_true = false;
+		// the value as a setting's value: a string, true/false or a whole number (OTHER for anything else)
+		toml::Value completed_setting = { .kind = OTHER };
 		char first_char = reader.peek_after_white_space()!;
 		switch (first_char)
 		{
@@ -1606,20 +1641,26 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 			case '"':
 				completed_string = reader.read_string()!;
 				completed_kind = STRING;
+				completed_setting = { .kind = STRING, .string = completed_string };
 			case 't':
 				reader.expect_word("true")!;
 				completed_kind = OTHER;
 				completed_true = true;
+				completed_setting = { .kind = BOOL, .boolean = true };
 			case 'f':
 				reader.expect_word("false")!;
 				completed_kind = OTHER;
+				completed_setting = { .kind = BOOL, .boolean = false };
 			case 'n':
 				reader.expect_word("null")!;
 				completed_kind = OTHER;
 			case '-':
 			case '0'..'9':
+				sz number_start = reader.position;
 				reader.skip_number()!;
 				completed_kind = OTHER;
+				// why a failed read is no error: a number that isn't whole is no setting's value (left out)
+				if (try whole = text[number_start:reader.position - number_start].to_long()) completed_setting = { .kind = INT, .integer = whole };
 			default:
 				return SPOILER_UNREADABLE~;
 		}
@@ -1640,7 +1681,13 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 			if (innermost.is_root_object)
 			{
 				if (innermost.current_key == "seed") found.seed_number = completed_kind == STRING ? completed_string : "";
+				if (innermost.current_key == "placement_version" && completed_kind == STRING) found.logic_version = completed_string;
+				if (innermost.current_key == "settings_string" && completed_kind == STRING) found.settings_string = completed_string;
 				if (innermost.current_key == "locations") has_locations_object = completed_kind == OBJECT;
+			}
+			if (innermost.is_settings_object && completed_setting.kind != OTHER)
+			{
+				found.settings.push({ .key = innermost.current_key, .value = completed_setting });
 			}
 			if (innermost.is_settings_object && completed_true)
 			{
@@ -1661,6 +1708,7 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 			{
 				completed_kind = innermost.is_object ? OBJECT : ARRAY;
 				completed_true = false;
+				completed_setting = { .kind = OTHER };
 				(void)open_containers.pop();
 				continue;
 			}

@@ -50,9 +50,10 @@ static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySet
 static_assert(sizeof(GogglesOverlayTrackerEntry) == 56 && offsetof(GogglesOverlayTrackerEntry, group) == 28 &&
                   offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 48,
               "GogglesOverlayTrackerEntry must match overlay_library.c3's TrackerEntry");
-static_assert(sizeof(GogglesOverlayCheck) == 32 && offsetof(GogglesOverlayCheck, done) == 16 && offsetof(GogglesOverlayCheck, owner_name) == 24,
+static_assert(sizeof(GogglesOverlayCheck) == 32 && offsetof(GogglesOverlayCheck, done) == 16 && offsetof(GogglesOverlayCheck, hidden) == 17 &&
+                  offsetof(GogglesOverlayCheck, owner_name) == 24,
               "GogglesOverlayCheck must match overlay_library.c3's Check");
-static_assert(sizeof(GogglesOverlayArea) == 40 && sizeof(GogglesOverlayArchipelago) == 32,
+static_assert(sizeof(GogglesOverlayArea) == 40 && offsetof(GogglesOverlayArea, hidden) == 33 && sizeof(GogglesOverlayArchipelago) == 32,
               "GogglesOverlayArea and GogglesOverlayArchipelago must match overlay_library.c3's Area and ArchipelagoClientView");
 
 namespace {
@@ -353,6 +354,16 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
                           "and the tracker shows what you own. Nothing you marked is ever unmarked.");
     }
     ImGui::SameLine();
+    bool reachable_only = goggles_overlay_reachable_only();
+    ImGui::BeginDisabled(!goggles_overlay_has_checklist());
+    if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+        ImGui::SetTooltip("Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
+                          "(checks you marked done stay). Dungeon checks show only once you can finish the whole\n"
+                          "dungeon. Needs a game scan in the randomizer.");
+    }
+    ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Checks", &settings.show_checks_window);
     ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Items", &settings.show_items_window);
@@ -416,16 +427,21 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
     std::string menu_key = hotkeyName(settings.menu_hotkey_index);
     ImGui::TextColored(muted_color, "Double-click a check when done, a heading to collapse it. %s: the bar and Settings.", menu_key.c_str());
 
-    // the rows shown: each area the filter lets through, and its checks unless it is collapsed
+    // the rows shown: each area the filter lets through, and its checks unless it is collapsed (Reachable only leaves out
+    // the checks the tracker's items don't reach, and the areas left without any)
     std::vector<CheckListRow> rows;
     std::vector<GogglesOverlayArea> areas(goggles_overlay_area_count());
     for (size_t area_index = 0; area_index < areas.size(); area_index += 1) {
         GogglesOverlayArea& area = areas[area_index];
         goggles_overlay_area(area_index, &area);
-        if (!containsIgnoringCase(stringOf(area.name), area_filter)) continue;
+        if (area.hidden || !containsIgnoringCase(stringOf(area.name), area_filter)) continue;
         rows.push_back({true, area_index});
         if (area.collapsed) continue;
-        for (size_t check_index = area.check_start; check_index < area.check_start + area.check_count; check_index += 1) rows.push_back({false, check_index});
+        for (size_t check_index = area.check_start; check_index < area.check_start + area.check_count; check_index += 1) {
+            GogglesOverlayCheck check = {};
+            goggles_overlay_check(check_index, &check);
+            if (!check.hidden) rows.push_back({false, check_index});
+        }
     }
 
     ImGui::BeginChild("check_rows", ImVec2(0, 0), ImGuiChildFlags_Borders);

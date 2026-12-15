@@ -37,6 +37,7 @@ import goggles::platform::saves, goggles::platform::gamesave, goggles::platform:
 import goggles::platform::overlay_settings, goggles::platform::overlayinstall, goggles::platform::host;
 import goggles::platform::launcher, goggles::platform::wall_clock;
 import goggles::game::itemicons;
+import goggles::logic::logic;
 import goggles::overlay::overlay_model;
 import std::collections::list, std::collections::map, std::math;
 
@@ -69,6 +70,8 @@ enum ChecklistMessageKind : char
 	ALL_AREAS_COLLAPSED,
 	<* the Track save switch was turned on or off (`on`) *>
 	TRACK_SAVE_SWITCHED,
+	<* the Reachable only switch was turned on or off (`on`) *>
+	REACHABLE_ONLY_SWITCHED,
 	<* Install to game: put the in-game overlay into the game of the output folder *>
 	INSTALL_OVERLAY_REQUESTED,
 	<* an overlay key picker (`slot`) chose a key (`item_index` into overlay_settings::HOTKEY_NAMES; -1 for none) *>
@@ -172,6 +175,7 @@ struct ChecklistTab
 	Label seed_label;
 	TextEditor notes_editor;
 	Checkbox track_save_switch;
+	Checkbox reachable_only_switch;
 	TextInput area_filter_input;
 	Custom[seedchecklist::TRACKER_ENTRY_COUNT] tracker_icons;
 	Slider icon_size_slider;
@@ -195,6 +199,8 @@ struct ChecklistTab
 	bool has_location_areas;
 	<* each check's placed object (actor hashes) from the last scan, for Track save; in `location_area_arena` *>
 	CheckObjectKeys check_object_keys;
+	<* each check's logic rule from the last scan, for Reachable only; in `location_area_arena` *>
+	CheckRules check_rules;
 	DynamicArenaAllocator location_area_arena;
 	<* the game is scanned once by itself, the first time the tab shows a seed and no scan was made yet *>
 	bool asked_for_scan;
@@ -252,6 +258,7 @@ fn void? ChecklistTab.init(&self, alloc::Allocator allocator, Widget root)
 		.seed_label = (Label)app::find(root, "cl_seed_lab", LABEL)!,
 		.notes_editor = (TextEditor)app::find(root, "cl_notes", TEXT_EDITOR)!,
 		.track_save_switch = (Checkbox)app::find(root, "cl_track_save", CHECKBOX)!,
+		.reachable_only_switch = (Checkbox)app::find(root, "cl_reachable_only", CHECKBOX)!,
 		.area_filter_input = (TextInput)app::find(root, "cl_area_filter", TEXT_INPUT)!,
 		.tracker_icons = icons,
 		.icon_size_slider = (Slider)app::find(root, "cl_icon_size", SLIDER)!,
@@ -327,6 +334,7 @@ fn void bind_actions(App* app)
 	app.bind_action("cl.collapse_all", &on_collapse_all);
 	app.bind_action("cl.expand_all", &on_expand_all);
 	app.bind_action("cl.track_save", &on_track_save_switched);
+	app.bind_action("cl.reachable_only", &on_reachable_only_switched);
 	app.bind_action("cl.icon_size", &on_icon_size_changed);
 	app.bind_action("cl.install_overlay", &on_install_overlay);
 	app.bind_action("cl.overlay_trackers_key", &on_overlay_trackers_key_chosen);
@@ -378,7 +386,15 @@ fn void update(App* app, ChecklistMessage message)
 				case CHECK:
 					usz? tracked_entry = self.checklist.toggle_check_and_track_item(row.index);
 					self.save_progress(app);
-					self.show_check_row(app, (usz)row_index, row.index);
+					if (self.checklist.reachable_only)
+					{
+						// what is reachable may have changed with the item: the list is made again
+						self.show_check_list(app);
+					}
+					else
+					{
+						self.show_check_row(app, (usz)row_index, row.index);
+					}
 					self.show_seed_line(app);
 					if (try tracked_entry) self.show_tracker_button(app, tracked_entry);
 			}
@@ -387,11 +403,13 @@ fn void update(App* app, ChecklistMessage message)
 			self.checklist.step_tracker(message.entry_index);
 			self.save_progress(app);
 			self.show_tracker_button(app, message.entry_index);
+			if (self.checklist.reachable_only) self.show_check_list(app);
 		case TRACKER_STEPPED_BACK:
 			if (!self.has_checklist) return;
 			self.checklist.step_tracker_back(message.entry_index);
 			self.save_progress(app);
 			self.show_tracker_button(app, message.entry_index);
+			if (self.checklist.reachable_only) self.show_check_list(app);
 		case ICON_SIZE_CHANGED:
 			self.icon_size = icon_size_from_slider(message.icon_size);
 			self.apply_icon_size();
@@ -446,6 +464,17 @@ fn void update(App* app, ChecklistMessage message)
 				self.follow_game_save(app, true);
 			}
 			self.show_seed_line(app);
+		case REACHABLE_ONLY_SWITCHED:
+			if (!self.has_checklist)
+			{
+				self.reachable_only_switch.set_checked(false);
+				return;
+			}
+			self.checklist.reachable_only = message.on;
+			self.save_progress(app);
+			if (message.on) self.scan_once_for_areas(app);
+			self.show_check_list(app);
+			self.show_seed_line(app);
 		case ALL_AREAS_COLLAPSED:
 			if (!self.has_checklist) return;
 			self.checklist.set_all_areas_collapsed(message.on);
@@ -482,18 +511,37 @@ fn bool has_active_seed(App* app) => @pool()
 	return @ok(active_seed_folder(app, tmem));
 }
 
+<* The strings per location of app::location_area_list: name, hint area key, object hashes, logic rule. *>
+const usz LOCATION_FIELD_COUNT = 4;
+
 <*
- Zig: takeLocationAreas(app, location_triples). The scanned game's locations: three strings per location (name, hint
- area key or "", object hashes joined by ","; app::location_area_list). The strings stay the caller's: copied.
+ Zig: takeLocationAreas(app, location_triples). The scanned game's locations: four strings per location (name, hint
+ area key or "", object hashes joined by ",", logic rule; app::location_area_list). The strings stay the caller's:
+ copied.
 *>
-fn void take_location_areas(App* app, String[] location_triples)
+fn void take_location_areas(App* app, String[] location_fields)
 {
 	ChecklistTab* self = &app.checklist_tab;
-	self.has_location_areas = false;
-	self.location_area_arena.reset();
-	read_location_triples(&self.location_area_arena, location_triples, &self.location_areas, &self.check_object_keys);
-	self.has_location_areas = true;
-	write_locations_for_overlay(app, location_triples);
+	@pool()
+	{
+		// the first three fields are Zig's triples; the rules are kept apart (Reachable only, the overlay's fourth
+		// column)
+		usz location_count = location_fields.len / LOCATION_FIELD_COUNT;
+		String[] location_triples = alloc::new_array(tmem, String, (sz)(location_count * 3));
+		String[] rule_texts = alloc::new_array(tmem, String, (sz)location_count);
+		for (usz index = 0; index < location_count; index++)
+		{
+			String[] fields = location_fields[index * LOCATION_FIELD_COUNT:LOCATION_FIELD_COUNT];
+			location_triples[index * 3:3] = fields[:3];
+			rule_texts[index] = fields[3];
+		}
+		self.has_location_areas = false;
+		self.location_area_arena.reset();
+		read_location_triples(&self.location_area_arena, location_triples, &self.location_areas, &self.check_object_keys);
+		read_location_rules(&self.location_area_arena, location_triples, rule_texts, &self.check_rules);
+		self.has_location_areas = true;
+		write_locations_for_overlay(app, location_triples, rule_texts);
+	};
 	update(app, { .kind = LOCATION_AREAS_CHANGED });
 }
 
@@ -501,10 +549,10 @@ fn void take_location_areas(App* app, String[] location_triples)
  checklist_locations.tsv next to the program: the scan's locations for the in-game overlay, which can't scan the game
  itself. Only written down when it fails: the tab works without it.
 *>
-fn void write_locations_for_overlay(App* app, String[] location_triples) => @pool()
+fn void write_locations_for_overlay(App* app, String[] location_triples, String[] rule_texts) => @pool()
 {
 	String path = fs::join(tmem, app.environment.app_dir, overlayinstall::LOCATIONS_FILE_NAME);
-	String text = overlayinstall::locations_text(tmem, location_triples);
+	String text = overlayinstall::locations_text(tmem, location_triples, rule_texts);
 	if (catch failure = fs::write_atomic(path, text))
 	{
 		app.log_error(error_context::make(failure, "Checklist overlay").with_detail(path));
@@ -670,6 +718,9 @@ fn void ChecklistTab.remember_progress_time(&self) => @pool()
 <* The scan's location areas, or null before any scan. *>
 fn LocationAreas* ChecklistTab.areas_or_null(&self) => self.has_location_areas ? &self.location_areas : null;
 
+<* The scan's logic rule per check, or null before any scan. *>
+fn CheckRules* ChecklistTab.rules_or_null(&self) => self.has_location_areas ? &self.check_rules : null;
+
 <* The scan's placed objects per check, or null before any scan. *>
 fn CheckObjectKeys* ChecklistTab.object_keys_or_null(&self) => self.has_location_areas ? &self.check_object_keys : null;
 
@@ -725,7 +776,15 @@ fn void ChecklistTab.follow_game_save(&self, App* app, bool force) => @pool()
 	if (newly_done > 0 || unmarked > 0 || tracker_changed)
 	{
 		self.save_progress(app);
-		self.show_check_row_texts(app);
+		// Reachable only: the items just marked may reach more checks, so the list is made again
+		if (self.checklist.reachable_only)
+		{
+			self.show_check_list(app);
+		}
+		else
+		{
+			self.show_check_row_texts(app);
+		}
 		for (usz entry_index = 0; entry_index < seedchecklist::TRACKER_ENTRY_COUNT; entry_index++) self.show_tracker_button(app, entry_index);
 		if (unmarked > 0) app.write_fmt("Checklist: the game's save (%s) went back to an earlier point of the run: %d check(s) unmarked.", slot_name, unmarked);
 		if (newly_done > 0) app.write_fmt("Checklist: the game's save (%s) marked %d more check(s) done.", slot_name, newly_done);
@@ -906,6 +965,7 @@ fn void ChecklistTab.show_all(&self, App* app)
 	self.show_seed_line(app);
 	self.show_notes(app);
 	self.show_track_save_switch();
+	self.show_reachable_only_switch();
 	self.show_check_list(app);
 	for (usz entry_index = 0; entry_index < seedchecklist::TRACKER_ENTRY_COUNT; entry_index++) self.show_tracker_button(app, entry_index);
 }
@@ -918,6 +978,11 @@ fn void ChecklistTab.show_seed_line(&self, App* app)
 		return;
 	}
 	String text = seed_line_text(app.frame_allocator(), &self.checklist, self.has_location_areas, self.save_status.str_view());
+	if (self.checklist.reachable_only)
+	{
+		String reachable_note = self.checklist.reachable_filter(self.rules_or_null()).note();
+		if (reachable_note.len > 0) text = string::format(app.frame_allocator(), "%s   ·   %s", text, reachable_note);
+	}
 	self.seed_label.set_text(app.z(text));
 }
 
@@ -932,6 +997,13 @@ fn void ChecklistTab.show_track_save_switch(&self)
 	}
 	self.track_save_switch.set_enabled(true);
 	self.track_save_switch.set_checked(self.checklist.track_save);
+}
+
+<* The Reachable only switch: the seed's setting, off and disabled without a seed. *>
+fn void ChecklistTab.show_reachable_only_switch(&self)
+{
+	self.reachable_only_switch.set_enabled(self.has_checklist);
+	self.reachable_only_switch.set_checked(self.has_checklist && self.checklist.reachable_only);
 }
 
 <* The notes box: the seed's notes, or empty and read-only without a seed. *>
@@ -957,7 +1029,13 @@ fn void ChecklistTab.show_check_list(&self, App* app)
 	self.check_list.clear_items();
 	self.rows.clear();
 	if (!self.has_checklist) return;
-	list_rows(&self.checklist, self.area_filter.str_view(), &self.rows);
+	bool[] shown_checks = {};
+	if (self.checklist.reachable_only)
+	{
+		shown_checks = alloc::new_array(app.frame_allocator(), bool, (sz)self.checklist.checks.len);
+		self.checklist.mark_shown_checks(self.rules_or_null(), shown_checks);
+	}
+	list_rows(&self.checklist, self.area_filter.str_view(), &self.rows, shown_checks);
 	alloc::Allocator frame_memory = app.frame_allocator();
 	foreach (row : self.rows)
 	{
@@ -1195,6 +1273,11 @@ fn void on_track_save_switched(App* app, Widget sender, String action) @local
 	update(app, { .kind = TRACK_SAVE_SWITCHED, .on = ((Checkbox)sender).is_checked() });
 }
 
+fn void on_reachable_only_switched(App* app, Widget sender, String action) @local
+{
+	update(app, { .kind = REACHABLE_ONLY_SWITCHED, .on = ((Checkbox)sender).is_checked() });
+}
+
 fn void on_collapse_all(App* app, Widget sender, String action) @local
 {
 	update(app, { .kind = ALL_AREAS_COLLAPSED, .on = true });
@@ -1355,16 +1438,29 @@ fn bool contains_ignoring_case(String haystack, String needle)
 
 <* The list's rows into `rows` (cleared first): a heading per area the filter lets through, then its checks unless it's
    collapsed. *>
-fn void list_rows(SeedChecklist* checklist, String filter_text, List{ListRow}* rows)
+fn void list_rows(SeedChecklist* checklist, String filter_text, List{ListRow}* rows, bool[] shown_checks = {})
 {
 	rows.clear();
 	foreach (usz area_index, area : checklist.areas)
 	{
 		if (!area_matches_filter(area.display_name, filter_text)) continue;
+		// Reachable only (`shown_checks` per check; empty: every check): an area with none of its checks shown is left
+		// out, heading and all
+		usz check_end = area.check_start + area.check_count;
+		if (shown_checks.len > 0)
+		{
+			bool any_shown = false;
+			for (usz check_index = area.check_start; check_index < check_end; check_index++)
+			{
+				if (shown_checks[check_index]) any_shown = true;
+			}
+			if (!any_shown) continue;
+		}
 		rows.push({ AREA_HEADING, area_index });
 		if (area.collapsed) continue;
-		for (usz check_index = area.check_start; check_index < area.check_start + area.check_count; check_index++)
+		for (usz check_index = area.check_start; check_index < check_end; check_index++)
 		{
+			if (shown_checks.len > 0 && !shown_checks[check_index]) continue;
 			rows.push({ CHECK, check_index });
 		}
 	}
@@ -1521,6 +1617,22 @@ fn String initials_of(alloc::Allocator allocator, String label)
 		while (index < label.len && label[index] != ' ' && label[index] != '\'' && label[index] != '-') index++;
 	}
 	return ((String)letters[:length]).copy(allocator);
+}
+
+<*
+ The scan's rule texts (one per triple of `location_triples`, logic/rule_text.c3) into `rules`, made here in `arena`
+ (the names too). A rule this version can't read is left out: its check always shows.
+*>
+fn void read_location_rules(alloc::Allocator arena, String[] location_triples, String[] rule_texts, CheckRules* rules)
+{
+	rules.init(arena);
+	foreach (usz index, rule_text : rule_texts)
+	{
+		if (index * 3 >= location_triples.len) break;
+		LocationRule? rule = logic::rule_from_text(rule_text);
+		if (catch rule) continue;
+		rules.set(location_triples[index * 3].copy(arena), rule);
+	}
 }
 
 <*

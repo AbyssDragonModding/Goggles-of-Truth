@@ -30,6 +30,7 @@ import goggles::platform::overlay_settings;
 import goggles::platform::overlayinstall;
 import goggles::platform::saves;
 import goggles::platform::wall_clock;
+import goggles::logic::logic;
 
 <* What the view can ask for (overlay_model_api.h's GogglesOverlayMessage, the same numbers). *>
 enum MessageKind : char
@@ -42,9 +43,11 @@ enum MessageKind : char
 	EXPAND_ALL,
 	SET_TRACK_SAVE,
 	RELOAD,
+	SET_REACHABLE_ONLY,
 }
 
-<* Zig's union Message: `index` is the check, area or tracker entry; `on` is SET_TRACK_SAVE's value. *>
+<* Zig's union Message: `index` is the check, area or tracker entry; `on` is SET_TRACK_SAVE's and SET_REACHABLE_ONLY's
+   value. *>
 struct Message
 {
 	MessageKind kind;
@@ -143,6 +146,8 @@ struct OverlayModel
 	bool has_locations;
 	LocationAreas location_areas;
 	CheckObjectKeys check_object_keys;
+	<* each check's logic rule (the file's fourth column; empty from a window before Reachable only) *>
+	CheckRules check_rules;
 	DynamicArenaAllocator locations_arena;
 	KnownTime locations_mtime;
 
@@ -172,6 +177,12 @@ struct OverlayModel
 	<* item icons by file name ("Item_Hookshot_gray.png"). Keys and pixels in `allocator`. *>
 	HashMap{String, CachedIcon} icons;
 
+	<* Reachable only: per check of the checklist, whether the list shows it; worked out again by `refresh_status`,
+	   which follows every change. Empty while Reachable only is off (every check shows). In `allocator`. *>
+	List{bool} shown_checks;
+	<* what Reachable only did the last time (anything but FILTERED: the status line says why it shows every check) *>
+	ReachableFilter reachable_filter;
+
 	<* texts handed to the view, made again each frame (the library's view_begin resets it) *>
 	DynamicArenaAllocator view_arena;
 }
@@ -200,6 +211,7 @@ fn void? OverlayModel.init(&self, Allocator allocator, ProgramEnvironment enviro
 	self.archipelago_arena.init(allocator, ARENA_PAGE_SIZE);
 	self.view_arena.init(allocator, ARENA_PAGE_SIZE);
 	self.icons.init(allocator);
+	self.shown_checks.init(allocator);
 }
 
 <*
@@ -221,6 +233,7 @@ fn void OverlayModel.free(&self)
 		if (icon.found) icon.picture.free(self.allocator);
 	};
 	self.icons.free();
+	self.shown_checks.free();
 	if (self.app_folder.len > 0) self.app_folder.free(self.allocator);
 	if (self.mods_folder.len > 0) self.mods_folder.free(self.allocator);
 	self.overlay_folder.free(self.allocator);
@@ -331,6 +344,8 @@ fn void OverlayModel.update(&self, Message message)
 			checklist.track_save = message.on;
 			self.save_watcher_reset_wanted = true;
 			self.save_status_text.clear();
+		case SET_REACHABLE_ONLY:
+			checklist.reachable_only = message.on;
 		case RELOAD:
 			return;
 	}
@@ -389,9 +404,41 @@ fn float clamp_like_zig(float value, float lower, float upper)
 fn void OverlayModel.refresh_status(&self)
 {
 	if (!self.has_checklist) return;
+	self.refresh_shown_checks();
 	String sorted_note = self.has_locations ? "" : "   (scan the game in the randomizer to sort every check into its area)";
-	self.set_status("%s   ·   %d / %d checks done%s", fs::basename(self.checklist.seed_folder), self.checklist.done_count(),
-		self.checklist.checks.len, sorted_note);
+	String reachable_note = self.checklist.reachable_only ? self.reachable_filter.note() : "";
+	self.set_status("%s   ·   %d / %d checks done%s%s%s", fs::basename(self.checklist.seed_folder), self.checklist.done_count(),
+		self.checklist.checks.len, sorted_note, reachable_note.len > 0 ? "   ·   " : "", reachable_note);
+}
+
+<* Reachable only: which checks the list shows, for the checklist as it is now (after any change). *>
+fn void OverlayModel.refresh_shown_checks(&self)
+{
+	self.shown_checks.clear();
+	self.reachable_filter = FILTERED;
+	if (!self.has_checklist || !self.checklist.reachable_only) return;
+	foreach (check : self.checklist.checks) self.shown_checks.push(true);
+	CheckRules* rules = self.has_locations ? &self.check_rules : null;
+	self.reachable_filter = self.checklist.mark_shown_checks(rules, self.shown_checks.array_view());
+}
+
+<* Does the Checks window show check `check_index` (Reachable only)? *>
+fn bool OverlayModel.shows_check(&self, usz check_index)
+{
+	if (check_index >= (usz)self.shown_checks.len()) return true;
+	return self.shown_checks[(sz)check_index];
+}
+
+<* Does the Checks window show any check of area `area_index` (Reachable only leaves an area without any out)? *>
+fn bool OverlayModel.shows_area(&self, usz area_index)
+{
+	if (!self.has_checklist || area_index >= self.checklist.areas.len) return true;
+	AreaGroup area = self.checklist.areas[area_index];
+	for (usz check_index = area.check_start; check_index < area.check_start + area.check_count; check_index++)
+	{
+		if (self.shows_check(check_index)) return true;
+	}
+	return false;
 }
 
 <* Replaces the status line. Zig: setStatus. *>
@@ -650,8 +697,9 @@ fn void OverlayModel.follow_locations(&self) => @pool()
 	self.has_locations = false;
 	self.location_areas = {};
 	self.check_object_keys = {};
+	self.check_rules = {};
 	self.locations_arena.reset();
-	parse_locations(&self.locations_arena, (String)text, &self.location_areas, &self.check_object_keys);
+	parse_locations(&self.locations_arena, (String)text, &self.location_areas, &self.check_object_keys, &self.check_rules);
 	self.has_locations = true;
 	// the checklist's areas come from these: made again on the next look
 	self.known_progress_mtime = NO_TIME;
@@ -659,13 +707,15 @@ fn void OverlayModel.follow_locations(&self) => @pool()
 }
 
 <*
- checklist_locations.tsv's lines (overlayinstall::locations_text) into `areas` and `object_keys`, which are made here
- in `arena` (names, areas and key lists too). Zig: parseLocations (whose only failure was running out of memory).
+ checklist_locations.tsv's lines (overlayinstall::locations_text) into `areas`, `object_keys` and `rules` (null: not
+ wanted), which are made here in `arena` (names, areas and key lists too). A rule this version can't read is left
+ out. Zig: parseLocations (whose only failure was running out of memory; Zig's file had no rules).
 *>
-fn void parse_locations(Allocator arena, String text, LocationAreas* areas, CheckObjectKeys* object_keys)
+fn void parse_locations(Allocator arena, String text, LocationAreas* areas, CheckObjectKeys* object_keys, CheckRules* rules = null)
 {
 	areas.init(arena);
 	object_keys.init(arena);
+	if (rules) rules.init(arena);
 	foreach (raw_line : text.tsplit("\n"))
 	{
 		String line = raw_line.trim_right("\r");
@@ -675,6 +725,10 @@ fn void parse_locations(Allocator arena, String text, LocationAreas* areas, Chec
 		String area = fields.len > 1 ? fields[1] : "";
 		String hash_list = fields.len > 2 ? fields[2] : "";
 		if (area.len > 0) areas.set(name, area.copy(arena));
+		if (rules && fields.len > 3)
+		{
+			if (try rule = logic::rule_from_text(fields[3])) rules.set(name, rule);
+		}
 		if (hash_list.len == 0) continue;
 		List{ulong} keys;
 		keys.init(arena);

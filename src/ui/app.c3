@@ -43,7 +43,7 @@ import goggles::platform::env, goggles::platform::host, goggles::platform::saves
 import goggles::platform::modsfolders, goggles::platform::updater, goggles::platform::recycle_bin;
 import goggles::platform::launcher;
 import goggles::game::gamecheck, goggles::game::gamefiles, goggles::game::world, goggles::game::itemicons;
-import goggles::generator::generator, goggles::generator::hints, goggles::generator::teststart;
+import goggles::generator::generator, goggles::generator::hints, goggles::generator::teststart, goggles::generator::fill;
 import goggles::generator::testseed;
 import goggles::logic::progressive;
 import goggles::version;
@@ -120,7 +120,7 @@ enum MessageKind : char
 <*
  A message from the worker. Its strings are owned by the queue's allocator. Zig: Message.
    LOG: `text`. LOCATIONS: `list` the location names. LOCATION_AREAS: `list` name, hint area key, object hashes,
-   name... (location_area_list). ITEMS: `list` the item names (Item Restrictions). CATALOG (Debug builds):
+   logic rule, name... (location_area_list). ITEMS: `list` the item names (Item Restrictions). CATALOG (Debug builds):
    `catalog`. DONE: `list` seed, mod root, settings string. FAILED: `error_context` (when `has_error_context`), its
    detail `text`, and the error box's `failure_title`.
 *>
@@ -2464,14 +2464,14 @@ fn void App.extract_item_icons_once(&self, World* scanned) => @pool()
 }
 
 <*
- For the Checklist tab, three strings per location: its name, its hint area key (generator/hints; "" for none) and
- the actor hashes of its placed object in the stages, in decimal, separated by "," ("" for an event, shop or NPC
- check): Track save looks for them among the save's removed objects. Allocated with `allocator` (each string and
- the list).
+ For the Checklist tab, four strings per location (checklist_tab::LOCATION_FIELD_COUNT): its name, its hint area key
+ (generator/hints; "" for none), the actor hashes of its placed object in the stages, in decimal, separated by ","
+ ("" for an event, shop or NPC check; Track save looks for them among the save's removed objects), and its logic rule
+ as text (logic/rule_text.c3; Reachable only asks it). Allocated with `allocator` (each string and the list).
 *>
 fn String[] location_area_list(alloc::Allocator allocator, World* scanned)
 {
-	String[] list = alloc::new_array(allocator, String, scanned.locations.len() * 3);
+	String[] list = alloc::new_array(allocator, String, scanned.locations.len() * (sz)checklist_tab::LOCATION_FIELD_COUNT);
 	usz filled = 0;
 	foreach (&location : scanned.locations)
 	{
@@ -2489,6 +2489,7 @@ fn String[] location_area_list(alloc::Allocator allocator, World* scanned)
 			}
 			list[filled++] = object_keys.str_view().copy(allocator);
 		};
+		list[filled++] = fill::location_rule_for(location, &scanned.items).to_text(allocator);
 	}
 	return list;
 }

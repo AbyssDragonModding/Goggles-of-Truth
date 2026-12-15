@@ -4,7 +4,7 @@
 // line count are pinned in test/ui/checklist_tab_zig_values.c3, made by that program; a few texts are pinned here too.
 module goggles::tests::ui::checklist_tab;
 import goggles::ui::checklist_tab, goggles::tests::ui::checklist_tab_zig_values;
-import goggles::core::seedchecklist, goggles::core::error_messages;
+import goggles::core::seedchecklist, goggles::core::error_messages, goggles::logic::logic;
 import goggles::platform::overlay_settings, goggles::platform::overlayinstall, goggles::platform::host;
 import std::collections::list, std::io;
 
@@ -371,6 +371,36 @@ fn void the_list_rows_follow_the_filter_and_collapsed_areas() @test => @pool()
 	assert(checklist_tab::heading_row_above(&some_rows, 2) == 0);
 	assert(checklist_tab::heading_row_above(&some_rows, 4) == 3);
 	assert(checklist_tab::heading_row_of_area(&some_rows, 1)!! == 3);
+}
+
+fn void reachable_only_leaves_out_the_checks_not_shown_and_areas_without_any() @test => @pool()
+{
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(tmem, checklist_tab_zig_values::SPOILER_TEXT, "C:\\mods\\seed_4242", null)!!;
+	defer checklist.free();
+	assert(checklist.areas.len >= 2);
+	List{ListRow} rows;
+	rows.init(tmem);
+	// only the first area's first check is shown
+	bool[] shown = alloc::new_array(tmem, bool, (sz)checklist.checks.len);
+	shown[checklist.areas[0].check_start] = true;
+	checklist_tab::list_rows(&checklist, "", &rows, shown);
+	assert(rows.len() == 2);
+	assert(rows[0].kind == AREA_HEADING && rows[0].index == 0);
+	assert(rows[1].kind == CHECK && rows[1].index == checklist.areas[0].check_start);
+	// none shown: no rows at all
+	shown[checklist.areas[0].check_start] = false;
+	checklist_tab::list_rows(&checklist, "", &rows, shown);
+	assert(rows.len() == 0);
+}
+
+fn void the_scans_rules_are_read_by_location_name() @test => @pool()
+{
+	String[*] triples = { "KF Kokiri Sword Chest", "KokiriForest", "", "Somewhere New", "", "" };
+	String[*] rule_texts = { "overworld:KokiriForest:cf", "a_rule_from_a_newer_version" };
+	CheckRules rules;
+	checklist_tab::read_location_rules(tmem, &triples, &rule_texts, &rules);
+	assert(rules.len() == 1);
+	assert(rules.get("KF Kokiri Sword Chest")!!.kind == OVERWORLD);
 }
 
 fn void the_icon_size_is_rounded_and_kept_in_range() @test => @pool()

@@ -37,6 +37,9 @@ struct Area
 	usz check_count;
 	usz done_count;
 	bool collapsed;
+	<* Reachable only shows none of its checks: the area is left out, heading and all (in the padding after
+	   `collapsed`, so the size stays as it was) *>
+	bool hidden;
 }
 
 <* GogglesOverlayCheck *>
@@ -46,6 +49,8 @@ struct Check
 	<* another player's item by its name in an Archipelago seed *>
 	ZString item_name;
 	bool done;
+	<* Reachable only leaves it out (in the padding after `done`, so the size and `owner_name`'s offset stay) *>
+	bool hidden;
 	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
 	ZString owner_name;
 }
@@ -115,6 +120,7 @@ const CInt MESSAGE_COLLAPSE_ALL = 4;
 const CInt MESSAGE_EXPAND_ALL = 5;
 const CInt MESSAGE_SET_TRACK_SAVE = 6;
 const CInt MESSAGE_RELOAD = 7;
+const CInt MESSAGE_SET_REACHABLE_ONLY = 8;
 
 // ------------------------------------------------------------------------------------------- tracker dungeons
 
@@ -192,6 +198,9 @@ fn usz done_count_of(OverlayModel* model) => model.has_checklist ? model.checkli
 <* goggles_overlay_track_save *>
 fn bool track_save_of(OverlayModel* model) => model.has_checklist && model.checklist.track_save;
 
+<* goggles_overlay_reachable_only *>
+fn bool reachable_only_of(OverlayModel* model) => model.has_checklist && model.checklist.reachable_only;
+
 <* goggles_overlay_area_count *>
 fn usz area_count_of(OverlayModel* model) => model.has_checklist ? model.checklist.areas.len : 0;
 
@@ -207,6 +216,7 @@ fn void area_of(OverlayModel* model, usz area_index, Area* out)
 		.check_count = area.check_count,
 		.done_count = area.done_count,
 		.collapsed = area.collapsed,
+		.hidden = !model.shows_area(area_index),
 	};
 }
 
@@ -238,6 +248,7 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 		.location_name = text_of(&model.view_arena, check.location_name),
 		.item_name = text_of(&model.view_arena, check.shown_item_name()),
 		.done = check.done,
+		.hidden = !model.shows_check(check_index),
 		.owner_name = text_of(&model.view_arena, check.owner_name),
 	};
 }
@@ -285,6 +296,7 @@ fn Message? message_of(CInt message, usz index, bool value)
 		case MESSAGE_EXPAND_ALL: return { .kind = EXPAND_ALL };
 		case MESSAGE_SET_TRACK_SAVE: return { .kind = SET_TRACK_SAVE, .on = value };
 		case MESSAGE_RELOAD: return { .kind = RELOAD };
+		case MESSAGE_SET_REACHABLE_ONLY: return { .kind = SET_REACHABLE_ONLY, .on = value };
 		default: return NOT_A_MESSAGE~;
 	}
 }
@@ -481,6 +493,11 @@ fn bool goggles_overlay_track_save() @export("goggles_overlay_track_save")
 {
 	allow_scratch_memory_on_this_thread();
 	return track_save_of(&model);
+}
+fn bool goggles_overlay_reachable_only() @export("goggles_overlay_reachable_only")
+{
+	allow_scratch_memory_on_this_thread();
+	return reachable_only_of(&model);
 }
 fn usz goggles_overlay_area_count() @export("goggles_overlay_area_count")
 {

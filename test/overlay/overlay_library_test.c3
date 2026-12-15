@@ -49,8 +49,11 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		assert(offset_in(&entry, &entry.corner_count) == 36 && offset_in(&entry, &entry.dungeon_name) == 40);
 		overlay_library::Area area;
 		assert(overlay_library::Area::size == 40 && offset_in(&area, &area.collapsed) == 32);
+		// 0.9.0's Reachable only flags sit in the padding: the sizes and the offsets around them stay
+		assert(offset_in(&area, &area.hidden) == 33);
 		overlay_library::Check check;
 		assert(overlay_library::Check::size == 32 && offset_in(&check, &check.done) == 16);
+		assert(offset_in(&check, &check.hidden) == 17);
 		assert(offset_in(&check, &check.owner_name) == 24);
 		overlay_library::ArchipelagoClientView client;
 		assert(overlay_library::ArchipelagoClientView::size == 32 && offset_in(&client, &client.state) == 24);
@@ -68,8 +71,10 @@ fn void messages_decode_as_overlay_model_api_numbers_them() @test
 	assert(overlay_library::message_of(5, 0, false)!!.kind == EXPAND_ALL);
 	assert(overlay_library::message_of(6, 0, true)!!.kind == SET_TRACK_SAVE);
 	assert(overlay_library::message_of(6, 0, true)!!.on);
+	assert(overlay_library::message_of(8, 0, true)!!.kind == SET_REACHABLE_ONLY);
+	assert(overlay_library::message_of(8, 0, true)!!.on);
 	assert(overlay_library::message_of(7, 0, false)!!.kind == RELOAD);
-	assert(!@ok(overlay_library::message_of(8, 0, false)));
+	assert(!@ok(overlay_library::message_of(9, 0, false)));
 	assert(!@ok(overlay_library::message_of(-1, 0, false)));
 }
 

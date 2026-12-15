@@ -23,6 +23,8 @@ typedef struct GogglesOverlayArea {
     size_t done_count;
     // its checks are hidden (only the heading shows)
     bool collapsed;
+    // Reachable only shows none of its checks: leave the area out, heading and all
+    bool hidden;
 } GogglesOverlayArea;
 
 typedef struct GogglesOverlayCheck {
@@ -30,6 +32,8 @@ typedef struct GogglesOverlayCheck {
     // in an Archipelago seed, another player's item by its name
     const char* item_name;
     bool done;
+    // Reachable only leaves it out (the items on the tracker don't reach it yet)
+    bool hidden;
     // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
     const char* owner_name;
 } GogglesOverlayCheck;
@@ -102,6 +106,7 @@ enum GogglesOverlayMessage {
     GOGGLES_MESSAGE_EXPAND_ALL = 5,
     GOGGLES_MESSAGE_SET_TRACK_SAVE = 6,
     GOGGLES_MESSAGE_RELOAD = 7,
+    GOGGLES_MESSAGE_SET_REACHABLE_ONLY = 8,
 };
 
 // Starts the model once: reads goggles_overlay/overlay_config.toml next to `overlay_library_folder` (UTF-8) and starts
@@ -123,6 +128,8 @@ const char* goggles_overlay_save_status_text(void);
 const char* goggles_overlay_notice_text(void);
 bool goggles_overlay_has_checklist(void);
 bool goggles_overlay_track_save(void);
+// Reachable only: the Checks window shows only the checks the items on the tracker reach (see `hidden`).
+bool goggles_overlay_reachable_only(void);
 
 // The seed's Archipelago server log (archipelago_log.txt in its folder, written by the window's Archipelago tab while
 // it is joined to the room), oldest line first; no lines when the seed has none.
