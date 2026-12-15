@@ -2,7 +2,7 @@
 // randomizer window open. It does what the window's Archipelago tab does while joined (ui/archipelago_tab.c3, steps 6
 // and 7 of docs/ARCHIPELAGO.md), with what the overlay has:
 //   - the room and slot: the last room the window joined (`archipelago/last_room.toml` in the randomizer's folder).
-//     The password is never stored anywhere: the player types it into the overlay's Archipelago window each time.
+//     The password is never stored anywhere: the player types it into the overlay's Settings window (F9) each time.
 //   - the slot's locations: `archipelago_locations.tsv` in the seed's folder (core/seedchecklist_archipelago), which
 //     the window writes when it makes the slot's seed. The overlay has no scan of the game to work them out.
 //   - checks: the seed's saves, read as the window reads them (archipelago/save_checks), sent to the room.
@@ -42,7 +42,7 @@ const usz LOOKS_PER_DELIVERY = 2;
 <* The most lines taken from the library at a look. *>
 const usz LOG_LINES_PER_LOOK = 200;
 
-<* What the overlay's Archipelago window offers (overlay_model_api.h's GogglesOverlayArchipelagoState, in this order). *>
+<* What the overlay's Settings window offers (overlay_model_api.h's GogglesOverlayArchipelagoState, in this order). *>
 enum ClientState : char
 {
 	<* no Archipelago library next to the overlay (installed from a build without it): nothing to offer *>

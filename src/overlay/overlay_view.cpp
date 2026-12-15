@@ -10,11 +10,12 @@
 //   "Notes"             the seed's notes (hints, barren areas...), a window of its own since 0.9.0 (it was the Items
 //                       window's last section): moved, docked, shown and hidden like the others
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
-//   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
+//   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are; for an
+//                       Archipelago seed, the overlay's own connection to the room (overlay_archipelago.c3): its
+//                       state, a password box and Connect / Disconnect (with the bar, behind the F9 key)
 //   "Archipelago"       an Archipelago seed's server log (written by whichever is joined to the room: the randomizer
 //                       window or the overlay itself): chat, items found and sent, players joining and leaving,
-//                       errors, each kind in its colour; its switches hide kinds of lines. At its top, the overlay's
-//                       own connection (overlay_archipelago.c3): a password box and Connect / Disconnect
+//                       errors, each kind in its colour; its switches hide kinds of lines
 //
 // The look (applyZeldaStyle): dark green-black backgrounds, Hyrule green for buttons, headers and title bars, gold
 // (the Triforce's) for what is active or ticked, rounded corners and roomy padding; text stays light on dark.
@@ -701,17 +702,20 @@ bool archipelagoShowsKind(int kind) {
     }
 }
 
-// The Archipelago window: the multiworld room's log (what was found and sent, chat), shown with the Checks and Items
-// windows while the seed has one.
-// The password typed into the Archipelago window: only until Connect hands it over (then wiped), never stored.
+// The password typed into the Settings window: only until Connect hands it over (then wiped), never stored.
 char archipelago_password[128] = {};
 
-// The top of the Archipelago window: the overlay's own connection to the room (the window's last room and slot, a
-// password typed here), so the player can join without keeping the randomizer window open.
+// The Settings window's Archipelago section (the F9 key shows it, with the bar): the overlay's own connection to the
+// room (the randomizer window's last room and slot, a password typed here), so the player can join without keeping
+// the randomizer window open. Only for a slot seed; the room's log stays in the Archipelago window.
 void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
     std::string room = stringOf(client.server);
     std::string slot = stringOf(client.slot_name);
-    wrappedTextOf(client.status_text, ImGui::GetStyle().Colors[ImGuiCol_Text]);
+    ImGui::SeparatorText("Archipelago");
+    // The Settings window sizes itself to what it shows: wrap at a set width, not at the window's edge.
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetFontSize() * 26.0f);
+    ImGui::TextUnformatted(client.status_text.bytes, client.status_text.bytes + client.status_text.length);
+    ImGui::PopTextWrapPos();
     if (client.state == GOGGLES_AP_NO_ROOM) return;
     if (client.can_connect) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
@@ -729,27 +733,22 @@ void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
         if (ImGui::Button("Disconnect")) goggles_overlay_archipelago_disconnect();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Leave the room. The randomizer window can then join as this slot.");
     }
-    ImGui::Separator();
 }
 
+// The Archipelago window: the multiworld room's log (what was found and sent, chat), shown with the Checks and Items
+// windows while the seed has one. Joining the room from the game is in the Settings window (drawArchipelagoConnection).
 void drawArchipelagoWindow() {
     size_t line_count = goggles_overlay_archipelago_line_count();
-    GogglesOverlayArchipelago client = {};
-    goggles_overlay_archipelago_client(&client);
-    bool offers_connection = client.state != GOGGLES_AP_UNAVAILABLE && client.state != GOGGLES_AP_NOT_A_SLOT_SEED;
-    if (line_count == 0) archipelago_newest_line_shown.clear();
-    if (line_count == 0 && !offers_connection) return;
+    if (line_count == 0) {
+        archipelago_newest_line_shown.clear();
+        return;
+    }
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x * 0.55f, io.DisplaySize.y * 0.62f)), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(std::min(640.0f, io.DisplaySize.x * 0.42f), io.DisplaySize.y * 0.3f), ImGuiCond_FirstUseEver);
     bool shown = ImGui::Begin("Archipelago");
     undockWhenBarIsDragged();
     if (!shown) {
-        ImGui::End();
-        return;
-    }
-    if (offers_connection) drawArchipelagoConnection(client);
-    if (line_count == 0) {
         ImGui::End();
         return;
     }
@@ -813,6 +812,12 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
         ImGui::SetTooltip(own_windows_supported ? "A window dragged past the game window's edge becomes a window of its own on the desktop\n"
                                                   "(on another screen too). Drag it back over the game to put it inside again."
                                                 : "Only on Windows for now: here the windows stay inside the game window.");
+    }
+    GogglesOverlayArchipelago client = {};
+    goggles_overlay_archipelago_client(&client);
+    if (client.state != GOGGLES_AP_UNAVAILABLE && client.state != GOGGLES_AP_NOT_A_SLOT_SEED) {
+        drawArchipelagoConnection(client);
+        ImGui::Separator();
     }
     ImGui::TextColored(muted_color, "Drag a window's title to an edge of the game or onto another window to dock it.");
     ImGui::TextColored(muted_color, "Drag its tab or bar away to undock it.");
