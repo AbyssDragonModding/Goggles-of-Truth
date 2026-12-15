@@ -192,3 +192,76 @@ fn usz SeedChecklist.other_player_check_count(&self)
 	foreach (check : self.checks) if (check.holds_other_players_item()) count++;
 	return count;
 }
+
+// ------------------------------------------------------------------------------- the slot's locations (overlay)
+
+<*
+ `archipelago_locations.tsv` in a slot seed's folder: the room's seed and this slot's locations in Archipelago (each
+ location's AP id and its Checklist name: the reachable shuffled ones, save_checks.tracked_locations). The window's
+ Archipelago tab writes it when it makes the seed (and when it first reads the seed's saves, for a seed made before),
+ so the in-game overlay, which has no scan of the game, can join the room itself and send the checks the saves show.
+*>
+const String ARCHIPELAGO_LOCATIONS_FILE_NAME = "archipelago_locations.tsv";
+
+const String LOCATIONS_ROW_SEED @local = "seed";
+const String LOCATIONS_ROW_LOCATION @local = "location";
+
+<* One of the slot's locations in Archipelago: its Checklist name and its AP id. *>
+struct ArchipelagoSlotLocation
+{
+	String name;
+	long id;
+}
+
+<* What archipelago_locations.tsv holds: the room's seed name (its slot data's "seed") and the slot's locations. *>
+struct ArchipelagoSlotLocations
+{
+	String seed;
+	ArchipelagoSlotLocation[] locations;
+}
+
+<* archipelago_locations.tsv's text, in `allocator`. *>
+fn String archipelago_locations_text(Allocator allocator, String seed, ArchipelagoSlotLocation[] locations) => @pool()
+{
+	DString text;
+	text.tinit();
+	text.append("# Goggles of Truth: this Archipelago seed's locations in the room, written when the seed was made from it.\n");
+	text.append("# seed <TAB> the room's seed; location <TAB> AP id <TAB> location: the in-game overlay sends these checks.\n");
+	text.appendf("%s\t%s\n", LOCATIONS_ROW_SEED, tsv_field(tmem, seed));
+	foreach (location : locations)
+	{
+		text.appendf("%s\t%d\t%s\n", LOCATIONS_ROW_LOCATION, location.id, tsv_field(tmem, location.name));
+	}
+	return text.copy_str(allocator);
+}
+
+<* The file has no seed row (not archipelago_locations.tsv, or cut short). *>
+excuse NOT_A_LOCATIONS_FILE;
+
+<* archipelago_locations.tsv's `text` read back, in `allocator`; rows it can't read are skipped. Faults: NOT_A_LOCATIONS_FILE. *>
+fn ArchipelagoSlotLocations? parse_archipelago_locations(Allocator allocator, String text) => @pool()
+{
+	ArchipelagoSlotLocations read;
+	List{ArchipelagoSlotLocation} locations;
+	locations.tinit();
+	foreach (raw_line : text.tsplit("\n"))
+	{
+		String line = raw_line.trim_right("\r");
+		if (line.len == 0 || line[0] == '#') continue;
+		String[] fields = line.tsplit("\t");
+		if (fields[0] == LOCATIONS_ROW_SEED && fields.len == 2)
+		{
+			read.seed = fields[1].copy(allocator);
+		}
+		else if (fields[0] == LOCATIONS_ROW_LOCATION && fields.len == 3)
+		{
+			long? id = fields[1].to_long();
+			if (catch id) continue;
+			locations.push({ .name = fields[2].copy(allocator), .id = id });
+		}
+	}
+	if (!read.seed.ptr) return NOT_A_LOCATIONS_FILE~;
+	read.locations = alloc::new_array(allocator, ArchipelagoSlotLocation, (usz)locations.len());
+	foreach (usz index, location : locations) read.locations[index] = location;
+	return read;
+}

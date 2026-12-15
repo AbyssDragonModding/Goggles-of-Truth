@@ -59,6 +59,8 @@
 //   goggles_overlay/goggles_overlay.dll         the layer and the overlay
 //   goggles_overlay/goggles_overlay_layer.json  the layer's manifest for the Vulkan loader
 //   goggles_overlay/overlay_config.toml         where the randomizer is and which mods folders the game plays
+//   goggles_overlay/goggles_archipelago.dll     the Archipelago client and its network library, when the program
+//   goggles_overlay/APCpp.dll                   has them next to it: the overlay joins the room itself with them
 // Longshot Nightly, also <profile folder>/goggles_overlay/ (the same three files, no winmm.dll): see below.
 // Files, Linux:
 //   $XDG_DATA_HOME/goggles_overlay/libgoggles_overlay.so          the layer and the overlay (one for every game)
@@ -109,6 +111,9 @@ const String INSTALLED_OVERLAY_FOLDER_NAME = "goggles_overlay";
 const String LOADER_FILE_NAME = "winmm.dll";
 const String OVERLAY_LIBRARY_FILE_NAME = "goggles_overlay.dll";
 const String LAYER_MANIFEST_FILE_NAME = "goggles_overlay_layer.json";
+<* The Archipelago client's libraries (vendor/archipelago.c3l), copied next to the overlay when the program has them
+   (src/overlay/overlay_archipelago.c3 loads them from there). *>
+const String[2] ARCHIPELAGO_LIBRARY_FILE_NAMES = { "goggles_archipelago.dll", "APCpp.dll" };
 <* Linux: the layer's library, and its implicit-layer manifest *>
 const String LINUX_LIBRARY_FILE_NAME = "libgoggles_overlay.so";
 const String LINUX_MANIFEST_FILE_NAME = "goggles_overlay.json";
@@ -382,6 +387,7 @@ fn InstallReport? install_linux(Allocator allocator, ProgramEnvironment* environ
 	if (target.profile_overlay_folder.len > 0)
 	{
 		write_overlay_config(allocator, environment, target.profile_overlay_folder, target.mods_folder)!;
+		copy_archipelago_libraries(allocator, environment.app_dir, target.profile_overlay_folder)!;
 	}
 	if (catch fs::make_path(library_folder)) return GAME_FOLDER_NOT_WRITABLE~;
 	if (catch fs::make_path(manifest_folder)) return GAME_FOLDER_NOT_WRITABLE~;
@@ -612,6 +618,7 @@ fn InstallReport? install_windows(Allocator allocator, ProgramEnvironment* envir
 			{ built_manifest, fs::join(allocator, overlay_folder, LAYER_MANIFEST_FILE_NAME) },
 			{ built_loader, fs::join(allocator, game_folder, LOADER_FILE_NAME) },
 		};
+		copy_archipelago_libraries(allocator, environment.app_dir, overlay_folder)!;
 		foreach (copy : copies) if (catch fs::copy_file(copy[0], copy[1])) return GAME_FOLDER_NOT_WRITABLE~;
 	}
 	// Longshot Nightly: the profile's own folder, which Launch Game points every build at (no winmm.dll: the variables
@@ -630,6 +637,21 @@ fn InstallReport? install_windows(Allocator allocator, ProgramEnvironment* envir
 		.game_folders = target.game_folders,
 		.profile_overlay_folder = target.profile_overlay_folder,
 	};
+}
+
+<*
+ Copies the Archipelago client's libraries from `program_folder` into `overlay_folder` when the program has them
+ (a build without Archipelago has none: the overlay then offers no connection). Faults: GAME_FOLDER_NOT_WRITABLE.
+*>
+fn void? copy_archipelago_libraries(Allocator allocator, String program_folder, String overlay_folder) @local
+{
+	foreach (name : ARCHIPELAGO_LIBRARY_FILE_NAMES)
+	{
+		String built = fs::join(allocator, program_folder, name);
+		if (!fs::is_file(built)) continue;
+		if (catch fs::make_path(overlay_folder)) return GAME_FOLDER_NOT_WRITABLE~;
+		if (catch fs::copy_file(built, fs::join(allocator, overlay_folder, name))) return GAME_FOLDER_NOT_WRITABLE~;
+	}
 }
 
 <* True when the winmm.dll at `path` is the overlay's loader (holds LOADER_MARKER). Zig: `isOurLoader`. *>

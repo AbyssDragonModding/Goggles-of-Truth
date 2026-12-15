@@ -130,3 +130,23 @@ fn void the_items_file_is_written_and_read_from_the_seed_folder() @test => @pool
 	defer plain.free();
 	assert(!plain.is_archipelago_seed && plain.other_player_check_count() == 0);
 }
+
+fn void the_slot_locations_file_is_read_back_with_its_seed() @test => @pool()
+{
+	ArchipelagoSlotLocation[] written = {
+		{ .name = "KF Midos Top Left Chest", .id = 1_000_042 },
+		{ .name = "Song\tfrom Saria", .id = 1_000_007 },
+	};
+	String text = seedchecklist::archipelago_locations_text(tmem, "APSEED", written);
+	ArchipelagoSlotLocations read = seedchecklist::parse_archipelago_locations(tmem, string::tformat("%slocation\tnot a number\tX\nbroken\r\n", text))!!;
+	assert(read.seed == "APSEED");
+	assert(read.locations.len == 2);
+	assert(read.locations[0].name == "KF Midos Top Left Chest" && read.locations[0].id == 1_000_042);
+	// a tab in a name would break the row: it is a space in the file
+	assert(read.locations[1].name == "Song from Saria" && read.locations[1].id == 1_000_007);
+}
+
+fn void a_file_without_a_seed_is_not_a_slot_locations_file() @test => @pool()
+{
+	assert(@catch(seedchecklist::parse_archipelago_locations(tmem, "location\t5\tX\n")) == seedchecklist::NOT_A_LOCATIONS_FILE);
+}

@@ -26,6 +26,12 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
   the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
   overlay remembers where you put it. The bar and the Settings window have a switch for it. Not tested in-game yet.
+- **Archipelago: join the room from inside the game.** The in-game overlay's Archipelago window has a Connect button:
+  it joins the room and slot you last joined in the randomizer window, sends the room the checks you find and hands
+  you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
+  if it has one; it is never saved. The window and the overlay can't both be joined as the same slot: disconnect one
+  before connecting the other. To get this, install the overlay again (Install to game)
+  and join the room once in the window, which gets your seed ready for it. Not tested in-game yet.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
   finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
   (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still

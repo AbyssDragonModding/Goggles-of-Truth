@@ -135,6 +135,33 @@ GogglesOverlayText goggles_overlay_archipelago_line(size_t line_index);
 // A log line's GogglesOverlayLogKind.
 int goggles_overlay_archipelago_line_kind(size_t line_index);
 
+// The overlay's own Archipelago connection (overlay_archipelago.c3): the player joins the room from the game, with
+// the room and slot the window joined last and a password typed here (never stored).
+enum GogglesOverlayArchipelagoState {
+    GOGGLES_AP_UNAVAILABLE = 0,      // no Archipelago library next to the overlay: show nothing
+    GOGGLES_AP_NOT_A_SLOT_SEED = 1,  // the seed switched on isn't an Archipelago slot seed: show nothing
+    GOGGLES_AP_NO_ROOM = 2,          // the window never joined a room
+    GOGGLES_AP_IDLE = 3,
+    GOGGLES_AP_CONNECTING = 4,
+    GOGGLES_AP_JOINED = 5,
+    GOGGLES_AP_REFUSED = 6,
+    GOGGLES_AP_WINDOW_HAS_SLOT = 7,  // the window is joined as this slot
+};
+
+typedef struct {
+    GogglesOverlayText server;
+    GogglesOverlayText slot_name;
+    GogglesOverlayText status_text;
+    int state;  // GogglesOverlayArchipelagoState
+    bool can_connect;
+    bool can_disconnect;
+} GogglesOverlayArchipelago;
+
+void goggles_overlay_archipelago_client(GogglesOverlayArchipelago* out);
+// Connect pressed, with the password typed (may be empty); the overlay forgets it once handed to the library.
+void goggles_overlay_archipelago_connect(const char* password, size_t length);
+void goggles_overlay_archipelago_disconnect(void);
+
 size_t goggles_overlay_area_count(void);
 void goggles_overlay_area(size_t area_index, GogglesOverlayArea* out);
 size_t goggles_overlay_check_count(void);

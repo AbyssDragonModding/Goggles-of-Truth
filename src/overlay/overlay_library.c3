@@ -92,6 +92,22 @@ struct Settings
 $assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 88 && Text::size == 16 && Area::size == 48
 	&& Check::size == 56);
 
+<* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for its window *>
+struct ArchipelagoClientView
+{
+	<* the room and slot it joins (the window's last room) *>
+	Text server;
+	Text slot_name;
+	<* one line on where it stands *>
+	Text status_text;
+	<* overlay_archipelago::ClientState's number (GogglesOverlayArchipelagoState) *>
+	CInt state;
+	bool can_connect;
+	bool can_disconnect;
+}
+
+$assert usz::size != 8 || ArchipelagoClientView::size == 56;
+
 <* TrackerEntry.group of a button the seed doesn't have: no section of the view's has it. *>
 const CInt NO_TRACKER_GROUP = -1;
 
@@ -336,6 +352,7 @@ import goggles::formats::png;
 import goggles::overlay::overlay_model;
 import goggles::platform::env;
 import goggles::platform::overlay_settings;
+import goggles::overlay::overlay_archipelago;
 
 <* The library's one model. Every call but goggles_overlay_model_start comes after the start made it. *>
 OverlayModel model @local;
@@ -345,6 +362,8 @@ Atomic{bool} model_started @local;
 Atomic{bool} model_ready @local;
 <* the game's environment variables, read once at the start (the model borrows them) *>
 EnvironmentVariables environment @local;
+<* the overlay's own Archipelago connection (made at the start; guarded by the model's mutex like the model) *>
+OverlayArchipelagoClient archipelago_client @local;
 
 <*
  The library's allocator: the C library's (`mem` is the heap allocator, malloc), as Zig's c_allocator, because the
@@ -382,15 +401,36 @@ fn bool goggles_overlay_model_start(char* folder_bytes, usz folder_length) @expo
 	// why: Zig's app_dir kept the caller's bytes, which the view frees after this call; the model's copy stays
 	model.environment.app_dir = model.overlay_folder;
 	model.read_config();
+	archipelago_client.init(library_allocator(), model.overlay_folder);
 	model_ready.store(true);
 	Thread follower;
-	if (catch failure = follower.create(&overlay_model::follow_files_thread, &model))
+	if (catch failure = follower.create(&follow_files_and_room_thread, null))
 	{
 		model.log("the overlay's file thread couldn't start (%s): the checklist won't load", failure);
 		return true;
 	}
 	(void)follower.detach();
 	return true;
+}
+
+<*
+ The background thread: the model's file looks (overlay_model.follow_files_once) and the overlay's Archipelago
+ connection (overlay_archipelago), every quarter second, as long as the game runs. One thread for both: the
+ Archipelago library's queues are read from one thread only.
+*>
+fn int follow_files_and_room_thread(void* unused) @local
+{
+	// why: C3 makes scratch memory (tmem) only on the main thread, and the model uses it for every file it touches
+	@pool_init(mem, 64 * 1024)
+	{
+		for (usz look = 0; ; look++)
+		{
+			model.follow_files_once(look);
+			archipelago_client.step(&model, look);
+			(void)thread::sleep_ms(overlay_model::FOLLOW_INTERVAL_MS);
+		}
+	};
+	return 0;
 }
 
 fn void goggles_overlay_view_begin() @export("goggles_overlay_view_begin")
@@ -471,6 +511,31 @@ fn CInt goggles_overlay_archipelago_line_kind(usz line_index) @export("goggles_o
 {
 	allow_scratch_memory_on_this_thread();
 	return archipelago_line_kind_of(&model, line_index);
+}
+
+fn void goggles_overlay_archipelago_client(ArchipelagoClientView* out) @export("goggles_overlay_archipelago_client")
+{
+	allow_scratch_memory_on_this_thread();
+	*out = {
+		.server = text_of(archipelago_client.server.str_view()),
+		.slot_name = text_of(archipelago_client.slot_name.str_view()),
+		.status_text = text_of(archipelago_client.status_text.str_view()),
+		.state = (CInt)archipelago_client.state.ordinal,
+		.can_connect = overlay_archipelago::can_connect(archipelago_client.state),
+		.can_disconnect = overlay_archipelago::can_disconnect(archipelago_client.state),
+	};
+}
+
+fn void goggles_overlay_archipelago_connect(char* password_bytes, usz length) @export("goggles_overlay_archipelago_connect")
+{
+	allow_scratch_memory_on_this_thread();
+	archipelago_client.want_connect((String)password_bytes[:length]);
+}
+
+fn void goggles_overlay_archipelago_disconnect() @export("goggles_overlay_archipelago_disconnect")
+{
+	allow_scratch_memory_on_this_thread();
+	archipelago_client.want_disconnect();
 }
 
 fn usz goggles_overlay_check_count() @export("goggles_overlay_check_count")

@@ -228,9 +228,12 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3" ],
-      "dependencies-override": [ ],
-      "features": [ "GOGGLES_OVERLAY_LIBRARY" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3" ],
+      // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
+      // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies-override": [ "archipelago" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO" ],
       // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
       "link-args": [ "/IMPLIB:build/overlay/goggles_overlay_model.lib" ],
       "opt": "O3",
@@ -251,9 +254,12 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3" ],
-      "dependencies-override": [ ],
-      "features": [ "GOGGLES_OVERLAY_LIBRARY" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3" ],
+      // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
+      // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies-override": [ "archipelago" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO" ],
       "linked-libraries": [ "user32", "gdi32", "imm32", "dwmapi" ],
       // the C++ half, then the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
       "link-args": [ "build/overlay_cpp/goggles_overlay_cpp.lib", "/IMPLIB:build/overlay/goggles_overlay.lib" ],

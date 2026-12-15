@@ -11,9 +11,10 @@
 //                       window's last section): moved, docked, shown and hidden like the others
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
-//   "Archipelago"       an Archipelago seed's server log (the randomizer window writes it while joined to the room):
-//                       chat, items found and sent, players joining and leaving, errors, each kind in its colour;
-//                       its switches hide kinds of lines
+//   "Archipelago"       an Archipelago seed's server log (written by whichever is joined to the room: the randomizer
+//                       window or the overlay itself): chat, items found and sent, players joining and leaving,
+//                       errors, each kind in its colour; its switches hide kinds of lines. At its top, the overlay's
+//                       own connection (overlay_archipelago.c3): a password box and Connect / Disconnect
 //
 // The look (applyZeldaStyle): dark green-black backgrounds, Hyrule green for buttons, headers and title bars, gold
 // (the Triforce's) for what is active or ticked, rounded corners and roomy padding; text stays light on dark.
@@ -702,18 +703,53 @@ bool archipelagoShowsKind(int kind) {
 
 // The Archipelago window: the multiworld room's log (what was found and sent, chat), shown with the Checks and Items
 // windows while the seed has one.
+// The password typed into the Archipelago window: only until Connect hands it over (then wiped), never stored.
+char archipelago_password[128] = {};
+
+// The top of the Archipelago window: the overlay's own connection to the room (the window's last room and slot, a
+// password typed here), so the player can join without keeping the randomizer window open.
+void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
+    std::string room = stringOf(client.server);
+    std::string slot = stringOf(client.slot_name);
+    wrappedTextOf(client.status_text, ImGui::GetStyle().Colors[ImGuiCol_Text]);
+    if (client.state == GOGGLES_AP_NO_ROOM) return;
+    if (client.can_connect) {
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+        bool pressed_enter = ImGui::InputTextWithHint("##archipelago_password", "room password (if any)", archipelago_password,
+            sizeof(archipelago_password), ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("The room's password. It is never saved: type it each time you join.");
+        ImGui::SameLine();
+        if (ImGui::Button("Connect") || pressed_enter) {
+            goggles_overlay_archipelago_connect(archipelago_password, strlen(archipelago_password));
+            memset(archipelago_password, 0, sizeof(archipelago_password));
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Join %s as %s from the game (the room the randomizer window joined last).", room.c_str(), slot.c_str());
+    }
+    if (client.can_disconnect) {
+        if (ImGui::Button("Disconnect")) goggles_overlay_archipelago_disconnect();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Leave the room. The randomizer window can then join as this slot.");
+    }
+    ImGui::Separator();
+}
+
 void drawArchipelagoWindow() {
     size_t line_count = goggles_overlay_archipelago_line_count();
-    if (line_count == 0) {
-        archipelago_newest_line_shown.clear();
-        return;
-    }
+    GogglesOverlayArchipelago client = {};
+    goggles_overlay_archipelago_client(&client);
+    bool offers_connection = client.state != GOGGLES_AP_UNAVAILABLE && client.state != GOGGLES_AP_NOT_A_SLOT_SEED;
+    if (line_count == 0) archipelago_newest_line_shown.clear();
+    if (line_count == 0 && !offers_connection) return;
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x * 0.55f, io.DisplaySize.y * 0.62f)), ImGuiCond_FirstUseEver);
     ImGui::SetNextWindowSize(ImVec2(std::min(640.0f, io.DisplaySize.x * 0.42f), io.DisplaySize.y * 0.3f), ImGuiCond_FirstUseEver);
     bool shown = ImGui::Begin("Archipelago");
     undockWhenBarIsDragged();
     if (!shown) {
+        ImGui::End();
+        return;
+    }
+    if (offers_connection) drawArchipelagoConnection(client);
+    if (line_count == 0) {
         ImGui::End();
         return;
     }
