@@ -194,6 +194,9 @@ struct ChecklistTab
 	DString problem;
 	<* the check list's rows, made from the checklist by `show_check_list` *>
 	List{ListRow} rows;
+	<* Reachable only: per check, whether the list shows it (empty while it is off), made with the rows; the headings'
+	   counts and colours count the checks shown only *>
+	List{bool} shown_checks;
 	<* each location's hint area from the last scan (`has_location_areas` false until a scan), in `location_area_arena` *>
 	LocationAreas location_areas;
 	bool has_location_areas;
@@ -274,6 +277,7 @@ fn void? ChecklistTab.init(&self, alloc::Allocator allocator, Widget root)
 	};
 	self.problem.init(allocator, 64);
 	self.rows.init(allocator);
+	self.shown_checks.init(allocator);
 	self.location_area_arena.init(allocator, 64 * 1024);
 	self.area_filter.init(allocator, 32);
 	self.save_watcher.init(allocator);
@@ -304,6 +308,7 @@ fn void ChecklistTab.free(&self)
 	self.has_checklist = false;
 	self.problem.free();
 	self.rows.free();
+	self.shown_checks.free();
 	self.area_filter.free();
 	self.location_area_arena.free();
 	self.has_location_areas = false;
@@ -1028,18 +1033,19 @@ fn void ChecklistTab.show_check_list(&self, App* app)
 {
 	self.check_list.clear_items();
 	self.rows.clear();
+	self.shown_checks.clear();
 	if (!self.has_checklist) return;
-	bool[] shown_checks = {};
 	if (self.checklist.reachable_only)
 	{
-		shown_checks = alloc::new_array(app.frame_allocator(), bool, (sz)self.checklist.checks.len);
-		self.checklist.mark_shown_checks(self.rules_or_null(), shown_checks);
+		foreach (check : self.checklist.checks) self.shown_checks.push(true);
+		self.checklist.mark_shown_checks(self.rules_or_null(), self.shown_checks.array_view());
 	}
+	bool[] shown_checks = self.shown_checks.array_view();
 	list_rows(&self.checklist, self.area_filter.str_view(), &self.rows, shown_checks);
 	alloc::Allocator frame_memory = app.frame_allocator();
 	foreach (row : self.rows)
 	{
-		String text = row_text(frame_memory, &self.checklist, row);
+		String text = row_text(frame_memory, &self.checklist, row, shown_checks);
 		self.check_list.add_item(app.z(text));
 	}
 }
@@ -1231,7 +1237,7 @@ fn CInt row_color(Id list_view, CInt row_index, float* r, float* g, float* b, fl
 	ChecklistTab* self = &app.checklist_tab;
 	if (row_index < 0 || row_index >= self.rows.len()) return raven::FALSE;
 	if (!self.has_checklist) return raven::FALSE;
-	RowColor color = row_color_role(&self.checklist, self.rows[row_index]);
+	RowColor color = row_color_role(&self.checklist, self.rows[row_index], self.shown_checks.array_view());
 	themes::CodeColors colors = themes::code_colors();
 	themes::Color chosen;
 	switch (color)
@@ -1467,13 +1473,32 @@ fn void list_rows(SeedChecklist* checklist, String filter_text, List{ListRow}* r
 }
 
 <* The text of list row `row`. *>
-fn String row_text(alloc::Allocator allocator, SeedChecklist* checklist, ListRow row)
+fn String row_text(alloc::Allocator allocator, SeedChecklist* checklist, ListRow row, bool[] shown_checks = {})
 {
 	switch (row.kind)
 	{
-		case AREA_HEADING: return heading_text(allocator, checklist.areas[row.index]);
+		case AREA_HEADING: return heading_text(allocator, area_as_shown(checklist.areas[row.index], checklist.checks, shown_checks));
 		case CHECK: return check_text(allocator, checklist.checks[row.index]);
 	}
+}
+
+<*
+ Area `area` as Reachable only shows it (`shown_checks` per check; empty: every check, the area as it is): its counts
+ are of the checks shown only, "done / shown" (a done check is always shown).
+*>
+fn AreaGroup area_as_shown(AreaGroup area, Check[] checks, bool[] shown_checks)
+{
+	if (shown_checks.len == 0) return area;
+	AreaGroup shown = area;
+	shown.check_count = 0;
+	shown.done_count = 0;
+	for (usz check_index = area.check_start; check_index < area.check_start + area.check_count; check_index++)
+	{
+		if (!shown_checks[check_index]) continue;
+		shown.check_count++;
+		if (checks[check_index].done) shown.done_count++;
+	}
+	return shown;
 }
 
 <* An area's heading row ("▾ ✓ Kokiri Forest   12 / 12"): ▸ a collapsed area (its checks hidden), ▾ an open one. *>
@@ -1530,12 +1555,12 @@ enum RowColor : char
 	SUCCESS,
 }
 
-fn RowColor row_color_role(SeedChecklist* checklist, ListRow row)
+fn RowColor row_color_role(SeedChecklist* checklist, ListRow row, bool[] shown_checks = {})
 {
 	switch (row.kind)
 	{
 		case AREA_HEADING:
-			AreaGroup area = checklist.areas[row.index];
+			AreaGroup area = area_as_shown(checklist.areas[row.index], checklist.checks, shown_checks);
 			return area.done_count == area.check_count ? SUCCESS : HEADING;
 		case CHECK:
 			return checklist.checks[row.index].done ? SUCCESS : LIST_DEFAULT;

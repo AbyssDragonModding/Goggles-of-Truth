@@ -387,7 +387,19 @@ fn void reachable_only_leaves_out_the_checks_not_shown_and_areas_without_any() @
 	assert(rows.len() == 2);
 	assert(rows[0].kind == AREA_HEADING && rows[0].index == 0);
 	assert(rows[1].kind == CHECK && rows[1].index == checklist.areas[0].check_start);
+	// the heading counts the checks shown only: "0 / 1"; marked done it is "1 / 1", ticked and green
+	AreaGroup first_area = checklist.areas[0];
+	String heading = checklist_tab::row_text(tmem, &checklist, rows[0], shown);
+	assert(heading.ends_with(string::tformat("%s   0 / 1", first_area.display_name)), "%s", heading);
+	assert(checklist_tab::row_color_role(&checklist, rows[0], shown) == HEADING);
+	checklist.toggle_check(first_area.check_start);
+	heading = checklist_tab::row_text(tmem, &checklist, rows[0], shown);
+	assert(heading.ends_with(string::tformat("✓ %s   1 / 1", first_area.display_name)), "%s", heading);
+	assert(checklist_tab::row_color_role(&checklist, rows[0], shown) == SUCCESS);
+	// Reachable only off (no list): the area's own counts
+	assert(checklist_tab::row_text(tmem, &checklist, rows[0]) == checklist_tab::heading_text(tmem, checklist.areas[0]));
 	// none shown: no rows at all
+	checklist.toggle_check(first_area.check_start);
 	shown[checklist.areas[0].check_start] = false;
 	checklist_tab::list_rows(&checklist, "", &rows, shown);
 	assert(rows.len() == 0);

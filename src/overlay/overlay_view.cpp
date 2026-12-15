@@ -354,16 +354,6 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
                           "and the tracker shows what you own. Nothing you marked is ever unmarked.");
     }
     ImGui::SameLine();
-    bool reachable_only = goggles_overlay_reachable_only();
-    ImGui::BeginDisabled(!goggles_overlay_has_checklist());
-    if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-        ImGui::SetTooltip("Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
-                          "(checks you marked done stay). Dungeon checks show only once you can finish the whole\n"
-                          "dungeon. Needs a game scan in the randomizer.");
-    }
-    ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Checks", &settings.show_checks_window);
     ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Items", &settings.show_items_window);
@@ -409,6 +399,14 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         ImGui::End();
         return;
     }
+    // Reachable only, at the top: the list (and each area's count) holds only the checks the tracker's items reach
+    bool reachable_only = goggles_overlay_reachable_only();
+    if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
+                          "(checks you marked done stay; each area counts only the checks shown). Dungeon checks\n"
+                          "show only once you can finish the whole dungeon. Needs a game scan in the randomizer.");
+    }
     // the seed and how far it is: "GogglesOfTruth_ABC123   12 / 544 checks done"
     const char* seed_name = goggles_overlay_seed_name();
     size_t check_count = goggles_overlay_check_count();
@@ -436,12 +434,19 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         goggles_overlay_area(area_index, &area);
         if (area.hidden || !containsIgnoringCase(stringOf(area.name), area_filter)) continue;
         rows.push_back({true, area_index});
-        if (area.collapsed) continue;
+        // with Reachable only the heading counts the checks shown: "done / shown" (done checks are always shown)
+        size_t shown_count = 0;
+        size_t shown_done_count = 0;
         for (size_t check_index = area.check_start; check_index < area.check_start + area.check_count; check_index += 1) {
             GogglesOverlayCheck check = {};
             goggles_overlay_check(check_index, &check);
-            if (!check.hidden) rows.push_back({false, check_index});
+            if (check.hidden) continue;
+            shown_count += 1;
+            if (check.done) shown_done_count += 1;
+            if (!area.collapsed) rows.push_back({false, check_index});
         }
+        area.check_count = shown_count;
+        area.done_count = shown_done_count;
     }
 
     ImGui::BeginChild("check_rows", ImVec2(0, 0), ImGuiChildFlags_Borders);
