@@ -20,6 +20,7 @@
 						<ExperimentalBadge/>
 					</HBox>
 					<Label TextSize="13" Class="Muted" Wrap="true" Text="Play your seed in a multiworld room with other games. Three steps: make your player file once, join the room, then play. While you play, this window sends the room what you find and hands you the items other players find for you; or close it and connect from the in-game overlay's Archipelago window instead. Experimental: still being tested, so expect rough edges, and tell us what goes wrong."/>
+					<Label TextSize="13" Wrap="true" Text="Tested only with the Longshot and Triforce emulators so far. Other emulators may not receive the items other players send you."/>
 				</VBox>
 			</Border>
 			<!-- Step 1: the player file -->
