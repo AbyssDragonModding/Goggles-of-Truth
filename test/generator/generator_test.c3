@@ -105,10 +105,12 @@ const String SETTINGS_1070 = "eNodjUEKwjAQRa8SZt0TuKwgXegJRMIkGZKhaUY6CQri3Tu6-n
 const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe23GoeIBUnQUKPkJ8jEnl23nigdOf9Q9QeKjuA0EHTPWamE-QAaOoqzZy5_CIT-i4UeuxBq60qW73JOM-5WUd77hK98fWNFIHg";
 <* The Zig reference's output digests (seed-baseline/zig/manifest.json), re-pinned for the 0.9.0 Song from Windmill fix
    (qol::windmill_teaches_until_its_song_is_given), which every seed gets: one flow more, its size table entry and a
-   log line. Zig's were ac80f32f... (1001), 902d5f63... (1070) and 6b6b8210... (1073). *>
-const String ZIG_DIGEST_1001 = "ed485ffe370038c46b4d120e03f33babc4cb0a6dda847d27bb93174ad58c266c";
-const String ZIG_DIGEST_1070 = "5a30883910943476ac53124e49054050ec1d91bbe50158ac1f47c88841d87112";
-const String ZIG_DIGEST_1073 = "574b5d7b1b2c78991cf11ef070c98477f82fc5d3aea2d2b0c67d46d24ed36471";
+   log line. Zig's were ac80f32f... (1001), 902d5f63... (1070) and 6b6b8210... (1073). Re-pinned again for the 0.9.0
+   Water Temple gate fix (longshot_vines::open_water_temple_gate_switch), every seed too: the two Hyrule Field stage
+   files and a log line (with the windmill fix: ed485ffe..., 5a308839..., 574b5d7b...). *>
+const String ZIG_DIGEST_1001 = "77d2d1b7e87b67f25b5a422263fa6a642a1f4be0a986df93e199dfc2c8643335";
+const String ZIG_DIGEST_1070 = "0259950894cb2c23d9e81f63c89972dd8a9de6b3dd80e901764da1ca0b3d5002";
+const String ZIG_DIGEST_1073 = "2e55214c4ff34a9e8cea118b7b78d734289bb318253e8f17a02fcd6cfc7e1a92";
 
 fn void keep_progress_line(void* context, String line) @local
 {

@@ -99,6 +99,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
+- **The Water Temple's gate opens without a visit to the Ice Cavern first.** If you found the Iron Boots somewhere
+  else, the Hookshot target above the Water Temple's gate at the bottom of Lake Hylia never lit up until you had been
+  inside the Ice Cavern, so the temple stayed shut. Now it works as soon as you own the Iron Boots, wherever you found
+  them. Make a new seed. Not tested in-game yet.
 - **The game no longer crashes at start when an overlay window was left outside the game window.** If you had
   dragged one of the in-game overlay's windows (such as the Archipelago window, with a multiworld seed) out of the
   game window, the game could crash a few seconds after starting. Now those windows show up outside the game about

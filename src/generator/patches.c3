@@ -653,6 +653,11 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	// the Lake Hylia tree's vines: their Longshot wall goes with the Longshot owned, not the Water Temple chest opened
 	// (after the item and Skulltula edits of the same stage files)
 	if (longshot_vines::patch(game_world, &patches, progress)! > 0) progress.log("Lake Hylia tree: the vines take the Longshot once it is owned");
+	// the Water Temple gate's hookshot switch: its wall goes with the Iron Boots owned, not the Ice Cavern reached
+	if (longshot_vines::open_water_temple_gate_switch(game_world, &patches, progress)! > 0)
+	{
+		progress.log("Water Temple gate: its hookshot switch works once the Iron Boots are owned");
+	}
 	patches.end_step();
 	// Randomize Enemies (and Enemy Size): after every other edit of the stage files, so it reads their latest versions.
 	// Its own random streams: no item moves (enemies' comment has the safety rules).

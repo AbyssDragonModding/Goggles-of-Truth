@@ -21,3 +21,11 @@ fails stays emitted (as in Zig).
 
 - None. The emitted files' SHA-256 for the romfs are pinned in `longshot_vines_test.c3`; the door thread's scenario
   test also covers a second run, a stage file without `Actors` and one without the wall, line for line against Zig.
+
+## New in 0.9.0: the Water Temple gate's switch
+
+`longshot_vines::open_water_temple_gate_switch(World*, PatchSet*, Progress*) -> usz?` does the same to the
+invisible wall on the Water Temple gate's hookshot switch at the bottom of Lake Hylia (`FldObj_AirWall_All`, both
+stage files): its Presence flag goes from `SageOfWater_IsAfter_Step03_Exp` (the Water Temple quest past the Ice
+Cavern step) to `IsGet.Armor_Adult_HeavyBoot` (the Iron Boots owned). Both share `point_walls_at_owned_flag`.
+Run right after `patch` in the same step. Test: `the_water_temple_gate_switch_wall_reads_the_iron_boots_flag`.

@@ -293,6 +293,9 @@ items = ["Hookshot", "Fairy Bow"]
 // Song from Windmill fix (qol::windmill_teaches_until_its_song_is_given), which every seed gets. Zig's digests were
 // 262ffe38... (1074), 83f08c5f... (Potsanity with colors) and 7eeea376... (test start); with the fix the only
 // differences were the windmill man's flow (one file more), its entry in the resource size table and one log line.
-const String ZIG_DIGEST_1074 = "81602b88ec0f990866e178f48946b82d1571aa0b0451044664d4080e07ef5729"; // 213 files
-const String ZIG_DIGEST_POTS_COLORS = "23aa7934c4a28d65829c3b3d2cec570e7da5c1c65722fa8bab154f9847d69792"; // 262 files
-const String ZIG_DIGEST_TEST_START = "3e9f6087a9f732400d18a430e5be8a6a340d6aba152691bf786cb68b4ea30be3"; // 181 files
+// Re-pinned again for the 0.9.0 Water Temple gate fix (longshot_vines::open_water_temple_gate_switch: the wall on the
+// gate's hookshot switch reads the Iron Boots' IsGet flag), every seed too: the two Hyrule Field stage files the
+// vines fix already changes, and one log line (with the windmill fix: 81602b88..., 23aa7934..., 3e9f6087...).
+const String ZIG_DIGEST_1074 = "fbbc99e31889167efa69561100836ca959c54200c89e1fb7dbafcc0bfc3ca767"; // 213 files
+const String ZIG_DIGEST_POTS_COLORS = "75caf0fa0011036e5f7c8e9d312d32d741b943def31243936bd115afb0eec80c"; // 262 files
+const String ZIG_DIGEST_TEST_START = "4efe7cb6b59c80a159fb48c5ee4796882fb34d2e16aba45321c9ff80d8725357"; // 181 files

@@ -1,4 +1,5 @@
 // The Lake Hylia tree's vines take the Longshot once the Longshot is owned, wherever it was found.
+// New in 0.9.0 (at the end of this file): the Water Temple gate's hookshot switch works once the Iron Boots are owned.
 // Translated from src/generator/longshot_vines.zig (Zig reference 0.8.9).
 //
 // Why: an invisible wall that only blocks the Hookshot and Longshot (FldObj_AirWall_Hookshot, in Hyrule Field's
@@ -38,6 +39,18 @@ const String LONGSHOT_OWNED_FLAG = "IsGet.Item_Longshot";
 *>
 fn usz? patch(World* game_world, PatchSet* patches, Progress* progress)
 {
+	return point_walls_at_owned_flag(game_world, patches, progress, WALL_ACTOR, LONGSHOT_CHEST_FLAG, LONGSHOT_OWNED_FLAG,
+		"Longshot wall at the Lake Hylia tree");
+}
+
+<*
+ Points the Presence of every `wall_actor` that reads `game_flag` at `owned_flag` instead (IsNegation stays: the wall
+ is there while the item is NOT owned), in both Hyrule Field stage files. Returns how many walls were changed; a note
+ naming `wall_description` when a stage file has none, as the game files may differ.
+*>
+fn usz? point_walls_at_owned_flag(World* game_world, PatchSet* patches, Progress* progress, String wall_actor,
+	String game_flag, String owned_flag, String wall_description) @private
+{
 	Allocator allocator = patches.allocator;
 	usz walls_changed = 0;
 	foreach (stage_file : STAGE_FILES_WITH_THE_WALL)
@@ -53,21 +66,51 @@ fn usz? patch(World* game_world, PatchSet* patches, Progress* progress)
 		{
 			Dict*? actor = actor_value.as_dict();
 			if (catch actor) continue;
-			if (!mem::equals(actor.get_string("Gyaml") ?? "", WALL_ACTOR)) continue;
+			if (!mem::equals(actor.get_string("Gyaml") ?? "", wall_actor)) continue;
 			Dict*? presence = actor.get_dict("Presence");
 			if (catch presence) continue;
-			if (!mem::equals(presence.get_string("FlagName") ?? "", LONGSHOT_CHEST_FLAG)) continue;
-			// IsNegation stays true: the wall is there while the Longshot is NOT owned
-			presence.put("FlagName", byml::string_value(LONGSHOT_OWNED_FLAG));
+			if (!mem::equals(presence.get_string("FlagName") ?? "", game_flag)) continue;
+			// IsNegation stays true: the wall is there while the item is NOT owned
+			presence.put("FlagName", byml::string_value(owned_flag));
 			walls_in_file++;
 		}
 		if (walls_in_file == 0)
 		{
-			progress.log("note: no Longshot wall at the Lake Hylia tree in %s; left as it is", stage_file);
+			progress.log("note: no %s in %s; left as it is", wall_description, stage_file);
 			continue;
 		}
 		patches.emit_zs(stage_file, original, byml::dump_default(allocator, byml::dict_value(root))!)!;
 		walls_changed += walls_in_file;
 	}
 	return walls_changed;
+}
+
+// The Water Temple's gate at the bottom of Lake Hylia: its hookshot switch works once the Iron Boots are owned. New
+// in 0.9.0, written in C3.
+//
+// Why: an invisible wall that blocks everything (FldObj_AirWall_All, in Hyrule Field's child and adult stage files)
+// sits on the gate's hookshot switch (Obj_LakeHrl_SwitchHit_A_01) while SageOfWater_IsAfter_Step03_Exp is false (its
+// Presence, IsNegation). The Water Temple quest reaches Step03 when Link first walks into the Ice Cavern (its area
+// intro, Goto_IceCave), where the game hands out the Iron Boots; so with the Iron Boots found anywhere else the
+// switch never lit up for the Hookshot, and the temple stayed shut until the Ice Cavern had been visited (0.9.0
+// report). The gate's own logic (Logic/HyruleField_LakeHylia_Common_Prefab_6a9d) asks only for the Iron Boots worn
+// and the switch hit.
+//
+// The wall's Presence now reads the Iron Boots' saved IsGet flag (IsGet.Armor_Adult_HeavyBoot, the Checklist's
+// Iron Boots flag), so it goes as soon as they are owned, wherever they were found. Nothing is written to the save
+// data and the quest is left alone.
+const String GATE_SWITCH_WALL_ACTOR = "FldObj_AirWall_All";
+<* The game's condition: the Water Temple quest past its Ice Cavern step. *>
+const String ICE_CAVERN_REACHED_FLAG = "SageOfWater_IsAfter_Step03_Exp";
+<* The condition it gets: the Iron Boots owned. *>
+const String IRON_BOOTS_OWNED_FLAG = "IsGet.Armor_Adult_HeavyBoot";
+
+<*
+ Points the wall on the Water Temple gate's hookshot switch at the Iron Boots' IsGet flag. Returns how many walls were
+ changed (one per stage file). bytes::INVALID_DATA when a stage file isn't a BYML dictionary with an Actors array.
+*>
+fn usz? open_water_temple_gate_switch(World* game_world, PatchSet* patches, Progress* progress)
+{
+	return point_walls_at_owned_flag(game_world, patches, progress, GATE_SWITCH_WALL_ACTOR, ICE_CAVERN_REACHED_FLAG,
+		IRON_BOOTS_OWNED_FLAG, "wall on the Water Temple gate's switch");
 }

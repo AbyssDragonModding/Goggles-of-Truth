@@ -13,7 +13,7 @@ import goggles::formats::byml;
 import goggles::core::hash;
 import goggles::core::fs;
 import goggles::core::progress;
-import std::io;
+import std::io, std::math;
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 const String CHILD_FIELD = "Banc/HyruleField/HyruleField_Child_Dynamic.bcett.byml.zs";
@@ -100,4 +100,72 @@ fn void a_second_run_finds_no_wall_and_changes_nothing() @test
 	// the walls no longer read the chest's flag: nothing to change, and the first run's files stay
 	assert(longshot_vines::patch(game_world, &patches, &quiet)!! == 0);
 	assert(patches.current.get(CHILD_FIELD)!!.data.ptr == child_after_first.ptr);
+}
+
+<* How many `wall_actor`s of a stage file's Actors have a negated Presence reading `flag`, and the Translate of the
+   last one found (in `wall_position`). *>
+fn usz negated_walls_reading(char[] stage_data, String wall_actor, String flag, double[3]* wall_position) @local
+{
+	usz walls = 0;
+	@pool()
+	{
+		foreach (value : byml::load_dict(tmem, stage_data)!!.get_array("Actors")!!.items)
+		{
+			Dict* actor = value.dict;
+			if ((actor.get_string("Gyaml") ?? "") != wall_actor) continue;
+			Dict*? presence = actor.get_dict("Presence");
+			if (catch presence) continue;
+			if ((presence.get_string("FlagName") ?? "") != flag) continue;
+			assert(presence.get("IsNegation")!!.is_truthy());
+			Array* translate = actor.get_array("Translate")!!;
+			foreach (axis, coordinate : translate.items) (*wall_position)[axis] = coordinate.as_float()!!;
+			walls++;
+		}
+	};
+	return walls;
+}
+
+fn void the_water_temple_gate_switch_wall_reads_the_iron_boots_flag() @test
+{
+	if (!fs::exists(GAME_ROMFS))
+	{
+		io::printn("longshot_vines_test: extracted romfs not found, skipped");
+		return;
+	}
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	DynamicArenaAllocator keep_arena;
+	keep_arena.init(mem, 1024 * 1024);
+	defer keep_arena.free();
+	ScratchArena scratch;
+	scratch.init(mem);
+	defer scratch.free();
+	PatchSet patches;
+	patches.init(&keep_arena, &scratch, game_world);
+	defer patches.free();
+
+	// the game's adult stage: the wall sits on the gate's hookshot switch (0.9.0 report: the switch never lit up for
+	// the Hookshot until the Ice Cavern had been reached), and is gone only past the quest's Ice Cavern step
+	double[3] wall_position;
+	char[] adult_original = patches.read(ADULT_FIELD)!!.data;
+	assert(negated_walls_reading(adult_original, "FldObj_AirWall_All", "SageOfWater_IsAfter_Step03_Exp", &wall_position) == 1);
+	// Obj_LakeHrl_SwitchHit_A_01, in HyruleField_Adult_Static: (-183.7911, 109.26, 497.0583)
+	assert(math::abs(wall_position[0] - -183.7911) < 1.0 && math::abs(wall_position[1] - 109.26) < 1.0
+		&& math::abs(wall_position[2] - 497.0583) < 1.0);
+
+	// after the vines (as patches.c3 runs them), both stage files: the wall reads the Iron Boots' IsGet flag
+	assert(longshot_vines::patch(game_world, &patches, &quiet)!! == 2);
+	assert(longshot_vines::open_water_temple_gate_switch(game_world, &patches, &quiet)!! == 2);
+	patches.end_step();
+	foreach (stage_file : (String[]){ CHILD_FIELD, ADULT_FIELD })
+	{
+		char[] patched = patches.current.get(stage_file)!!.data;
+		assert(negated_walls_reading(patched, "FldObj_AirWall_All", "SageOfWater_IsAfter_Step03_Exp", &wall_position) == 0);
+		assert(negated_walls_reading(patched, "FldObj_AirWall_All", "IsGet.Armor_Adult_HeavyBoot", &wall_position) == 1);
+		// the vines' wall kept its own change
+		assert(negated_walls_reading(patched, "FldObj_AirWall_Hookshot", "IsGet.Item_Longshot", &wall_position) == 1);
+	}
+	// a second run finds nothing left to change
+	assert(longshot_vines::open_water_temple_gate_switch(game_world, &patches, &quiet)!! == 0);
 }
