@@ -119,6 +119,12 @@ struct SettingSpec
 	 part of it (the Rainbow Bridge's Random Medallion / Token Count beside the count it picks).
 	*>
 	bool has_own_status_badge;
+	<*
+	 The label its row shows on the page, when that differs from `label` (empty: `label`, without its status note): a
+	 shorter text where the row has no room. `label` stays the setting's name everywhere else (user_settings.toml, the
+	 Test Seeds tab, the spoiler log). src/ui/pagecheck.c3 checks the row against this one.
+	*>
+	String page_label;
 }
 
 <* The option `value`, as the table's own text (so it outlives any input). Zig: Spec.option. *>

@@ -161,7 +161,8 @@ fn void? check_setting_rows() => @pool()
 		String row = row_around(found.page, found.at);
 		expect_in_row(row, key, "control", string::tformat("<%s Name=\"set_%s\"", control_tag, key))!;
 		expect_in_row(row, key, "action", string::tformat("OnChanged=\"set.%s\"", key))!;
-		expect_in_row(row, key, "label", string::tformat("Text=\"%s\"", escaped_attribute(split.text)))!;
+		String row_label = setting.page_label.len > 0 ? setting.page_label : split.text;
+		expect_in_row(row, key, "label", string::tformat("Text=\"%s\"", escaped_attribute(row_label)))!;
 		expect_in_row(row, key, "tooltip", string::tformat("Tooltip=\"%s\"", escaped_attribute(setting.tip)))!;
 		if (setting.kind == CHOICE)
 		{

@@ -496,6 +496,8 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.tab = "World",
 		.group = "Rainbow Bridge",
 		.label = "Random Medallion Count (needs further testing)",
+		// the row beside its count has room for this shorter label only
+		.page_label = "Random Count",
 		.kind = BOOLEAN,
 		// a part of its count's row in the World tab, which shows that row's badge only
 		.default_value = { .kind = BOOLEAN, .boolean = false },
@@ -521,6 +523,8 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.tab = "World",
 		.group = "Rainbow Bridge",
 		.label = "Random Token Count (needs further testing)",
+		// the row beside its count has room for this shorter label only
+		.page_label = "Random Count",
 		.kind = BOOLEAN,
 		// a part of its count's row in the World tab, which shows that row's badge only
 		.default_value = { .kind = BOOLEAN, .boolean = false },

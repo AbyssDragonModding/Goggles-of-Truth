@@ -97,13 +97,13 @@
 				<UniformGrid Columns="2" Spacing="8">
 					<HBox Spacing="12">
 						<Label Text="Medallions Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
-						<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Medallion Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
+						<Checkbox Name="set_bridge_medallions_random" Style="Switch" Text="Random Count" OnChanged="set.bridge_medallions_random" Slot.Fill="1" Tooltip="The seed picks how many Medallions the bridge needs: from 1 up to Medallions Needed (the spoiler log&#10;says how many)."/>
 						<SpinBox Name="set_bridge_medallions" OnChanged="set.bridge_medallions" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Medallions. How many medallions you need for the bridge, out of&#10;the six; any of them count."/>
 						<StableBadge Name="badge_bridge_medallions" LabelName="badgelab_bridge_medallions"/>
 					</HBox>
 					<HBox Spacing="12">
 						<Label Text="Gold Skulltula Tokens Needed" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
-						<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Token Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
+						<Checkbox Name="set_bridge_tokens_random" Style="Switch" Text="Random Count" OnChanged="set.bridge_tokens_random" Slot.Fill="1" Tooltip="The seed picks how many Gold Skulltula Tokens the bridge needs: from 1 up to Gold Skulltula Tokens&#10;Needed (the spoiler log says how many)."/>
 						<SpinBox Name="set_bridge_tokens" OnChanged="set.bridge_tokens" Slot.Fill="0.4" Tooltip="For Rainbow Bridge Requirement: Gold Skulltula Tokens. How many Gold Skulltula Tokens you need&#10;for the bridge (1 to 100)."/>
 						<StableBadge Name="badge_bridge_tokens" LabelName="badgelab_bridge_tokens"/>
 					</HBox>
