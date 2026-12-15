@@ -99,6 +99,8 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
 
 ### Fixed
+- **The randomizer's icon shows in Windows Explorer again.** The program files showed a blank icon in Explorer
+  and in shortcuts (the taskbar was fine). Now the window and the launcher carry their own icon, as before 0.9.0.
 - **The Checklist and the in-game tracker follow the save back.** When Death Erases the Save put your save back to
   the start of the run, or you started a new game from the menu, the Checklist and the in-game tracker kept showing
   everything from before. Now, with Track save on, the checks the save no longer shows are unmarked and the item

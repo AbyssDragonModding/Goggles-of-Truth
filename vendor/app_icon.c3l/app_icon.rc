@@ -1,0 +1,4 @@
+// Resources of the Windows programs: the icon Explorer, shortcuts and the task bar show for the .exe.
+// GogglesRandoAppIcon.ico is src/ui/GogglesRandoAppIcon.png at 16-256 px (keep the two in step when the icon changes).
+// Compiled into linked-libs/windows-x64/app_icon.res (see README.md).
+1 ICON "GogglesRandoAppIcon.ico"

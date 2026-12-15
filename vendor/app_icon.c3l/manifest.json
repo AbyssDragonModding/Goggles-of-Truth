@@ -1,0 +1,20 @@
+{
+  "provides" : "app_icon",
+  "sources" : [ "src/**" ],
+  "targets" : {
+    "windows-x64" : {
+      "link-args" : [ "vendor/app_icon.c3l/linked-libs/windows-x64/app_icon.res" ],
+      "dependencies" : [],
+      "linked-libraries" : []
+    },
+    "windows-aarch64" : {
+      "link-args" : [ "vendor/app_icon.c3l/linked-libs/windows-x64/app_icon.res" ],
+      "dependencies" : [],
+      "linked-libraries" : []
+    },
+    "linux-x64" : { "link-args" : [], "dependencies" : [], "linked-libraries" : [] },
+    "linux-aarch64" : { "link-args" : [], "dependencies" : [], "linked-libraries" : [] },
+    "macos-x64" : { "link-args" : [], "dependencies" : [], "linked-libraries" : [] },
+    "macos-aarch64" : { "link-args" : [], "dependencies" : [], "linked-libraries" : [] }
+  }
+}
