@@ -105,6 +105,9 @@ fn void the_overlay_goes_into_a_nightly_profiles_builds_and_a_triforce_game_neve
 				name == overlayinstall::LOADER_FILE_NAME ? "MZ " +++ overlayinstall::LOADER_MARKER : "built")!!;
 		}
 
+		// the Archipelago client's libraries next to the program: each overlay folder gets them
+		foreach (name : overlayinstall::ARCHIPELAGO_LIBRARY_FILE_NAMES) fs::write_all(fs::join(tmem, app_dir, name), "dll")!!;
+
 		// Longshot Nightly: <data>/profiles/p-1 plays version v1, which has one build with the game in it
 		String profile = fs::join(tmem, root, "data", "profiles", "p-1");
 		String profile_mods = fs::join(tmem, profile, "mods");
@@ -142,6 +145,11 @@ fn void the_overlay_goes_into_a_nightly_profiles_builds_and_a_triforce_game_neve
 		assert(fs::same_path(fs::absolute(tmem, nightly.profile_overlay_folder)!!, profile_overlay));
 		assert(fs::is_file(fs::join(tmem, profile_overlay, overlayinstall::OVERLAY_LIBRARY_FILE_NAME)));
 		assert(fs::is_file(fs::join(tmem, profile_overlay, overlayinstall::CONFIG_FILE_NAME)));
+		foreach (name : overlayinstall::ARCHIPELAGO_LIBRARY_FILE_NAMES)
+		{
+			assert(fs::is_file(fs::join(tmem, profile_overlay, name)));
+			assert(fs::is_file(fs::join(tmem, build_folder, overlayinstall::INSTALLED_OVERLAY_FOLDER_NAME, name)));
+		}
 		assert(!fs::is_file(fs::join(tmem, profile, overlayinstall::LOADER_FILE_NAME)));
 		// installing again replaces our own loader
 		overlayinstall::install(tmem, &environment, profile_mods, {})!!;

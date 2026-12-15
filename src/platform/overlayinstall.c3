@@ -626,6 +626,8 @@ fn InstallReport? install_windows(Allocator allocator, ProgramEnvironment* envir
 	if (target.profile_overlay_folder.len > 0)
 	{
 		write_overlay_config(allocator, environment, target.profile_overlay_folder, target.mods_folder)!;
+		// the overlay loaded from here looks for the Archipelago libraries next to itself, as in a game folder
+		copy_archipelago_libraries(allocator, environment.app_dir, target.profile_overlay_folder)!;
 		String[2][] copies = {
 			{ built_library, fs::join(allocator, target.profile_overlay_folder, OVERLAY_LIBRARY_FILE_NAME) },
 			{ built_manifest, fs::join(allocator, target.profile_overlay_folder, LAYER_MANIFEST_FILE_NAME) },
