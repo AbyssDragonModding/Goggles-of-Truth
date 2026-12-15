@@ -6,6 +6,7 @@ module goggles::tests::settings::settings_test;
 import goggles::settings::settings;
 import goggles::settings::table;
 import goggles::tests::settings::baseline_data;
+import goggles::tests::zig_release_text;
 
 fn void item_restriction_entries() @test => @pool()
 {
@@ -134,6 +135,42 @@ fn void every_preset_sets_every_gameplay_setting_to_an_existing_option() @test
 	}
 }
 
+fn void every_preset_has_the_shared_time_savers_and_new_colors_each_seed() @test
+{
+	// Why: the 0.9.0 preset review asked for these in every preset, whatever its difficulty.
+	SettingKey[*] always_on = {
+		SKIP_CUTSCENES, SKIP_STORY_SCENES, SKIP_NPC_DIALOGS, SKIP_KAEPORA, SKIP_OPENING, SKIP_DEKU_TALK, QUICK_CHESTS,
+		SKIP_GANON_TRIALS, GS_ANY_TIME, ANJU_ONE_CUCCO, BIG_POE_ONE,
+	};
+	foreach (&preset : table::PRESETS)
+	{
+		Settings applied = settings::apply_preset(settings::defaults(), preset);
+		foreach (key : always_on) assert(applied.flag(key), "preset %s: %s is off", preset.name, key.name());
+		assert(applied.choice(BUNNY_HOOD_SPEED_BOOST) == "2.0", "preset %s: Bunny Hood isn't 2x", preset.name);
+		assert(preset.new_navi_and_tunic_colors_each_seed, "preset %s keeps the chosen colors", preset.name);
+		// every cutscene setting is in the list above
+		foreach (spec : table::SPECS)
+		{
+			if (spec.group == "Cutscenes") assert(applied.flag(spec.key), "preset %s: %s is off", preset.name, spec.key.name());
+		}
+	}
+}
+
+fn void the_presets_still_get_harder_in_order() @test
+{
+	// Beginner opens the world and gives the maps; Hell adds Hardcore options the others don't use.
+	Settings beginner = settings::apply_preset(settings::defaults(), settings::find_preset("Beginner")!!);
+	Settings hell = settings::apply_preset(settings::defaults(), settings::find_preset("Hell")!!);
+	assert(beginner.choice(OPEN_FOREST) == "open" && beginner.choice(MAPS_COMPASSES) == "start_with");
+	assert(hell.flag(HARDCORE_ONE_HEART_START) && hell.choice(HINT_DISTRIBUTION) == "useless");
+	foreach (&preset : table::PRESETS)
+	{
+		Settings applied = settings::apply_preset(settings::defaults(), preset);
+		// the hardcore options that can end a run stay a player's own choice
+		assert(!applied.flag(HARDCORE_DELETE_SAVE_ON_DEATH) && !applied.flag(HARDCORE_LOSE_CONTAINER_PER_HIT));
+	}
+}
+
 fn void table_basics() @test
 {
 	assert(table::PRESETS.len == 5);
@@ -167,7 +204,8 @@ fn void table_basics() @test
 fn Settings settings_of_case(BaselineCase* baseline)
 {
 	Settings st = settings::defaults();
-	if (baseline.preset.len > 0) st = settings::apply_preset(st, settings::find_preset(baseline.preset)!!);
+	// the baseline was made with the Zig reference's presets
+	if (baseline.preset.len > 0) st = settings::apply_preset(st, zig_release_text::find_zig_preset(baseline.preset)!!);
 	foreach (change : baseline.changes)
 	{
 		SettingKey key = settings::key_by_name(change.name)!!;

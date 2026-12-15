@@ -116,7 +116,8 @@ fn void options_from_settings_match_zig() @test
 		append_options(&line, logic::options_from_settings(&defaults));
 		expect_line(&logic_zig_values::ZIG_OPTION_LINES, &index, line.str_view());
 
-		foreach (&preset : table::PRESETS)
+		// the Zig reference's presets: its option lines were recorded with them
+		foreach (&preset : zig_release_text::ZIG_PRESETS)
 		{
 			Settings applied = settings::apply_preset(settings::defaults(), preset);
 			line.clear();

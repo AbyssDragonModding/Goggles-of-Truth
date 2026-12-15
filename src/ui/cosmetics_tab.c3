@@ -22,6 +22,11 @@
 //   closes. The window's timer follows the hover and the picker.
 // - Randomize uses the window's own random source (the system's entropy), never the seed's: the seed's items can't
 //   depend on a color, and what the swatch shows is what the seed gets.
+// - The "New Navi and tunic colors for every seed" switch (`new_navi_and_tunic_colors_each_seed`, kept in
+//   user_settings.toml's [app] table): Generate calls `colors_for_new_seed` first, which rolls new Navi and tunic
+//   colors from the same window source and shows them, so the swatches show the newest seed's colors. Rebuild Seed
+//   doesn't roll: it is how a seed gets the colors shown. Choosing a built-in preset turns the switch on
+//   (settings::Preset.new_navi_and_tunic_colors_each_seed).
 module goggles::ui::cosmetics_tab;
 import raven, goggles::ui::app, goggles::ui::tunic_preview_popup;
 import goggles::settings::cosmetics, goggles::generator::tunic_preview, goggles::core::rng;
@@ -47,6 +52,8 @@ enum CosmeticsMessageKind : char
 	RESET_ALL_REQUESTED,
 	<* the tunics' Blend Mode box chose a mode (`blend_mode`) *>
 	TUNIC_BLEND_MODE_CHOSEN,
+	<* the "New Navi and tunic colors for every seed" switch was turned on or off (`on`) *>
+	NEW_COLORS_EACH_SEED_SWITCHED,
 }
 
 struct CosmeticsMessage
@@ -56,6 +63,7 @@ struct CosmeticsMessage
 	Rgb color;
 	usz row_index;
 	TunicBlendMode blend_mode;
+	bool on;
 }
 
 <* The action names of cosmetics.xml (each option's two buttons add ".<ColorOptionKey>"). *>
@@ -67,6 +75,7 @@ const String GAME_COLORS_OF_ROW_ACTION_PREFIX = "cosmetic.default_row.";
 const ZString RANDOMIZE_ALL_ACTION = "cosmetic.randomize_all";
 const ZString RESET_ALL_ACTION = "cosmetic.reset_all";
 const ZString TUNIC_BLEND_MODE_ACTION = "cosmetic.tunic_blend_mode";
+const ZString NEW_COLORS_EACH_SEED_ACTION = "cosmetic.new_colors_each_seed";
 
 <* Timer ticks (0.1 s each) the colors must stay still before user_settings.toml is written. *>
 const uint SAVE_DELAY_TICKS = 5;
@@ -117,6 +126,8 @@ struct CosmeticsTab
 	ColorOptionRow[cosmetics::COLOR_OPTION_COUNT] rows;
 	<* the tunics' Blend Mode box: its items are TUNIC_BLEND_MODE_LABELS, index for index with TunicBlendMode *>
 	ComboBox tunic_blend_mode_box;
+	<* the "New Navi and tunic colors for every seed" switch *>
+	Checkbox new_colors_each_seed_switch;
 	<* the tunic preview under a hovered tunic swatch *>
 	TunicPreviewPopup preview_popup;
 	<* the QOL & Cosmetics tab's page: the preview's textures load as soon as that tab is open *>
@@ -128,6 +139,8 @@ struct CosmeticsTab
 	 this field (Zig `cosmetics: Cosmetics = .{}`, so it starts as cosmetics::GAME_DEFAULTS).
 	*>
 	Cosmetics cosmetics;
+	<* every Generate rolls new Navi and tunic colors first (`colors_for_new_seed`); user_settings.toml's [app] *>
+	bool new_navi_and_tunic_colors_each_seed;
 	SaveTimer save_timer;
 	<* the tunic option whose swatch the cursor is on (`has_hovered_tunic_option`), and for how many timer ticks *>
 	bool has_hovered_tunic_option;
@@ -157,6 +170,7 @@ fn void? CosmeticsTab.init(&self, alloc::Allocator allocator, Window window, Wid
 		};
 	}
 	self.tunic_blend_mode_box = (ComboBox)app::find(root, "cosmetic_tunic_blend_mode", COMBO_BOX)!;
+	self.new_colors_each_seed_switch = (Checkbox)app::find(root, "cosmetic_new_colors_each_seed", CHECKBOX)!;
 	self.cosmetics_page = root.find("qol_cosmetics_page");
 	if (!self.cosmetics_page.is_valid()) return app::fail("the window has no qol_cosmetics_page")~;
 	if (catch self.preview_popup.init(allocator, window))
@@ -173,11 +187,15 @@ fn void CosmeticsTab.free(&self)
 	self.popup_made = false;
 }
 
-<* Binds the page's actions and pickers and shows `saved_cosmetics` (user_settings.toml's [cosmetics] table). *>
-fn void bind_actions(App* app, Cosmetics saved_cosmetics)
+<*
+ Binds the page's actions and pickers and shows `saved_cosmetics` (user_settings.toml's [cosmetics] table) and
+ `new_colors_each_seed` (its [app] table's switch).
+*>
+fn void bind_actions(App* app, Cosmetics saved_cosmetics, bool new_colors_each_seed)
 {
 	CosmeticsTab* self = &app.cosmetics_tab;
 	self.cosmetics = saved_cosmetics;
+	self.new_navi_and_tunic_colors_each_seed = new_colors_each_seed;
 	foreach (spec : cosmetics::COLOR_OPTION_SPECS)
 	{
 		String key_name = spec.key.toml_key;
@@ -192,6 +210,7 @@ fn void bind_actions(App* app, Cosmetics saved_cosmetics)
 	app.bind_action(RANDOMIZE_ALL_ACTION, &on_randomize_all);
 	app.bind_action(RESET_ALL_ACTION, &on_reset_all);
 	app.bind_action(TUNIC_BLEND_MODE_ACTION, &on_tunic_blend_mode_chosen);
+	app.bind_action(NEW_COLORS_EACH_SEED_ACTION, &on_new_colors_each_seed_switched);
 	foreach (option_index, spec : cosmetics::COLOR_OPTION_SPECS)
 	{
 		ColorPicker picker = self.rows[option_index].picker;
@@ -257,9 +276,45 @@ fn bool update_colors(Cosmetics* chosen_cosmetics, CosmeticsMessage message, Xos
 			if (chosen_cosmetics.tunic_blend_mode == message.blend_mode) return false;
 			chosen_cosmetics.tunic_blend_mode = message.blend_mode;
 		case TIMER_TICKED:
+		case NEW_COLORS_EACH_SEED_SWITCHED:
+			// not a color: `update` keeps the switch's state itself
 			return false;
 	}
 	return true;
+}
+
+<*
+ The model's part of `colors_for_new_seed` (pure): with the switch on, new random Navi and tunic colors drawn from
+ `random`; true when it rolled them.
+*>
+fn bool roll_colors_for_new_seed(Cosmetics* chosen_cosmetics, bool new_colors_each_seed, Xoshiro256* random)
+{
+	if (!new_colors_each_seed) return false;
+	chosen_cosmetics.randomize_navi_and_tunic_colors(random);
+	return true;
+}
+
+<*
+ Called by Generate before it makes a new seed: with the switch on, new Navi and tunic colors from the window's own
+ random source, shown in their swatches (the caller saves user_settings.toml before the seed is made). The seed's
+ items never depend on them.
+*>
+fn void colors_for_new_seed(App* app)
+{
+	CosmeticsTab* self = &app.cosmetics_tab;
+	if (!self.new_navi_and_tunic_colors_each_seed) return;
+	Xoshiro256 random_source = window_random_source();
+	if (!roll_colors_for_new_seed(&self.cosmetics, true, &random_source)) return;
+	self.show_all(app);
+	app.write("New Navi and tunic colors for this seed (QOL & Cosmetics tab).");
+}
+
+<* Turns the switch on (a built-in preset was chosen); the caller saves user_settings.toml. *>
+fn void turn_on_new_colors_each_seed(App* app)
+{
+	CosmeticsTab* self = &app.cosmetics_tab;
+	self.new_navi_and_tunic_colors_each_seed = true;
+	self.show_new_colors_each_seed_switch();
 }
 
 <* Whether `message` needs the window's random source (only the Randomize buttons draw from it). *>
@@ -272,6 +327,14 @@ fn bool needs_random(CosmeticsMessageKind kind)
 fn void update(App* app, CosmeticsMessage message)
 {
 	CosmeticsTab* self = &app.cosmetics_tab;
+	if (message.kind == NEW_COLORS_EACH_SEED_SWITCHED)
+	{
+		// set_checked (show_new_colors_each_seed_switch) may report the state already kept: nothing to do then
+		if (self.new_navi_and_tunic_colors_each_seed == message.on) return;
+		self.new_navi_and_tunic_colors_each_seed = message.on;
+		(void)app.save();
+		return;
+	}
 	if (message.kind == TIMER_TICKED)
 	{
 		self.load_preview_textures_when_tab_opens(app);
@@ -304,6 +367,7 @@ fn void update(App* app, CosmeticsMessage message)
 			self.show_all(app);
 		case TUNIC_BLEND_MODE_CHOSEN:
 		case TIMER_TICKED:
+		case NEW_COLORS_EACH_SEED_SWITCHED:
 			break;
 	}
 	self.save_timer.mark_changed();
@@ -479,6 +543,12 @@ fn void CosmeticsTab.show_all(&self, App* app)
 {
 	foreach (key : ColorOptionKey::values) self.show_color_option(app, key);
 	self.show_tunic_blend_mode();
+	self.show_new_colors_each_seed_switch();
+}
+
+fn void CosmeticsTab.show_new_colors_each_seed_switch(&self)
+{
+	self.new_colors_each_seed_switch.set_checked(self.new_navi_and_tunic_colors_each_seed);
 }
 
 fn void CosmeticsTab.show_tunic_blend_mode(&self)
@@ -598,6 +668,12 @@ fn void on_randomize_all(App* app, Widget sender, String action) @local
 fn void on_reset_all(App* app, Widget sender, String action) @local
 {
 	update(app, { .kind = RESET_ALL_REQUESTED });
+}
+
+fn void on_new_colors_each_seed_switched(App* app, Widget sender, String action) @local
+{
+	if (!sender.is_valid() || sender.get_type() != CHECKBOX) return;
+	update(app, { .kind = NEW_COLORS_EACH_SEED_SWITCHED, .on = ((Checkbox)sender).is_checked() });
 }
 
 fn void on_tunic_blend_mode_chosen(App* app, Widget sender, String action) @local

@@ -58,7 +58,8 @@ fn void random_settings_match_zig() @test
 			Settings st = settings::defaults();
 			if (generator.below(4) == 1)
 			{
-				st = settings::apply_preset(st, &table::PRESETS[generator.below(table::PRESETS.len)]);
+				// the Zig reference's presets: it recorded these cases with them
+				st = settings::apply_preset(st, &zig_release_text::ZIG_PRESETS[generator.below(zig_release_text::ZIG_PRESETS.len)]);
 			}
 			ulong[5] percentages = { 3, 10, 30, 70, 100 };
 			ulong percentage = percentages[generator.below(5)];
@@ -111,7 +112,7 @@ fn void random_settings_match_zig() @test
 			usz changed = randomize::randomize_settings(&randomized, &stream, scope, zig_specs);
 			text.appendf("buttons %d %s %s\n", changed, bool_text(randomize::has_randomizable(scope, zig_specs)),
 				settings::to_string(tmem, &randomized));
-			text.appendf("match %s\n", settings::matching_preset(&st) ?? "-");
+			text.appendf("match %s\n", zig_release_text::zig_matching_preset(&st) ?? "-");
 
 			assert(fnv1a(text.str_view()) == expected_hash, "case %d differs from Zig:\n%s", case_index, text.str_view());
 		};

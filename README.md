@@ -600,32 +600,40 @@ The **Seed preset** drop-down (bottom of the window) sets every gameplay setting
 Spoiler Log and Per-Seed Saves are kept. Presets never use an experimental option. Change anything afterwards and it
 shows **Custom** (it shows the preset's name again whenever your settings match one).
 
-| | Beginner | Standard | Expert | Race |
-|---|---|---|---|---|
-| Starting Age | Child | Child | Random | Child |
-| Kokiri Forest | Open | Closed Deku (exit open) | Closed | Closed Deku (exit open) |
-| Door of Time | Open | Open | Closed | Open |
-| Zora's Fountain / Death Mountain | Open / Open | Closed / Closed | Closed / Closed | Closed / Closed |
-| Rainbow Bridge | Vanilla | Vanilla | All 6 medallions | 4 medallions |
-| Skip Child Zelda | On | On | Off | On |
-| Songs | Song Locations | Song Locations | Anywhere | Song Locations |
-| Spiritual Stones / Medallions | Vanilla | Dungeon Reward Locations | Anywhere | Dungeon Reward Locations |
-| Ocarinas, Weird Egg, freestanding rupees | Not shuffled | Not shuffled | Shuffled | Not shuffled |
-| Kokiri Sword | In its chest | Shuffled | Shuffled | Shuffled |
-| Business Scrubs | Off | On (0-99 rupees) | On (0-200 rupees) | Off |
-| Tokensanity | Off | Dungeons Only | All Tokens | Off |
-| Items Shuffled Per Shop | Off | 2 items, 0-99 rupees | 4 items, 0-200 rupees | Off |
-| Maps & Compasses | Start With | Own Dungeon | Vanilla | Start With |
-| Hints | Strong, no Mask of Truth | Balanced | Balanced | Strong, no Mask of Truth |
-| Bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern | On | On | Off | On |
-| Gold Skulltulas any time, Saria's Song with an ocarina, Anju 1 Cucco | On | On | Off | On |
-| Skip Ganon's Trials | On | On | Off | On |
-| Poe shop requires only 1 Big Poe | On | On | Off | On |
+| | Beginner | Standard | Expert | Hell | Race |
+|---|---|---|---|---|---|
+| Starting Age | Child | Child | Random | Random | Child |
+| Kokiri Forest | Open | Closed Deku (exit open) | Closed | Closed | Closed Deku (exit open) |
+| Door of Time | Open | Open | Closed | Closed | Open |
+| Zora's Fountain / Death Mountain | Open / Open | Closed / Closed | Closed / Closed | Closed / Closed | Closed / Closed |
+| Rainbow Bridge | Vanilla | Vanilla | All 6 medallions | All tokens, medallions and stones | 4 medallions |
+| Skip Child Zelda | On | On | Off | Off | On |
+| Skip Epona Race | On | On | Off | Off | On |
+| Skip Mask Shop Quest | On | Off | Off | Off | Off |
+| Songs | Song Locations | Song Locations | Anywhere | Anywhere | Song Locations |
+| Spiritual Stones / Medallions | Vanilla | Dungeon Reward Locations | Anywhere | Anywhere | Dungeon Reward Locations |
+| Ocarinas, Weird Egg, freestanding rupees, pots | Not shuffled | Not shuffled | Shuffled | Shuffled | Not shuffled |
+| Kokiri Sword | In its chest | Shuffled | Shuffled | Shuffled | Shuffled |
+| Dampe's dig spots | Off | On | On | On | Off |
+| Business Scrubs | Off | On (0-99 rupees) | On (0-200 rupees) | On (0-1000 rupees) | Off |
+| Tokensanity | Off | Dungeons Only | All Tokens | All Tokens | Off |
+| Items Shuffled Per Shop | Off | 2 items, 0-99 rupees | 4 items, 0-200 rupees | 4 items, 0-1000 rupees | Off |
+| Chest Size Matches Contents | On | Off | Off | Off | On |
+| Maps & Compasses | Start With | Own Dungeon | Own Dungeon | Anywhere | Start With |
+| Hints | Strong, no Mask of Truth | Balanced | Balanced | Useless | Strong, no Mask of Truth |
+| Bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern, Saria's Song with an ocarina | On | On | Off | Off | On |
+| Hardcore | Off | Off | Off | One heart, scarce heart drops, shield blocks cost half a heart | Off |
 
-All four: glitchless logic with every location reachable, balanced item pool, progressive items, freestanding
+All five: glitchless logic with every location reachable, balanced item pool, progressive items, freestanding
 items, boss Heart Containers, character gifts, quest rewards, Great Fairies and Skulltula House shuffled, vanilla
-keys, refills need their item, no barren dungeons or starting inventory, and every confirmed cutscene skip on (Skip
-NPC Dialogs stays off while it's In Testing).
+keys, refills need their item, no barren dungeons or starting inventory. They also share the same time savers: every
+cutscene skip (Skip Cutscenes and Skip NPC Dialogs too, though they are still In Testing), Ganon's trials skipped,
+Gold Skulltulas day and night at either age, Anju needs 1 Cucco, the Poe shop needs 1 Big Poe, and the Bunny Hood
+at 2x speed (it changes the game's code: build the game again in the Longshot launcher after making the seed).
+
+Choosing a built-in preset also turns on **New Navi and tunic colors for every seed** (QOL & Cosmetics tab): each
+Generate then gives Navi and the three tunics new random colors, shown in their swatches. Turn the switch off to keep
+colors you chose. Rebuild Seed keeps the colors shown. Colors never change where items are.
 
 **Race** follows the idea of the classic randomizer's tournament settings: a fast, fair seed with few places to check
 and strong hints anyone can read. Make the seed once and give the other racers its settings string (and seed

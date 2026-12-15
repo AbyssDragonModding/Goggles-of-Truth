@@ -923,7 +923,7 @@ fn void? App.bind(&self)
 		archipelago_tab::bind_actions(self);
 	$endif
 	checklist_tab::bind_actions(self);
-	cosmetics_tab::bind_actions(self, loaded.app.cosmetics);
+	cosmetics_tab::bind_actions(self, loaded.app.cosmetics, loaded.app.new_navi_and_tunic_colors_each_seed);
 	mod_manager_tab::bind_actions(self);
 
 	foreach (&spec : table::SPECS)
@@ -1220,6 +1220,8 @@ fn void on_preset_picked(void* context) @local
 		String name = layout::preset_items()[index];
 		Preset*? preset = settings::find_preset(name);
 		if (catch preset) return;
+		// before apply_settings, which saves user_settings.toml with the switch
+		if (preset.new_navi_and_tunic_colors_each_seed) cosmetics_tab::turn_on_new_colors_each_seed(self);
 		self.apply_settings(settings::apply_preset(current, preset));
 		self.write_fmt("Preset %s applied.", name);
 		return;
@@ -2636,6 +2638,9 @@ fn void on_generate(App* self, Widget sender, String action) @local
 	// the folder is always GoT_<seed> (the generator names it): the seed number is new, so it is never taken
 	self.set_owned(&self.game_path, paths.game);
 	self.set_owned(&self.out_path, paths.out);
+	// the Cosmetics section's "New Navi and tunic colors for every seed": rolled before the save, so
+	// user_settings.toml and the swatches keep this seed's colors
+	cosmetics_tab::colors_for_new_seed(self);
 	self.save();
 	Request request = {
 		.game_path = paths.game,
@@ -3124,6 +3129,7 @@ fn bool App.save(&self) => @pool()
 		.theme = themes::THEMES[self.theme_index].value,
 		.bottom_frame_collapsed = self.bottom_frame_collapsed,
 		.cosmetics = self.cosmetics_tab.cosmetics,
+		.new_navi_and_tunic_colors_each_seed = self.cosmetics_tab.new_navi_and_tunic_colors_each_seed,
 	};
 	if (catch failure = usersettings::save(self.environment, &current, paths, options))
 	{

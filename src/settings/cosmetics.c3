@@ -544,6 +544,19 @@ fn void Cosmetics.randomize_color(&self, ColorOptionKey key, Xoshiro256* random)
 	self.choose_color(key, rgb_from_hsv(hue_degrees, saturation, brightness));
 }
 
+<*
+ New random colors for Navi and every part of the three tunics (randomize_color, in ColorOptionKey order); the
+ hearts and magic meter keep theirs. What the Cosmetics section's "New Navi and tunic colors for every seed" does
+ before each new seed: `random` is the window's own random source, never the seed's.
+*>
+fn void Cosmetics.randomize_navi_and_tunic_colors(&self, Xoshiro256* random)
+{
+	foreach (spec : COLOR_OPTION_SPECS)
+	{
+		if (spec.group == "Navi" || spec.group == "Tunics") self.randomize_color(spec.key, random);
+	}
+}
+
 <* True when no option has a chosen color (the seed changes nothing about how things look). *>
 fn bool Cosmetics.keeps_every_game_color(&self)
 {

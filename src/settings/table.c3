@@ -1490,8 +1490,8 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = BRIDGE_TOKENS, .value = { .kind = INT, .integer = 100 } },
 	{ .key = BRIDGE_TOKENS_RANDOM, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SKIP_CHILD_ZELDA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_MASK_QUEST, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_MASK_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = RANDOMIZE_ENEMIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = RANDOMIZE_ENEMY_SIZE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_SONGS, .value = { .kind = CHOICE, .choice = "song" } },
@@ -1516,7 +1516,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = SHOP_PRICES, .value = { .kind = CHOICE, .choice = "random" } },
 	{ .key = ITEM_POOL, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = REFILL_NEEDS_ITEM, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "start_with" } },
 	{ .key = SMALL_KEYS, .value = { .kind = CHOICE, .choice = "vanilla" } },
 	{ .key = KEY_RINGS, .value = { .kind = CHOICE, .choice = "all" } },
@@ -1535,8 +1535,8 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = HINT_DISTRIBUTION, .value = { .kind = CHOICE, .choice = "strong" } },
 	{ .key = GOSSIP_STONES, .value = { .kind = CHOICE, .choice = "no_mask" } },
 	{ .key = SKIP_CUTSCENES, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_KAEPORA, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_OPENING, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_DEKU_TALK, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1546,7 +1546,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SARIA_SONG_OCARINA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "2.0" } },
 	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1572,7 +1572,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = BRIDGE_TOKENS, .value = { .kind = INT, .integer = 100 } },
 	{ .key = BRIDGE_TOKENS_RANDOM, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SKIP_CHILD_ZELDA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_MASK_QUEST, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = RANDOMIZE_ENEMIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = RANDOMIZE_ENEMY_SIZE, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1617,8 +1617,8 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HINT_DISTRIBUTION, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = GOSSIP_STONES, .value = { .kind = CHOICE, .choice = "mask" } },
 	{ .key = SKIP_CUTSCENES, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_KAEPORA, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_OPENING, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_DEKU_TALK, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1628,7 +1628,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SARIA_SONG_OCARINA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "2.0" } },
 	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1681,7 +1681,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = ITEM_POOL, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = REFILL_NEEDS_ITEM, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "vanilla" } },
+	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "own" } },
 	{ .key = SMALL_KEYS, .value = { .kind = CHOICE, .choice = "vanilla" } },
 	{ .key = KEY_RINGS, .value = { .kind = CHOICE, .choice = "all" } },
 	{ .key = KEY_RING_FOREST, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1699,20 +1699,20 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HINT_DISTRIBUTION, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = GOSSIP_STONES, .value = { .kind = CHOICE, .choice = "mask" } },
 	{ .key = SKIP_CUTSCENES, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_KAEPORA, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_OPENING, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_DEKU_TALK, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = QUICK_CHESTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = BAG_BOMBS_NO_BRACELET, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = DODONGO_BAG_BOMBS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SARIA_SONG_OCARINA, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "off" } },
-	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "2.0" } },
+	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SCARCE_HEART_DROPS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1763,7 +1763,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = ITEM_POOL, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = REFILL_NEEDS_ITEM, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "own" } },
+	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "anywhere" } },
 	{ .key = SMALL_KEYS, .value = { .kind = CHOICE, .choice = "vanilla" } },
 	{ .key = KEY_RINGS, .value = { .kind = CHOICE, .choice = "all" } },
 	{ .key = KEY_RING_FOREST, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1781,24 +1781,24 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HINT_DISTRIBUTION, .value = { .kind = CHOICE, .choice = "useless" } },
 	{ .key = GOSSIP_STONES, .value = { .kind = CHOICE, .choice = "mask" } },
 	{ .key = SKIP_CUTSCENES, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_KAEPORA, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_OPENING, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_DEKU_TALK, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = QUICK_CHESTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = BAG_BOMBS_NO_BRACELET, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = DODONGO_BAG_BOMBS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SARIA_SONG_OCARINA, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "off" } },
-	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = HARDCORE_SCARCE_HEART_DROPS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "2.0" } },
+	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = HARDCORE_SCARCE_HEART_DROPS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_LOSE_CONTAINER_PER_HIT, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = HARDCORE_SHIELD_BLOCKS_HALF_DAMAGE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1818,7 +1818,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = BRIDGE_TOKENS, .value = { .kind = INT, .integer = 100 } },
 	{ .key = BRIDGE_TOKENS_RANDOM, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SKIP_CHILD_ZELDA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_EPONA_RACE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_MASK_QUEST, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = RANDOMIZE_ENEMIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = RANDOMIZE_ENEMY_SIZE, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1844,7 +1844,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = SHOP_PRICES, .value = { .kind = CHOICE, .choice = "random" } },
 	{ .key = ITEM_POOL, .value = { .kind = CHOICE, .choice = "balanced" } },
 	{ .key = REFILL_NEEDS_ITEM, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = CHEST_SIZE_MATCHES, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = MAPS_COMPASSES, .value = { .kind = CHOICE, .choice = "start_with" } },
 	{ .key = SMALL_KEYS, .value = { .kind = CHOICE, .choice = "vanilla" } },
 	{ .key = KEY_RINGS, .value = { .kind = CHOICE, .choice = "all" } },
@@ -1863,8 +1863,8 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HINT_DISTRIBUTION, .value = { .kind = CHOICE, .choice = "strong" } },
 	{ .key = GOSSIP_STONES, .value = { .kind = CHOICE, .choice = "no_mask" } },
 	{ .key = SKIP_CUTSCENES, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SKIP_STORY_SCENES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SKIP_NPC_DIALOGS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_KAEPORA, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_OPENING, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_DEKU_TALK, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1874,7 +1874,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = GS_ANY_TIME, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SKIP_GANON_TRIALS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SARIA_SONG_OCARINA, .value = { .kind = BOOLEAN, .boolean = true } },
-	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = BUNNY_HOOD_SPEED_BOOST, .value = { .kind = CHOICE, .choice = "2.0" } },
 	{ .key = ANJU_ONE_CUCCO, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = BIG_POE_ONE, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = HARDCORE_ONE_HEART_START, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1886,53 +1886,62 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
-<* The presets (Zig: table.presets), in the window's order. *>
+<* The presets (Zig: table.presets), in the window's order. Every one has the same time savers (every cutscene skip,
+   Ganon's trials skipped, Gold Skulltulas day and night at either age, one Cucco for Anju, one Big Poe for the Poe
+   shop, the Bunny Hood at 2x) and new Navi and tunic colors for every seed; the window's preset tooltip says so once
+   (layout's PRESET_TIP_INTRO), so each tip names what sets it apart. *>
 const Preset[*] PRESETS = {
 	{
 		.name = "Beginner",
 		.tip = "A first randomizer: the world is open from the start (Kokiri Forest, Door of Time, Zora's Fountain,\n"
-			"Death Mountain), child Zelda is skipped, songs stay at song spots and the stones and medallions where they\n"
-			"normally are, the Kokiri Sword stays in its chest, no Gold Skulltula, shop or Business Scrub shuffle, every map\n"
-			"and compass from the start, Strong hints that speak without the Mask of Truth, and every time saver on\n"
-			"(Ganon's trials skipped, Gold Skulltulas day and night, one Big Poe for the Poe shop).",
+			"Death Mountain), child Zelda, Epona's race and the Happy Mask Shop's quest are skipped, songs stay at song spots\n"
+			"and the stones and medallions where they normally are, the Kokiri Sword stays in its chest, no Gold Skulltula, shop\n"
+			"or Business Scrub shuffle, every map and compass from the start, chests whose size shows what they hold, and Strong\n"
+			"hints that speak without the Mask of Truth.",
 		.values = &PRESET_VALUES_BEGINNER,
+		.new_navi_and_tunic_colors_each_seed = true,
 	},
 	{
 		.name = "Standard",
-		.tip = "The usual randomizer: the forest exit open (Mido still wants a sword and shield), the Door of Time open, Zora's Fountain and Death Mountain as in the game, child Zelda skipped, the stones and\n"
-			"medallions shuffled among the dungeon bosses, the Kokiri Sword, Business Scrubs (game's prices), the dungeon Gold\n"
-			"Skulltulas, Dampe's dig spots and 2 items per shop shuffled, maps and compasses in their own dungeon, Balanced hints (Mask of\n"
-			"Truth needed), Ganon's trials skipped and one Big Poe for the Poe shop.",
+		.tip = "The usual randomizer: the forest exit open (Mido still wants a sword and shield), the Door of Time open, Zora's\n"
+			"Fountain and Death Mountain as in the game, child Zelda and Epona's race skipped, the stones and medallions shuffled\n"
+			"among the dungeon bosses, the Kokiri Sword, Business Scrubs (up to 99 rupees), the dungeon Gold Skulltulas, Dampe's\n"
+			"dig spots and 2 items per shop shuffled, maps and compasses in their own dungeon, and Balanced hints (Mask of Truth\n"
+			"needed).",
 		.values = &PRESET_VALUES_STANDARD,
+		.new_navi_and_tunic_colors_each_seed = true,
 	},
 	{
 		.name = "Expert",
 		.tip = "For experienced players: a random starting age (child or adult, the spoiler log says which), everything\n"
-			"closed as in the game (child Zelda too), the bridge needs all six\n"
-			"medallions, songs and the stones and medallions anywhere, both ocarinas, the Weird Egg, freestanding rupees,\n"
-			"pots, Dampe's dig spots,\n"
-			"every Gold Skulltula, 4 items per shop and Business Scrubs shuffled at random prices up to 200 rupees, maps and\n"
-			"compasses where they are in the game, Balanced hints (Mask of Truth needed), and the game's own rules: bombs need\n"
-			"the Goron Bracelet, Gold Skulltulas keep their time and age, Saria needs Zelda's visit, Anju wants all her\n"
-			"Cuccos, the Poe shop wants all its Big Poes and Ganon's trials stay.",
+			"closed as in the game (child Zelda too), the bridge needs all six medallions, songs and the stones and medallions\n"
+			"anywhere, both ocarinas, the Weird Egg, freestanding rupees, pots, Dampe's dig spots, every Gold Skulltula, 4 items\n"
+			"per shop and Business Scrubs shuffled at random prices up to 200 rupees, maps and compasses in their own dungeon,\n"
+			"Balanced hints (Mask of Truth needed), and some of the game's own rules: bombs need the Goron Bracelet and Saria\n"
+			"needs Zelda's visit.",
 		.values = &PRESET_VALUES_EXPERT,
+		.new_navi_and_tunic_colors_each_seed = true,
 	},
 	{
 		.name = "Hell",
 		.tip = "Expert, made as hard as the tested options go: the bridge needs every Gold Skulltula token, medallion and\n"
-			"Spiritual Stone, maps and compasses are somewhere in their own dungeon, shops and Business Scrubs cost up\n"
-			"to 1000 rupees (the remake's Giant Wallet prices), and the hints are useless. Pots, Dampe's dig spots and\n"
-			"everything Expert shuffles are shuffled too. No experimental option is used.",
+			"Spiritual Stone, maps and compasses can be anywhere, shops and Business Scrubs cost up to 1000 rupees (the remake's\n"
+			"Giant Wallet prices), the hints are useless, and Link starts with one heart, finds few recovery hearts and loses half\n"
+			"a heart for every hit his shield blocks. Pots, Dampe's dig spots and everything Expert shuffles are shuffled too.\n"
+			"No experimental option is used.",
 		.values = &PRESET_VALUES_HELL,
+		.new_navi_and_tunic_colors_each_seed = true,
 	},
 	{
 		.name = "Race",
 		.tip = "For racing: built like the tournament settings of the classic randomizer, fair and fast for everyone.\n"
-			"The forest exit open (Mido still wants a sword and shield), the Door of Time open, child Zelda skipped, the bridge needs 4\n"
-			"medallions, the stones and medallions shuffled among the dungeon bosses, songs at song spots, no Gold Skulltula,\n"
-			"shop or Business Scrub shuffle (fewer places to check), every map and compass from the start, Strong hints\n"
-			"without the Mask of Truth, and every confirmed time saver on. Make one seed and share its settings string with\n"
-			"the other racers (turn Create Spoiler Log off on the General Settings tab if no one should see the spoiler).",
+			"The forest exit open (Mido still wants a sword and shield), the Door of Time open, child Zelda and Epona's race\n"
+			"skipped, the bridge needs 4 medallions, the stones and medallions shuffled among the dungeon bosses, songs at song\n"
+			"spots, no Gold Skulltula, shop or Business Scrub shuffle (fewer places to check), every map and compass from the\n"
+			"start, chests whose size shows what they hold, Strong hints without the Mask of Truth, and every time saver on. Make\n"
+			"one seed and share its settings string with the other racers (turn Create Spoiler Log off on the General Settings\n"
+			"tab if no one should see the spoiler).",
 		.values = &PRESET_VALUES_RACE,
+		.new_navi_and_tunic_colors_each_seed = true,
 	},
 };

@@ -34,6 +34,8 @@ fn String zig_message_name(CosmeticsMessageKind kind) @local
 		case RANDOMIZE_ALL_REQUESTED: return "randomize_all_requested";
 		case RESET_ALL_REQUESTED: return "reset_all_requested";
 		case TUNIC_BLEND_MODE_CHOSEN: return "tunic_blend_mode_chosen";
+		// not in the Zig reference (its sequence never sends it)
+		case NEW_COLORS_EACH_SEED_SWITCHED: return "new_colors_each_seed_switched";
 	}
 }
 
@@ -191,6 +193,33 @@ fn void reset_all_keeps_the_blend_mode() @test
 	assert(cosmetics_tab::update_colors(&chosen, { .kind = RESET_ALL_REQUESTED }, &random));
 	assert(chosen.keeps_every_game_color());
 	assert(chosen.tunic_blend_mode == OVERLAY);
+}
+
+fn void new_colors_for_each_seed_change_navi_and_the_tunics_only() @test
+{
+	Cosmetics chosen = cosmetics::GAME_DEFAULTS;
+	chosen.choose_color(HEARTS, { 1, 2, 3 });
+	Xoshiro256 random = rng::xoshiro256_from_seed(11);
+	// switched off: the chosen colors stay
+	Cosmetics before = chosen;
+	assert(!cosmetics_tab::roll_colors_for_new_seed(&chosen, false, &random));
+	assert(chosen.equals(&before));
+	// switched on: Navi and every tunic part get a color, the hearts and magic meter keep theirs
+	assert(cosmetics_tab::roll_colors_for_new_seed(&chosen, true, &random));
+	foreach (spec : cosmetics::COLOR_OPTION_SPECS)
+	{
+		bool rolled = spec.group == "Navi" || spec.group == "Tunics";
+		if (rolled) assert(@ok(chosen.chosen_color(spec.key)), "%s kept the game's color", spec.key.toml_key);
+	}
+	assert(chosen.chosen_color(HEARTS)!!.equals({ 1, 2, 3 }));
+	assert(!@ok(chosen.chosen_color(MAGIC_METER)));
+	assert(chosen.tunic_blend_mode == before.tunic_blend_mode);
+	// the next seed gets other colors
+	Cosmetics first_seed = chosen;
+	assert(cosmetics_tab::roll_colors_for_new_seed(&chosen, true, &random));
+	assert(!chosen.equals(&first_seed));
+	// the switch isn't a color: the colors' update leaves it to the tab
+	assert(!cosmetics_tab::update_colors(&chosen, { .kind = NEW_COLORS_EACH_SEED_SWITCHED, .on = true }, &random));
 }
 
 fn void the_file_is_saved_after_half_a_second_without_a_change() @test

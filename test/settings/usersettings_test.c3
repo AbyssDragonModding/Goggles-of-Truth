@@ -66,8 +66,28 @@ fn void the_cosmetics_table_is_written_and_read_back_with_the_windows_options() 
 	assert(!@ok(document.table("settings")!!.get("navi_glow")));
 }
 
+fn void the_new_colors_each_seed_switch_is_written_to_the_app_table_and_read_back() @test => @pool()
+{
+	Settings defaults = settings::defaults();
+	assert(!usersettings::DEFAULT_APP.new_navi_and_tunic_colors_each_seed);
+	foreach (turned_on : (bool[2]) { true, false })
+	{
+		App app = usersettings::DEFAULT_APP;
+		app.new_navi_and_tunic_colors_each_seed = turned_on;
+		String text = usersettings::dumps(tmem, &defaults, {}, app);
+		toml::Document document = toml::parse(tmem, text)!!;
+		toml::Value value = document.table("app")!!.get(usersettings::NEW_COLORS_EACH_SEED_KEY)!!;
+		assert(value.kind == BOOL && value.boolean == turned_on);
+		// a seed's colors stay in [cosmetics]; how they are chosen is the window's, in [app]
+		assert(!@ok(document.table("cosmetics")!!.get(usersettings::NEW_COLORS_EACH_SEED_KEY)));
+	}
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // The Zig reference's results
+//
+// Compared as the Zig reference wrote the file: without the settings and [app] options added since, its default
+// theme, and the preset line naming its presets (zig_release_text).
 
 <* FNV-1a 64, as the Zig harness hashes each written file. *>
 fn ulong fnv1a(String text) @local
@@ -143,8 +163,9 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 	defer (void)fs::delete_tree(root);
 	Settings defaults = settings::defaults();
 	// the Zig file, without the settings added since (zig_release_text)
-	assert(zig_release_text::with_zig_default_theme(zig_release_text::without_new_setting_lines(usersettings::dumps(tmem,
-		&defaults, {}, usersettings::DEFAULT_APP)), false) == usersettings_zig_values::DEFAULT_FILE);
+	assert(zig_release_text::with_zig_default_theme(zig_release_text::without_new_app_options(
+		zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &defaults, {}, usersettings::DEFAULT_APP))),
+		false) == usersettings_zig_values::DEFAULT_FILE);
 
 	foreach (usz index, zig_case : usersettings_zig_values::LOAD_CASES)
 	{
@@ -172,7 +193,8 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 		assert(messages == expected_messages, "case %d (%s) messages:\n%s", index, zig_case.name, messages);
 		String written = usersettings::dumps(tmem, &loaded.settings, loaded.paths, loaded.app);
 		// compared without the settings added since the Zig reference (zig_release_text)
-		String written_as_zig = zig_release_text::with_zig_default_theme(zig_release_text::without_new_setting_lines(written),
+		String written_as_zig = zig_release_text::with_zig_default_theme(zig_release_text::without_new_app_options(
+			zig_release_text::with_zig_preset_line(zig_release_text::without_new_setting_lines(written), &loaded.settings)),
 			zig_case.has_toml && chooses_raven_dark(zig_case.toml));
 		assert(written_as_zig.len == zig_case.written_length && fnv1a(written_as_zig) == zig_case.written_hash,
 			"case %d (%s) written:\n%s", index, zig_case.name, written);
@@ -199,10 +221,10 @@ fn void varied_files_load_and_write_like_zig() @test => @pool()
 
 fn void each_preset_writes_like_zig() @test => @pool()
 {
-	assert(table::PRESETS.len == usersettings_zig_values::PRESET_CASES.len);
+	assert(zig_release_text::ZIG_PRESETS.len == usersettings_zig_values::PRESET_CASES.len);
 	foreach (usz index, zig_case : usersettings_zig_values::PRESET_CASES)
 	{
-		Preset* preset = &table::PRESETS[index];
+		Preset* preset = &zig_release_text::ZIG_PRESETS[index];
 		assert(preset.name == zig_case.name);
 		Settings with_preset = settings::apply_preset(settings::defaults(), preset);
 		App app = usersettings::DEFAULT_APP;
@@ -211,8 +233,9 @@ fn void each_preset_writes_like_zig() @test => @pool()
 		app.cosmetics.choose_color(HEARTS, { .red = 1, .green = 2, .blue = 3 });
 		Paths paths = { .game = "g", .output = "o", .longshot = "l", .emulator = "e", .emulator_game = "eg" };
 		// the theme is chosen: Raven Dark, as the Zig reference wrote it too
-		String written = zig_release_text::with_zig_default_theme(
-			zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &with_preset, paths, app)), true);
+		String written = zig_release_text::with_zig_default_theme(zig_release_text::without_new_app_options(
+			zig_release_text::with_zig_preset_line(zig_release_text::without_new_setting_lines(
+			usersettings::dumps(tmem, &with_preset, paths, app)), &with_preset)), true);
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"preset %s written:\n%s", zig_case.name, written);
 	}
@@ -220,7 +243,7 @@ fn void each_preset_writes_like_zig() @test => @pool()
 
 fn void overrides_on_a_preset_apply_like_zig() @test => @pool()
 {
-	Settings expert = settings::apply_preset(settings::defaults(), settings::find_preset("Expert")!!);
+	Settings expert = settings::apply_preset(settings::defaults(), zig_release_text::find_zig_preset("Expert")!!);
 	foreach (usz index, zig_case : usersettings_zig_values::OVERRIDE_CASES)
 	{
 		toml::Document document = toml::parse(tmem, zig_case.toml)!!;
@@ -230,8 +253,9 @@ fn void overrides_on_a_preset_apply_like_zig() @test => @pool()
 			&warnings, "plan: ");
 		String joined = joined_lines(warnings.array_view(), "\x01");
 		assert(joined == zig_case.warnings, "override %d warnings:\n%s", index, joined);
-		String written = zig_release_text::with_zig_default_theme(
-			zig_release_text::without_new_setting_lines(usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP)), false);
+		String written = zig_release_text::with_zig_default_theme(zig_release_text::without_new_app_options(
+			zig_release_text::with_zig_preset_line(zig_release_text::without_new_setting_lines(
+			usersettings::dumps(tmem, &result, {}, usersettings::DEFAULT_APP)), &result)), false);
 		assert(written.len == zig_case.written_length && fnv1a(written) == zig_case.written_hash,
 			"override %d written:\n%s", index, written);
 	}

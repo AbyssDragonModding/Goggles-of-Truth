@@ -153,6 +153,12 @@ struct Preset
 	String name;
 	String tip;
 	SettingKeyValue[] values;
+	<*
+	 Choosing the preset in the window also turns on the Cosmetics section's "New Navi and tunic colors for every
+	 seed": each Generate then rolls new Navi and tunic colors. Cosmetics aren't settings (settings/cosmetics says
+	 why), so this changes how the seed looks, never where items are.
+	*>
+	bool new_navi_and_tunic_colors_each_seed;
 }
 
 <* The table entry of `key` (Zig: spec). *>
@@ -471,9 +477,12 @@ fn bool same_gameplay_settings(Settings* a, Settings* b)
 }
 
 <* Name of the preset `settings` matches exactly (NO_SUCH_PRESET: custom). Zig: matchingPreset. *>
-fn String? matching_preset(Settings* settings)
+fn String? matching_preset(Settings* settings) => matching_preset_among(settings, &table::PRESETS);
+
+<* Name of the first of `presets` that `settings` matches exactly (NO_SUCH_PRESET: none). *>
+fn String? matching_preset_among(Settings* settings, Preset[] presets)
 {
-	foreach (preset : table::PRESETS)
+	foreach (preset : presets)
 	{
 		bool all_match = true;
 		foreach (key_value : preset.values)

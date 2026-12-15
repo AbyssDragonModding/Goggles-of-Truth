@@ -69,6 +69,12 @@ struct App
 	<* the window's bottom frame (presets, settings string, log) folded down to its header *>
 	bool bottom_frame_collapsed;
 	<*
+	 the Cosmetics section's "New Navi and tunic colors for every seed": each Generate rolls new Navi and tunic colors
+	 (the built-in presets turn it on). A preference of the window, kept in [app]: a seed's cosmetics.toml records the
+	 colors it got, not how they were chosen.
+	*>
+	bool new_navi_and_tunic_colors_each_seed;
+	<*
 	 the Cosmetics tab's colors, in their own [cosmetics] table: a preference kept from seed to seed, never part of
 	 the settings string (settings/cosmetics says why)
 	*>
@@ -268,6 +274,10 @@ fn Loaded load(Allocator allocator, ProgramEnvironment* environment)
 		{
 			if (collapsed.kind == BOOL) app.bottom_frame_collapsed = collapsed.boolean;
 		}
+		if (try new_colors = app_table.get(NEW_COLORS_EACH_SEED_KEY))
+		{
+			if (new_colors.kind == BOOL) app.new_navi_and_tunic_colors_each_seed = new_colors.boolean;
+		}
 	}
 	if (try cosmetics_table = document.table("cosmetics"))
 	{
@@ -416,6 +426,10 @@ fn String list_description(SettingKey key) @local
 	}
 }
 
+<* [app]'s key for App.new_navi_and_tunic_colors_each_seed, and the comment line written above it. *>
+const String NEW_COLORS_EACH_SEED_KEY = "new_navi_and_tunic_colors_each_seed";
+const String NEW_COLORS_EACH_SEED_COMMENT = "# true = every new seed gets new random Navi and tunic colors (the QOL & Cosmetics tab's switch; choosing a built-in preset turns it on). Default: false\n";
+
 <* The file's text, allocated with `allocator`. *>
 fn String dumps(Allocator allocator, Settings* settings_to_write, Paths paths, App app)
 {
@@ -430,6 +444,8 @@ fn String dumps(Allocator allocator, Settings* settings_to_write, Paths paths, A
 	out.append_char('\n');
 	out.append("# true = the window's bottom frame (presets, settings string, log) is folded down to its header. Default: false\n");
 	out.append(app.bottom_frame_collapsed ? "bottom_frame_collapsed = true\n" : "bottom_frame_collapsed = false\n");
+	out.append(NEW_COLORS_EACH_SEED_COMMENT);
+	out.appendf("%s = %s\n", NEW_COLORS_EACH_SEED_KEY, app.new_navi_and_tunic_colors_each_seed ? "true" : "false");
 	out.append_char('\n');
 	cosmetics::write_toml_table(&out, &app.cosmetics);
 	out.append("\n[paths]\n");

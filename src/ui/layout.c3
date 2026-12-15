@@ -175,7 +175,10 @@ fn String[PRESET_ITEM_COUNT] preset_items()
 <* The first part of the preset drop-down's tooltip; each preset's own tip follows. *>
 const String PRESET_TIP_INTRO @local =
 	"Sets every gameplay setting for a seed difficulty, or for racing (Excluded Locations and the Title Screen Subtitle are kept).\n"
-	"No experimental option is used. Change anything afterwards and the preset shows Custom. Your own saved presets (★) are listed after these.\n\n";
+	"No experimental option is used. Change anything afterwards and the preset shows Custom. Your own saved presets (★) are listed after these.\n"
+	"Every preset skips every cutscene it can and Ganon's trials, has Gold Skulltulas day and night at either age, one Cucco for Anju,\n"
+	"one Big Poe for the Poe shop, and the Bunny Hood at 2x speed (build the game again in the Longshot launcher after making the seed).\n"
+	"Choosing one also turns on new random Navi and tunic colors for every seed (QOL & Cosmetics tab); colors never change where items are.\n\n";
 
 <* main.xml with its pages put in and its generated parts filled in. Allocated with `allocator`. *>
 fn String? window_xml(alloc::Allocator allocator)

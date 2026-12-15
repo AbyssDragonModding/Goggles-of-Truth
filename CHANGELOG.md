@@ -60,6 +60,17 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   the seed. Your other seeds and their saves are never touched. The Play Seed and Rebuild Seed buttons are gone.
 
 ### Changed
+- **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold
+  Skulltulas day and night at either age, Anju needing 1 Cucco, the Poe shop needing 1 Big Poe, and the Bunny Hood at
+  2x speed (build the game again in the Longshot launcher after making a seed with it). Beginner also skips Epona's
+  race and the Happy Mask Shop's quest, and its chests show by their size what they hold; Standard and Race skip
+  Epona's race; Expert's maps and compasses are somewhere in their own dungeon; Hell's can be anywhere, and Hell starts
+  you with one heart, makes recovery hearts scarce and makes shield blocks cost half a heart. Hover the Seed preset
+  list to see each one. Choose a preset again to get its new settings.
+- **The presets give Navi and the tunics new colors for every seed.** Choosing a built-in preset turns on a new
+  switch on the QOL & Cosmetics tab, New Navi and tunic colors for every seed: each Generate then picks new random
+  colors for Navi and every tunic, and the swatches show them. Turn it off to keep colors you chose. Rebuild Seed keeps
+  the colors shown. Colors never change where items are.
 - **The randomizer has been rewritten in C3.** The randomizer and its GUI program has been rewritten in C3. This does nothing on the user side of things, its just easier for me to read as I like the C style syntax more.
 - **Updated Raven GUI to 0.31** Upgraded from Raven 0.3 to 0.31 includes a new diff view widget that is now used for mod conflicts
 - **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
