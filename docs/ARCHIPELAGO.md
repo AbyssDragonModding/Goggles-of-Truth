@@ -42,7 +42,7 @@ the room, but handing items to the running game is Windows only (it reads the em
 The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago::GAME_NAME`), not OotrR's
 `OoT Remake`, so both worlds can be installed in one Archipelago.
 
-## Playing (the tab's three steps)
+## Playing (the tab's three steps, then the overlay)
 
 1. **Your player file.** Type your slot name and choose your settings on the main tab, then press **Make Player
    File**: it writes `<slot name>.yaml` and `goggles_of_truth.apworld` into the `archipelago` folder next to the
@@ -65,6 +65,15 @@ The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago:
    for others (blue), your own (green), chat, hints, the server, errors (red). Its switches hide items, other
    players' items, chat or the server's lines; errors always show. The kinds come from the C wrapper (API version 3:
    `goggles_ap_next_log_line` gives each line's `goggles_ap_log_kind`).
+4. **Playing without the window.** The in-game overlay can join the room itself (the bar's **Connect**, F9;
+   `src/overlay/overlay_archipelago.c3`), so the window can be closed while playing. It needs step 2 done once in
+   the window first, for that room: the seed made and switched on in the game, with the slot's locations in its
+   folder (`archipelago_locations.tsv`, written when the window makes the slot's seed: the overlay can't work them
+   out from the game), and `archipelago/last_room.toml` with the server and slot name (written when the window
+   joins). The overlay may change the server address (and saves it), never the slot name. With a seed that isn't a
+   slot seed (no locations file) the bar shows no Connect at all; with no room remembered it says to join the room
+   once in the window's Archipelago tab. The window and the overlay never join as the same slot at once
+   (`src/platform/archipelago_slot_lock.c3`).
 
 ## The tracker in a slot seed
 

@@ -36,8 +36,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
   if it has one; it is never saved. If the room's address changed (a room on archipelago.gg
   gets a new port when it is opened again), type the new one there too: it is kept for next time. The window and the overlay can't both be joined as the same slot: disconnect one
-  before connecting the other. To get this, install the overlay again (Install to game)
-  and join the room once in the window, which gets your seed ready for it. You will have to build your seed with a connection first in the apps gui once before this to place your seed in the game.
+  before connecting the other. Do this once in the randomizer window first: join the room there, which makes
+  your seed and puts it in the game, then install the overlay again (Install to game). After that the overlay can
+  connect on its own; a seed the window didn't make for the room can't connect from the overlay.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
   finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
   (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still
