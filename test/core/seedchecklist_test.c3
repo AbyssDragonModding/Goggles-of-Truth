@@ -269,7 +269,8 @@ fn void the_dungeon_buttons_follow_the_logics_dungeon_tables() @test => @pool()
 		assert(compass.save_tier_flags[0] == string::tformat("DungeonInfo.%s.IsGetCompass", dungeon.folder));
 		assert(compass.icons[0] == "Item_Dungeon_Compass");
 	}
-	assert(next_index == seedchecklist::TRACKER_ENTRY_COUNT);
+	// then the 0.9 settings' buttons
+	assert(next_index == seedchecklist::FIRST_FEATURE_TRACKER_ENTRY);
 }
 
 fn void track_save_marks_opened_chests_and_given_gifts_and_counts_the_bottles_they_held() @test => @pool()
@@ -644,9 +645,10 @@ fn void dump(DString* out, String label, SeedChecklist* cl) @local
 	foreach (i, c : cl.checks) out.appendf("c%d\t%s\t%s\t%d\t%s\n", i, c.location_name, c.item_name, c.area_index, c.done);
 	foreach (i, ar : cl.areas) out.appendf("a%d\t%s\t%d\t%d\t%d\t%s\n", i, ar.display_name, ar.check_start, ar.check_count, ar.done_count, ar.collapsed);
 	out.append("levels:");
-	foreach (l : cl.tracker_levels) out.appendf(" %d", (int)l);
+	// Zig's buttons only (the 0.9 settings' come after them)
+	foreach (l : cl.tracker_levels[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY]) out.appendf(" %d", (int)l);
 	out.append("\nmax:");
-	foreach (l : cl.tracker_max) out.appendf(" %d", (int)l);
+	foreach (l : cl.tracker_max[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY]) out.appendf(" %d", (int)l);
 	out.append("\nring:");
 	foreach (i, r : cl.tracker_is_key_ring) if (r) out.appendf(" %d", i);
 	out.appendf("\ndone=%d track=%s notes=[%s]\n", cl.done_count(), cl.track_save, cl.notes.str_view());
@@ -661,7 +663,7 @@ fn String progress(DString* out, SeedChecklist* cl) @local
 
 fn void tracker_texts(DString* out, SeedChecklist* cl) @local
 {
-	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES)
+	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY])
 	{
 		for (usz level = 0; level <= (usz)cl.tracker_max[e] + 1; level++)
 		{
@@ -729,7 +731,7 @@ fn void run_seed(DString* out, String text) @local
 		}
 	}
 	out.append_char('\n');
-	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES)
+	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY])
 	{
 		for (usz k = 0; k < e % 4; k++) cl2.step_tracker(e);
 		if (e % 7 == 0) cl2.step_tracker_back(e);
@@ -805,7 +807,7 @@ fn void run_seed(DString* out, String text) @local
 	foreach (usz j, loc : event_locations::event_locations) if (j % 2 == 0 && loc.done_flags.len > 0) flags.push(loc.done_flags[0]);
 	flags.push("Rando_DampeDig_Soil_C");
 	flags.push("Rando_DampeDig_Soil_BigHit_A");
-	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES)
+	foreach (usz e, entry : seedchecklist::TRACKER_ENTRIES[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY])
 	{
 		if (e % 3 != 0 || entry.save_tier_flags.len == 0) continue;
 		String alts = entry.save_tier_flags[^1];
@@ -939,5 +941,155 @@ fn void edges(DString* out) @local
 			out.appendf("item [%s] -\n", n);
 		}
 	}
-	foreach (e, entry : seedchecklist::TRACKER_ENTRIES) out.appendf("entry %d %s %s\n", e, entry.id, entry.label);
+	foreach (e, entry : seedchecklist::TRACKER_ENTRIES[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY]) out.appendf("entry %d %s %s\n", e, entry.id, entry.label);
+}
+
+// ------------------------------------------------------------------- 0.9 settings: Bronze Scale and the Ladder
+
+<* The index of the check at `location_name` (the checks are sorted by area). *>
+fn usz check_named(SeedChecklist* checklist, String location_name) @local
+{
+	foreach (usz check_index, check : checklist.checks) if (check.location_name == location_name) return check_index;
+	unreachable("no check %s", location_name);
+}
+
+<* A spoiler.json of the shape the generator writes, its two 0.9 settings as given. *>
+fn String feature_spoiler(bool swimming_requires_bronze_scale, bool climbing_requires_ladder) @local
+{
+	return string::tformat(`{"version": "0.9.0", "seed": "FEATURES", "settings": {
+  "hardcore_delete_save_on_death": true,
+  "hardcore_swimming_requires_bronze_scale": %s,
+  "hardcore_climbing_requires_ladder": %s,
+  "excluded_locations": []
+ }, "hints": {"settings": {"hardcore_climbing_requires_ladder": true}}, "locations": {
+  "Kokiri Forest Chest 4": "Progressive Scale",
+  "Kokiri Forest Chest 5": "Ladder",
+  "Kak Anju as Child": "Progressive Scale"
+}}`, swimming_requires_bronze_scale, climbing_requires_ladder);
+}
+
+fn void the_spoiler_logs_settings_say_which_0_9_buttons_the_tracker_has() @test => @pool()
+{
+	foreach (bool bronze : (bool[2]){ false, true })
+	{
+		foreach (bool ladder : (bool[2]){ false, true })
+		{
+			SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, feature_spoiler(bronze, ladder), "", null)!!;
+			defer checklist.free();
+			assert(checklist.features.swimming_requires_bronze_scale == bronze);
+			assert(checklist.features.climbing_requires_ladder == ladder);
+			assert(checklist.features.shows(entry("ladder")) == ladder);
+			assert(checklist.tracker_max[entry("scale")] == (bronze ? 3 : 2));
+		}
+	}
+	// an older seed (no "settings"), and the settings' names anywhere but the root's "settings": both off
+	SeedChecklist older = seedchecklist::from_spoiler_text(mem, `{"seed": "OLD", "hints": {"settings": {"hardcore_climbing_requires_ladder": true}}, "locations": {"Kokiri Forest Chest 4": "Ladder"}}`, "", null)!!;
+	defer older.free();
+	assert(!older.features.swimming_requires_bronze_scale && !older.features.climbing_requires_ladder);
+	// true only: "true" as a string is not the setting on
+	SeedChecklist quoted = seedchecklist::from_spoiler_text(mem, `{"settings": {"hardcore_swimming_requires_bronze_scale": "true"}, "locations": {}}`, "", null)!!;
+	defer quoted.free();
+	assert(!quoted.features.swimming_requires_bronze_scale);
+	// every button but the 0.9 settings' is in every seed
+	foreach (usz entry_index, tracker_entry : seedchecklist::TRACKER_ENTRIES)
+	{
+		bool is_feature_button = entry_index >= seedchecklist::FIRST_FEATURE_TRACKER_ENTRY;
+		assert((tracker_entry.only_with != NONE) == is_feature_button, "%s", tracker_entry.id);
+		assert(older.features.shows(entry_index) == !is_feature_button);
+	}
+	assert(seedchecklist::tracker_entry_for_item("Ladder")!! == entry("ladder"));
+	assert(seedchecklist::tracker_entry_for_item("Bronze Scale")!! == entry("scale"));
+}
+
+fn void with_the_settings_off_the_tracker_is_as_before() @test => @pool()
+{
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, feature_spoiler(false, false), "", null)!!;
+	defer checklist.free();
+	usz scale = entry("scale");
+	usz ladder = entry("ladder");
+	assert(seedchecklist::tracker_icon_for(scale, 0, checklist.features)!!.name == "Item_Scale_Silver");
+	(void)checklist.toggle_check_and_track_item(check_named(&checklist, "Kokiri Forest Chest 4"));
+	assert(checklist.tracker_levels[scale] == 1 && checklist.tracker_text(tmem, scale) == "✓ Silver Scale");
+	assert(seedchecklist::tracker_icon_for(scale, 1, checklist.features)!!.name == "Item_Scale_Silver");
+	assert(seedchecklist::tracker_icon_for(scale, 2, checklist.features)!!.name == "Item_Scale_Gold");
+	// the file has no ladder line, and a ladder line read back changes nothing
+	String saved = checklist.progress_text(tmem).str_view();
+	assert(saved.contains("\nscale = 1\n") && !saved.contains("ladder"));
+	checklist.apply_saved_progress(tmem, "[tracker]\nladder = 1\n")!!;
+	assert(checklist.tracker_levels[ladder] == 0);
+	// the save's Ladder flag is not followed either
+	char[] bytes = gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Ladder", "IsGet.Item_Scale_Bronze" });
+	GameSave save = gamesave::parse(tmem, bytes)!!;
+	(void)checklist.apply_game_save(&save, null);
+	assert(checklist.tracker_levels[ladder] == 0 && checklist.tracker_levels[scale] == 1);
+}
+
+fn void with_swimming_requires_bronze_scale_the_scale_starts_at_the_bronze_scale() @test => @pool()
+{
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, feature_spoiler(true, false), "", null)!!;
+	defer checklist.free();
+	usz scale = entry("scale");
+	// none yet: the Silver Scale's icon in gray, as without the setting
+	TrackerIcon none_yet = seedchecklist::tracker_icon_for(scale, 0, checklist.features)!!;
+	assert(none_yet.name == "Item_Scale_Silver" && none_yet.gray);
+	assert(checklist.tracker_text(tmem, scale) == "Scale");
+	// the first Progressive Scale is the Bronze Scale, the second the Silver, then the Golden
+	(void)checklist.toggle_check_and_track_item(check_named(&checklist, "Kokiri Forest Chest 4"));
+	assert(checklist.tracker_text(tmem, scale) == "✓ Bronze Scale");
+	TrackerIcon bronze = seedchecklist::tracker_icon_for(scale, 1, checklist.features)!!;
+	assert(bronze.name == "Item_Scale_Bronze" && !bronze.gray);
+	checklist.step_tracker(scale);
+	assert(checklist.tracker_text(tmem, scale) == "✓ Silver Scale");
+	assert(seedchecklist::tracker_icon_for(scale, 2, checklist.features)!!.name == "Item_Scale_Silver");
+	checklist.step_tracker(scale);
+	assert(checklist.tracker_text(tmem, scale) == "✓ Golden Scale");
+	assert(seedchecklist::tracker_icon_for(scale, 3, checklist.features)!!.name == "Item_Scale_Gold");
+	checklist.step_tracker(scale);
+	assert(checklist.tracker_levels[scale] == 0);
+	// the file keeps level 3, and reads it back
+	checklist.tracker_levels[scale] = 3;
+	String saved = checklist.progress_text(tmem).str_view();
+	assert(saved.contains("\nscale = 3\n") && !saved.contains("ladder"));
+	SeedChecklist reloaded = seedchecklist::from_spoiler_text(mem, feature_spoiler(true, false), "", null)!!;
+	defer reloaded.free();
+	reloaded.apply_saved_progress(tmem, saved)!!;
+	assert(reloaded.tracker_levels[scale] == 3);
+	// Track save: the Bronze Scale's own flag is the first tier, the Silver Scale's the second
+	SeedChecklist tracked = seedchecklist::from_spoiler_text(mem, feature_spoiler(true, false), "", null)!!;
+	defer tracked.free();
+	GameSave bronze_save = gamesave::parse(tmem, gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Scale_Bronze" }))!!;
+	(void)tracked.apply_game_save(&bronze_save, null);
+	assert(tracked.tracker_levels[scale] == 1);
+	GameSave silver_save = gamesave::parse(tmem, gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Scale_Bronze", "IsGet.Item_Scale_Silver" }))!!;
+	(void)tracked.apply_game_save(&silver_save, null);
+	assert(tracked.tracker_levels[scale] == 2);
+}
+
+fn void with_climbing_requires_the_ladder_the_ladder_has_a_button() @test => @pool()
+{
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, feature_spoiler(false, true), "", null)!!;
+	defer checklist.free();
+	usz ladder = entry("ladder");
+	assert(checklist.tracker_max[ladder] == 1);
+	TrackerIcon none_yet = seedchecklist::tracker_icon_for(ladder, 0, checklist.features)!!;
+	assert(none_yet.name == "Item_Ladder" && none_yet.gray);
+	assert(checklist.tracker_text(tmem, ladder) == "Ladder");
+	// its check marks it found, and unmarking takes it back
+	assert(checklist.toggle_check_and_track_item(check_named(&checklist, "Kokiri Forest Chest 5"))!! == ladder);
+	assert(checklist.tracker_levels[ladder] == 1 && checklist.tracker_text(tmem, ladder) == "✓ Ladder");
+	assert(!seedchecklist::tracker_icon_for(ladder, 1, checklist.features)!!.gray);
+	String saved = checklist.progress_text(tmem).str_view();
+	assert(saved.contains("\nladder = 1\n"));
+	SeedChecklist reloaded = seedchecklist::from_spoiler_text(mem, feature_spoiler(false, true), "", null)!!;
+	defer reloaded.free();
+	reloaded.apply_saved_progress(tmem, saved)!!;
+	assert(reloaded.tracker_levels[ladder] == 1);
+	(void)checklist.toggle_check_and_track_item(check_named(&checklist, "Kokiri Forest Chest 5"));
+	assert(checklist.tracker_levels[ladder] == 0);
+	// Track save follows the flag the generator adds
+	GameSave save = gamesave::parse(tmem, gamesave::test_save_bytes_with_flags(tmem, { "IsGet.Item_Ladder" }))!!;
+	(void)checklist.apply_game_save(&save, null);
+	assert(checklist.tracker_levels[ladder] == 1);
+	// the scale is the usual one
+	assert(checklist.tracker_max[entry("scale")] == 2);
 }

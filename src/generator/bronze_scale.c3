@@ -457,9 +457,9 @@ const TextureCopy[*] TEXTURE_COPIES @local = {
 };
 
 <* Bronze (#CC8033), as 0-1 channels: a tinted texel is this times its brightness, times BRONZE_BRIGHTNESS. *>
-const float[3] BRONZE_COLOR @local = { 0.80f, 0.50f, 0.20f };
+const float[3] BRONZE_COLOR = { 0.80f, 0.50f, 0.20f };
 <* How much brighter than the texel's own brightness the bronze is (the silver texture is light grey: about 0.7). *>
-const float BRONZE_BRIGHTNESS @local = 1.25f;
+const float BRONZE_BRIGHTNESS = 1.25f;
 
 <*
  The Bronze Scale's model copy and its texture copies, each with the size table entry of the game's file it copies

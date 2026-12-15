@@ -86,6 +86,9 @@ struct Settings
 $assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 88 && Text::size == 16 && Area::size == 48
 	&& Check::size == 40);
 
+<* TrackerEntry.group of a button the seed doesn't have: no section of the view's has it. *>
+const CInt NO_TRACKER_GROUP = -1;
+
 <* The messages' numbers (overlay_model_api.h's GogglesOverlayMessage). *>
 const CInt MESSAGE_TOGGLE_CHECK = 0;
 const CInt MESSAGE_TOGGLE_AREA = 1;
@@ -218,8 +221,9 @@ fn void tracker_entry_of(OverlayModel* model, usz entry_index, TrackerEntry* out
 	char level = model.has_checklist ? model.checklist.tracker_levels[entry_index] : 0;
 	char max = model.has_checklist ? model.checklist.tracker_max[entry_index] : 1;
 	bool is_key_ring = model.has_checklist ? model.checklist.tracker_is_key_ring[entry_index] : false;
-	String state_text = seedchecklist::tracker_text_for(&model.view_arena, entry_index, level, max, is_key_ring);
-	TrackerIcon? icon = seedchecklist::tracker_icon_for(entry_index, level);
+	TrackerFeatures features = model.has_checklist ? model.checklist.features : {};
+	String state_text = seedchecklist::tracker_text_for(&model.view_arena, entry_index, level, max, is_key_ring, features);
+	TrackerIcon? icon = seedchecklist::tracker_icon_for(entry_index, level, features);
 	char? corner = seedchecklist::tracker_corner_count(entry_index, level, is_key_ring);
 	TrackerDungeon? dungeon = tracker_dungeon_of(entry.id);
 	*out = {
@@ -227,7 +231,8 @@ fn void tracker_entry_of(OverlayModel* model, usz entry_index, TrackerEntry* out
 		.state_text = text_of(state_text),
 		.icon_name = text_of(@ok(icon) ? icon!!.name : ""),
 		.icon_gray = @ok(icon) ? icon!!.gray : false,
-		.group = (CInt)entry.group.ordinal,
+		// a button the seed doesn't have (the Ladder without Climbing Requires the Ladder) is in no section: not drawn
+		.group = features.shows(entry_index) ? (CInt)entry.group.ordinal : NO_TRACKER_GROUP,
 		.level = level,
 		.max = max,
 		.corner_count = @ok(corner) ? (CInt)corner!! : -1,

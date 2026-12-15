@@ -91,6 +91,7 @@
 						<Custom Name="cl_track_megaton_hammer" Tooltip="Megaton Hammer"/>
 						<Custom Name="cl_track_lens_of_truth" Tooltip="Lenses of Truth"/>
 						<Custom Name="cl_track_scale" Tooltip="Silver Scale"/>
+						<Custom Name="cl_track_ladder" Tooltip="Ladder (seeds with Climbing Requires the Ladder)"/>
 						<Custom Name="cl_track_iron_boots" Tooltip="Iron Boots"/>
 						<Custom Name="cl_track_hover_boots" Tooltip="Hover Boots"/>
 						<Custom Name="cl_track_magic" Tooltip="Magic"/>

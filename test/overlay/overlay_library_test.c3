@@ -150,3 +150,43 @@ fn void the_view_reads_the_model_through_the_c_types() @test => @pool()
 	assert(settings.hotkey_index == overlay_settings::DEFAULT_HOTKEY_INDEX && settings.icon_size == overlay_settings::DEFAULTS.icon_size);
 	assert(settings.show_checks_window == overlay_settings::DEFAULTS.show_checks_window);
 }
+
+fn void the_ladder_and_the_bronze_scale_show_in_the_overlay_only_with_their_settings() @test => @pool()
+{
+	Path temporary_root = path::temp_directory(tmem)!!;
+	String root = fs::join(tmem, (String)temporary_root, string::tformat("goggles_overlay_features_test_%d", (long)time::now()));
+	defer (void)fs::delete_tree(root);
+	fs::make_path(root)!!;
+	EnvironmentVariables variables;
+	variables.init(mem);
+	defer variables.free();
+	usz ladder = seedchecklist::tracker_entry_index("ladder")!!;
+	usz scale = seedchecklist::tracker_entry_index("scale")!!;
+	foreach (bool features_on : (bool[2]){ false, true })
+	{
+		OverlayModel model;
+		model.init(mem, { .variables = &variables, .app_dir = root }, root)!!;
+		defer model.free();
+		String spoiler = string::tformat(`{"settings": {"hardcore_swimming_requires_bronze_scale": %s, "hardcore_climbing_requires_ladder": %s}, "locations": {"Kokiri Forest Chest 4": "Ladder"}}`, features_on, features_on);
+		model.checklist = seedchecklist::from_spoiler_text(mem, spoiler, root, null)!!;
+		model.has_checklist = true;
+		model.update(overlay_library::message_of(2, scale, false)!!);
+		overlay_library::TrackerEntry entry;
+		overlay_library::tracker_entry_of(&model, ladder, &entry);
+		// a button the seed doesn't have is in no section of the view's
+		CInt equipment = (CInt)seedchecklist::TrackerGroup.EQUIPMENT.ordinal;
+		assert(entry.group == (features_on ? equipment : overlay_library::NO_TRACKER_GROUP));
+		assert(text_string(entry.icon_name) == "Item_Ladder" && entry.icon_gray);
+		overlay_library::tracker_entry_of(&model, scale, &entry);
+		assert(entry.group == equipment && entry.level == 1 && entry.max == (features_on ? 3 : 2));
+		assert(text_string(entry.state_text) == (features_on ? "✓ Bronze Scale" : "✓ Silver Scale"));
+		assert(text_string(entry.icon_name) == (features_on ? "Item_Scale_Bronze" : "Item_Scale_Silver") && !entry.icon_gray);
+	}
+	// without a seed: no Ladder either
+	OverlayModel empty;
+	empty.init(mem, { .variables = &variables, .app_dir = root }, root)!!;
+	defer empty.free();
+	overlay_library::TrackerEntry none;
+	overlay_library::tracker_entry_of(&empty, ladder, &none);
+	assert(none.group == overlay_library::NO_TRACKER_GROUP);
+}

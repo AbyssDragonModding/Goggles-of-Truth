@@ -332,11 +332,14 @@ fn void bind_actions(App* app)
 	self.area_filter_input.set_changed_callback(&on_area_filter_typed, app);
 	self.icon_size_slider.set_range(MIN_ICON_SIZE, MAX_ICON_SIZE);
 	self.icon_size_slider.set_value(self.icon_size);
-	foreach (icon : self.tracker_icons)
+	TrackerFeatures no_seed = {};
+	foreach (usz entry_index, icon : self.tracker_icons)
 	{
 		icon.set_paint_callback(&paint_tracker_icon, app);
 		icon.set_event_callback(&on_tracker_icon_event, app);
 		icon.set_cursor(Cursor.HAND);
+		// the 0.9 settings' buttons wait for a seed that has them (show_tracker_button)
+		if (!no_seed.shows(entry_index)) icon.set_visibility(Visibility.COLLAPSED);
 	}
 	self.apply_icon_size();
 	self.check_list.set_item_color_callback(&row_color, app);
@@ -953,12 +956,17 @@ fn void ChecklistTab.show_check_row(&self, App* app, usz row_index, usz check_in
 	self.check_list.set_item_text((CInt)heading_row, app.z(heading_text(frame_memory, self.checklist.areas[check.area_index])));
 }
 
-<* A tracker icon: its tooltip says what it shows now ("Hookshot: ✓ Longshot"), and it is drawn again. *>
+<*
+ A tracker icon: its tooltip says what it shows now ("Hookshot: ✓ Longshot"), and it is drawn again. A button the
+ seed doesn't have (the Ladder without Climbing Requires the Ladder; every such button without a seed) is collapsed.
+*>
 fn void ChecklistTab.show_tracker_button(&self, App* app, usz entry_index)
 {
 	Custom icon = self.tracker_icons[entry_index];
 	defer icon.invalidate();
 	TrackerEntry entry = seedchecklist::TRACKER_ENTRIES[entry_index];
+	TrackerFeatures features = self.has_checklist ? self.checklist.features : {};
+	icon.set_visibility(features.shows(entry_index) ? Visibility.VISIBLE : Visibility.COLLAPSED);
 	if (!self.has_checklist)
 	{
 		icon.set_tooltip(app.z(entry.label));
@@ -1059,7 +1067,8 @@ fn void paint_tracker_icon(Id widget, Painter* painter, float width, float heigh
 	// without a seed every icon is faded: there's nothing to mark
 	float fade = self.has_checklist ? 1.0f : 0.45f;
 	Texture texture = (Texture)raven::INVALID_ID;
-	TrackerIcon? shown = seedchecklist::tracker_icon_for(entry_index, level);
+	TrackerFeatures features = self.has_checklist ? self.checklist.features : {};
+	TrackerIcon? shown = seedchecklist::tracker_icon_for(entry_index, level, features);
 	if (try shown) texture = self.icon_texture(app, shown.name, shown.gray);
 	if (texture != raven::INVALID_ID)
 	{

@@ -19,6 +19,10 @@
 // PNG packing run on every CPU core (core/threads, AGENTS.md). Every icon is one job whose PNGs are kept
 // in the job's own slot, so the files are the same whatever the thread count. A marker file says the folder is
 // complete, so later scans don't extract again; FORMAT_VERSION changes when what is written changes.
+//
+// Two icons the game doesn't have are made too, for the tracker buttons of 0.9's settings (core/seedchecklist; not
+// in Zig): the Bronze Scale's (Item_Scale_Bronze: the Silver Scale's tinted bronze, as generator/bronze_scale tints
+// the game's own copy) and the Ladder's (Item_Ladder: drawn here, the game having no picture of a ladder).
 module goggles::game::itemicons;
 import goggles::game::world;
 import goggles::formats::astc;
@@ -29,7 +33,7 @@ import goggles::core::bytes;
 import goggles::core::fs;
 import goggles::core::threads;
 import goggles::core::progress;
-import std::thread, std::atomic::types, std::collections::list;
+import std::thread, std::atomic::types, std::collections::list, std::math;
 
 <* The cache folder's subfolder for the icons. Zig: cache_folder_parts. *>
 const String[2] CACHE_FOLDER_PARTS = { "cache", "item_icons" };
@@ -37,7 +41,8 @@ const String[2] CACHE_FOLDER_PARTS = { "cache", "item_icons" };
 const String GRAY_SUFFIX = "_gray";
 <* Written last; holds FORMAT_VERSION. *>
 const String DONE_MARKER_NAME = "extracted.txt";
-const String FORMAT_VERSION = "2";
+<* "3": 0.9.0's made icons (MADE_ICON_NAMES); an older folder is extracted again at the next scan. *>
+const String FORMAT_VERSION = "3";
 <* The largest side an icon is kept at. *>
 const uint MAX_ICON_SIDE = 128;
 
@@ -45,6 +50,20 @@ const String ICON_FOLDER @local = "UI/Tex/Icon";
 const String ICON_FILE_SUFFIX @local = ".bntx.zs";
 const String LAYOUT_ARCHIVE_FOLDER @local = "UI/Layout2Archive";
 const String COMMON_ARCHIVE_PREFIX @local = "Common.";
+<* The icons made rather than taken from the game (each with its `_gray` copy too). *>
+const String[2] MADE_ICON_NAMES = { BRONZE_SCALE_ICON, LADDER_ICON };
+const String BRONZE_SCALE_ICON = "Item_Scale_Bronze";
+const String LADDER_ICON = "Item_Ladder";
+<* The game's icon the Bronze Scale's is tinted from. *>
+const String SILVER_SCALE_ICON @local = "Item_Scale_Silver";
+<*
+ The bronze of generator/bronze_scale (BRONZE_COLOR, BRONZE_BRIGHTNESS; the test
+ `the_bronze_tint_is_the_generators` keeps them equal): a tinted pixel is this color times its brightness. Copied, not
+ imported: the launchers build src/game without src/generator.
+*>
+const float[3] BRONZE_TINT_COLOR = { 0.80f, 0.50f, 0.20f };
+const float BRONZE_TINT_BRIGHTNESS = 1.25f;
+
 <* The Common archive's textures that are icons the tab uses. *>
 const String[4] COMMON_ICON_PREFIXES @local = { "OcarinaMelodyIcon_", "DataFileImportantIcon_", "CollectHeartPiece_", "CollectHeartBase_" };
 
@@ -204,7 +223,128 @@ fn Image grayscale(Allocator allocator, Image image)
 	return { .width = image.width, .height = image.height, .rgba = rgba };
 }
 
+// ------------------------------------------------------------------------------------------- the made icons
+
+<* Tints `image` bronze in place, its alpha kept: generator/bronze_scale's tint of the game's icon, pixel for pixel. *>
+fn void tint_bronze(Image image)
+{
+	for (usz at = 0; at < image.rgba.len; at += 4)
+	{
+		float brightness = (0.3f * unit_of(image.rgba[at]) + 0.59f * unit_of(image.rgba[at + 1]) + 0.11f * unit_of(image.rgba[at + 2]))
+			* BRONZE_TINT_BRIGHTNESS;
+		for (usz channel = 0; channel < 3; channel++) image.rgba[at + channel] = byte_of(BRONZE_TINT_COLOR[channel] * brightness);
+	}
+}
+
+<* A byte as 0..1, and back (rounded, clamped): generator/tunic_colors' unit_of and byte_of. *>
+fn float unit_of(char value) @local => (float)value / 255.0f;
+fn char byte_of(float unit) @local => (char)math::round(math::clamp(unit, 0.0f, 1.0f) * 255.0f);
+
+<* A box of the ladder drawing, in 0..1 of the icon's side. *>
+struct LadderBox @local
+{
+	float left;
+	float top;
+	float right;
+	float bottom;
+}
+
+fn bool LadderBox.holds(self, float x, float y, float margin) @local
+{
+	return x >= self.left - margin && x <= self.right + margin && y >= self.top - margin && y <= self.bottom + margin;
+}
+
+<* The two rails, then the rungs (behind the rails); the outline is LADDER_OUTLINE wide around each. *>
+const LadderBox[2] LADDER_RAILS @local = { { 0.22f, 0.05f, 0.34f, 0.95f }, { 0.66f, 0.05f, 0.78f, 0.95f } };
+const LadderBox[4] LADDER_RUNGS @local = {
+	{ 0.30f, 0.17f, 0.70f, 0.26f }, { 0.30f, 0.38f, 0.70f, 0.47f },
+	{ 0.30f, 0.59f, 0.70f, 0.68f }, { 0.30f, 0.80f, 0.70f, 0.89f },
+};
+const float LADDER_OUTLINE @local = 0.03f;
+<*
+ Wood and its dark outline, as RGB. The wood is shaded as if lit from the upper left, as the game's icons are: each
+ rail from light (its left edge) to dark (its right), each rung from light (its top) to dark (its bottom).
+*>
+const char[3] LADDER_WOOD @local = { 176, 114, 60 };
+const char[3] LADDER_OUTLINE_COLOR @local = { 70, 41, 20 };
+<* Samples per pixel along each side (smooth edges). *>
+const uint LADDER_SAMPLES @local = 4;
+
+<* The color of the ladder drawing at (`x`, `y`) in 0..1, or false where it is see-through. *>
+fn bool ladder_color_at(float x, float y, char[3]* color) @local
+{
+	foreach (rail : LADDER_RAILS)
+	{
+		if (!rail.holds(x, y, LADDER_OUTLINE)) continue;
+		if (!rail.holds(x, y, 0))
+		{
+			*color = LADDER_OUTLINE_COLOR;
+			return true;
+		}
+		*color = shaded_wood(1.3f - 0.6f * (x - rail.left) / (rail.right - rail.left));
+		return true;
+	}
+	foreach (rung : LADDER_RUNGS)
+	{
+		if (!rung.holds(x, y, LADDER_OUTLINE)) continue;
+		*color = rung.holds(x, y, 0) ? shaded_wood(1.15f - 0.45f * (y - rung.top) / (rung.bottom - rung.top)) : LADDER_OUTLINE_COLOR;
+		return true;
+	}
+	return false;
+}
+
+<* LADDER_WOOD times `light` (1: as it is), each channel kept in 0..255. *>
+fn char[3] shaded_wood(float light) @local
+{
+	char[3] color;
+	for (usz channel = 0; channel < 3; channel++) color[channel] = (char)math::clamp((float)LADDER_WOOD[channel] * light, 0.0f, 255.0f);
+	return color;
+}
+
+<*
+ The Ladder's icon, `side` pixels square: a short wooden ladder (two rails, four rungs) with a dark outline on a
+ see-through ground, as the game's icons are. Edges are smoothed by LADDER_SAMPLES² samples a pixel. In `allocator`.
+*>
+fn Image drawn_ladder(Allocator allocator, uint side)
+{
+	char[] rgba = alloc::new_array(allocator, char, (sz)side * side * 4);
+	uint samples = LADDER_SAMPLES * LADDER_SAMPLES;
+	for (uint y = 0; y < side; y++)
+	{
+		for (uint x = 0; x < side; x++)
+		{
+			uint[3] sums;
+			uint covered = 0;
+			for (uint sample = 0; sample < samples; sample++)
+			{
+				float sample_x = ((float)x + ((float)(sample % LADDER_SAMPLES) + 0.5f) / LADDER_SAMPLES) / side;
+				float sample_y = ((float)y + ((float)(sample / LADDER_SAMPLES) + 0.5f) / LADDER_SAMPLES) / side;
+				char[3] color;
+				if (!ladder_color_at(sample_x, sample_y, &color)) continue;
+				for (usz channel = 0; channel < 3; channel++) sums[channel] += color[channel];
+				covered++;
+			}
+			if (covered == 0) continue;
+			usz at = ((usz)y * side + x) * 4;
+			for (usz channel = 0; channel < 3; channel++) rgba[at + channel] = (char)(sums[channel] / covered);
+			rgba[at + 3] = (char)(covered * 255 / samples);
+		}
+	}
+	return { .width = side, .height = side, .rgba = rgba };
+}
+
 // ---------------------------------------------------------------------------------------------- the extraction
+
+<* How an icon is made (Zig had only TAKEN). *>
+enum IconMaking : char @local
+{
+	<* the game's texture as it is *>
+	TAKEN,
+	<* the game's texture, tinted bronze after scaling *>
+	TINTED_BRONZE,
+	<* no texture: `drawn_ladder` *>
+	DRAWN_LADDER,
+}
 
 <* One icon to make: its texture in its (unpacked) archive, and the PNG files made from it. Zig: IconJob. *>
 struct IconJob @local
@@ -212,6 +352,7 @@ struct IconJob @local
 	String name;
 	char[] archive;
 	bntx::Texture texture;
+	IconMaking making;
 	<* both PNGs are set (allocated with the queue's allocator) or neither: Zig's `?[]u8` pair *>
 	bool has_pngs;
 	char[] color_png;
@@ -255,11 +396,12 @@ fn int work_on_worker_thread(void* argument) @local
 <* Job `job`'s colour and grayscale PNG files; left unset when its texture can't be decoded (that icon is skipped). *>
 fn void make_pngs(Allocator allocator, IconJob* job, uint max_side) @local
 {
-	Image? full = decode_texture(allocator, job.archive, job.texture);
+	Image? full = job.making == DRAWN_LADDER ? drawn_ladder(allocator, max_side) : decode_texture(allocator, job.archive, job.texture);
 	if (catch full) return;
 	defer full.free(allocator);
 	Image small = scale_down(allocator, full, max_side);
 	defer small.free(allocator);
+	if (job.making == TINTED_BRONZE) tint_bronze(small);
 	Image gray = grayscale(allocator, small);
 	defer gray.free(allocator);
 	job.color_png = png::encode_rgba(allocator, small.rgba, small.width, small.height);
@@ -321,8 +463,12 @@ fn usz? extract_item_icons_on_threads(Allocator gpa, World* game_world, String f
 		if ((bntx::texture_count(data) ?? 0) == 0) continue;
 		bntx::Texture? texture = bntx::texture_at(data, 0);
 		if (catch texture) continue;
-		jobs.push({ .name = name[:name.len - ICON_FILE_SUFFIX.len], .archive = data, .texture = texture });
+		String icon_name = name[:name.len - ICON_FILE_SUFFIX.len];
+		jobs.push({ .name = icon_name, .archive = data, .texture = texture });
+		if (icon_name == SILVER_SCALE_ICON) jobs.push({ .name = BRONZE_SCALE_ICON, .archive = data, .texture = texture, .making = TINTED_BRONZE });
 	}
+	// a game whose icons were found gets the Ladder's too (none is pushed for a game without: still INVALID_DATA)
+	if (jobs.len() > 0) jobs.push({ .name = LADDER_ICON, .making = DRAWN_LADDER });
 
 	// the songs, stones and medallions from the Common layout archive (244 MB unpacked, kept until the end)
 	String[] layout_names = game_world.files.list_dir(&arena, LAYOUT_ARCHIVE_FOLDER) ?? (String[]){};

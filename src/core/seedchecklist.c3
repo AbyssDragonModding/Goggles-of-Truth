@@ -13,6 +13,7 @@ import goggles::core::fs;
 import goggles::formats::toml;
 import goggles::generator::hints;
 import goggles::logic::logic;
+import goggles::settings::table;
 import goggles::platform::gamesave;
 import goggles::game::event_locations;
 import std::io, std::sort;
@@ -116,7 +117,62 @@ struct TrackerEntry
 	String[] icons;
 	<* The icon shown in gray while the player has none (the Bomb Bag's bomb); a null String: the first tier's icon. *>
 	String empty_icon;
+	<* NONE: every seed has this button. Else the 0.9 setting a seed needs on to have it (see `TrackerFeatures`). *>
+	TrackerFeature only_with;
 }
+
+<* A 0.9 setting that changes the tracker. *>
+enum TrackerFeature : char
+{
+	NONE,
+	<* Climbing Requires the Ladder: the Ladder gets a button *>
+	CLIMBING_REQUIRES_LADDER,
+}
+
+<*
+ The settings of a seed that change its tracker (read from spoiler.json's "settings"; all off for an older seed):
+ - Swimming Requires Bronze Scale: the scale button goes Bronze Scale, Silver Scale, Golden Scale (the scale line's
+   first copy is the Bronze Scale: logic/progressive's scale_tiers_with_bronze), as `SCALE_ENTRY_WITH_BRONZE_SCALE`;
+ - Climbing Requires the Ladder: the Ladder's button (`only_with` CLIMBING_REQUIRES_LADDER) is shown.
+ With both off the tracker is the one of 0.8.9 (the Zig reference), checklist.toml included.
+*>
+struct TrackerFeatures
+{
+	bool swimming_requires_bronze_scale;
+	bool climbing_requires_ladder;
+}
+
+<* Does a seed with these settings have tracker entry `entry_index`'s button? *>
+fn bool TrackerFeatures.shows(self, usz entry_index)
+{
+	switch (TRACKER_ENTRIES[entry_index].only_with)
+	{
+		case NONE: return true;
+		case CLIMBING_REQUIRES_LADDER: return self.climbing_requires_ladder;
+	}
+}
+
+<* Tracker entry `entry_index` as a seed with these settings has it (the scale's three tiers with the Bronze Scale). *>
+fn TrackerEntry TrackerFeatures.entry(self, usz entry_index)
+{
+	if (self.swimming_requires_bronze_scale && entry_index == tracker_entry_index(SCALE_ENTRY_ID)!!) return SCALE_ENTRY_WITH_BRONZE_SCALE;
+	return TRACKER_ENTRIES[entry_index];
+}
+
+const String SCALE_ENTRY_ID @local = "scale";
+
+<*
+ The scale button with Swimming Requires Bronze Scale: the Bronze Scale first. Its flag is the one the generator adds
+ to the save (generator/bronze_scale BRONZE_SCALE_FLAG), and its icon (Item_Scale_Bronze, from that flag) the one
+ game/itemicons tints from the Silver Scale's, as the generator tints the game's. Gray while none: the Silver Scale's,
+ as without the setting.
+*>
+const TrackerEntry SCALE_ENTRY_WITH_BRONZE_SCALE = {
+	.id = SCALE_ENTRY_ID, .label = "Scale", .group = EQUIPMENT, .kind = TIERS,
+	.tiers = { "Bronze Scale", "Silver Scale", "Golden Scale" },
+	.save_tier_flags = { "IsGet.Item_Scale_Bronze", "IsGet.Item_Scale_Silver", "IsGet.Item_Scale_Gold" },
+	.empty_icon = "Item_Scale_Silver",
+};
 
 <*
  Every button of the item tracker, in the order checklist.toml lists them: equipment, trade items, songs, stones and
@@ -263,8 +319,14 @@ const TrackerEntry[*] TRACKER_ENTRIES = {
 	{ .id = "compass_BottomOfTheWell", .label = "Compass", .group = DUNGEON_ITEMS, .kind = TIERS, .tiers = { "Compass" }, .save_tier_flags = { "DungeonInfo.BottomOfTheWell.IsGetCompass" }, .icons = { "Item_Dungeon_Compass" } },
 	{ .id = "map_IceCavern", .label = "Map", .group = DUNGEON_ITEMS, .kind = TIERS, .tiers = { "Map" }, .save_tier_flags = { "DungeonInfo.IceCavern.IsGetMap" }, .icons = { "Item_Dungeon_Map" } },
 	{ .id = "compass_IceCavern", .label = "Compass", .group = DUNGEON_ITEMS, .kind = TIERS, .tiers = { "Compass" }, .save_tier_flags = { "DungeonInfo.IceCavern.IsGetCompass" }, .icons = { "Item_Dungeon_Compass" } },
+	// 0.9 settings' buttons (from FIRST_FEATURE_TRACKER_ENTRY on), last so every 0.8.9 button keeps its index. The
+	// Ladder's flag is the one the generator adds (generator/ladder LADDER_FLAG); its icon (Item_Ladder, from that
+	// flag) is drawn by game/itemicons, the game having no picture of it.
+	{ .id = "ladder", .label = "Ladder", .group = EQUIPMENT, .kind = TIERS, .tiers = { "Ladder" }, .save_tier_flags = { "IsGet.Item_Ladder" }, .only_with = CLIMBING_REQUIRES_LADDER },
 };
 const usz TRACKER_ENTRY_COUNT = TRACKER_ENTRIES.len;
+<* The first entry only some seeds have (`TrackerEntry.only_with`); the ones before are 0.8.9's, in its order. *>
+const usz FIRST_FEATURE_TRACKER_ENTRY = TRACKER_ENTRY_COUNT - 1;
 
 <* The tracker entry with `id`, or NO_TRACKER_ENTRY. Zig: trackerEntryIndex. *>
 fn usz? tracker_entry_index(String id)
@@ -361,6 +423,8 @@ const ItemTrackerName[*] ITEM_TRACKER_NAMES = {
 	{ "Progressive Scale", "scale" },
 	{ "Silver Scale", "scale" },
 	{ "Golden Scale", "scale" },
+	{ "Bronze Scale", "scale" },
+	{ "Ladder", "ladder" },
 	{ "Progressive Magic", "magic" },
 	{ "Magic Meter", "magic" },
 	{ "Gift of Improved Spin", "magic" },
@@ -487,6 +551,8 @@ struct SeedChecklist
 	char[TRACKER_ENTRY_COUNT] tracker_max;
 	<* per tracker entry: small keys that this seed gives as one key ring (a toggle) *>
 	bool[TRACKER_ENTRY_COUNT] tracker_is_key_ring;
+	<* the seed's settings that change the tracker (the Bronze Scale's tier, the Ladder's button) *>
+	TrackerFeatures features;
 	<* the player's notes (hints, barren areas, what the Rainbow Bridge needs...), in `allocator` *>
 	DString notes;
 	<* Track save: the tab follows the game's save (kept in checklist.toml). On for a new seed: the player turns it
@@ -570,6 +636,7 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	Allocator arena = checklist.arena;
 	checklist.seed_folder = seed_folder.copy(arena);
 	checklist.seed_number = spoiler.seed_number.copy(arena);
+	checklist.features = spoiler.features;
 
 	// each check with the area it goes under
 	List{SortableCheck} sortable;
@@ -619,8 +686,9 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 *>
 fn void SeedChecklist.count_tracker_maximums(&self)
 {
-	foreach (usz entry_index, entry : TRACKER_ENTRIES)
+	for (usz entry_index = 0; entry_index < TRACKER_ENTRY_COUNT; entry_index++)
 	{
+		TrackerEntry entry = self.features.entry(entry_index);
 		self.tracker_max[entry_index] = 1;
 		self.tracker_is_key_ring[entry_index] = false;
 		switch (entry.kind)
@@ -742,8 +810,10 @@ fn usz SeedChecklist.apply_game_save(&self, GameSave* save, CheckObjectKeys* che
 		newly_done++;
 		self.step_tracker_for_check_marked_by_save(check.item_name);
 	}
-	foreach (usz entry_index, entry : TRACKER_ENTRIES)
+	for (usz entry_index = 0; entry_index < TRACKER_ENTRY_COUNT; entry_index++)
 	{
+		if (!self.features.shows(entry_index)) continue;
+		TrackerEntry entry = self.features.entry(entry_index);
 		char save_level = save_level_of(entry, save, self.tracker_is_key_ring[entry_index]);
 		self.tracker_levels[entry_index] = max(self.tracker_levels[entry_index], min(save_level, self.tracker_max[entry_index]));
 	}
@@ -762,7 +832,7 @@ fn bool SeedChecklist.save_owns_pot_item_there_is_one_of(&self, GameSave* save, 
 	if (!is_pot_location_name(check.location_name)) return false;
 	usz? entry_index = tracker_entry_for_item(check.item_name);
 	if (catch entry_index) return false;
-	TrackerEntry entry = TRACKER_ENTRIES[entry_index];
+	TrackerEntry entry = self.features.entry(entry_index);
 	bool is_single_tier = entry.kind == TIERS && entry.tiers.len == 1;
 	if (!is_single_tier || entry.save_count_flag.ptr != null) return false;
 	usz copies_in_seed = 0;
@@ -784,7 +854,7 @@ fn void SeedChecklist.step_tracker_for_check_marked_by_save(&self, String item_n
 {
 	usz? entry_index = tracker_entry_for_item(item_name);
 	if (catch entry_index) return;
-	TrackerEntry entry = TRACKER_ENTRIES[entry_index];
+	TrackerEntry entry = self.features.entry(entry_index);
 	bool counted_by_checks;
 	switch (entry.kind)
 	{
@@ -819,7 +889,7 @@ fn usz SeedChecklist.done_count(&self)
 fn String SeedChecklist.tracker_text(&self, Allocator allocator, usz entry_index)
 {
 	return tracker_text_for(allocator, entry_index, self.tracker_levels[entry_index], self.tracker_max[entry_index],
-		self.tracker_is_key_ring[entry_index]);
+		self.tracker_is_key_ring[entry_index], self.features);
 }
 
 // ------------------------------------------------------------------------------------------------ checklist.toml
@@ -874,6 +944,8 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 	text.append("]\n\n[tracker]\n# how far each tracker button is clicked up (0 = not found yet)\n");
 	foreach (usz entry_index, entry : TRACKER_ENTRIES)
 	{
+		// a button the seed doesn't have isn't written: without the 0.9 settings the file is 0.8.9's
+		if (!self.features.shows(entry_index)) continue;
 		text.appendf("%s = %d\n", entry.id, (int)self.tracker_levels[entry_index]);
 	}
 	return text;
@@ -960,6 +1032,7 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 		{
 			usz? entry_index = tracker_entry_index(entry.key);
 			if (catch entry_index) continue;
+			if (!self.features.shows(entry_index)) continue;
 			if (entry.value.kind != INT) continue;
 			long level = entry.value.integer;
 			long highest = (long)self.tracker_max[entry_index];
@@ -1116,13 +1189,13 @@ struct TrackerIcon
 }
 
 <*
- The icon tracker entry `entry_index` shows at `level`: none yet is its empty icon (or its first tier's) in gray, a
- tier is that tier's icon, a count its one icon. NO_TRACKER_ICON when the entry has no icon of the game.
- Zig: trackerIconFor.
+ The icon tracker entry `entry_index` shows at `level` in a seed with `features`: none yet is its empty icon (or its
+ first tier's) in gray, a tier is that tier's icon, a count its one icon. NO_TRACKER_ICON when the entry has no icon
+ of the game. Zig: trackerIconFor (no `features`).
 *>
-fn TrackerIcon? tracker_icon_for(usz entry_index, char level)
+fn TrackerIcon? tracker_icon_for(usz entry_index, char level, TrackerFeatures features = {})
 {
-	TrackerEntry entry = TRACKER_ENTRIES[entry_index];
+	TrackerEntry entry = features.entry(entry_index);
 	if (level == 0)
 	{
 		if (entry.empty_icon.ptr != null) return { .name = entry.empty_icon, .gray = true };
@@ -1179,10 +1252,10 @@ fn char? tracker_corner_count(usz entry_index, char level, bool is_key_ring)
 	return level;
 }
 
-<* What a tracker button says at `level` of `max`, in `allocator`. Zig: trackerTextFor. *>
-fn String tracker_text_for(Allocator allocator, usz entry_index, char level, char max, bool is_key_ring)
+<* What a tracker button says at `level` of `max` in a seed with `features`, in `allocator`. Zig: trackerTextFor. *>
+fn String tracker_text_for(Allocator allocator, usz entry_index, char level, char max, bool is_key_ring, TrackerFeatures features = {})
 {
-	TrackerEntry entry = TRACKER_ENTRIES[entry_index];
+	TrackerEntry entry = features.entry(entry_index);
 	switch (entry.kind)
 	{
 		case TIERS:
@@ -1281,6 +1354,8 @@ struct SpoilerLocations @local
 	String seed_number;
 	<* the "locations" object's fields whose value is a string, in the file's order *>
 	List{SpoilerPair} pairs;
+	<* the "settings" object's settings that change the tracker (true there; anything else or missing is off) *>
+	TrackerFeatures features;
 }
 
 enum JsonValueKind : char @local
@@ -1298,6 +1373,8 @@ struct OpenJsonContainer @local
 	bool is_root_object;
 	<* the root object's "locations" object (its string fields are the checks) *>
 	bool is_locations_object;
+	<* the root object's "settings" object (the seed's settings by key name: see TrackerFeatures) *>
+	bool is_settings_object;
 	<* objects: the keys seen so far (a repeat is an error), and the key whose value is being read *>
 	HashSet{String} keys;
 	String current_key;
@@ -1328,6 +1405,7 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 		// one value starts here; a container is opened, anything else is read whole
 		JsonValueKind completed_kind;
 		String completed_string;
+		bool completed_true = false;
 		char first_char = reader.peek_after_white_space()!;
 		switch (first_char)
 		{
@@ -1345,6 +1423,7 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 					OpenJsonContainer* parent = open_containers.get_ref(open_containers.len() - 1);
 					if (parent.is_object) container.key_in_parent = parent.current_key;
 					container.is_locations_object = is_object && parent.is_root_object && parent.current_key == "locations";
+					container.is_settings_object = is_object && parent.is_root_object && parent.current_key == "settings";
 				}
 				char close_char = is_object ? '}' : ']';
 				if (reader.peek_after_white_space()! == close_char)
@@ -1366,6 +1445,7 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 			case 't':
 				reader.expect_word("true")!;
 				completed_kind = OTHER;
+				completed_true = true;
 			case 'f':
 				reader.expect_word("false")!;
 				completed_kind = OTHER;
@@ -1398,6 +1478,11 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 				if (innermost.current_key == "seed") found.seed_number = completed_kind == STRING ? completed_string : "";
 				if (innermost.current_key == "locations") has_locations_object = completed_kind == OBJECT;
 			}
+			if (innermost.is_settings_object && completed_true)
+			{
+				if (innermost.current_key == SettingKey.HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE.name()) found.features.swimming_requires_bronze_scale = true;
+				if (innermost.current_key == SettingKey.HARDCORE_CLIMBING_REQUIRES_LADDER.name()) found.features.climbing_requires_ladder = true;
+			}
 			if (innermost.is_locations_object && completed_kind == STRING)
 			{
 				found.pairs.push({ .location_name = innermost.current_key, .item_name = completed_string });
@@ -1411,6 +1496,7 @@ fn SpoilerLocations? read_spoiler_locations(String text) @local
 			if ((innermost.is_object && next_char == '}') || (!innermost.is_object && next_char == ']'))
 			{
 				completed_kind = innermost.is_object ? OBJECT : ARRAY;
+				completed_true = false;
 				(void)open_containers.pop();
 				continue;
 			}

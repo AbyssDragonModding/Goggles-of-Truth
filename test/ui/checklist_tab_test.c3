@@ -161,7 +161,8 @@ fn void dump_checklist(DString* out, String label, SeedChecklist* checklist, boo
 	checklist_tab::list_rows(checklist, "", &rows);
 	out.append("all collapsed\n");
 	dump_rows(out, checklist, rows.array_view());
-	for (usz entry_index = 0; entry_index < seedchecklist::TRACKER_ENTRY_COUNT; entry_index++)
+	// Zig's buttons (the 0.9 settings' come after them)
+	for (usz entry_index = 0; entry_index < seedchecklist::FIRST_FEATURE_TRACKER_ENTRY; entry_index++)
 	{
 		for (usz step = 0; step <= (usz)checklist.tracker_max[entry_index] + 1; step++)
 		{
@@ -204,7 +205,7 @@ fn void dump_spoiler(DString* out, String text, String folder)
 
 fn void dump_static(DString* out)
 {
-	foreach (usz entry_index, entry : seedchecklist::TRACKER_ENTRIES)
+	foreach (usz entry_index, entry : seedchecklist::TRACKER_ENTRIES[:seedchecklist::FIRST_FEATURE_TRACKER_ENTRY])
 	{
 		out.appendf("init %d %s: %s\n", entry_index, entry.label, checklist_tab::initials_of(tmem, entry.label));
 	}
