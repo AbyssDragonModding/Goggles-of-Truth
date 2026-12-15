@@ -2,11 +2,12 @@
 // C function by @cname. Strings in are ZStrings (NUL-terminated UTF-8); strings out are copied into a buffer the
 // caller owns. The randomizer's own code uses it through goggles::platform::archipelago, never directly.
 //
-// Windows x64 only for now (linked-libs/windows-x64): on other platforms nothing links these, so nothing may call them.
+// Windows x64 and Linux x64 for now (linked-libs/<platform>): on other platforms nothing links these, so nothing may
+// call them.
 module archipelago::c;
 
-<* True where linked-libs has the libraries (the manifest links them): Windows x64 for now. *>
-const bool LIBRARY_LINKED = env::WIN32 && env::ARCH_TYPE == ArchType.X86_64;
+<* True where linked-libs has the libraries (the manifest links them): Windows x64 and Linux x64 for now. *>
+const bool LIBRARY_LINKED = (env::WIN32 || env::LINUX) && env::ARCH_TYPE == ArchType.X86_64;
 
 <* The wrapper's API version this binding matches (goggles_ap_api_version). *>
 const CInt API_VERSION = 3;

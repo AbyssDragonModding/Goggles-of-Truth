@@ -69,11 +69,12 @@ https://github.com/a55uka/nup — MIT License, Copyright (c) 2026 a55uka.
   vulkan-sdk-1.4.357.0 (`vulkan/*.h`, `vk_video/*.h`), for the in-game overlay's Vulkan layer, Apache License 2.0
   or MIT (`vendor/Vulkan-Headers/LICENSE.md`).
 - `vendor/apcpp`: [APCpp](https://github.com/N00byKing/APCpp) (commit 3f2eb81, 2026-12-11), the Archipelago
-  multiworld client library, GNU LGPL 2.1 (`vendor/apcpp/LICENSE`). Debug builds of the window only, for now. It is
-  used unmodified and as its own `APCpp.dll` (`vendor/archipelago.c3l/linked-libs/windows-x64`, built by
-  `scripts/build_archipelago.c3`), so it can be replaced with another build of APCpp; the randomizer's own code calls
-  it only through the small C wrapper `src/platform/archipelago/goggles_archipelago.cpp`. APCpp.dll carries, as
-  APCpp's own build bundles them:
+  multiworld client library, GNU LGPL 2.1 (`vendor/apcpp/LICENSE`). The window's Archipelago tab (experimental). It
+  is used unmodified and as its own `APCpp.dll` / `libAPCpp.so` (`vendor/archipelago.c3l/linked-libs/windows-x64` and
+  `linux-x64`, built by `scripts/build_archipelago.c3`), so it can be replaced with another build of APCpp; the
+  randomizer's own code calls it only through the small C wrapper `src/platform/archipelago/goggles_archipelago.cpp`.
+  The library carries, as APCpp's own build bundles them (and on Linux also GCC's libstdc++ and libgcc, under the GCC
+  Runtime Library Exception):
   - [IXWebSocket](https://github.com/machinezone/IXWebSocket) (commit 150e3d8), BSD 3-Clause License
     (`vendor/apcpp/IXWebSocket/LICENSE.txt`);
   - [JsonCpp](https://github.com/open-source-parsers/jsoncpp) 1.9.6 (commit 89e2973), MIT License or public domain

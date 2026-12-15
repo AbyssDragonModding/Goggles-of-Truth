@@ -17,7 +17,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **Archipelago multiworld (experimental).** A new Archipelago tab lets you play your seed in an Archipelago
   multiworld room with other games: make your player file, join the room, then play. Keep the window open while you
   play: it sends the room the checks you find and hands you the items other players find for you. Windows only for
-  now. Still being tested, so expect rough edges.
+  now (Linux can join a room too, see below). Still being tested, so expect rough edges.
+- **Archipelago: the Linux download can join a room.** Its Archipelago tab now connects to the room as the Windows one
+  does, with nothing extra to install. Handing items to the running game still needs Windows for now. Not tested
+  with the game yet.
 - **Archipelago: the Checklist and the in-game tracker follow your multiworld seed.** Items other
   players send you light up on the item tracker, checks the room has for you are marked done, and a check holding
   another player's item shows whose it is ("Master Sword (for Malon)") instead of the Archipelago item. Make a new

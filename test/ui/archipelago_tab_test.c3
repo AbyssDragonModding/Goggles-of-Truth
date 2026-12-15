@@ -18,10 +18,10 @@ fn void the_tab_is_a_tab_of_its_own() @test
 	assert(window_xml.contains("Name=\"ap_server\""), "no Archipelago page in the window");
 }
 
-fn void the_library_is_linked_on_windows_x64() @test
+fn void the_library_is_linked_on_windows_and_linux_x64() @test
 {
-	$if env::WIN32 && env::ARCH_TYPE == ArchType.X86_64:
-		assert(archipelago::is_available(), "goggles_archipelago.dll is missing or older than archipelago.c3l");
+	$if (env::WIN32 || env::LINUX) && env::ARCH_TYPE == ArchType.X86_64:
+		assert(archipelago::is_available(), "the Archipelago client library is missing or older than archipelago.c3l");
 		assert(archipelago::status() == IDLE);
 		// nothing connected: every queue is empty, and sending is a no-op
 		assert(@catch(archipelago::next_received_item()));

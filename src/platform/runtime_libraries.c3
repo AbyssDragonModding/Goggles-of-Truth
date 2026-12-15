@@ -14,7 +14,8 @@
 // there is used.
 //
 // Not in the programs that load neither library: the CLI, the console launcher, the in-game overlay and winmm.dll
-// (which runs inside the game). Linux and macOS find Raven through the rpath of vendor/raven.c3l's manifest.
+// (which runs inside the game). Linux and macOS find Raven (and Linux the Archipelago client) through the rpath of
+// vendor/raven.c3l's and vendor/archipelago.c3l's manifests.
 module goggles::platform::runtime_libraries;
 import goggles::core::fs, goggles::platform::executable;
 import std::io, std::io::file, std::io::path;

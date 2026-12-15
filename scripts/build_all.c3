@@ -43,9 +43,9 @@ import std::io, std::io::file, std::io::path, std::os::process, std::collections
 
 const String RAVEN_LINKED_LIBS_FOLDER = "vendor/raven.c3l/linked-libs";
 <*
- The Archipelago client's libraries (goggles_archipelago.dll, APCpp.dll): the window (project.json's `debug` and
- `release` targets) and the test runner load them when they start, so debug and release folders get them. Only
- windows-x64 has them.
+ The Archipelago client's libraries (goggles_archipelago.dll and APCpp.dll, libgoggles_archipelago.so and libAPCpp.so):
+ the window (project.json's `debug` and `release` targets) and the test runner load them when they start, so debug
+ and release folders get them. windows-x64 and linux-x64 have them.
 *>
 const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 const String[] ALL_PLATFORMS = { "windows-x64", "linux-x64", "macos-x64" };
@@ -198,7 +198,8 @@ fn usz? copy_raven_shared_library(String platform, String destination_folder) =>
 }
 
 <*
- Copies the Archipelago client's libraries for `platform` into `destination_folder`, when it has them (Windows x64);
+ Copies the Archipelago client's libraries for `platform` into `destination_folder`, when it has them (Windows x64,
+ Linux x64);
  says how many files it copied.
 *>
 fn usz? copy_archipelago_shared_libraries(String platform, String destination_folder) => @pool()

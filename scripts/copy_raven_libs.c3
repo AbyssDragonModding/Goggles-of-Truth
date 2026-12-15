@@ -12,7 +12,8 @@
      c3c compile-run --output-dir build scripts/copy_raven_libs.c3 -- some/other/folder
 
  Every folder also gets the Archipelago client's libraries where the platform has them
- (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll, Windows x64 only), which the
+ (vendor/archipelago.c3l/linked-libs/<platform>/: goggles_archipelago.dll and APCpp.dll on Windows x64,
+ libgoggles_archipelago.so and libAPCpp.so on Linux x64), which the
  window (Debug and Release: project.json's `debug` and `release` targets depend on them) and the test runner load
  when they start. The launchers and the command line don't load them; they only sit beside them.
 
@@ -26,7 +27,7 @@ import std::io, std::io::file, std::io::path;
 
 const String RAVEN_LINKED_LIBS_FOLDER = "vendor/raven.c3l/linked-libs";
 const String[] DEFAULT_DESTINATION_FOLDERS = { "build/debug", "build/release" };
-<* The Archipelago client's libraries, for Debug folders only (Windows x64 has them). *>
+<* The Archipelago client's libraries (Windows x64 and Linux x64 have them). *>
 const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-libs";
 
 excuse UNSUPPORTED_PLATFORM;
@@ -106,7 +107,7 @@ fn int main(String[] args)
 			return 1;
 		}
 		String archipelago_source_folder = string::tformat("%s/%s", ARCHIPELAGO_LINKED_LIBS_FOLDER, platform_folder_name);
-		// only Windows x64 has the Archipelago libraries for now: elsewhere the folder is missing and there's nothing to copy
+		// only Windows x64 and Linux x64 have the Archipelago libraries for now: elsewhere the folder is missing
 		if (!path::is_dir(path::tnew(archipelago_source_folder)!!)) continue;
 		if (catch copy_fault = copy_shared_library_files(archipelago_source_folder, destination_folder))
 		{

@@ -10,9 +10,9 @@ passed). The launchers and `goggles_cli` contain none of it.
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| APCpp | `vendor/apcpp` (LGPL-2.1, unmodified) | The AP network client in C++: WebSocket (ws/wss), the protocol, the data package. Built into its own `APCpp.dll`. |
-| C wrapper | `src/platform/archipelago/goggles_archipelago.{h,cpp}` | Turns APCpp's C++ API (std::string, std::function) into a small C API with queues; built into `goggles_archipelago.dll`. |
-| C3 binding | `vendor/archipelago.c3l` | `extern fn` for the C API (module `archipelago::c`) and the prebuilt DLLs (`linked-libs/windows-x64`). |
+| APCpp | `vendor/apcpp` (LGPL-2.1, unmodified) | The AP network client in C++: WebSocket (ws/wss), the protocol, the data package. Built into its own `APCpp.dll` / `libAPCpp.so`. |
+| C wrapper | `src/platform/archipelago/goggles_archipelago.{h,cpp}` | Turns APCpp's C++ API (std::string, std::function) into a small C API with queues; built into `goggles_archipelago.dll` / `libgoggles_archipelago.so`. |
+| C3 binding | `vendor/archipelago.c3l` | `extern fn` for the C API (module `archipelago::c`) and the prebuilt libraries (`linked-libs/windows-x64`, `linked-libs/linux-x64`). |
 | Platform module | `src/platform/archipelago.c3` | The only C3 code that calls the binding: connect, status, queues, checks, goal, chat. |
 | Archipelago tab | `src/ui/archipelago_tab.c3`, `src/ui/pages/archipelago.xml` | ELM model, update and view, as three steps (see "Playing" below): Make Player File and Install Into Archipelago; Join Room, which gets the slot's seed ready by itself; and the Server, Seed and Game lights. Also the counts, the log and chat, and Export World Data for developers. |
 | apworld package | `src/archipelago/apworld_package.c3` | Packs the apworld's Python files (built into the program) and a world data file into `goggles_of_truth.apworld`, a stored zip. |
@@ -28,13 +28,16 @@ passed). The launchers and `goggles_cli` contain none of it.
 | Archipelago item | `src/archipelago/archipelago_item.c3`, `item_model.c3`, `src/formats/{fbx,bfres_mesh,bc4}.c3` | The item lying where another player's item is: the artist's model (`models/`), made once into `assets/archipelago_item.bin` by `scripts/import_archipelago_model.c3`, put into a copy of the Ocarina of Time's model by each slot seed. |
 | apworld | `apworld/goggles_of_truth` | The thin Python world: reads the world data and the slot plan, evaluates the rule trees. No rules or settings of its own. |
 | apworld packer | `scripts/build_apworld.c3` | For developers: packs the apworld files on disk and a world data file into `build/archipelago/goggles_of_truth.apworld` (with `apworld_package.c3`). |
-| Build script | `scripts/build_archipelago.c3` | Rebuilds both DLLs from source (CMake + Ninja + clang-cl for APCpp, clang++ for the wrapper). |
+| Build script | `scripts/build_archipelago.c3` | Rebuilds both libraries from source for the platform it runs on. Windows: CMake + Ninja + clang-cl for APCpp, clang++ for the wrapper. Linux: gcc and g++ only (APCpp's sources and its bundled zlib, jsoncpp, IXWebSocket and mbedTLS compiled directly, libstdc++ linked in), so the libraries need nothing but glibc 2.38 or newer. |
 
-The DLLs are kept prebuilt in git (as Raven's are), so `c3c build` needs no CMake. They must sit next to the window
-and the test runner, which copy them there from the project when they start (`src/platform/runtime_libraries.c3`);
-`scripts/build_all.c3` and `scripts/copy_raven_libs.c3` put them in the debug and release folders, so a release
-download has them next to the program.
-Windows x64 only for now; on other platforms the tab says Archipelago isn't available.
+The libraries are kept prebuilt in git (as Raven's are), so `c3c build` needs no CMake or C++ compiler. They must sit
+next to the window and the test runner. On Windows those copy them there from the project when they start
+(`src/platform/runtime_libraries.c3`); on Linux the programs find them next to themselves or, run from the project, in
+`vendor/archipelago.c3l/linked-libs/linux-x64` (rpath, as Raven's). `scripts/build_all.c3`,
+`scripts/copy_raven_libs.c3` and `scripts/build_release.sh` / `.ps1` put them in the debug and release folders, so a
+release download has them next to the program.
+Windows x64 and Linux x64 for now; on other platforms the tab says Archipelago isn't available. On Linux the tab joins
+the room, but handing items to the running game is Windows only (it reads the emulator's memory).
 
 The game's name on the AP server is `OoT Remake Goggles of Truth` (`archipelago::GAME_NAME`), not OotrR's
 `OoT Remake`, so both worlds can be installed in one Archipelago.

@@ -7,8 +7,8 @@
 //
 // The window's Debug and Release builds (experimental): the module exists only with the GOGGLES_ARCHIPELAGO feature,
 // which project.json's `debug` and `release` targets turn on (with the archipelago library), so the launchers and the
-// command line have none of it. Windows x64 only for now (archipelago::c::LIBRARY_LINKED): elsewhere `is_available`
-// is false and nothing reaches the library.
+// command line have none of it. Windows x64 and Linux x64 for now (archipelago::c::LIBRARY_LINKED): elsewhere
+// `is_available` is false and nothing reaches the library.
 //
 // The window calls everything here from its UI thread (the wrapper's queues are filled by APCpp's own thread).
 module goggles::platform::archipelago @feat(GOGGLES_ARCHIPELAGO);
