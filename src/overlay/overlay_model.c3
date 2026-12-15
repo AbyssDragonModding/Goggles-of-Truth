@@ -369,6 +369,7 @@ fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 {
 	return a.show_checks_window == b.show_checks_window && a.show_items_window == b.show_items_window
+		&& a.show_notes_window == b.show_notes_window
 		&& a.hotkey_index == b.hotkey_index && a.menu_hotkey_index == b.menu_hotkey_index && a.icon_size == b.icon_size
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
 		&& a.windows_leave_game == b.windows_leave_game;

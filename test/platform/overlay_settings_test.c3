@@ -14,6 +14,8 @@ fn OverlaySettings settings_of(ZigSettings zig) @local
 	return {
 		.show_checks_window = zig.show_checks_window,
 		.show_items_window = zig.show_items_window,
+		// not in the Zig reference (0.9.0): shown, as Zig's Items window showed the notes
+		.show_notes_window = true,
 		.hotkey_index = zig.hotkey_index,
 		.menu_hotkey_index = zig.menu_hotkey_index,
 		.icon_size = bitcast(zig.icon_size_bits, float),
@@ -27,6 +29,7 @@ fn bool same_settings(OverlaySettings settings, ZigSettings zig) @local
 {
 	return settings.show_checks_window == zig.show_checks_window
 		&& settings.show_items_window == zig.show_items_window
+		&& settings.show_notes_window
 		&& settings.hotkey_index == zig.hotkey_index
 		&& settings.menu_hotkey_index == zig.menu_hotkey_index
 		&& bitcast(settings.icon_size, uint) == zig.icon_size_bits
@@ -272,4 +275,19 @@ fn void all_kinds_of_f32_print_as_zig_prints_them() @test
 	{
 		assert(float_text_digest(0, 0xFFFF_FFFF, 65537, true) == overlay_settings_zig_values::ALL_F32_STEP_65537_DIGEST);
 	};
+}
+
+<* Not in the Zig reference (0.9.0): the Notes window's switch. Shown by default and written only when hidden, so a file
+   with it shown is the Zig reference's byte for byte. *>
+fn void the_notes_window_switch_is_read_and_written_only_when_hidden() @test => @pool()
+{
+	assert(overlay_settings::DEFAULTS.show_notes_window);
+	DString shown = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!shown.str_view().contains("show_notes_window"));
+	OverlaySettings hidden = overlay_settings::DEFAULTS;
+	hidden.show_notes_window = false;
+	DString text = hidden.to_text(tmem);
+	assert(text.str_view().contains("show_notes_window = false\n"));
+	assert(!overlay_settings::from_text(tmem, text.str_view()).show_notes_window);
+	assert(overlay_settings::from_text(tmem, shown.str_view()).show_notes_window);
 }

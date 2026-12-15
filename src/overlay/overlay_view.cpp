@@ -6,7 +6,9 @@
 //   "Checks"            the seed's name and how many of its checks are done, then its checks by area: hidden until
 //                       double-clicked, then green with their item; double-click an area's heading to collapse it
 //   "Items"             the item tracker by section (left-click one up, right-click one back), the maps, compasses
-//                       and keys by dungeon, and the Notes box
+//                       and keys by dungeon
+//   "Notes"             the seed's notes (hints, barren areas...), a window of its own since 0.9.0 (it was the Items
+//                       window's last section): moved, docked, shown and hidden like the others
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
 //   "Archipelago"       an Archipelago seed's server log (the randomizer window writes it while joined to the room):
@@ -15,7 +17,7 @@
 //
 // The look (applyZeldaStyle): dark green-black backgrounds, Hyrule green for buttons, headers and title bars, gold
 // (the Triforce's) for what is active or ticked, rounded corners and roomy padding; text stays light on dark.
-// Two keys: one (Home unless changed) shows and hides Checks and Items, the other (F9 unless changed; never Insert or Esc, which open Longshot's menu) the bar and
+// Two keys: one (Home unless changed) shows and hides Checks, Items and Notes, the other (F9 unless changed; never Insert or Esc, which open Longshot's menu) the bar and
 // Settings, so the trackers can stay on screen without the bar.
 //
 // The windows can be docked into each other and to the game's edges (ImGui's docking: drag a window's title onto
@@ -40,7 +42,8 @@
 
 // the same layout as the Zig side (overlay_library.zig checks it too)
 static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySettings, menu_hotkey_index) == 16 &&
-                  offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3,
+                  offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3 &&
+                  offsetof(GogglesOverlaySettings, show_notes_window) == 4,
               "GogglesOverlaySettings must match overlay_library.zig's Settings");
 static_assert(sizeof(GogglesOverlayTrackerEntry) == 88 && offsetof(GogglesOverlayTrackerEntry, group) == 52 &&
                   offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 80,
@@ -52,7 +55,7 @@ namespace {
 
 bool context_made = false;
 bool model_ready = false;
-// the Checks and Items windows (the trackers' key)
+// the Checks, Items and Notes windows (the trackers' key)
 bool trackers_visible = false;
 // the Goggles of Truth bar and the Settings window (the menu's key)
 bool menu_visible = false;
@@ -342,13 +345,15 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::SameLine();
     settings_changed |= ImGui::Checkbox("Items", &settings.show_items_window);
     ImGui::SameLine();
+    settings_changed |= ImGui::Checkbox("Notes", &settings.show_notes_window);
+    ImGui::SameLine();
     if (ImGui::Button("Settings")) settings_window_open = !settings_window_open;
     ImGui::SameLine();
     if (ImGui::Button("Reload")) goggles_overlay_send(GOGGLES_MESSAGE_RELOAD, 0, false);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Read the seed's spoiler log and checklist.toml again.");
     std::string trackers_key = hotkeyName(settings.hotkey_index);
     std::string menu_key = hotkeyName(settings.menu_hotkey_index);
-    ImGui::TextColored(muted_color, "%s shows and hides Checks and Items.   %s shows and hides this bar and Settings.", trackers_key.c_str(), menu_key.c_str());
+    ImGui::TextColored(muted_color, "%s shows and hides Checks, Items and Notes.   %s shows and hides this bar and Settings.", trackers_key.c_str(), menu_key.c_str());
     ImGui::End();
 }
 
@@ -596,18 +601,41 @@ void drawItemsWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     }
     ImGui::EndDisabled();
 
-    if (goggles_overlay_has_checklist() && ImGui::CollapsingHeader("Notes", ImGuiTreeNodeFlags_DefaultOpen)) {
-        // the model's notes, unless they are being typed in now (then the box keeps what is typed)
-        if (!notes_box_active) notes_being_typed = stringOf(goggles_overlay_notes());
-        std::vector<char> buffer(notes_being_typed.begin(), notes_being_typed.end());
-        buffer.resize(notes_being_typed.size() + 4096, '\0');
-        if (ImGui::InputTextMultiline("##notes", buffer.data(), buffer.size(), ImVec2(-1.0f, ImGui::GetTextLineHeight() * 8))) {
-            notes_being_typed = buffer.data();
-            goggles_overlay_set_notes(notes_being_typed.data(), notes_being_typed.size());
-        }
-        notes_box_active = ImGui::IsItemActive();
-        if (notes_being_typed.empty() && !notes_box_active) ImGui::TextColored(muted_color, "Hints, barren areas, Rainbow Bridge requirements...");
+    ImGui::End();
+}
+
+// The Notes window: the seed's notes, typed in a box that fills the window (saved with the seed's checklist.toml).
+// Only for a seed with a checklist, as the other trackers.
+void drawNotesWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
+    if (!goggles_overlay_has_checklist()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    // first time: under the Items window, on the right
+    ImGui::SetNextWindowPos(inGameWindow(ImVec2(io.DisplaySize.x - 10.0f, io.DisplaySize.y * 0.72f)), ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
+    ImGui::SetNextWindowSize(ImVec2(std::min(460.0f, io.DisplaySize.x * 0.4f), io.DisplaySize.y * 0.22f), ImGuiCond_FirstUseEver);
+    bool open = true;
+    bool shown = ImGui::Begin("Notes", &open);
+    undockWhenBarIsDragged();
+    if (!open) {
+        settings.show_notes_window = false;
+        settings_changed = true;
     }
+    if (!shown) {
+        ImGui::End();
+        return;
+    }
+    // the model's notes, unless they are being typed in now (then the box keeps what is typed)
+    if (!notes_box_active) notes_being_typed = stringOf(goggles_overlay_notes());
+    std::vector<char> buffer(notes_being_typed.begin(), notes_being_typed.end());
+    buffer.resize(notes_being_typed.size() + 4096, '\0');
+    bool shows_hint = notes_being_typed.empty() && !notes_box_active;
+    float hint_height = shows_hint ? ImGui::GetTextLineHeightWithSpacing() : 0.0f;
+    ImVec2 box_size(-1.0f, std::max(ImGui::GetTextLineHeight() * 3, ImGui::GetContentRegionAvail().y - hint_height));
+    if (ImGui::InputTextMultiline("##notes", buffer.data(), buffer.size(), box_size)) {
+        notes_being_typed = buffer.data();
+        goggles_overlay_set_notes(notes_being_typed.data(), notes_being_typed.size());
+    }
+    notes_box_active = ImGui::IsItemActive();
+    if (shows_hint) ImGui::TextColored(muted_color, "Hints, barren areas, Rainbow Bridge requirements...");
     ImGui::End();
 }
 
@@ -728,8 +756,9 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     }
     settings_changed |= ImGui::Checkbox("Show the Checks window", &settings.show_checks_window);
     settings_changed |= ImGui::Checkbox("Show the Items window", &settings.show_items_window);
-    settings_changed |= ImGui::Checkbox("Show Checks and Items when the game starts", &settings.visible_at_start);
-    settings_changed |= hotkeyCombo("Checks and Items key", settings.hotkey_index, settings.menu_hotkey_index);
+    settings_changed |= ImGui::Checkbox("Show the Notes window", &settings.show_notes_window);
+    settings_changed |= ImGui::Checkbox("Show Checks, Items and Notes when the game starts", &settings.visible_at_start);
+    settings_changed |= hotkeyCombo("Checks, Items and Notes key", settings.hotkey_index, settings.menu_hotkey_index);
     settings_changed |= hotkeyCombo("Bar and Settings key", settings.menu_hotkey_index, settings.hotkey_index);
     ImGui::SetNextItemWidth(160.0f);
     settings_changed |= ImGui::SliderFloat("Icon size", &settings.icon_size, 16.0f, 96.0f, "%.0f px");
@@ -793,7 +822,7 @@ bool overlay_view_prepare(void* native_window) {
     bool was_visible = trackers_visible || menu_visible;
     if (overlay_platform_hotkey_pressed(overlay_hotkey_trackers, trackers_key.bytes, trackers_key.length, native_window)) {
         trackers_visible = !trackers_visible;
-        logViewLine(stringOf(trackers_key) + " pressed: Checks and Items are " + (trackers_visible ? "shown" : "hidden"));
+        logViewLine(stringOf(trackers_key) + " pressed: Checks, Items and Notes are " + (trackers_visible ? "shown" : "hidden"));
     }
     if (overlay_platform_hotkey_pressed(overlay_hotkey_menu, menu_key.bytes, menu_key.length, native_window)) {
         menu_visible = !menu_visible;
@@ -892,6 +921,7 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     if (menu_visible) drawControlBar(settings, settings_changed);
     if (trackers_visible && settings.show_checks_window) drawChecksWindow(settings, settings_changed);
     if (trackers_visible && settings.show_items_window) drawItemsWindow(settings, settings_changed);
+    if (trackers_visible && settings.show_notes_window) drawNotesWindow(settings, settings_changed);
     if (trackers_visible) drawArchipelagoWindow();
     if (menu_visible && settings_window_open) drawSettingsWindow(settings, settings_changed);
     drawNotice();

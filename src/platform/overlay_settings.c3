@@ -64,6 +64,8 @@ struct OverlaySettings
 	bool show_checks_window;
 	<* the Items window (the item tracker) *>
 	bool show_items_window;
+	<* the Notes window (the seed's notes; 0.9.0: a window of its own, it was part of the Items window) *>
+	bool show_notes_window;
 	<* index into `HOTKEY_NAMES`: shows and hides the Checks and Items windows *>
 	usz hotkey_index;
 	<* index into `HOTKEY_NAMES`: shows and hides the Goggles of Truth bar and the Settings window *>
@@ -83,6 +85,7 @@ struct OverlaySettings
 const OverlaySettings DEFAULTS = {
 	.show_checks_window = true,
 	.show_items_window = true,
+	.show_notes_window = true,
 	.hotkey_index = DEFAULT_HOTKEY_INDEX,
 	.menu_hotkey_index = DEFAULT_MENU_HOTKEY_INDEX,
 	.icon_size = 32,
@@ -111,6 +114,10 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	if (try value = overlay_table.get("show_items_window") && value.kind == BOOL)
 	{
 		settings.show_items_window = value.boolean;
+	}
+	if (try value = overlay_table.get("show_notes_window") && value.kind == BOOL)
+	{
+		settings.show_notes_window = value.boolean;
 	}
 	if (try value = overlay_table.get("visible_at_start") && value.kind == BOOL)
 	{
@@ -305,6 +312,9 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	text.appendf("# shows and hides the Goggles of Truth bar and the Settings window\nmenu_hotkey = \"%s\"\n", self.hotkey_name(MENU));
 	text.appendf("show_checks_window = %s\n", bool_text(self.show_checks_window));
 	text.appendf("show_items_window = %s\n", bool_text(self.show_items_window));
+	// why only when hidden: the Notes window is new in 0.9.0, and a file with it shown reads (and is written) the same
+	// as the Zig reference's, whose tests compare the files byte for byte
+	if (!self.show_notes_window) text.append("show_notes_window = false\n");
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
 	text.appendf("# a window dragged past the game window's edge becomes a window of its own (Windows only)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");

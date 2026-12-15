@@ -85,7 +85,9 @@ typedef struct GogglesOverlaySettings {
     bool visible_at_start;
     // a window dragged past the game window's edge becomes a window of its own on the desktop (Windows only)
     bool windows_leave_game;
-    // shows and hides the Checks and Items windows (index of goggles_overlay_hotkey_name)
+    // the Notes window (0.9.0; in the padding before hotkey_index, so the size and the other offsets stay)
+    bool show_notes_window;
+    // shows and hides the Checks, Items and Notes windows (index of goggles_overlay_hotkey_name)
     size_t hotkey_index;
     // shows and hides the Goggles of Truth bar and the Settings window
     size_t menu_hotkey_index;

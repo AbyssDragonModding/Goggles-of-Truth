@@ -76,6 +76,8 @@ struct Settings
 	bool show_items_window;
 	bool visible_at_start;
 	bool windows_leave_game;
+	<* 0.9.0: in the padding before hotkey_index, so the size and the other offsets stay as they were *>
+	bool show_notes_window;
 	usz hotkey_index;
 	usz menu_hotkey_index;
 	float icon_size;
@@ -289,6 +291,7 @@ fn Settings settings_of(OverlayModel* model)
 	return {
 		.show_checks_window = settings.show_checks_window,
 		.show_items_window = settings.show_items_window,
+		.show_notes_window = settings.show_notes_window,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -304,6 +307,7 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 	return {
 		.show_checks_window = settings.show_checks_window,
 		.show_items_window = settings.show_items_window,
+		.show_notes_window = settings.show_notes_window,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,

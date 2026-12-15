@@ -23,6 +23,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   own colour, and switches at the top hide the kinds you don't want to see.
 - **A new look for the in-game overlay.** Dark backgrounds with Hyrule green and Triforce gold, rounded corners and
   more room between things. Not tested in-game yet.
+- **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
+  the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
+  overlay remembers where you put it. The bar and the Settings window have a switch for it. Not tested in-game yet.
 - **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
   finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
   (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still

@@ -37,6 +37,8 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		assert(offset_in(&settings, &settings.menu_hotkey_index) == 16);
 		assert(offset_in(&settings, &settings.window_opacity) == 28);
 		assert(offset_in(&settings, &settings.windows_leave_game) == 3);
+		// 0.9.0's Notes window switch sits in the padding: the size and the offsets around it stay
+		assert(offset_in(&settings, &settings.show_notes_window) == 4);
 		overlay_library::TrackerEntry entry;
 		assert(overlay_library::TrackerEntry::size == 88);
 		assert(offset_in(&entry, &entry.group) == 52);
@@ -81,6 +83,9 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test
 		.icon_size = 50, .window_opacity = 0.5f };
 	overlay_settings::OverlaySettings back = overlay_library::overlay_settings_from(&from_view);
 	assert(back.show_checks_window && !back.show_items_window && back.windows_leave_game && back.hotkey_index == 3);
+	assert(!back.show_notes_window);
+	from_view.show_notes_window = true;
+	assert(overlay_library::overlay_settings_from(&from_view).show_notes_window);
 	assert(back.menu_hotkey_index == 4 && back.icon_size == 50 && back.window_opacity == 0.5f);
 }
 
