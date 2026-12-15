@@ -28,7 +28,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
   the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
   overlay remembers where you put it. The bar and the Settings window have a switch for it. Not tested in-game yet.
-- **Archipelago: join the room from inside the game.** The in-game overlay's Settings window (open the bar with F9) has a Connect button:
+- **Archipelago: join the room from inside the game.** The in-game overlay's bar (F9) has a Connect button:
   it joins the room and slot you last joined in the randomizer window, sends the room the checks you find and hands
   you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
   if it has one; it is never saved. If the room's address changed (a room on archipelago.gg

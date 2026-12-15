@@ -5,7 +5,7 @@
 //     the window and by the overlay. The server address can be changed in the overlay (a room on archipelago.gg gets
 //     a new port when it is opened again): Connect saves it there, for the window too. The slot name stays the
 //     window's: the seed is made for that slot. The password is never stored anywhere: the player types it into the
-//     overlay's Settings window (F9) each time.
+//     overlay's bar (F9) each time.
 //   - the slot's locations: `archipelago_locations.tsv` in the seed's folder (core/seedchecklist_archipelago), which
 //     the window writes when it makes the slot's seed. The overlay has no scan of the game to work them out.
 //   - checks: the seed's saves, read as the window reads them (archipelago/save_checks), sent to the room.
@@ -45,7 +45,7 @@ const usz LOOKS_PER_DELIVERY = 2;
 <* The most lines taken from the library at a look. *>
 const usz LOG_LINES_PER_LOOK = 200;
 
-<* What the overlay's Settings window offers (overlay_model_api.h's GogglesOverlayArchipelagoState, in this order). *>
+<* What the overlay's bar offers (overlay_model_api.h's GogglesOverlayArchipelagoState, in this order). *>
 enum ClientState : char
 {
 	<* no Archipelago library next to the overlay (installed from a build without it): nothing to offer *>

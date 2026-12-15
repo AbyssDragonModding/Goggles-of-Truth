@@ -92,7 +92,7 @@ struct Settings
 $assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 88 && Text::size == 16 && Area::size == 48
 	&& Check::size == 56);
 
-<* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the Settings window *>
+<* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the bar *>
 struct ArchipelagoClientView
 {
 	<* the room and slot it joins (the window's last room) *>
