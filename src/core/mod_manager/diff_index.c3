@@ -8,14 +8,15 @@
 //   u16 mod id length, id, u16 path length, path, [32] mod file digest, [32] game file key, u8 kind,
 //   u32 range count, then (u64 start, u64 length) per range.
 //
-// The file is the same byte for byte as the Zig program's: the entries are kept in a ZigStringMap, which puts every
-// key in the slot Zig's StringHashMap would, so they are written in Zig's order and either program reads the other's.
+// The entries are written sorted by their key (mod id, then path, byte by byte), so the same index always gives the
+// same file. Until 0.9.0 they were kept in a copy of Zig's StringHashMap and written in its slot order, so the file
+// matched the Zig program's byte for byte; the format is unchanged, and either order reads the same.
 module goggles::core::mod_manager::diff_index;
 import goggles::core::bytes;
 import goggles::core::fs;
 import goggles::core::mod_manager::diff_engine;
-import goggles::core::zig_string_map;
-import std::collections::list;
+import std::collections::list, std::collections::map;
+import std::sort;
 import std::core::bitorder;
 import std::core::mem::alloc;
 
@@ -43,14 +44,14 @@ struct CachedDiff
 	OffsetRange[] ranges;
 }
 
-<* Zig: StringHashMapUnmanaged(CachedDiff). *>
-alias DiffEntries = ZigStringMap{CachedDiff};
+<* The entries by "<mod id>\x00<path>" (the map keeps its own copies of the keys). *>
+alias DiffEntries = HashMap{String, CachedDiff};
 
 <* The index in memory, keyed by "<mod id>\x00<path>". Not thread-safe: the manager reads and fills it on one thread. *>
 struct DiffIndex
 {
 	Allocator allocator;
-	<* The keys and every entry's ranges belong to `allocator`. *>
+	<* Every entry's ranges belong to `allocator` (the keys to the map, in the same allocator). *>
 	DiffEntries entries;
 	<* Entries added or removed since it was read. *>
 	bool changed;
@@ -68,12 +69,10 @@ fn DiffIndex* DiffIndex.init(&self, Allocator allocator)
 <* Zig: deinit. *>
 fn void DiffIndex.free(&self)
 {
-	for (uint slot = 0; slot < self.entries.capacity(); slot++)
+	self.entries.@each(; String key, CachedDiff diff)
 	{
-		if (!self.entries.is_slot_used(slot)) continue;
-		alloc::free(self.allocator, self.entries.keys[slot].ptr);
-		free_ranges(self.allocator, self.entries.values[slot].ranges);
-	}
+		free_ranges(self.allocator, diff.ranges);
+	};
 	self.entries.free();
 }
 
@@ -90,10 +89,10 @@ fn void write_entry_key(char[] key_bytes, String mod_id, String relative_path) @
 	key_bytes[mod_id.len + 1:relative_path.len] = relative_path[..];
 }
 
-<* Zig: keyFor. The key, allocated with `allocator`. *>
-fn String entry_key_for(Allocator allocator, String mod_id, String relative_path) @private
+<* Zig: keyFor. The key, in tmem (the map copies it when it keeps it). *>
+fn String entry_key_for(String mod_id, String relative_path) @private
 {
-	char[] key_bytes = alloc::alloc_array(allocator, char, mod_id.len + 1 + relative_path.len);
+	char[] key_bytes = alloc::alloc_array(tmem, char, mod_id.len + 1 + relative_path.len);
 	write_entry_key(key_bytes, mod_id, relative_path);
 	return (String)key_bytes;
 }
@@ -105,8 +104,8 @@ fn CachedDiff? DiffIndex.find_entry(&self, String mod_id, String relative_path, 
 	char[LOOKUP_KEY_LIMIT] key_buffer;
 	char[] key = key_buffer[:mod_id.len + 1 + relative_path.len];
 	write_entry_key(key, mod_id, relative_path);
-	CachedDiff* cached = self.entries.get_ptr((String)key);
-	if (cached == null) return NOT_CACHED~;
+	CachedDiff*? cached = self.entries.get_ref((String)key);
+	if (catch cached) return NOT_CACHED~;
 	if (!mem::equals(cached.mod_file_digest[..], mod_file_digest[..])) return NOT_CACHED~;
 	return *cached;
 }
@@ -134,20 +133,16 @@ fn CachedDiff? DiffIndex.lookup_any_vanilla(&self, String mod_id, String relativ
 <* Stores a diff (the ranges are copied); replaces an entry with the same mod id and path. *>
 fn void DiffIndex.store(&self, String mod_id, String relative_path, CachedDiff diff)
 {
-	OffsetRange[] ranges = alloc::clone_slice(self.allocator, diff.ranges);
-	String key = entry_key_for(self.allocator, mod_id, relative_path);
-	GetOrPutResult{CachedDiff} slot = self.entries.get_or_put(key);
-	if (slot.found_existing)
+	@pool()
 	{
-		// Zig keeps the key already in the map and drops the new one.
-		alloc::free(self.allocator, key.ptr);
-		free_ranges(self.allocator, slot.value_ptr.ranges);
-	}
-	*slot.value_ptr = {
-		.mod_file_digest = diff.mod_file_digest,
-		.vanilla_key = diff.vanilla_key,
-		.kind = diff.kind,
-		.ranges = ranges,
+		String key = entry_key_for(mod_id, relative_path);
+		if (try replaced = self.entries.get_ref(key)) free_ranges(self.allocator, replaced.ranges);
+		self.entries.set(key, {
+			.mod_file_digest = diff.mod_file_digest,
+			.vanilla_key = diff.vanilla_key,
+			.kind = diff.kind,
+			.ranges = alloc::clone_slice(self.allocator, diff.ranges),
+		});
 	};
 	self.changed = true;
 }
@@ -155,28 +150,37 @@ fn void DiffIndex.store(&self, String mod_id, String relative_path, CachedDiff d
 <* Zig: evictMod. Removes every entry of `mod_id` (it was uninstalled). *>
 fn void DiffIndex.evict_mod(&self, String mod_id)
 {
-	List{String} doomed_keys;
-	doomed_keys.init(self.allocator);
-	defer doomed_keys.free();
-	for (uint slot = 0; slot < self.entries.capacity(); slot++)
+	@pool()
 	{
-		if (!self.entries.is_slot_used(slot)) continue;
-		String key = self.entries.keys[slot];
-		if (key.len > mod_id.len && mem::equals(key[:mod_id.len], mod_id) && key[mod_id.len] == 0) doomed_keys.push(key);
-	}
-	foreach (key : doomed_keys)
-	{
-		String removed_key;
-		CachedDiff removed_diff;
-		if (!self.entries.fetch_remove(key, &removed_key, &removed_diff)) continue;
-		free_ranges(self.allocator, removed_diff.ranges);
-		alloc::free(self.allocator, removed_key.ptr);
-		self.changed = true;
-	}
+		// the keys are copied first: removing an entry frees the map's own copy of its key
+		List{String} doomed_keys;
+		doomed_keys.tinit();
+		self.entries.@each(; String key, CachedDiff diff)
+		{
+			if (key.len > mod_id.len && key[:mod_id.len] == mod_id && key[mod_id.len] == 0) doomed_keys.push(key.copy(tmem));
+		};
+		foreach (key : doomed_keys)
+		{
+			free_ranges(self.allocator, self.entries.get_ref(key)!!.ranges); // proven: the key was just found
+			self.entries.remove(key);
+			self.changed = true;
+		}
+	};
 }
 
 <* Zig: entryCount. *>
-fn sz DiffIndex.entry_count(&self) => (sz)self.entries.count();
+fn sz DiffIndex.entry_count(&self) => self.entries.len();
+
+<* Keys in byte order (memcmp), for the file's entry order. *>
+fn int compare_keys_by_bytes(String left, String right) @private
+{
+	sz shared_length = min(left.len, right.len);
+	foreach (position, character : left[:shared_length])
+	{
+		if (character != right[position]) return character < right[position] ? -1 : 1;
+	}
+	return left.len == right.len ? 0 : (left.len < right.len ? -1 : 1);
+}
 
 <* Where the "<mod id>\x00<path>" key splits, or -1 when it has no separator. *>
 fn sz separator_position(String key) @private
@@ -188,19 +192,19 @@ fn sz separator_position(String key) @private
 	return -1;
 }
 
-<* The index as the bytes of diff_index.bin, in Zig's entry order. Allocated with `allocator` (free with it). *>
+<* The index as the bytes of diff_index.bin, the entries sorted by key. Allocated with `allocator` (free with it). *>
 fn char[] DiffIndex.serialize(&self, Allocator allocator)
 {
 	Buffer out;
 	out.init(allocator);
 	out.append(&INDEX_MAGIC);
 	out.append_u32(INDEX_VERSION);
-	out.append_u32(self.entries.count());
-	for (uint slot = 0; slot < self.entries.capacity(); slot++)
+	out.append_u32((uint)self.entries.len());
+	String[] sorted_keys = self.entries.keys(tmem);
+	sort::quicksort(sorted_keys, &compare_keys_by_bytes);
+	foreach (key : sorted_keys)
 	{
-		if (!self.entries.is_slot_used(slot)) continue;
-		String key = self.entries.keys[slot];
-		CachedDiff* entry = &self.entries.values[slot];
+		CachedDiff* entry = self.entries.get_ref(key)!!; // proven: the key is the map's own
 		sz separator = separator_position(key);
 		if (separator < 0) continue; // never: store always writes the separator (Zig skips such a key too)
 		String mod_id = key[:separator];

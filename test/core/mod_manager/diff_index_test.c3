@@ -1,7 +1,8 @@
 // Tests for goggles::core::mod_manager::diff_index (src/core/mod_manager/diff_index.c3): the Zig reference's test
-// (src/core/mod_manager/diff_index.zig, release 0.8.9), plus parity with the Zig code: the bytes it writes, and a long
-// run of stores, lookups and evictions whose written index (entry order included), lookups and damaged-file reads
-// were pinned from the Zig reference running the same steps.
+// (src/core/mod_manager/diff_index.zig, release 0.8.9), plus the bytes it writes, and a long run of stores, lookups
+// and evictions pinned from the Zig reference running the same steps. Since 0.9.0 the entries are written sorted by
+// key rather than in Zig's hash map order: the counts, lengths and lookups still match Zig's run; the written bytes'
+// BLAKE3s (and which entries a cut-off file keeps) are pinned from the sorted order.
 module goggles::tests::core::mod_manager::diff_index;
 import goggles::core::mod_manager::diff_index;
 import goggles::core::mod_manager::diff_engine;
@@ -42,7 +43,7 @@ fn void the_diff_index_survives_a_round_trip_and_drops_an_uninstalled_mod() @tes
 	defer damaged.free();
 }
 
-<* What the Zig reference wrote for the test's index above (both entries, in its hash map's order). *>
+<* What the Zig reference wrote for the test's index above (both entries; its hash map's order is also the sorted one). *>
 const String ZIG_UNIT_TEST_BYTES_HEX = "474d4449010000000200000005006d6f642d6113004d6f64656c2f4c696e6b2e62667265732e7a73"
 	"0101010101010101010101010101010101010101010101010101010101010101"
 	"0202020202020202020202020202020202020202020202020202020202020202"
@@ -82,13 +83,13 @@ fn void writes_the_zig_bytes_and_reads_a_zig_written_index() @test => @pool()
 	assert(@catch(from_zig.lookup_any_vanilla("mod-a", "Model/Link.bfres.zs", filled_digest(3))) == diff_index::NOT_CACHED);
 	assert(@catch(from_zig.lookup("mod-c", "Model/Link.bfres.zs", filled_digest(1), filled_digest(2))) == diff_index::NOT_CACHED);
 
-	// Zig kept the entries read before the damage, and so marked the index changed
+	// as Zig: the entries read before the damage are kept, and so the index is marked changed
 	DiffIndex damaged = diff_index::deserialize(mem, zig_bytes[:zig_bytes.len - 5]);
 	defer damaged.free();
 	assert(damaged.entry_count() == 1 && damaged.changed);
 }
 
-// ------------------------------------------------------------------------------- the long run, pinned from Zig
+// ------------------------------------------------------------------- the long run (steps and counts from Zig)
 
 <* The xorshift64 the Zig harness drew its steps from. *>
 struct StepSource @local
@@ -115,20 +116,20 @@ fn String report(DiffIndex* index) @local
 fn void check_report(DiffIndex* index, String expected) @local
 {
 	String reported = report(index);
-	if (!mem::equals(reported, expected)) io::printfn("diff_index parity: got %s, Zig %s", reported, expected);
+	if (!mem::equals(reported, expected)) io::printfn("diff_index: got %s, pinned %s", reported, expected);
 	assert(mem::equals(reported, expected));
 }
 
-fn void a_long_run_matches_the_zig_reference_byte_for_byte() @test => @pool()
+fn void a_long_run_matches_the_zig_reference() @test => @pool()
 {
 	StepSource steps = { .state = 0x9E3779B97F4A7C15 };
-	String[6] zig_checkpoints = {
-		"count=43 changed=true len=5226 blake3=819cd03e3d48d93625675a2a3ba4e94aa2b7dcdcb66050b4215b4951b0910b8c",
-		"count=79 changed=true len=9520 blake3=126cec0a27fe0b63a489ebfdb9169a897040c6d9e53aba945cf5995be4dd4dcc",
-		"count=39 changed=true len=4727 blake3=b1da0448fa82ab6683083e7e1360f9e2319e001d99b3f718559ef5961d7c25b3",
-		"count=56 changed=true len=6756 blake3=6c1d4661808888d4589e2e05bb502318baad6da1cfedf4f125201ffc07477821",
-		"count=38 changed=true len=4547 blake3=ccf5af698a56f0da7b985281100b4a370cd4729f056eafbc1411aeb787088006",
-		"count=52 changed=true len=6414 blake3=fa32d05775cc3df89bc9b43a1a26ac7727b712f3977c76aed69bb54f6c5c1675",
+	String[6] checkpoints = {
+		"count=43 changed=true len=5226 blake3=7402a72fd4678c8473a1eb1de59d822f8debb5107aa7b6617ad280c0634b3eb1",
+		"count=79 changed=true len=9520 blake3=b2228530086d80fa584d5832b6b44c1c837ff17318840c24633ef918229ab6e0",
+		"count=39 changed=true len=4727 blake3=ccf987072dc4cce9e96b4630a597c741d314d95a8b4de08e653dd97caacd8e11",
+		"count=56 changed=true len=6756 blake3=4e3f50569fb8cbb2148cadd8d87b1c8ec40f4237560ed9062bfd958f1204c9f4",
+		"count=38 changed=true len=4547 blake3=ef2de0fa34b9de529aa5e768d29c36a363dee9fd4b21a3e761dc61902232ccf6",
+		"count=52 changed=true len=6414 blake3=a6b370633520e2376349d8e00e78ce196f4f8328f4cef496e5f56fdb2d7d8546",
 	};
 	DiffIndex index;
 	index.init(mem);
@@ -173,7 +174,7 @@ fn void a_long_run_matches_the_zig_reference_byte_for_byte() @test => @pool()
 		{
 			index.evict_mod(mod_id);
 		}
-		if ((operation + 1) % 100 == 0) check_report(&index, zig_checkpoints[(operation + 1) / 100 - 1]);
+		if ((operation + 1) % 100 == 0) check_report(&index, checkpoints[(operation + 1) / 100 - 1]);
 	}
 	assert(lookup_hits == 3 && any_vanilla_hits == 7 && kind_sum == 6 && range_sum == 5291605);
 
@@ -184,25 +185,25 @@ fn void a_long_run_matches_the_zig_reference_byte_for_byte() @test => @pool()
 	index.store("mod-long", long_path, { .mod_file_digest = filled_digest(7), .vanilla_key = filled_digest(7), .kind = WHOLE_FILE, .ranges = {} });
 	assert(!@ok(index.lookup("mod-long", long_path, filled_digest(7), filled_digest(7))));
 	assert(!@ok(index.lookup_any_vanilla("mod-long", long_path, filled_digest(7))));
-	check_report(&index, "count=53 changed=true len=7595 blake3=bf48f835bd4f0425734124341f78ba4733e5b9cd5d340ce4566ee52b0f53651f");
+	check_report(&index, "count=53 changed=true len=7595 blake3=375675839a2d19c8b286248957763c8d12f868fee6bc5d362f7f9b58a6a325d4");
 
 	char[] final_bytes = index.serialize(tmem);
 	DiffIndex read_back = diff_index::deserialize(mem, final_bytes);
-	check_report(&read_back, "count=53 changed=false len=7595 blake3=1d615f02d96433f11e9796087f6a1ea928435f4feaadc626ebb979db80609bd3");
+	check_report(&read_back, "count=53 changed=false len=7595 blake3=375675839a2d19c8b286248957763c8d12f868fee6bc5d362f7f9b58a6a325d4");
 	read_back.free();
 
 	const String EMPTY_INDEX = "count=0 changed=false len=12 blake3=3171ce93c51811a054872741633e6f0460b3e479f9e57b55a5d90bda77cb6c84";
 	sz[11] cuts = { 0, 3, 4, 8, 11, 12, 13, 100, final_bytes.len / 2, final_bytes.len - 16, final_bytes.len - 1 };
-	String[11] zig_cut_reports = {
+	String[11] cut_reports = {
 		EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX, EMPTY_INDEX,
-		"count=30 changed=true len=3685 blake3=2cac2db5371fe3cf64494e61582d54f5dbdcc57d1ad3b112cdb50e520d2c73c8",
-		"count=52 changed=true len=7481 blake3=ff7a378a7a002347a99532e2ffa2161edb4a2e8910f97e91011e7f58be41b2d9",
-		"count=52 changed=true len=7481 blake3=ff7a378a7a002347a99532e2ffa2161edb4a2e8910f97e91011e7f58be41b2d9",
+		"count=30 changed=true len=3719 blake3=cb884d39fd4d3145aab7c15f6817082852abbc3ac4c65b29dad6a8a9574e7f3f",
+		"count=52 changed=true len=6414 blake3=a6b370633520e2376349d8e00e78ce196f4f8328f4cef496e5f56fdb2d7d8546",
+		"count=52 changed=true len=6414 blake3=a6b370633520e2376349d8e00e78ce196f4f8328f4cef496e5f56fdb2d7d8546",
 	};
 	foreach (index_of_cut, cut : cuts)
 	{
 		DiffIndex damaged = diff_index::deserialize(mem, final_bytes[:cut]);
-		check_report(&damaged, zig_cut_reports[index_of_cut]);
+		check_report(&damaged, cut_reports[index_of_cut]);
 		damaged.free();
 	}
 
@@ -232,7 +233,7 @@ fn void a_long_run_matches_the_zig_reference_byte_for_byte() @test => @pool()
 	{
 		index.store("mod-again", string::tformat("Again/%d", path_number), { .mod_file_digest = filled_digest(1), .vanilla_key = diff_index::NO_VANILLA_FILE, .kind = UNCHANGED, .ranges = {} });
 	}
-	check_report(&index, "count=31 changed=true len=3883 blake3=2fa604a6701f5eebd5888c42f1fcbbcf0cae4c76ecd84e4710b20a893724f6f7");
+	check_report(&index, "count=31 changed=true len=3883 blake3=0cf415df6466b3eb8c08d5cc3c9634dbee7879716ff747c8504d5bde36c80929");
 
 	// saved through the file system and read again, as the Zig harness did
 	Path temporary_root = path::temp_directory(tmem)!!;
@@ -243,7 +244,7 @@ fn void a_long_run_matches_the_zig_reference_byte_for_byte() @test => @pool()
 	assert(!index.changed);
 	DiffIndex loaded = diff_index::load(mem, index_path);
 	defer loaded.free();
-	check_report(&loaded, "count=31 changed=false len=3883 blake3=62f1885481a26ce71f6fe897486eac79331888dbca09fb7d5541fdc8e606363a");
+	check_report(&loaded, "count=31 changed=false len=3883 blake3=0cf415df6466b3eb8c08d5cc3c9634dbee7879716ff747c8504d5bde36c80929");
 }
 
 fn void saving_only_when_changed_and_loading_a_missing_file() @test => @pool()

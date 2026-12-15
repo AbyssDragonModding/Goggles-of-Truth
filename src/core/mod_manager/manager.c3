@@ -47,7 +47,6 @@ import goggles::core::fs;
 import goggles::core::hash;
 import goggles::core::bytes;
 import goggles::core::progress;
-import goggles::core::zig_string_map;
 import goggles::core::mod_manager::diff_engine;
 import goggles::core::mod_manager::manifest;
 import goggles::core::mod_manager::diff_index;
@@ -2046,16 +2045,15 @@ fn CodeDeployFailure ModManager.deploy_code_mods(&self, CodeTargets code_targets
 	List{manifest::DeployedFile}* record_files)
 {
 	String[] port_folders = code_targets.port_folders;
-	// what the last deploy put into port folders, by the file's full path (iterated in Zig's StringHashMap order)
-	ZigStringMap{PortFile} previously_deployed;
-	previously_deployed.init(tmem);
+	// what the last deploy put into port folders, by the file's full path
+	HashMap{String, PortFile} previously_deployed;
+	previously_deployed.tinit();
 	foreach (&file : self.system.deployment.files)
 	{
 		PortFile parts;
 		if (!split_port_record_path(file.path_in_mods_folder.str_view(), &parts)) continue;
 		parts.content_digest = file.content_digest;
-		GetOrPutResult{PortFile} slot = previously_deployed.get_or_put(fs::join(tmem, parts.port_folder, parts.port_path));
-		*slot.value_ptr = parts;
+		previously_deployed.set(fs::join(tmem, parts.port_folder, parts.port_path), parts);
 	}
 
 	// what is wanted now (the list is highest priority first: the first mod with a path wins it)
@@ -2141,26 +2139,22 @@ fn CodeDeployFailure ModManager.deploy_code_mods(&self, CodeTargets code_targets
 	}
 
 	// files no longer wanted: removed when they are still what the manager wrote (a file the player replaced stays)
-	for (uint slot = 0; slot < previously_deployed.capacity(); slot++)
+	previously_deployed.@each(; String full_path, PortFile previous)
 	{
-		if (!previously_deployed.is_slot_used(slot)) continue;
-		String full_path = previously_deployed.keys[slot];
-		PortFile previous = previously_deployed.values[slot];
-		if (wanted.position_of.has_key(full_path)) continue;
-		if (file_has_digest(full_path, previous.content_digest))
+		bool still_ours = !wanted.position_of.has_key(full_path) && file_has_digest(full_path, previous.content_digest);
+		if (still_ours && @ok(fs::delete_file(full_path)))
 		{
-			if (catch fs::delete_file(full_path)) continue;
 			report.files_removed++;
 			remove_emptied_port_folders(tmem, previous.port_folder, previous.port_path);
 		}
-	}
+	};
 
 	CodeDeployFailure failure;
 	foreach (position, target_path : wanted.target_paths)
 	{
 		PortFile port_file = wanted.port_files[position];
-		PortFile* previous = previously_deployed.get_ptr(target_path);
-		bool was_ours = previous != null;
+		PortFile*? previous = previously_deployed.get_ref(target_path);
+		bool was_ours = @ok(previous);
 		if (fs::is_file(target_path))
 		{
 			if (file_has_digest(target_path, port_file.content_digest))
@@ -2197,7 +2191,7 @@ fn CodeDeployFailure ModManager.deploy_code_mods(&self, CodeTargets code_targets
 			if (was_ours && fs::is_file(target_path))
 			{
 				PortFile kept = port_file;
-				kept.content_digest = previous.content_digest;
+				kept.content_digest = previous!!.content_digest; // proven: was_ours
 				append_port_record(self.gpa, record_files, kept);
 			}
 			continue;

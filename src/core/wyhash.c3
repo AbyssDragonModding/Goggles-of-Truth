@@ -1,8 +1,8 @@
 // Wyhash (final v4.2), the hash Zig 0.17's std.hash.Wyhash computes: a port of its one-shot `Wyhash.hash`.
 //
-// Why it is here: Zig's StringHashMap hashes keys with `Wyhash.hash(0, key)`, and where a Zig module wrote a hash map
-// to disk in iteration order (mods/cache/diff_index.bin), the slot order comes from this hash. The C3 version must
-// place keys in the same slots to write the same bytes (see goggles::core::zig_string_map).
+// Why it is here: some names and markers the Zig program made from this hash are still read and written (the overlay
+// install and the Checklist tab use it), so the C3 program computes the same values. (Until 0.9.0 it also placed the
+// mod manager's diff index entries in Zig's hash map order; that index is now written sorted by key.)
 //
 // All arithmetic wraps on purpose (the 64x64 -> 128 multiply keeps both halves), exactly as Zig's `*%`.
 module goggles::core::wyhash;

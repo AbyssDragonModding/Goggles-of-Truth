@@ -25,21 +25,13 @@ reads, and rewrites identically, what the other wrote.
 
 A lookup's `ranges` belong to the index (valid until the next `store`/`evict_mod`/`free`), as in Zig.
 
-## Entry order: goggles::core::zig_string_map and goggles::core::wyhash (new, reusable)
+## Entry order
 
-Zig wrote the entries in its `StringHashMap`'s slot order. To write the same bytes, the entries live in
-`ZigStringMap{CachedDiff}` (`src/core/zig_string_map.c3`), a table laid out exactly like Zig 0.17's
-`StringHashMapUnmanaged`: Wyhash seed 0 (`src/core/wyhash.c3`, Zig's `std.hash.Wyhash.hash`), linear probing, 7-bit
-fingerprints, tombstones (re-used by the first insert probing past them), growth when no insert is left (first 8
-slots, then the power of two above `size * 100 / 80`, entries moved in slot order; Zig grows even when the key
-being put already exists, and so does this). Same inserts and removals -> same slots -> same order.
-
-Any later module that writes a Zig `StringHashMap` in iteration order (or whose output depends on that order) can
-use it: `alias M = ZigStringMap{V}; M map; map.init(a); map.get_or_put(key)` (returns `GetOrPutResult{V}`:
-`key_ptr`, `value_ptr`, `found_existing`), `get_ptr(key)` (null when absent), `fetch_remove(key, &k, &v) -> bool`,
-`count()`, and iteration `for (uint slot = 0; slot < map.capacity(); slot++) if (map.is_slot_used(slot)) ...
-map.keys[slot] / map.values[slot]`. Like Zig's unmanaged map it stores the key slices it is given and never frees
-them. Only the string-keyed map with Zig's default 80% load is ported (`AutoHashMap` hashes differently).
+Zig wrote the entries in its `StringHashMap`'s slot order. Until 0.9.0 the C3 port kept a copy of that table
+(`ZigStringMap`, with Zig's Wyhash) so the file matched Zig's byte for byte. Since 0.9.0 the entries live in C3's
+`HashMap{String, CachedDiff}` (which keeps its own copies of the keys) and `serialize` writes them sorted by key, byte
+by byte: the same index always gives the same file. The format is unchanged, so an index written in Zig's order still
+reads the same.
 
 ## Parity checked
 
@@ -50,13 +42,16 @@ them. Only the string-keyed map with Zig's default 80% load is ported (`AutoHash
   the reference): written bytes (BLAKE3) after every 100 steps, lookup results, a key over lookup's 1024-byte buffer
   (stored, written, never found, as in Zig), a re-read index (whose order differs from the original: entries go in
   in file order), 11 cut-off lengths, a bad kind byte, a huge range count, another version, evicting everything and
-  re-filling the tombstones, and a save/load through the file system: all identical to Zig.
+  re-filling the tombstones, and a save/load through the file system: all identical to Zig. Since 0.9.0 (entries
+  sorted) the counts, lengths and lookups still match Zig's run; the written bytes' BLAKE3s, and which entries a
+  cut-off file keeps, are pinned from the sorted order.
 - A C3 build loaded the `diff_index.bin` the Zig harness saved (31 entries, lookups found).
 - Wyhash: Zig's test vectors plus 17 lengths across every code path (`test/core/wyhash_test.c3`).
 
 ## Differences from Zig
 
-- None in the file or in what lookups return. A damaged file still gives the entries read before the damage, with
+- The entries' order in the file: sorted by key since 0.9.0, not Zig's hash map order. Nothing else in the file or
+  in what lookups return. A damaged file still gives the entries read before the damage, with
   `changed` true when there were some (Zig's early returns skipped `changed = false`).
 - Zig's `@intCast` of a mod id/path over 65535 bytes (or over 2^32 ranges) trapped; C3's cast truncates. Never happens:
   ids and romfs paths are short.
