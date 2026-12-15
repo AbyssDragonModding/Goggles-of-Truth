@@ -14,7 +14,7 @@ struct ExpectedTheme @local
 // Copied from the frozen Zig src/ui/themes.zig (0.8.9), without its first theme ("goggles_of_truth", "Goggles of Truth
 // (default)", RAVEN_GLASS_DARK), and with Raven Dark marked as the default.
 const ExpectedTheme[*] ZIG_THEMES @local = {
-	{ "raven_dark", "Raven Dark (default)", Look.RAVEN_DARK },
+	{ "raven_dark", "Raven Dark", Look.RAVEN_DARK },
 	{ "raven_light", "Raven Light", Look.RAVEN_LIGHT },
 	{ "raven_glass_dark", "Raven Glass Dark", Look.RAVEN_GLASS_DARK },
 	{ "raven_glass_light", "Raven Glass Light", Look.RAVEN_GLASS_LIGHT },

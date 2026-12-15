@@ -42,22 +42,13 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   are gone.
 
 ### Changed
-- **The randomizer has been rewritten in a new programming language, C3.** The window, its tabs and settings, the
-  launcher and the command-line tool work as in 0.8.9. Your `user_settings.toml` and custom presets carry over as
-  they are. Before 0.9.0's new placements, the new version was checked against 0.8.9 on 75 seeds with many different
-  settings, and made the very same files every time. Not tested in-game yet: please report anything that looks
-  different from 0.8.9.
+- **The randomizer has been rewritten in C3.** The randomizer and its GUI program has been rewritten in C3. This does nothing on the user side of things, its just easier for me to read as I like the C style syntax more.
+- **Updated Raven GUI to 0.31** Upgraded from Raven 0.3 to 0.31 includes a new diff view widget that is now used for mod conflicts
 - **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 - **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
   Seeds come out the same.
-- **A cleaner window with fewer tabs.** World, Items, Dungeon Items, Starting Inventory and Exclusions are now tabs
-  inside one Randomizer tab, so every tab fits the window again, and hang right under it as rounded tabs of their
-  own. QOL/Cosmetics is now called QOL & Cosmetics.
-  The window has its own title bar now, with Open Folder, Launch Game and Generate Mod joined into one rounded
-  button in it, and the randomizer's version in its title. The Theme picker moved from the top of the window to a new Window card on the General
-  Settings tab. The cards have a thin outline in every theme, and the presets, settings string and log at the
-  bottom take less room. Your settings are kept.
+- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and its sub tabs now, the gui has not had its general style updated since 0.1. Your settings are kept.
 - **New seeds go in a folder named GoT_ and the seed number** (for example `GoT_123456`), instead of
   `GogglesOfTruth_` and the seed number. Your older `GogglesOfTruth_` seeds keep working: they are still switched off
   when you make a new seed, can still be rebuilt and played, and keep their saves and checklist. The Mod folder name
@@ -68,6 +59,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   saves go back to the start of the run.
 
 ### Fixed
+- **A new seed no longer conflicts with your older seeds.** Making a seed used to leave the older seeds switched on,
+  so the Mod Manager asked which seed should win (both buttons said "Randomizer") and could stop new seeds from being
+  made. Now the new seed is switched on and the older ones are switched off. If you already have several seeds
+  switched on, only the newest stays on.
 - **Damaged mod archives no longer crash the Mod Manager.** Installing a broken or unsafe .zip mod now just shows
   an error saying the mod can't be installed, instead of crashing the randomizer or making it act up afterwards.
 - **A mod file that can't be copied no longer breaks the Mod Manager.** When one of your mods' files couldn't be

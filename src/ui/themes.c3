@@ -43,7 +43,7 @@ const String DEFAULT_VALUE = "raven_dark";
 const String DEPRECATED_GOGGLES_OF_TRUTH_VALUE = "goggles_of_truth";
 
 const Theme[*] THEMES = {
-	{ .value = DEFAULT_VALUE, .label = "Raven Dark (default)", .look = Look.RAVEN_DARK },
+	{ .value = DEFAULT_VALUE, .label = "Raven Dark", .look = Look.RAVEN_DARK },
 	{ .value = "raven_light", .label = "Raven Light", .look = Look.RAVEN_LIGHT },
 	{ .value = "raven_glass_dark", .label = "Raven Glass Dark", .look = Look.RAVEN_GLASS_DARK },
 	{ .value = "raven_glass_light", .label = "Raven Glass Light", .look = Look.RAVEN_GLASS_LIGHT },

@@ -235,6 +235,39 @@ fn void a_seed_is_merged_with_a_mod_in_its_own_folder_and_gets_its_own_file_back
 	(void)fs::delete_tree(root);
 }
 
+fn void a_new_seed_switches_the_older_seeds_off() @test => @pool()
+{
+	String root = make_scratch_folder("two_seeds");
+	String game_romfs = fs::join(tmem, root, "game", "romfs");
+	make_test_game(game_romfs, { { "Data/Table.bin", "................................" } });
+	// a plain output folder: the generator can't switch the older seed off there, so the Mod Manager must
+	String out_folder = fs::join(tmem, root, "out");
+	String first_folder = fs::join(tmem, out_folder, "GoT_FIRST");
+	String second_folder = fs::join(tmem, out_folder, "GoT_SECOND");
+	write_file(fs::join(tmem, first_folder, "romfs", "Data", "Table.bin"), "1111............................");
+	write_file(fs::join(tmem, second_folder, "romfs", "Data", "Table.bin"), "2222............................");
+
+	Progress progress = progress::silent();
+	VanillaBase* base = vanilla_cache::open(mem, game_romfs, &progress)!!;
+	defer base.free();
+	ModManager manager = manager::load(mem, fs::join(tmem, root, "app"));
+	defer manager.free();
+	String first_id = manager.register_seed("GoT_FIRST", first_folder, base, &progress)!!.copy(tmem);
+	String second_id = manager.register_seed("GoT_SECOND", second_folder, base, &progress)!!.copy(tmem);
+	assert(manager.find_mod(first_id).state == DISABLED, "the older seed is switched off");
+	assert(manager.find_mod(second_id).state == ENABLED, "the new seed is on");
+	// no conflict between the two seeds: only one is on
+	foreach (&mod : manager.mods) assert(mod.state != HAS_UNRESOLVED_CONFLICT, "%s has a conflict", mod.id_text());
+	// the first seed made again: it is the one on now
+	(void)manager.register_seed("GoT_FIRST", first_folder, base, &progress)!!;
+	assert(manager.find_mod(first_id).state == ENABLED && manager.find_mod(second_id).state == DISABLED);
+	// a list saved with both seeds on (before this rule): the one with the higher priority (the newer) stays on
+	manager.find_mod(second_id).state = ENABLED;
+	manager.refresh_mod_states();
+	assert(manager.find_mod(first_id).state == DISABLED && manager.find_mod(second_id).state == ENABLED);
+	(void)fs::delete_tree(root);
+}
+
 fn void deployed_mods_get_the_manifests_a_longshot_nightly_profile_needs() @test => @pool()
 {
 	String root = make_scratch_folder("nightly");

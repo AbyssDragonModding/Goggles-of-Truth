@@ -1398,6 +1398,18 @@ fn void ModManager.refresh_mod_states(&self)
 	{
 		if (mod.state == HAS_UNRESOLVED_CONFLICT) mod.state = ENABLED;
 	}
+	// one seed on at most (register_seed's rule; lists saved before it can have several): the newest, the highest
+	// priority, stays on
+	ModManifest* seed_kept_on = null;
+	foreach (&mod : self.mods)
+	{
+		if (!mod.is_seed() || mod.state != ENABLED) continue;
+		if (seed_kept_on == null || mod.priority > seed_kept_on.priority) seed_kept_on = mod;
+	}
+	foreach (&mod : self.mods)
+	{
+		if (mod.is_seed() && mod.state == ENABLED && mod != seed_kept_on) mod.state = DISABLED;
+	}
 	ConflictValidation validation = self.validate_active_mod_conflicts(self.gpa);
 	defer if (validation.unresolved_conflicts.ptr != null) alloc::free(self.gpa, validation.unresolved_conflicts.ptr);
 	foreach (conflict : validation.unresolved_conflicts)
@@ -1532,8 +1544,16 @@ fn String? ModManager.register_seed(&self, String seed_name, String seed_folder,
 		// rebuilt: files the generator wrote again hold none of the merges any more
 		self.forget_rewritten_seed_overlays(seed_id, seed_folder);
 	}
+	// the game plays one seed at a time: the seed just made is the one on, every other seed is switched off (a plain
+	// output folder has no switched-off place the generator could move them to, so the list would keep two seeds on,
+	// and every file of theirs would be a conflict between them)
+	foreach (&other : self.mods)
+	{
+		if (other.is_seed() && other.id_text() != seed_id) other.state = DISABLED;
+	}
 	sz seed_index = self.find_mod_index(seed_id)!!; // proven: found or appended above
 	ModManifest* seed = &self.mods[seed_index];
+	seed.state = ENABLED;
 	seed.linked_folder.clear();
 	seed.linked_folder.append(seed_folder);
 	foreach (&diff : seed.diffs) diff.free();

@@ -347,6 +347,9 @@ struct App
 	bool loaded;
 	bool save_warned;
 	bool busy;
+	<* the next seed job's end shows no "Mod created" box (a seed the Archipelago tab makes: the box is modal, and
+	   while it is open the window's timer, which talks to the room, waits) *>
+	bool next_seed_without_box;
 	float phase;
 
 	<* Auto Detect's model: the mods folders the last scan found, in `auto_detect_arena` *>
@@ -2739,11 +2742,19 @@ fn void App.take_message(&self, WorkerMessage* message)
 			self.set_owned(&self.seed_text, seed);
 			self.progress_bar.set_value(1.0f);
 			self.write_fmt("Seed %s written to %s", seed, message.list[1]);
-			self.message_box("Mod created", self.fmt_z("%s\n\nSettings string:\n%s", message.list[1], message.list[2]).str_view());
+			if (self.next_seed_without_box)
+			{
+				self.next_seed_without_box = false;
+			}
+			else
+			{
+				self.message_box("Mod created", self.fmt_z("%s\n\nSettings string:\n%s", message.list[1], message.list[2]).str_view());
+			}
 			self.fill_seeds();
 			// the new seed joins the Mod Manager's list (merged with the mods switched on there)
 			mod_manager_tab::adopt_new_seed(self, message.list[1]);
 		case FAILED:
+			self.next_seed_without_box = false;
 			ErrorContext context = message.has_error_context ? message.error_context : error_context::make(GENERATION_FAILED, "Seed generation");
 			context = context.with_detail(message.text);
 			self.write(failure_log_line(&self.frame, context, message.text));

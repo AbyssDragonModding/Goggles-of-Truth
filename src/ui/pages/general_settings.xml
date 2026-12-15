@@ -1,6 +1,6 @@
 <!--
   The "General Settings" page of the randomizer window (Raven XML). src/ui/layout.zig puts it into main.xml's
-  TabView, at the page marker of the same name. The game files, Launch Game, the seeds and saves list, the General Settings settings card, then the window's Theme (its rows are checked against src/settings/table.zig by
+  TabView, at the page marker of the same name. The game files, Launch Game, the seeds and saves list, and the General Settings settings card; the window's Theme picker is in main.xml's title bar (its rows are checked against src/settings/table.zig by
   src/ui/pagecheck.zig).
 -->
 <ScrollBox Orientation="Vertical" Slot.Title="General Settings">
@@ -68,15 +68,6 @@
 				<HBox Spacing="12">
 					<Checkbox Name="set_title_subtitle" Style="Switch" Text="Title Screen Subtitle" OnChanged="set.title_subtitle" Slot.Fill="1" Tooltip="Adds &quot;Goggles of Truth Randomizer&quot; in purple under the title screen's logo (English title screen only),&#10;so you can tell a seed is loaded. Off: the title screen stays as in the game, and each seed is about&#10;67 MB smaller."/>
 					<StableBadge Name="badge_title_subtitle" LabelName="badgelab_title_subtitle"/>
-				</HBox>
-			</VBox>
-		</Border>
-		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
-			<VBox Spacing="10">
-				<Label Text="Window" TextSize="16" Class="Heading"/>
-				<HBox Spacing="10">
-					<Label Text="Theme" TextSize="14" Slot.Fill="0.35" Slot.VAlign="Center" Tooltip="How the randomizer window looks: one of the looks of Raven (the window's toolkit): light or dark (Raven Dark is the default), glass, high contrast, or the look of Windows, macOS or GNOME. It changes right away and is saved to user_settings.toml."/>
-					<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Raven Dark (default)" Slot.Fill="1"/>
 				</HBox>
 			</VBox>
 		</Border>

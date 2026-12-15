@@ -74,6 +74,8 @@ fn String without_archipelago_page(String xml) @local
    - the Seed box moved to the footer next to the settings string; the Mod folder name box and its card are gone.
    - the seed list's rows with Play, Rebuild and Delete buttons (src/ui/seed_list.c3) in place of the list box and the
      Play Seed and Rebuild Seed buttons.
+   - the Checklist tab's Ladder button (cl_track_ladder, shown only in seeds with Climbing Requires the Ladder).
+   - the Theme picker moved from General Settings' Window card into the title bar (main.xml); the card is gone.
  The settings added since Zig and the Archipelago page are still taken out first, so their own changes don't move it.
 *>
 fn void window_xml_is_pinned() @test
@@ -88,8 +90,8 @@ fn void window_xml_is_pinned() @test
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 148053, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0xda9194723795fce6, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 147638, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0xa796065d880ac2ac, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
 	}
@@ -97,8 +99,8 @@ fn void window_xml_is_pinned() @test
 	{
 		assert(!xml.contains("Name=\"ts_seed\""), "a Test Seeds tab in a release build");
 		assert(!xml.contains("Name=\"debug_tabs\""), "a Debug tab in a release build");
-		assert(xml.len == 137191, "window XML length %d", xml.len);
-		assert(fnv1a(xml) == 0xb3e4e6440cfb1da7, "window XML hash %x", fnv1a(xml));
+		assert(xml.len == 136776, "window XML length %d", xml.len);
+		assert(fnv1a(xml) == 0x41496babcc68e0e5, "window XML hash %x", fnv1a(xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("are listed after these.&#10;&#10;Beginner: A first randomizer"));

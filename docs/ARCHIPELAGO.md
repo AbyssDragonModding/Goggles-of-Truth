@@ -79,7 +79,10 @@ item itself. So the randomizer's own fill doesn't place items in an AP seed; AP 
    the Archipelago item (its own model; a rupee where it can't go); it doesn't yet say whose it is. The spots Archipelago
    doesn't have get the plan's set-aside junk.
 6. **Checks (done for checks; the goal is not):** while connected, the tab looks at the slot seed's saves once a
-   second (its folder is `GoT_AP_<seed>`, or a legacy `GogglesOfTruth_AP_<seed>` one already there, which the seed step always uses) and sends every location of the
+   second (its folder is `GoT_AP_<seed>_<room code>`: six letters of the FNV-1a hash of the room's seed name, which
+   the apworld sends as `room`, so a new room made from the same player file gets a seed of its own; a room made
+   before that has `GoT_AP_<seed>`, or a legacy `GogglesOfTruth_AP_<seed>` one already there, which the seed step
+   always uses) and sends every location of the
    slot a save shows done that the room doesn't have yet. The goal isn't sent: the game goes from the credits to the
    title screen, and nothing found in the Ganon event shows a save then; it moves to step 7 (game memory).
 7. **Items into the game (started):** a "mailbox" of GameData flags, as OotrR's client does for Longshot (below).
@@ -205,7 +208,11 @@ How OotrR does it (MIT; `src/oot_rando/patching/ap_mailbox.py`, `archipelago/rec
 - **The slot data:** the apworld's `fill_slot_data` adds `incoming` (this slot's items in other worlds, as [finder's
   player, finder's location, item id]) and `own_items` (those in its own world, as [location, item id]). The seed step
   turns `incoming` into one mailbox record per item (`Request.remote_items`); the record's key is 12 hex digits of the
-  FNV-1a hash of "player|location" (`mailbox::record_key`).
+  FNV-1a hash of "player|location" (`mailbox::record_key`). Every slot seed gets the mailbox, records or not
+  (`Request.is_archipelago_slot`): in a room where nothing of this slot is in another world, the courier would
+  otherwise take the game for another seed, and a player's own items given back by `/release` or `!getitem` still
+  find the goal flag and the watcher. Received ammo follows the game's own bags: Bombchus with no Bomb Bag add none,
+  as a chest's do (**Refills Need Their Item** turns found refills into rupees, not received ones).
 - **The seed's side (`mailbox.c3`, done):** per record two saved Bools `RandoAP.Recv.<key>` and `RandoAP.Got.<key>`,
   plus `RandoAP.Pending` and `RandoAP.Goal`. In `Dm_SY_GetInEvent`: an entry `RandoAP_<key>` per record (the ordinary
   item get with the chest's held-up actor; junk added silently with the pick-up window; ocarinas and songs added and

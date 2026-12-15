@@ -20,7 +20,7 @@ module goggles::archipelago::slot_seed @feat(GOGGLES_ARCHIPELAGO);
 import goggles::archipelago::slot_plan, goggles::archipelago::world_data, goggles::archipelago::archipelago_item;
 import goggles::logic::logic, goggles::game::world, goggles::generator::fill;
 import goggles::settings::settings, goggles::settings::table, goggles::platform::longshot;
-import std::collections::list, std::collections::map;
+import std::collections::list, std::collections::map, std::hash::fnv64a;
 
 <* What the server says is at one of this slot's locations. *>
 struct Scout
@@ -57,13 +57,33 @@ struct SlotPlacements
 }
 
 <*
- The seed folder's name for the slot's seed `seed` in mods folder `mods_folder`, in `allocator`: one folder per slot
- seed, so the tab finds the slot's saves again (step 6), and Make Seed never makes a second copy of it. GoT_AP_<seed>,
- or the slot's legacy GogglesOfTruth_AP_<seed> folder when only that one is there (longshot::seed_folder_name_in).
+ The seed folder's name for the slot's seed `seed` in the room `room` (the room's seed name, from the slot data; ""
+ for a room made before the apworld sent it), in mods folder `mods_folder`, in `allocator`: one folder per slot seed
+ and room, so the tab finds the slot's saves again (step 6) and never makes a second copy of it, and a new room made
+ from the same player file (same seed, other placements) gets a seed of its own. GoT_AP_<seed>_<room code>
+ (GoT_AP_<seed> without a room), or the slot's legacy GogglesOfTruth_AP_... folder when only that one is there
+ (longshot::seed_folder_name_in).
 *>
-fn String slot_mod_name(Allocator allocator, String mods_folder, String seed) => @pool()
+fn String slot_mod_name(Allocator allocator, String mods_folder, String seed, String room = "") => @pool()
 {
-	return longshot::seed_folder_name_in(allocator, mods_folder, string::tformat("AP_%s", seed));
+	if (room.len == 0) return longshot::seed_folder_name_in(allocator, mods_folder, string::tformat("AP_%s", seed));
+	return longshot::seed_folder_name_in(allocator, mods_folder, string::tformat("AP_%s_%s", seed, room_code(tmem, room)));
+}
+
+const String ROOM_CODE_LETTERS @local = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const usz ROOM_CODE_LENGTH = 6;
+
+<* A short code for the room `room` (six letters and digits of its name's FNV-1a hash), in `allocator`. *>
+fn String room_code(Allocator allocator, String room)
+{
+	ulong hash = fnv64a::hash(room);
+	char[] code = alloc::alloc_array(allocator, char, ROOM_CODE_LENGTH);
+	foreach (&letter : code)
+	{
+		*letter = ROOM_CODE_LETTERS[(usz)(hash % ROOM_CODE_LETTERS.len)];
+		hash /= ROOM_CODE_LETTERS.len;
+	}
+	return (String)code;
 }
 
 <* The room's slot isn't this plan: another scan of the game, another release's locations, or missing answers. *>

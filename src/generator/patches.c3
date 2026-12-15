@@ -295,6 +295,9 @@ struct Inputs
 	Cosmetics cosmetics;
 	<* an Archipelago slot's seed: the items other players can send it (archipelago/mailbox; Debug builds only) *>
 	RemoteItem[] remote_items;
+	<* an Archipelago slot's seed: it gets the mailbox even with no `remote_items` (a room where no other world holds
+	   this slot's items), so the window knows the running game is this slot's seed and sees the goal *>
+	bool is_archipelago_slot;
 }
 
 <* An item another Archipelago player can send this seed: its record key (archipelago/mailbox) and the item. *>
@@ -532,7 +535,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	}
 	// an Archipelago slot's seed: how the items other players send reach the game (Debug builds only)
 	$if $feat(GOGGLES_ARCHIPELAGO):
-		if (inputs.remote_items.len > 0) mailbox::build(game_world, &patches, &cloner, plan, inputs.remote_items, progress)!;
+		if (inputs.is_archipelago_slot || inputs.remote_items.len > 0)
+		{
+			mailbox::build(game_world, &patches, &cloner, plan, inputs.remote_items, progress)!;
+		}
 	$endif
 
 	// Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away

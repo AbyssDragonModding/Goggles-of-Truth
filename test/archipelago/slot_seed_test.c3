@@ -292,7 +292,7 @@ fn void a_live_rooms_slot_makes_its_seed() @test
 		Request request = {
 			.game_path = GAME_ROMFS, .out_dir = out_dir, .settings = chosen, .seed = seed, .mod_name = "LiveSlot",
 			.given_placements = placements.items_at, .given_placements_note = "Archipelago slot (live test)",
-			.remote_items = remote_items,
+			.remote_items = remote_items, .is_archipelago_slot = true,
 		};
 		Progress reporter = progress::silent();
 		Result made = generator::generate(mem, mem, &environment, request, game_world, &reporter)!!;

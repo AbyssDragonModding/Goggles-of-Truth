@@ -191,3 +191,58 @@ fn void a_slot_seed_has_its_mailbox() @test
 		}
 	};
 }
+
+<* A slot seed in a room where no other world holds this slot's items: still the mailbox's shared flags and watcher, so
+   the window knows the game runs this slot's seed (and sees the goal). *>
+fn void a_slot_seed_with_nothing_to_receive_still_has_its_mailbox() @test
+{
+	if (!fs::exists(GAME_ROMFS))
+	{
+		io::printn("mailbox_test: extracted romfs not found, skipped");
+		return;
+	}
+	@pool()
+	{
+		Progress quiet = progress::silent();
+		World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+		defer game_world.free();
+		world_data::add_generator_items(game_world, tmem, &&(String){})!!;
+		Settings chosen = settings::apply_preset(settings::defaults(), &table::PRESETS[2]);
+		Path temporary_root = path::temp_directory(tmem)!!;
+		String out_dir = fs::join(tmem, (String)temporary_root, string::tformat("goggles_mailbox_empty_test_%d", (long)time::now()));
+		fs::make_path(out_dir)!!;
+		defer (void)fs::delete_tree(out_dir);
+		EnvironmentVariables variables;
+		variables.init(mem);
+		defer variables.free();
+		ProgramEnvironment environment = { .variables = &variables, .app_dir = fs::join(tmem, out_dir, "app") };
+		Request request = {
+			.game_path = GAME_ROMFS,
+			.out_dir = out_dir,
+			.settings = settings::from_string(tmem, settings::to_string(tmem, &chosen))!!,
+			.seed = "mailbox-empty-test",
+			.mod_name = "MailboxEmptyTest",
+			.is_archipelago_slot = true,
+			.no_file_cache = true,
+		};
+		Progress reporter = progress::silent();
+		Result made = generator::generate(mem, mem, &environment, request, game_world, &reporter)!!;
+		defer made.free(mem);
+
+		String rel = game_world.find(tmem, "GameData", "GameDataList")!!;
+		byml::Document save_data = byml::load(tmem, seed_file(game_world, made.mod_root, rel))!!;
+		byml::Array* bools = save_data.root.dict.get_dict("Data")!!.get_array("Bool")!!;
+		foreach (flag : (String[]){ mailbox::SIGNAL_FLAG, mailbox::GOAL_FLAG })
+		{
+			bool found = false;
+			foreach (row : bools.items)
+			{
+				if ((row.as_dict()!!.get_int("Hash") ?? -1) == (int128)hash::murmur3_flag_hash(flag)) found = true;
+			}
+			assert(found, "%s is in the save data", flag);
+		}
+		char[] main_update = seed_file(game_world, made.mod_root, mailbox::MAIN_UPDATE_PATH);
+		char[] game_main_update = fs::read_all(tmem, GAME_ROMFS +++ mailbox::MAIN_UPDATE_PATH)!!;
+		assert(ainb::node_count(main_update)!! == ainb::node_count(game_main_update)!! + 7, "the watcher is there");
+	};
+}

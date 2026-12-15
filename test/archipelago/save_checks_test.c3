@@ -33,4 +33,9 @@ fn void a_slot_seed_has_a_folder_of_its_own() @test => @pool()
 {
 	// no folder there yet: the new name
 	assert(slot_seed::slot_mod_name(tmem, "no such folder (save_checks_test)", "ABC123") == "GoT_AP_ABC123");
+	// a room's seed: a code of the room in the name, the same for the same room, another for another room
+	String in_room = slot_seed::slot_mod_name(tmem, "no such folder (save_checks_test)", "ABC123", "18020983313918520645");
+	assert(in_room.starts_with("GoT_AP_ABC123_") && in_room.len == "GoT_AP_ABC123_".len + slot_seed::ROOM_CODE_LENGTH, "%s", in_room);
+	assert(in_room == slot_seed::slot_mod_name(tmem, "no such folder (save_checks_test)", "ABC123", "18020983313918520645"));
+	assert(in_room != slot_seed::slot_mod_name(tmem, "no such folder (save_checks_test)", "ABC123", "01989735866665659432"));
 }

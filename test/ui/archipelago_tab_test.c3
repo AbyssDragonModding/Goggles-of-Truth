@@ -171,6 +171,26 @@ fn void leaving_the_room_keeps_a_ready_seed_and_stops_watching_the_game() @test
 	assert(model.seed_state == READY, "a made seed stays in its folder");
 }
 
+fn void joining_keeps_the_seed_step_through_the_connection_steps() @test
+{
+	ArchipelagoModel model;
+	model.init(mem);
+	defer model.free();
+	// Join Room: the seed step starts, then the connection goes through its steps to joined
+	model.apply({ .kind = SEED_STATE_CHANGED, .seed_state = CHECKING });
+	model.apply({ .kind = STATUS_CHANGED, .status = CONNECTING });
+	model.apply({ .kind = STATUS_CHANGED, .status = CONNECTED });
+	assert(model.seed_state == CHECKING, "connecting isn't leaving the room");
+	model.apply({ .kind = STATUS_CHANGED, .status = AUTHENTICATED });
+	assert(model.seed_state == CHECKING);
+	// the connection dropped and came back: joined again, the seed step looks again
+	model.apply({ .kind = STATUS_CHANGED, .status = IDLE });
+	assert(model.seed_state == NO_ROOM);
+	model.apply({ .kind = STATUS_CHANGED, .status = CONNECTING });
+	model.apply({ .kind = STATUS_CHANGED, .status = AUTHENTICATED });
+	assert(model.seed_state == CHECKING);
+}
+
 fn void every_light_has_a_text_and_a_colour() @test
 {
 	foreach (status : ConnectionStatus::values) assert(archipelago_tab::server_light(status).text.starts_with("● Server: "));

@@ -9,7 +9,7 @@ This document outlines the mandatory architecture, coding standards, performance
 - **Modern C3 Syntax & Fault Handling (`excuse`):**
   - Target current C3 compiler standards. **Do not use deprecated `faultdef` syntax**—use the modern `excuse` keyword for defining fault types and C3's optional/fault return types (`Type!`) with `?`, `!!`, and `catch` for explicit error propagation.
   - Never suppress faults silently unless mathematically proven impossible, and document the reason in a comment.
-
+- **Dissallow depreciated functions** Dont use functions marked as depreciated in future versions of C3
 - **Struct Methods, Interfaces & Macros:**
   - Attach behavior directly to data structures using C3 struct methods (`fn void GenerationConfig.init(&self, ...)`).
   - Use explicit designated initializers when instantiating structs:

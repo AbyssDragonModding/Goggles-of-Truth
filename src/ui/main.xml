@@ -21,6 +21,9 @@
 		<!-- the title gets the version, and "Debug Build" in Debug builds (app.c3 window_title_text) -->
 		<HeaderBar Name="title_bar" Title="Goggles of Truth Randomizer" ButtonSide="Right" TitleAlign="Left">
 			<!-- one control of three buttons (src/ui/segment_button.c3): round at its two ends, square where they meet -->
+			<HBox Spacing="10" Slot.VAlign="Center" Slot.HAlign="Right">
+				<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Raven Dark" Slot.Fill="1"/>
+			</HBox>
 			<HBox Spacing="0" Slot.VAlign="Center" Slot.HAlign="Right">
 				<SegmentButton ButtonName="open_folder" Text="Open Folder" Action="rando.open_folder" Corners="Left" Tooltip="Open the output folder, where your generated seeds are"/>
 				<SegmentDivider/>

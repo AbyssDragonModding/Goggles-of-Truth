@@ -239,6 +239,8 @@ class GogglesOfTruthWorld(World):
         own_items.sort()
         return {
             "seed": self.plan.seed,
+            # the room: a seed made for one room is never used in another made from the same player file
+            "room": self.multiworld.seed_name,
             "settings_string": self.plan.settings_string,
             "locations_hash": WORLD_DATA.locations_hash,
             "incoming": incoming,

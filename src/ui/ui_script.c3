@@ -208,7 +208,12 @@ fn void tick(App* app)
 			runner.idle_wait_ticks++;
 			return;
 		}
-		if (!is_idle) runner.record(false, "wait_idle: still working after %d ticks", runner.idle_wait_ticks);
+		if (!is_idle)
+		{
+			runner.record(false, "wait_idle: still working after %d ticks (window job: %s, Mod Manager job: %s, seed folders waiting: %d)",
+				runner.idle_wait_ticks, app.busy ? "yes" : "no", app.mod_manager_tab.job_running ? "yes" : "no",
+				app.mod_manager_tab.pending_seed_folder_count());
+		}
 		runner.waiting_for_idle = false;
 		return;
 	}

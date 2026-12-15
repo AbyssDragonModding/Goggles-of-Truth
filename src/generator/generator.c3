@@ -65,6 +65,8 @@ struct Request
 	String given_placements_note;
 	<* an Archipelago slot's seed: the items other players can send it (patches Inputs.remote_items) *>
 	patches::RemoteItem[] remote_items;
+	<* an Archipelago slot's seed, with or without `remote_items` (patches Inputs.is_archipelago_slot) *>
+	bool is_archipelago_slot;
 	<*
 	 Test seeds only (`goggles_cli test`): the test plan's text (core/testplan), for its start: spawn, age, time, start
 	 items, quests, flags, cutscenes. Kept in the seed folder as test_plan.toml; a rebuild without one here uses the
@@ -523,6 +525,7 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 		.test_start = test_start,
 		.cosmetics = request.chosen_cosmetics(),
 		.remote_items = request.remote_items,
+		.is_archipelago_slot = request.is_archipelago_slot,
 	}, progress);
 	if (catch failure = written) return patch_error(failure, progress)~;
 	if (cache)

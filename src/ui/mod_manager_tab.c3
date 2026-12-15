@@ -377,8 +377,10 @@ fn String resolver_row_text(alloc::Allocator allocator, ConflictRow* row)
 		row.incoming_name);
 }
 
-<* The name a resolver button gives a mod: "Randomizer" for a seed it made, else the mod's name. Zig: buttonNameOf. *>
-fn String button_name_of(String name, bool is_seed) => is_seed ? "Randomizer" : name;
+<* The name a resolver button gives a mod: "Randomizer" for a seed it made, else the mod's name. Zig: buttonNameOf.
+   Two seeds against each other keep their own names (two "Randomizer" buttons couldn't be told apart). *>
+fn String button_name_of(String name, bool is_seed, bool other_is_seed = false)
+	=> is_seed && !other_is_seed ? "Randomizer" : name;
 
 <*
  The resolver's four button texts (RESOLVER_BUTTON_NAMES' order), in `allocator`: "Prioritize <mod>" for the selected
@@ -392,8 +394,8 @@ fn String[4] resolver_button_texts(alloc::Allocator allocator, ConflictRow[] con
 	if (resolver_row >= 0 && (usz)resolver_row < resolver_rows.len)
 	{
 		ConflictRow* row = &conflicts[resolver_rows[resolver_row]];
-		texts[0] = string::format(allocator, "Prioritize %s", button_name_of(row.existing_name, row.existing_is_seed));
-		texts[1] = string::format(allocator, "Prioritize %s", button_name_of(row.incoming_name, row.incoming_is_seed));
+		texts[0] = string::format(allocator, "Prioritize %s", button_name_of(row.existing_name, row.existing_is_seed, row.incoming_is_seed));
+		texts[1] = string::format(allocator, "Prioritize %s", button_name_of(row.incoming_name, row.incoming_is_seed, row.existing_is_seed));
 	}
 	else
 	{
@@ -411,8 +413,8 @@ fn String[4] resolver_button_texts(alloc::Allocator allocator, ConflictRow[] con
 	if (same_mods_everywhere)
 	{
 		ConflictRow* row = &conflicts[resolver_rows[0]];
-		texts[2] = string::format(allocator, "Prioritize %s for All", button_name_of(row.existing_name, row.existing_is_seed));
-		texts[3] = string::format(allocator, "Prioritize %s for All", button_name_of(row.incoming_name, row.incoming_is_seed));
+		texts[2] = string::format(allocator, "Prioritize %s for All", button_name_of(row.existing_name, row.existing_is_seed, row.incoming_is_seed));
+		texts[3] = string::format(allocator, "Prioritize %s for All", button_name_of(row.incoming_name, row.incoming_is_seed, row.existing_is_seed));
 	}
 	else
 	{
@@ -506,8 +508,8 @@ fn String rename_title(alloc::Allocator allocator, bool is_seed) => string::form
 fn String[2] version_side_names(alloc::Allocator allocator, ConflictRow* row)
 {
 	return {
-		string::format(allocator, "%s (older)", button_name_of(row.existing_name, row.existing_is_seed)),
-		string::format(allocator, "%s (newer)", button_name_of(row.incoming_name, row.incoming_is_seed)),
+		string::format(allocator, "%s (older)", button_name_of(row.existing_name, row.existing_is_seed, row.incoming_is_seed)),
+		string::format(allocator, "%s (newer)", button_name_of(row.incoming_name, row.incoming_is_seed, row.existing_is_seed)),
 	};
 }
 

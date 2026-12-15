@@ -158,7 +158,7 @@ struct ArchipelagoMessage
 }
 
 <* The slot data the tab keeps (the apworld's fill_slot_data). *>
-const String[] SLOT_DATA_KEYS = { "seed", "settings_string", "locations_hash", "incoming", "own_items" };
+const String[] SLOT_DATA_KEYS = { "seed", "settings_string", "locations_hash", "incoming", "own_items", "room" };
 
 struct ArchipelagoModel
 {
@@ -230,12 +230,22 @@ fn void ArchipelagoModel.apply(&self, ArchipelagoMessage message)
 			self.status = message.status;
 			// a line too, so the log shows when the connection came and went among the server's messages
 			self.add_log_line(status_text(message.status));
-			if (message.status != AUTHENTICATED)
+			switch (message.status)
 			{
-				// not joined: the game isn't watched, and a seed not made yet waits for the next join (one already
-				// made stays ready: it is in its folder)
-				self.game_state = NOT_WATCHED;
-				if (self.seed_state != READY) self.seed_state = NO_ROOM;
+				case AUTHENTICATED:
+					// joined (again, after the connection dropped): the seed step looks for the slot's seed
+					if (self.seed_state == NO_ROOM) self.seed_state = CHECKING;
+				case CONNECTING:
+				case CONNECTED:
+					// on the way to joining: the seed step Join Room started waits for the slot
+					break;
+				case IDLE:
+				case REFUSED:
+				case UNAVAILABLE:
+					// not joined: the game isn't watched, and a seed not made yet waits for the next join (one
+					// already made stays ready: it is in its folder)
+					self.game_state = NOT_WATCHED;
+					if (self.seed_state != READY) self.seed_state = NO_ROOM;
 			}
 		case LOG_LINE_ARRIVED:
 			self.add_log_line(message.text);
@@ -493,6 +503,10 @@ struct ArchipelagoTab
 	bool seed_job_started;
 	<* the seed light's job was the scan the tab started *>
 	bool scan_started;
+	<* a button pressed before the game was scanned (Make Player File, Install, Export World Data): it started the
+	   scan, and is pressed again by itself when the scan ends, so the player presses it once *>
+	bool has_button_after_scan;
+	ArchipelagoMessageKind button_after_scan;
 	<* the slot's seed folder the seed step last found or made (Install Seed to Game copies it), "" before *>
 	DString ready_seed_folder;
 	<* the overlay's copy of the log: the model's log_line_total when it was last written *>
@@ -620,6 +634,15 @@ fn void update(App* app, ArchipelagoMessage message)
 				if (!finish_slot_seed(app, self)) model.apply({ .kind = SEED_STATE_CHANGED, .seed_state = PROBLEM });
 			}
 			if (self.take_seed_step(app)) looked = true;
+			if (self.has_button_after_scan && !app.busy)
+			{
+				self.has_button_after_scan = false;
+				if (app.world)
+				{
+					update(app, { .kind = self.button_after_scan });
+					return;
+				}
+			}
 			if (!looked) return;
 		case CONNECT_REQUESTED:
 			String slot_name = self.slot_input.get_text().str_view();
@@ -666,15 +689,18 @@ fn void update(App* app, ArchipelagoMessage message)
 			}
 		case EXPORT_REQUESTED:
 			export_world_data(app, model);
+			self.press_again_after_scan(app, message.kind);
 		case EXPORT_PLAYER_REQUESTED:
 			@pool()
 			{
 				(void)make_player_files(app, model, self.slot_input.get_text().str_view(), tmem);
 			};
 			self.remember_room();
+			self.press_again_after_scan(app, message.kind);
 		case INSTALL_REQUESTED:
 			install_into_archipelago(app, model, self.slot_input.get_text().str_view());
 			self.remember_room();
+			self.press_again_after_scan(app, message.kind);
 		case INSTALL_SEED_REQUESTED:
 			self.install_seed_to_game(app);
 		default:
@@ -712,6 +738,22 @@ fn void export_world_data(App* app, ArchipelagoModel* model) @local
 	};
 }
 
+<* After a button that needs the scanned game: when that started the scan, the button is pressed again by itself
+   once it ends (TIMER_TICKED). *>
+fn void ArchipelagoTab.press_again_after_scan(&self, App* app, ArchipelagoMessageKind button)
+{
+	if (app.world || !app.busy) return;
+	self.has_button_after_scan = true;
+	self.button_after_scan = button;
+}
+
+<* The room's seed name from the slot data (the apworld sends it since 0.9.0), "" for an older room. *>
+fn String slot_room(alloc::Allocator allocator) @local
+{
+	String room = slot_data_string(allocator, "room");
+	return room.ptr ? room : "";
+}
+
 <*
  True when the scanned game can be read now: no job running (the worker owns the scanned game while it runs) and a
  game scanned. Otherwise says what to do in the log, starting the scan when it can.
@@ -726,7 +768,7 @@ fn bool scanned_game_ready(App* app, ArchipelagoModel* model, String button) @lo
 	if (app.world) return true;
 	if (app.start_quiet_scan())
 	{
-		model.add_log_line(string::tformat("%s: scanning the game first. Press it again when the scan is done.", button));
+		model.add_log_line(string::tformat("%s: scanning the game first; it goes on by itself when the scan is done.", button));
 	}
 	else
 	{
@@ -996,7 +1038,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 				break;
 			}
 			String folder = self.seed_target_folder(app, tmem);
-			String name = slot_seed::slot_mod_name(tmem, folder, seed);
+			String name = slot_seed::slot_mod_name(tmem, folder, seed, slot_room(tmem));
 			if (self.switch_seed_on(app, folder, name))
 			{
 				model.add_log_line(string::tformat("Seed: your seed %s is ready in %s (made before: used again). Start the game.", name, folder));
@@ -1011,7 +1053,7 @@ fn bool ArchipelagoTab.take_seed_step(&self, App* app) => @pool()
 			self.seed_job_started = false;
 			String seed = slot_data_string(tmem, "seed");
 			String folder = self.seed_target_folder(app, tmem);
-			String name = slot_seed::slot_mod_name(tmem, folder, seed);
+			String name = slot_seed::slot_mod_name(tmem, folder, seed, slot_room(tmem));
 			if (fs::is_dir(fs::join(tmem, folder, name)))
 			{
 				model.add_log_line(string::tformat("Seed: your seed %s is made, in %s. Start the game.", name, folder));
@@ -1119,7 +1161,7 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 			model.add_log_line(string::tformat("Seed: the folder %s couldn't be made.", folder));
 			return false;
 		}
-		String mod_name = slot_seed::slot_mod_name(tmem, folder, seed);
+		String mod_name = slot_seed::slot_mod_name(tmem, folder, seed, slot_room(tmem));
 		Request request = {
 			.game_path = paths.game,
 			.out_dir = folder,
@@ -1132,9 +1174,11 @@ fn bool finish_slot_seed(App* app, ArchipelagoTab* self) @local
 			.given_placements = placements.items_at,
 			.given_placements_note = string::tformat("Archipelago slot (seed %s; the room placed the items)", seed),
 			.remote_items = remote_items,
+			.is_archipelago_slot = true,
 		};
 		model.add_log_line(string::tformat("Seed: %d of your items and %d of other players' are at your locations; %d of your items are in other worlds. Making %s (the main tab's log follows it)...",
 			placements.own_items, placements.stand_ins, remote_items.len, mod_name));
+		app.next_seed_without_box = true;
 		app.start_job(GENERATE, paths.game, &request);
 		self.seed_job_started = true;
 	};
@@ -1175,7 +1219,7 @@ fn bool ArchipelagoTab.send_checks_in_saves(&self, App* app) => @pool()
 	// the seed is made by the seed step first: nothing to read before
 	if (model.seed_state != READY) return false;
 	String out = self.seed_target_folder(app, tmem);
-	String seed_folder_name = slot_seed::slot_mod_name(tmem, out, seed);
+	String seed_folder_name = slot_seed::slot_mod_name(tmem, out, seed, slot_room(tmem));
 	if (!fs::is_dir(fs::join(tmem, out, seed_folder_name)))
 	{
 		if (self.told_no_seed_folder) return false;
