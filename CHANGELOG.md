@@ -68,9 +68,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   saves go back to the start of the run.
 
 ### Fixed
-- **Track save and Hardcore find the saves of a seed you made again under the new GoT_ name.** If you made one of your
-  older `GogglesOfTruth_` seeds again with the same seed number, the item tracker now follows the saves you played
-  it with, and Death Resets the Save watches them too.
+- **A seed you made again under the new GoT_ name keeps its saves.** If you made one of your older `GogglesOfTruth_`
+  seeds again with the same seed number, playing it keeps the saves you played the old one with (also ones put
+  away while you played another seed), the item tracker's Track save follows them, and Death Resets the Save watches
+  them too.
 - **A new seed no longer conflicts with your older seeds.** Making a seed used to leave the older seeds switched on,
   so the Mod Manager asked which seed should win (both buttons said "Randomizer") and could stop new seeds from being
   made. Now the new seed is switched on and the older ones are switched off. If you already have several seeds

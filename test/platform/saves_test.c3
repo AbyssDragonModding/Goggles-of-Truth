@@ -52,6 +52,59 @@ fn void a_seeds_new_got_name_and_its_legacy_goggles_of_truth_name_are_the_same_s
 	assert(!saves::is_same_seed("GoT_X", "GogglesOfTruth_XY"));
 }
 
+<*
+ A seed made again under the 0.9.0 GoT_ name is the same seed as its legacy GogglesOfTruth_ folder for Per-Seed Saves:
+ slots marked with the old name stay in the game, slots stored with the old folder come back, and a marker naming a
+ legacy folder that is now only a GoT_ folder stores its slots with that folder.
+*>
+fn void per_seed_saves_treat_a_got_seed_and_its_legacy_goggles_of_truth_folder_as_one_seed() @test => @pool()
+{
+	String root = make_scratch_folder("legacy_name");
+	defer (void)fs::delete_tree(root);
+	EnvironmentVariables variables;
+	variables.init(tmem);
+	ProgramEnvironment environment = { .variables = &variables, .app_dir = root };
+	String mods = fs::join(tmem, root, "mods");
+	String game_saves = fs::join(tmem, root, "save", "0000000000000001");
+	String[] save_dirs = { game_saves };
+	SaveTarget target = { .kind = EMULATOR, .mods = mods, .save_dirs = save_dirs };
+	String settings_text = "Goggles of Truth Randomizer 0.9.0\nPlacement version: 0.9.0\nSeed: ABC\nSettings string: eNqX\n";
+	write_test_file(fs::join(tmem, mods, "GoT_ABC"), "settings.txt", settings_text);
+	write_test_file(fs::join(tmem, mods, "_GogglesOfTruth_ABC"), "settings.txt", settings_text);
+	write_test_file(fs::join(tmem, mods, "_GoT_OTHER"), "settings.txt",
+		"Goggles of Truth Randomizer 0.9.0\nPlacement version: 0.9.0\nSeed: OTHER\nSettings string: eNqY\n");
+	SaveMessages messages;
+	messages.init(tmem);
+
+	// 1. slots marked with the legacy name stay in the game, now marked with the GoT_ name
+	write_test_file(game_saves, saves::MARKER, "GogglesOfTruth_ABC\n");
+	write_test_file(game_saves, "slot_00/progress.sav", "my run");
+	saves::switch_saves(tmem, &environment, target, "GoT_ABC", &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my run");
+	assert(saves::owner(tmem, game_saves)!! == "GoT_ABC");
+	saves::keep_saves_for_rebuild(tmem, &environment, target, "GoT_ABC", &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my run");
+
+	// 2. another seed in the game, the seed's slots stored with its legacy folder: they come back (copied)
+	fs::delete_tree(fs::join(tmem, game_saves, "slot_00"))!!;
+	write_test_file(game_saves, saves::MARKER, "GoT_OTHER\n");
+	write_test_file(game_saves, "slot_01/progress.sav", "other seed's save");
+	String legacy_stored = fs::join(tmem, mods, "_GogglesOfTruth_ABC", "saves", "0000000000000001");
+	write_test_file(legacy_stored, "slot_00/progress.sav", "my stored run");
+	write_test_file(legacy_stored, saves::IDENTITY_FILE, settings_text);
+	saves::switch_saves(tmem, &environment, target, "GoT_ABC", &messages)!!;
+	assert(read_test_file(game_saves, "slot_00/progress.sav")!! == "my stored run");
+	assert(!@ok(read_test_file(game_saves, "slot_01/progress.sav")));
+	assert(read_test_file(fs::join(tmem, mods, "_GoT_OTHER", "saves", "0000000000000001"), "slot_01/progress.sav")!! == "other seed's save");
+	assert(read_test_file(legacy_stored, "slot_00/progress.sav")!! == "my stored run");
+	assert(saves::owner(tmem, game_saves)!! == "GoT_ABC");
+
+	// 3. a marker naming a legacy folder that is now only a GoT_ folder: its slots are stored with that folder
+	write_test_file(game_saves, saves::MARKER, "GogglesOfTruth_OTHER\n");
+	saves::switch_saves(tmem, &environment, target, "GoT_ABC", &messages)!!;
+	assert(read_test_file(fs::join(tmem, mods, "_GoT_OTHER", "saves", "0000000000000001"), "slot_00/progress.sav")!! == "my stored run");
+}
+
 fn void a_rebuild_keeps_the_seeds_saves() @test => @pool()
 {
 	String root = make_scratch_folder("rebuild");

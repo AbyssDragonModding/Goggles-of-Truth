@@ -715,8 +715,45 @@ fn void? copy_items(Allocator allocator, String source, String destination, Stri
 <* <seed folder>/saves/<account> for `seed`; SEED_NOT_FOUND (Zig: null) when the seed isn't in the target. *>
 fn String? store_dir(Allocator allocator, SaveTarget target, String seed, String save_dir) @local
 {
-	String folder = seed_folder(allocator, target, seed)!;
+	String? folder = seed_folder(allocator, target, seed);
+	if (catch folder)
+	{
+		// a marker with a legacy GogglesOfTruth_ name whose seed now has only its GoT_ folder (or the other way round)
+		foreach (other : seeds(allocator, target))
+		{
+			if (is_same_seed(other.name, seed)) return fs::join(allocator, other.folder, STORE_FOLDER, fs::basename(save_dir));
+		}
+		return SEED_NOT_FOUND~;
+	}
 	return fs::join(allocator, folder, STORE_FOLDER, fs::basename(save_dir));
+}
+
+<*
+ The saves of `seed` kept with another folder of the same seed (its legacy GogglesOfTruth_<seed> folder when the seed
+ is now GoT_<seed>, or the other way round) for account `save_dir`, when they are there and fit `seed`'s settings.txt
+ (the same placements; no record: trusted). SEED_NOT_FOUND when there are none. They are copied, never moved: the
+ older folder keeps its own.
+*>
+fn String? legacy_stored_dir(Allocator allocator, SaveTarget target, String seed, String save_dir) @local
+{
+	String? seed_folder_now = seed_folder(allocator, target, seed);
+	String current_identity = "";
+	if (try folder = seed_folder_now)
+	{
+		current_identity = (String)fs::read_all(allocator, fs::join(allocator, folder, "settings.txt")) ?? "";
+	}
+	foreach (other : seeds(allocator, target))
+	{
+		if (other.name == seed || !is_same_seed(other.name, seed)) continue;
+		String stored_at = fs::join(allocator, other.folder, STORE_FOLDER, fs::basename(save_dir));
+		if (!fs::is_dir(stored_at) || seed_files(allocator, stored_at).len == 0) continue;
+		if (try recorded = fs::read_all(allocator, fs::join(allocator, stored_at, IDENTITY_FILE)))
+		{
+			if (!saves_fit_seed((String)recorded, current_identity)) continue;
+		}
+		return stored_at;
+	}
+	return SEED_NOT_FOUND~;
 }
 
 <* settings.txt of the seed folder that holds `stored_dir` (<seed>/saves/<account>), "" when unreadable. *>
@@ -798,8 +835,10 @@ fn void? keep_saves_for_rebuild(Allocator allocator, ProgramEnvironment* environ
 	{
 		String account = fs::basename(save_dir);
 		String? old_owner = owner(allocator, save_dir);
-		if (try old_owner && old_owner == seed)
+		if (try old_owner && is_same_seed(old_owner, seed))
 		{
+			// a marker with the seed's legacy GogglesOfTruth_ name: the same seed, now in its GoT_ folder
+			if (old_owner != seed) write_marker(allocator, save_dir, seed, messages)!;
 			messages.add("%s: %s's saves stay in the game", account, seed);
 			continue;
 		}
@@ -836,8 +875,10 @@ fn void? switch_save_folder(Allocator allocator, SaveTarget target, String save_
 {
 	String account = fs::basename(save_dir);
 	String? old_owner = owner(allocator, save_dir);
-	if (try old_owner && old_owner == new_seed)
+	if (try old_owner && is_same_seed(old_owner, new_seed))
 	{
+		// a marker with the seed's legacy GogglesOfTruth_ name: the same seed, now in its GoT_ folder
+		if (old_owner != new_seed) write_marker(allocator, save_dir, new_seed, messages)!;
 		messages.add("%s: already %s's saves", account, new_seed);
 		return;
 	}
@@ -914,6 +955,16 @@ fn void? switch_save_folder(Allocator allocator, SaveTarget target, String save_
 			}
 			messages.add("%s: %s's stored saves are from another seed of the same name; moved to %s", account, new_seed, stale);
 			stored = {};
+		}
+	}
+	if (stored.len == 0)
+	{
+		// nothing stored with the seed itself: the saves kept with its legacy GogglesOfTruth_ folder are its own
+		if (try legacy_source = legacy_stored_dir(allocator, target, new_seed, save_dir))
+		{
+			source = legacy_source;
+			stored = seed_files(allocator, legacy_source);
+			messages.add("%s: %s's saves come from %s (its folder before the GoT_ name)", account, new_seed, legacy_source);
 		}
 	}
 	foreach (name : items)
