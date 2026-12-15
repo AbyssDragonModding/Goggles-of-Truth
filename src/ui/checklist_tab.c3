@@ -1531,10 +1531,10 @@ fn void read_location_triples(alloc::Allocator arena, String[] location_triples,
 		if (hash_list.len == 0) continue;
 		List{ulong} keys;
 		keys.init(arena);
-		foreach (hash_text : overlay_model::split_keeping_empty(tmem, hash_list, ','))
+		foreach (hash_text : hash_list.tsplit(","))
 		{
 			// why skip instead of failing: a malformed hash only loses that object's tracking
-			ulong? key = overlay_model::zig_parse_u64(hash_text);
+			ulong? key = hash_text.to_ulong();
 			if (catch key) continue;
 			keys.push(key);
 		}

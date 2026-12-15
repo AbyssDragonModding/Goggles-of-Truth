@@ -666,11 +666,11 @@ fn void parse_locations(Allocator arena, String text, LocationAreas* areas, Chec
 {
 	areas.init(arena);
 	object_keys.init(arena);
-	foreach (raw_line : split_keeping_empty(tmem, text, '\n'))
+	foreach (raw_line : text.tsplit("\n"))
 	{
-		String line = trim_end_carriage_returns(raw_line);
+		String line = raw_line.trim_right("\r");
 		if (line.len == 0 || line[0] == '#') continue;
-		String[] fields = split_keeping_empty(tmem, line, '\t');
+		String[] fields = line.tsplit("\t");
 		String name = fields[0].copy(arena);
 		String area = fields.len > 1 ? fields[1] : "";
 		String hash_list = fields.len > 2 ? fields[2] : "";
@@ -678,84 +678,15 @@ fn void parse_locations(Allocator arena, String text, LocationAreas* areas, Chec
 		if (hash_list.len == 0) continue;
 		List{ulong} keys;
 		keys.init(arena);
-		foreach (hash_text : split_keeping_empty(tmem, hash_list, ','))
+		foreach (hash_text : hash_list.tsplit(","))
 		{
 			// why skip instead of failing: a malformed hash only loses that object's tracking
-			ulong? key = zig_parse_u64(hash_text);
+			ulong? key = hash_text.to_ulong();
 			if (catch key) continue;
 			keys.push(key);
 		}
 		object_keys.set(name, keys.array_view());
 	}
-}
-
-<* Zig's std.mem.splitScalar: every piece between the separators, empty ones included (always at least one).
-   The list is in `allocator`; the pieces are views into `text`. *>
-fn String[] split_keeping_empty(Allocator allocator, String text, char separator)
-{
-	List{String} pieces;
-	pieces.init(allocator);
-	usz start = 0;
-	foreach (usz index, c : text)
-	{
-		if (c != separator) continue;
-		pieces.push(text[start:index - start]);
-		start = index + 1;
-	}
-	pieces.push(text[start..]);
-	return pieces.array_view();
-}
-
-<* Zig's std.mem.trimEnd(u8, line, "\r"). *>
-fn String trim_end_carriage_returns(String line)
-{
-	usz end = line.len;
-	while (end > 0 && line[end - 1] == '\r') end--;
-	return line[:end];
-}
-
-<* No number Zig's parseInt would read (or past u64). *>
-excuse NOT_A_NUMBER;
-
-const ulong LARGEST_U64 @local = ~(ulong)0;
-
-<*
- Zig's `std.fmt.parseInt(u64, text, 10)`: an optional '+' or '-', then decimal digits with "_" allowed between them
- (not first or last); a minus only before zeros (the negative first digit must fit the unsigned type); overflow refused.
-*>
-fn ulong? zig_parse_u64(String text)
-{
-	if (text.len == 0) return NOT_A_NUMBER~;
-	bool negative = false;
-	String digits = text;
-	if (text[0] == '+' || text[0] == '-')
-	{
-		negative = text[0] == '-';
-		digits = text[1..];
-	}
-	if (digits.len == 0) return NOT_A_NUMBER~;
-	if (digits[0] == '_' || digits[digits.len - 1] == '_') return NOT_A_NUMBER~;
-	ulong accumulated = 0;
-	foreach (c : digits)
-	{
-		if (c == '_') continue;
-		if (c < '0' || c > '9') return NOT_A_NUMBER~;
-		ulong digit = (ulong)(c - '0');
-		if (accumulated != 0)
-		{
-			if (accumulated > LARGEST_U64 / 10) return NOT_A_NUMBER~;
-			accumulated *= 10;
-		}
-		else if (negative)
-		{
-			// why: Zig negates the first digit into the unsigned type: only 0 fits, and the value then stays 0
-			if (digit != 0) return NOT_A_NUMBER~;
-			continue;
-		}
-		if (accumulated > LARGEST_U64 - digit) return NOT_A_NUMBER~;
-		accumulated += digit;
-	}
-	return accumulated;
 }
 
 <* Frees the checklist shown, if any (with the lock held). *>

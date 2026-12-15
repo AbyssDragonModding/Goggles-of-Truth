@@ -62,24 +62,19 @@ fn void the_mods_folder_the_launcher_handed_the_game_is_the_one_shown() @test =>
 	assert(overlay_model::played_mods_folder(&plain, listed)!! == listed[0]);
 }
 
-fn void lines_split_and_numbers_read_as_zig_does() @test => @pool()
+fn void object_keys_keep_every_number_and_skip_the_rest() @test
 {
-	String[] pieces = overlay_model::split_keeping_empty(tmem, "a\t\tb\t", '\t');
-	assert(pieces.len == 4 && pieces[0] == "a" && pieces[1] == "" && pieces[2] == "b" && pieces[3] == "");
-	assert(overlay_model::split_keeping_empty(tmem, "", ',').len == 1);
-	assert(overlay_model::trim_end_carriage_returns("x\r\r") == "x");
-	assert(overlay_model::zig_parse_u64("18446744073709551615")!! == ~(ulong)0);
-	assert(!@ok(overlay_model::zig_parse_u64("18446744073709551616")));
-	assert(overlay_model::zig_parse_u64("+1_000")!! == 1000);
-	assert(overlay_model::zig_parse_u64("-0")!! == 0);
-	assert(overlay_model::zig_parse_u64("-00")!! == 0);
-	assert(!@ok(overlay_model::zig_parse_u64("-1")));
-	assert(!@ok(overlay_model::zig_parse_u64("_1")));
-	assert(!@ok(overlay_model::zig_parse_u64("1_")));
-	assert(!@ok(overlay_model::zig_parse_u64("")));
-	assert(!@ok(overlay_model::zig_parse_u64("+")));
-	assert(!@ok(overlay_model::zig_parse_u64(" 1")));
-	assert(!@ok(overlay_model::zig_parse_u64("0x10")));
+	DynamicArenaAllocator arena;
+	arena.init(mem, 4096);
+	defer arena.free();
+	LocationAreas areas;
+	CheckObjectKeys keys;
+	// empty pieces and fields, the largest key, one past it, a word: only the numbers are kept
+	overlay_model::parse_locations(&arena, "A\t\t18446744073709551615,,18446744073709551616,abc,7\r\r\n\nB\tArea\n", &areas, &keys);
+	ulong[] a_keys = keys.get("A")!!;
+	assert(a_keys.len == 2 && a_keys[0] == ~(ulong)0 && a_keys[1] == 7);
+	assert(!@ok(areas.get("A")));
+	assert(areas.get("B")!! == "Area");
 }
 
 fn void settings_from_the_view_are_kept_in_range_and_logged() @test => @pool()
