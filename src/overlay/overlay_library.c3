@@ -19,24 +19,20 @@ import goggles::platform::overlay_settings;
 // ------------------------------------------------------------------------------------------------------ C types
 // (overlay_model_api.h, the same layout)
 
-<* GogglesOverlayText: bytes + length, not zero-terminated. *>
-struct Text
+<*
+ `text` as a zero-terminated string for the view (C's const char*): a copy in `view_arena` (the model's, reset when
+ the next frame begins, so it lasts the frame), or "" for an empty text. Never null.
+*>
+fn ZString text_of(Allocator view_arena, String text)
 {
-	char* bytes;
-	usz length;
-}
-
-<* A Text over `text`. Never a null pointer (an empty String may have none): the view gets "" then. *>
-fn Text text_of(String text)
-{
-	if (text.ptr == null) return { .bytes = "", .length = 0 };
-	return { .bytes = text.ptr, .length = text.len };
+	if (text.len == 0) return "";
+	return text.zstr_copy(view_arena);
 }
 
 <* GogglesOverlayArea *>
 struct Area
 {
-	Text name;
+	ZString name;
 	usz check_start;
 	usz check_count;
 	usz done_count;
@@ -46,26 +42,26 @@ struct Area
 <* GogglesOverlayCheck *>
 struct Check
 {
-	Text location_name;
+	ZString location_name;
 	<* another player's item by its name in an Archipelago seed *>
-	Text item_name;
+	ZString item_name;
 	bool done;
 	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
-	Text owner_name;
+	ZString owner_name;
 }
 
 <* GogglesOverlayTrackerEntry *>
 struct TrackerEntry
 {
-	Text label;
-	Text state_text;
-	Text icon_name;
+	ZString label;
+	ZString state_text;
+	ZString icon_name;
 	bool icon_gray;
 	CInt group;
 	char level;
 	char max;
 	CInt corner_count;
-	Text dungeon_name;
+	ZString dungeon_name;
 	CInt dungeon_rank;
 }
 
@@ -86,27 +82,26 @@ struct Settings
 
 // the C++ view reads these through overlay_model_api.h: the same layout on both sides (overlay_view.cpp checks too).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets Zig also asserted (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3;
-// TrackerEntry.group 52, dungeon_rank 80) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
-// compile-time offset of a member).
-$assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 88 && Text::size == 16 && Area::size == 48
-	&& Check::size == 56);
+// member offsets (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3; TrackerEntry.group 28,
+// dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
+// compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
+$assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
 <* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the bar *>
 struct ArchipelagoClientView
 {
 	<* the room and slot it joins (the window's last room) *>
-	Text server;
-	Text slot_name;
+	ZString server;
+	ZString slot_name;
 	<* one line on where it stands *>
-	Text status_text;
+	ZString status_text;
 	<* overlay_archipelago::ClientState's number (GogglesOverlayArchipelagoState) *>
 	CInt state;
 	bool can_connect;
 	bool can_disconnect;
 }
 
-$assert usz::size != 8 || ArchipelagoClientView::size == 56;
+$assert usz::size != 8 || ArchipelagoClientView::size == 32;
 
 <* TrackerEntry.group of a button the seed doesn't have: no section of the view's has it. *>
 const CInt NO_TRACKER_GROUP = -1;
@@ -172,23 +167,23 @@ fn TrackerDungeon? tracker_dungeon_of(String entry_id)
 // ------------------------------------------------------------------- the exported functions' bodies, per model
 
 <* goggles_overlay_status_text *>
-fn Text status_text_of(OverlayModel* model) => text_of(model.status_text.str_view());
+fn ZString status_text_of(OverlayModel* model) => text_of(&model.view_arena, model.status_text.str_view());
 
 <* goggles_overlay_save_status_text: "" without a checklist or with Track save off. *>
-fn Text save_status_text_of(OverlayModel* model)
+fn ZString save_status_text_of(OverlayModel* model)
 {
-	if (!model.has_checklist) return text_of("");
-	return text_of(model.checklist.track_save ? model.save_status_text.str_view() : "");
+	if (!model.has_checklist || !model.checklist.track_save) return "";
+	return text_of(&model.view_arena, model.save_status_text.str_view());
 }
 
 <* goggles_overlay_notice_text *>
-fn Text notice_text_of(OverlayModel* model) => text_of(model.current_notice());
+fn ZString notice_text_of(OverlayModel* model) => text_of(&model.view_arena, model.current_notice());
 
 <* goggles_overlay_seed_name: the seed's folder name, "" without a checklist. *>
-fn Text seed_name_of(OverlayModel* model)
+fn ZString seed_name_of(OverlayModel* model)
 {
-	if (!model.has_checklist) return text_of("");
-	return text_of(fs::basename(model.checklist.seed_folder));
+	if (!model.has_checklist) return "";
+	return text_of(&model.view_arena, fs::basename(model.checklist.seed_folder));
 }
 
 <* goggles_overlay_done_count *>
@@ -207,7 +202,7 @@ fn void area_of(OverlayModel* model, usz area_index, Area* out)
 	if (area_index >= model.checklist.areas.len) return;
 	AreaGroup area = model.checklist.areas[area_index];
 	*out = {
-		.name = text_of(area.display_name),
+		.name = text_of(&model.view_arena, area.display_name),
 		.check_start = area.check_start,
 		.check_count = area.check_count,
 		.done_count = area.done_count,
@@ -216,10 +211,10 @@ fn void area_of(OverlayModel* model, usz area_index, Area* out)
 }
 
 <* An Archipelago log line (goggles_overlay_archipelago_line), "" past the end. *>
-fn Text archipelago_line_of(OverlayModel* model, usz line_index)
+fn ZString archipelago_line_of(OverlayModel* model, usz line_index)
 {
-	if (line_index >= model.archipelago_lines.len) return text_of("");
-	return text_of(model.archipelago_lines[line_index].text);
+	if (line_index >= model.archipelago_lines.len) return "";
+	return text_of(&model.view_arena, model.archipelago_lines[line_index].text);
 }
 
 <* An Archipelago log line's kind (goggles_overlay_archipelago_line_kind: its place in archipelago_log::LogKind, the
@@ -239,8 +234,12 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 	if (!model.has_checklist) return;
 	if (check_index >= model.checklist.checks.len) return;
 	seedchecklist::Check check = model.checklist.checks[check_index];
-	*out = { .location_name = text_of(check.location_name), .item_name = text_of(check.shown_item_name()), .done = check.done,
-		.owner_name = text_of(check.owner_name) };
+	*out = {
+		.location_name = text_of(&model.view_arena, check.location_name),
+		.item_name = text_of(&model.view_arena, check.shown_item_name()),
+		.done = check.done,
+		.owner_name = text_of(&model.view_arena, check.owner_name),
+	};
 }
 
 <* goggles_overlay_tracker_entry: the button `entry_index` (texts in the model's view arena); `out` is left as it is
@@ -258,16 +257,16 @@ fn void tracker_entry_of(OverlayModel* model, usz entry_index, TrackerEntry* out
 	char? corner = seedchecklist::tracker_corner_count(entry_index, level, is_key_ring);
 	TrackerDungeon? dungeon = tracker_dungeon_of(entry.id);
 	*out = {
-		.label = text_of(entry.label),
-		.state_text = text_of(state_text),
-		.icon_name = text_of(@ok(icon) ? icon!!.name : ""),
+		.label = text_of(&model.view_arena, entry.label),
+		.state_text = text_of(&model.view_arena, state_text),
+		.icon_name = text_of(&model.view_arena, @ok(icon) ? icon!!.name : ""),
 		.icon_gray = @ok(icon) ? icon!!.gray : false,
 		// a button the seed doesn't have (the Ladder without Climbing Requires the Ladder) is in no section: not drawn
 		.group = features.shows(entry_index) ? (CInt)entry.group.ordinal : NO_TRACKER_GROUP,
 		.level = level,
 		.max = max,
 		.corner_count = @ok(corner) ? (CInt)corner!! : -1,
-		.dungeon_name = text_of(@ok(dungeon) ? dungeon!!.name : ""),
+		.dungeon_name = text_of(&model.view_arena, @ok(dungeon) ? dungeon!!.name : ""),
 		.dungeon_rank = @ok(dungeon) ? (CInt)dungeon!!.rank : -1,
 	};
 }
@@ -294,10 +293,10 @@ fn Message? message_of(CInt message, usz index, bool value)
 excuse NOT_A_MESSAGE;
 
 <* goggles_overlay_notes: "" without a checklist. *>
-fn Text notes_of(OverlayModel* model)
+fn ZString notes_of(OverlayModel* model)
 {
-	if (!model.has_checklist) return text_of("");
-	return text_of(model.checklist.notes.str_view());
+	if (!model.has_checklist) return "";
+	return text_of(&model.view_arena, model.checklist.notes.str_view());
 }
 
 <* goggles_overlay_settings *>
@@ -333,11 +332,11 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 	};
 }
 
-<* goggles_overlay_hotkey_name: "" past the last key. *>
-fn Text hotkey_name_text(usz hotkey_index)
+<* goggles_overlay_hotkey_name: a constant (valid outside a frame too), "" past the last key. *>
+fn ZString hotkey_name_text(usz hotkey_index)
 {
-	if (hotkey_index >= overlay_settings::HOTKEY_NAMES.len) return text_of("");
-	return text_of(overlay_settings::HOTKEY_NAMES[hotkey_index].str_view());
+	if (hotkey_index >= overlay_settings::HOTKEY_NAMES.len) return "";
+	return overlay_settings::HOTKEY_NAMES[hotkey_index];
 }
 
 // =====================================================================================================================
@@ -385,15 +384,15 @@ macro void allow_scratch_memory_on_this_thread() @local
 // ----------------------------------------------------------------------------------------------- start and lock
 
 <*
- Starts the model once: reads goggles_overlay/overlay_config.toml next to the library (`folder_bytes`, UTF-8) and
- starts its background thread. Safe to call more than once. False when it couldn't be made: the view draws nothing.
+ Starts the model once: reads goggles_overlay/overlay_config.toml next to the library (`folder`, UTF-8) and starts
+ its background thread. Safe to call more than once. False when it couldn't be made: the view draws nothing.
 *>
-fn bool goggles_overlay_model_start(char* folder_bytes, usz folder_length) @export("goggles_overlay_model_start")
+fn bool goggles_overlay_model_start(ZString folder) @export("goggles_overlay_model_start")
 {
 	allow_scratch_memory_on_this_thread();
 	bool was_started = false;
 	if (!model_started.compare_exchange(&was_started, true)) return model_ready.load();
-	String overlay_folder = (String)folder_bytes[:folder_length];
+	String overlay_folder = folder.str_view();
 	// the game's environment, read the way a library must (it has no main to be handed it): Windows' process block,
 	// or the C library's `environ` elsewhere
 	environment = env::process_environment_variables(library_allocator());
@@ -448,22 +447,22 @@ fn void goggles_overlay_view_end() @export("goggles_overlay_view_end")
 
 // ------------------------------------------------------------------------------------------------------ reading
 
-fn Text goggles_overlay_status_text() @export("goggles_overlay_status_text")
+fn ZString goggles_overlay_status_text() @export("goggles_overlay_status_text")
 {
 	allow_scratch_memory_on_this_thread();
 	return status_text_of(&model);
 }
-fn Text goggles_overlay_save_status_text() @export("goggles_overlay_save_status_text")
+fn ZString goggles_overlay_save_status_text() @export("goggles_overlay_save_status_text")
 {
 	allow_scratch_memory_on_this_thread();
 	return save_status_text_of(&model);
 }
-fn Text goggles_overlay_notice_text() @export("goggles_overlay_notice_text")
+fn ZString goggles_overlay_notice_text() @export("goggles_overlay_notice_text")
 {
 	allow_scratch_memory_on_this_thread();
 	return notice_text_of(&model);
 }
-fn Text goggles_overlay_seed_name() @export("goggles_overlay_seed_name")
+fn ZString goggles_overlay_seed_name() @export("goggles_overlay_seed_name")
 {
 	allow_scratch_memory_on_this_thread();
 	return seed_name_of(&model);
@@ -501,7 +500,7 @@ fn usz goggles_overlay_archipelago_line_count() @export("goggles_overlay_archipe
 	return model.archipelago_lines.len;
 }
 
-fn Text goggles_overlay_archipelago_line(usz line_index) @export("goggles_overlay_archipelago_line")
+fn ZString goggles_overlay_archipelago_line(usz line_index) @export("goggles_overlay_archipelago_line")
 {
 	allow_scratch_memory_on_this_thread();
 	return archipelago_line_of(&model, line_index);
@@ -517,20 +516,19 @@ fn void goggles_overlay_archipelago_client(ArchipelagoClientView* out) @export("
 {
 	allow_scratch_memory_on_this_thread();
 	*out = {
-		.server = text_of(archipelago_client.server.str_view()),
-		.slot_name = text_of(archipelago_client.slot_name.str_view()),
-		.status_text = text_of(archipelago_client.status_text.str_view()),
+		.server = text_of(&model.view_arena, archipelago_client.server.str_view()),
+		.slot_name = text_of(&model.view_arena, archipelago_client.slot_name.str_view()),
+		.status_text = text_of(&model.view_arena, archipelago_client.status_text.str_view()),
 		.state = (CInt)archipelago_client.state.ordinal,
 		.can_connect = overlay_archipelago::can_connect(archipelago_client.state),
 		.can_disconnect = overlay_archipelago::can_disconnect(archipelago_client.state),
 	};
 }
 
-fn void goggles_overlay_archipelago_connect(char* server_bytes, usz server_length, char* password_bytes, usz length)
-	@export("goggles_overlay_archipelago_connect")
+fn void goggles_overlay_archipelago_connect(ZString server, ZString password) @export("goggles_overlay_archipelago_connect")
 {
 	allow_scratch_memory_on_this_thread();
-	archipelago_client.want_connect((String)server_bytes[:server_length], (String)password_bytes[:length]);
+	archipelago_client.want_connect(server.str_view(), password.str_view());
 }
 
 fn void goggles_overlay_archipelago_disconnect() @export("goggles_overlay_archipelago_disconnect")
@@ -571,16 +569,16 @@ fn void goggles_overlay_send(CInt message, usz index, bool value) @export("goggl
 	if (try decoded = message_of(message, index, value)) model.update(decoded);
 }
 
-fn Text goggles_overlay_notes() @export("goggles_overlay_notes")
+fn ZString goggles_overlay_notes() @export("goggles_overlay_notes")
 {
 	allow_scratch_memory_on_this_thread();
 	return notes_of(&model);
 }
 
-fn void goggles_overlay_set_notes(char* text_bytes, usz length) @export("goggles_overlay_set_notes")
+fn void goggles_overlay_set_notes(ZString text) @export("goggles_overlay_set_notes")
 {
 	allow_scratch_memory_on_this_thread();
-	model.edit_notes((String)text_bytes[:length]);
+	model.edit_notes(text.str_view());
 }
 
 fn void goggles_overlay_settings(Settings* out) @export("goggles_overlay_settings")
@@ -601,17 +599,17 @@ fn usz goggles_overlay_hotkey_count() @export("goggles_overlay_hotkey_count")
 	return overlay_settings::HOTKEY_NAMES.len;
 }
 
-fn Text goggles_overlay_hotkey_name(usz hotkey_index) @export("goggles_overlay_hotkey_name")
+fn ZString goggles_overlay_hotkey_name(usz hotkey_index) @export("goggles_overlay_hotkey_name")
 {
 	allow_scratch_memory_on_this_thread();
 	return hotkey_name_text(hotkey_index);
 }
 
-fn bool goggles_overlay_icon_pixels(char* name_bytes, usz name_length, bool gray, char** pixels, uint* width, uint* height)
+fn bool goggles_overlay_icon_pixels(ZString name, bool gray, char** pixels, uint* width, uint* height)
 	@export("goggles_overlay_icon_pixels")
 {
 	allow_scratch_memory_on_this_thread();
-	DecodedPicture? picture = model.icon_pixels((String)name_bytes[:name_length], gray);
+	DecodedPicture? picture = model.icon_pixels(name.str_view(), gray);
 	if (catch picture) return false;
 	*pixels = picture.pixels.ptr;
 	*width = picture.width;
@@ -619,9 +617,9 @@ fn bool goggles_overlay_icon_pixels(char* name_bytes, usz name_length, bool gray
 	return true;
 }
 
-fn void goggles_overlay_log(char* line_bytes, usz length) @export("goggles_overlay_log")
+fn void goggles_overlay_log(ZString line) @export("goggles_overlay_log")
 {
 	allow_scratch_memory_on_this_thread();
 	if (!model_ready.load()) return;
-	model.log("%s", (String)line_bytes[:length]);
+	model.log("%s", line.str_view());
 }

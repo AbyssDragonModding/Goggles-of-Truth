@@ -40,17 +40,20 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		// 0.9.0's Notes window switch sits in the padding: the size and the offsets around it stay
 		assert(offset_in(&settings, &settings.show_notes_window) == 4);
 		overlay_library::TrackerEntry entry;
-		assert(overlay_library::TrackerEntry::size == 88);
-		assert(offset_in(&entry, &entry.group) == 52);
-		assert(offset_in(&entry, &entry.dungeon_rank) == 80);
-		assert(offset_in(&entry, &entry.icon_gray) == 48);
-		assert(offset_in(&entry, &entry.level) == 56 && offset_in(&entry, &entry.max) == 57);
-		assert(offset_in(&entry, &entry.corner_count) == 60 && offset_in(&entry, &entry.dungeon_name) == 64);
+		// since 0.9.0 the texts are zero-terminated pointers (ZString, const char*): 8 bytes each
+		assert(overlay_library::TrackerEntry::size == 56);
+		assert(offset_in(&entry, &entry.group) == 28);
+		assert(offset_in(&entry, &entry.dungeon_rank) == 48);
+		assert(offset_in(&entry, &entry.icon_gray) == 24);
+		assert(offset_in(&entry, &entry.level) == 32 && offset_in(&entry, &entry.max) == 33);
+		assert(offset_in(&entry, &entry.corner_count) == 36 && offset_in(&entry, &entry.dungeon_name) == 40);
 		overlay_library::Area area;
-		assert(overlay_library::Area::size == 48 && offset_in(&area, &area.collapsed) == 40);
+		assert(overlay_library::Area::size == 40 && offset_in(&area, &area.collapsed) == 32);
 		overlay_library::Check check;
-		assert(overlay_library::Check::size == 56 && offset_in(&check, &check.done) == 32);
-		assert(offset_in(&check, &check.owner_name) == 40);
+		assert(overlay_library::Check::size == 32 && offset_in(&check, &check.done) == 16);
+		assert(offset_in(&check, &check.owner_name) == 24);
+		overlay_library::ArchipelagoClientView client;
+		assert(overlay_library::ArchipelagoClientView::size == 32 && offset_in(&client, &client.state) == 24);
 	$endif
 }
 
@@ -70,14 +73,16 @@ fn void messages_decode_as_overlay_model_api_numbers_them() @test
 	assert(!@ok(overlay_library::message_of(-1, 0, false)));
 }
 
-fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test
+fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test => @pool()
 {
 	String nothing;
-	overlay_library::Text text = overlay_library::text_of(nothing);
-	assert(text.bytes != null && text.length == 0);
-	assert(overlay_library::hotkey_name_text(0).length == (usz)overlay_settings::HOTKEY_NAMES[0].len());
-	overlay_library::Text past = overlay_library::hotkey_name_text(overlay_settings::HOTKEY_NAMES.len);
-	assert(past.bytes != null && past.length == 0);
+	ZString text = overlay_library::text_of(tmem, nothing);
+	assert(text != null && text.len() == 0);
+	// a slice of a longer text comes out zero-terminated at its own end
+	assert(overlay_library::text_of(tmem, "Kokiri Forest"[:6]).str_view() == "Kokiri");
+	assert(overlay_library::hotkey_name_text(0) == overlay_settings::HOTKEY_NAMES[0]);
+	ZString past = overlay_library::hotkey_name_text(overlay_settings::HOTKEY_NAMES.len);
+	assert(past != null && past.len() == 0);
 	overlay_library::Settings from_view = {
 		.show_checks_window = true, .windows_leave_game = true, .hotkey_index = 3, .menu_hotkey_index = 4,
 		.icon_size = 50, .window_opacity = 0.5f };
@@ -89,7 +94,7 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test
 	assert(back.menu_hotkey_index == 4 && back.icon_size == 50 && back.window_opacity == 0.5f);
 }
 
-fn String text_string(overlay_library::Text text) @local => (String)text.bytes[:text.length];
+fn String text_string(ZString text) @local => text.str_view();
 
 fn void the_view_reads_the_model_through_the_c_types() @test => @pool()
 {
@@ -131,7 +136,7 @@ fn void the_view_reads_the_model_through_the_c_types() @test => @pool()
 	assert(text_string(check.location_name) == model.checklist.checks[1].location_name && !check.done);
 	overlay_library::Check untouched = { .done = true };
 	overlay_library::check_of(&model, 2, &untouched);
-	assert(untouched.done && untouched.location_name.bytes == null);
+	assert(untouched.done && untouched.location_name == null);
 	// Track save is on for a new seed: its line shows (empty until a look)
 	assert(overlay_library::track_save_of(&model));
 	model.save_status_text.append("Track save: following slot_00");

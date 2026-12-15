@@ -122,7 +122,7 @@ bool wayland_loaded = false;
 bool xkb_loaded = false;
 
 void logWaylandLine(const std::string& line) {
-    goggles_overlay_log(line.data(), line.size());
+    goggles_overlay_log(line.c_str());
 }
 
 // The libraries, the first time. libwayland-client is already in the process when a game runs on Wayland.

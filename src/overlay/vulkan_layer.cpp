@@ -193,7 +193,8 @@ void logLine(const char* format, ...) {
     va_start(arguments, format);
     int length = std::vsnprintf(line, sizeof(line), format, arguments);
     va_end(arguments);
-    if (length > 0) goggles_overlay_log(line, static_cast<size_t>(length < static_cast<int>(sizeof(line)) ? length : static_cast<int>(sizeof(line)) - 1));
+    // vsnprintf always ends the line with a zero, cutting a longer one short
+    if (length > 0) goggles_overlay_log(line);
 }
 
 // --------------------------------------------------------------------------------------- the overlay's frames
@@ -530,7 +531,7 @@ VKAPI_ATTR VkResult VKAPI_CALL hookedCreateInstance(const VkInstanceCreateInfo* 
         overlay_installed_here = !folder.empty();
         overlay_installed_known = true;
     }
-    if (overlay_installed_here && goggles_overlay_model_start(folder.data(), folder.size())) logLine("the game made a Vulkan instance (API %u.%u)", VK_API_VERSION_MAJOR(dispatch->api_version), VK_API_VERSION_MINOR(dispatch->api_version));
+    if (overlay_installed_here && goggles_overlay_model_start(folder.c_str())) logLine("the game made a Vulkan instance (API %u.%u)", VK_API_VERSION_MAJOR(dispatch->api_version), VK_API_VERSION_MINOR(dispatch->api_version));
     return VK_SUCCESS;
 }
 

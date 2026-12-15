@@ -1,11 +1,12 @@
-// The in-game overlay's model, as the ImGui view (overlay_view.cpp) sees it. The model is Zig
-// (src/overlay/OverlayModel.zig, exported by src/overlay/overlay_library.zig): the same checklist as the window's
-// Checklist tab (core/seedchecklist.zig), read from and saved to checklist.toml in the seed's folder.
+// The in-game overlay's model, as the ImGui view (overlay_view.cpp) sees it. The model is C3
+// (src/overlay/overlay_model.c3, exported by src/overlay/overlay_library.c3): the same checklist as the window's
+// Checklist tab (core/seedchecklist.c3), read from and saved to checklist.toml in the seed's folder.
 //
 // ELM (AGENTS.md): the view reads the model and sends messages; only the model's update changes it.
 // Every call below except goggles_overlay_model_start must happen between goggles_overlay_view_begin and
 // goggles_overlay_view_end, which hold the model's lock (its background thread reads files and the game's save).
-// Texts are pointer + length (not zero-terminated) and stay valid until goggles_overlay_view_end.
+// Texts are zero-terminated UTF-8 (const char*, never null) both ways. The model's texts stay valid until the next
+// goggles_overlay_view_begin (the hotkey names always).
 
 #pragma once
 #include <stddef.h>
@@ -15,13 +16,8 @@
 extern "C" {
 #endif
 
-typedef struct GogglesOverlayText {
-    const char* bytes;
-    size_t length;
-} GogglesOverlayText;
-
 typedef struct GogglesOverlayArea {
-    GogglesOverlayText name;
+    const char* name;
     size_t check_start;
     size_t check_count;
     size_t done_count;
@@ -30,12 +26,12 @@ typedef struct GogglesOverlayArea {
 } GogglesOverlayArea;
 
 typedef struct GogglesOverlayCheck {
-    GogglesOverlayText location_name;
+    const char* location_name;
     // in an Archipelago seed, another player's item by its name
-    GogglesOverlayText item_name;
+    const char* item_name;
     bool done;
     // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
-    GogglesOverlayText owner_name;
+    const char* owner_name;
 } GogglesOverlayCheck;
 
 // What an Archipelago log line is (core/archipelago_log.c3's LogKind, in its order), for its colour.
@@ -62,11 +58,11 @@ enum GogglesOverlayTrackerGroup {
 };
 
 typedef struct GogglesOverlayTrackerEntry {
-    GogglesOverlayText label;
+    const char* label;
     // what it shows now ("Longshot", "Keys 2/5")
-    GogglesOverlayText state_text;
+    const char* state_text;
     // its icon's file name without ".png" ("" when it has none) and whether the gray copy is shown
-    GogglesOverlayText icon_name;
+    const char* icon_name;
     bool icon_gray;
     int group;
     uint8_t level;
@@ -74,7 +70,7 @@ typedef struct GogglesOverlayTrackerEntry {
     // the number in the icon's corner (tokens, bottles, keys); -1 for none
     int corner_count;
     // maps, compasses and keys: their dungeon's name ("" for the others) and its place in the game's dungeon order
-    GogglesOverlayText dungeon_name;
+    const char* dungeon_name;
     int dungeon_rank;
 } GogglesOverlayTrackerEntry;
 
@@ -110,28 +106,28 @@ enum GogglesOverlayMessage {
 
 // Starts the model once: reads goggles_overlay/overlay_config.toml next to `overlay_library_folder` (UTF-8) and starts
 // its background thread. Safe to call more than once. False when it couldn't be made (out of memory): draw nothing.
-bool goggles_overlay_model_start(const char* overlay_library_folder, size_t folder_length);
+bool goggles_overlay_model_start(const char* overlay_library_folder);
 
 void goggles_overlay_view_begin(void);
 void goggles_overlay_view_end(void);
 
 // The seed line: the seed's name and how many checks are done, or why there is no checklist.
-GogglesOverlayText goggles_overlay_status_text(void);
+const char* goggles_overlay_status_text(void);
 // The seed's folder name ("GogglesOfTruth_ABC123"), "" without a checklist.
-GogglesOverlayText goggles_overlay_seed_name(void);
+const char* goggles_overlay_seed_name(void);
 // How many of the seed's checks are marked done (goggles_overlay_check_count is how many there are).
 size_t goggles_overlay_done_count(void);
 // The Track save line ("Track save: following slot_00"), empty when it is off.
-GogglesOverlayText goggles_overlay_save_status_text(void);
+const char* goggles_overlay_save_status_text(void);
 // A short message shown over the game for a few seconds (Hardcore's Death Erases the Save), empty when there is none.
-GogglesOverlayText goggles_overlay_notice_text(void);
+const char* goggles_overlay_notice_text(void);
 bool goggles_overlay_has_checklist(void);
 bool goggles_overlay_track_save(void);
 
 // The seed's Archipelago server log (archipelago_log.txt in its folder, written by the window's Archipelago tab while
 // it is joined to the room), oldest line first; no lines when the seed has none.
 size_t goggles_overlay_archipelago_line_count(void);
-GogglesOverlayText goggles_overlay_archipelago_line(size_t line_index);
+const char* goggles_overlay_archipelago_line(size_t line_index);
 // A log line's GogglesOverlayLogKind.
 int goggles_overlay_archipelago_line_kind(size_t line_index);
 
@@ -149,9 +145,9 @@ enum GogglesOverlayArchipelagoState {
 };
 
 typedef struct {
-    GogglesOverlayText server;
-    GogglesOverlayText slot_name;
-    GogglesOverlayText status_text;
+    const char* server;
+    const char* slot_name;
+    const char* status_text;
     int state;  // GogglesOverlayArchipelagoState
     bool can_connect;
     bool can_disconnect;
@@ -160,7 +156,7 @@ typedef struct {
 void goggles_overlay_archipelago_client(GogglesOverlayArchipelago* out);
 // Connect pressed, with the server address typed (empty: the remembered one; saved in last_room.toml when changed)
 // and the password typed (may be empty; the overlay forgets it once handed to the library).
-void goggles_overlay_archipelago_connect(const char* server, size_t server_length, const char* password, size_t length);
+void goggles_overlay_archipelago_connect(const char* server, const char* password);
 void goggles_overlay_archipelago_disconnect(void);
 
 size_t goggles_overlay_area_count(void);
@@ -173,20 +169,20 @@ void goggles_overlay_tracker_entry(size_t entry_index, GogglesOverlayTrackerEntr
 void goggles_overlay_send(int message, size_t index, bool value);
 
 // The player's notes (the Notes box, shared with the window), and the Notes box edited (its whole text).
-GogglesOverlayText goggles_overlay_notes(void);
-void goggles_overlay_set_notes(const char* text, size_t length);
+const char* goggles_overlay_notes(void);
+void goggles_overlay_set_notes(const char* text);
 
 void goggles_overlay_settings(GogglesOverlaySettings* out);
 void goggles_overlay_set_settings(const GogglesOverlaySettings* settings);
 size_t goggles_overlay_hotkey_count(void);
-GogglesOverlayText goggles_overlay_hotkey_name(size_t hotkey_index);
+const char* goggles_overlay_hotkey_name(size_t hotkey_index);
 
 // An item icon's pixels (RGBA, width x height), read from the randomizer's icon cache the first time; false when there
 // is no such file (the game wasn't scanned). The pixels stay valid while the overlay runs.
-bool goggles_overlay_icon_pixels(const char* icon_name, size_t name_length, bool gray, const uint8_t** pixels, uint32_t* width, uint32_t* height);
+bool goggles_overlay_icon_pixels(const char* icon_name, bool gray, const uint8_t** pixels, uint32_t* width, uint32_t* height);
 
 // Writes a line to goggles_overlay/overlay_log.txt (what went wrong, for the player and for bug reports).
-void goggles_overlay_log(const char* line, size_t length);
+void goggles_overlay_log(const char* line);
 
 #ifdef __cplusplus
 }

@@ -42,16 +42,18 @@
 #include "overlay_platform.h"
 #include "overlay_view.h"
 
-// the same layout as the Zig side (overlay_library.zig checks it too)
+// the same layout as the C3 side (overlay_library.c3 checks it too)
 static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySettings, menu_hotkey_index) == 16 &&
                   offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3 &&
                   offsetof(GogglesOverlaySettings, show_notes_window) == 4,
-              "GogglesOverlaySettings must match overlay_library.zig's Settings");
-static_assert(sizeof(GogglesOverlayTrackerEntry) == 88 && offsetof(GogglesOverlayTrackerEntry, group) == 52 &&
-                  offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 80,
-              "GogglesOverlayTrackerEntry must match overlay_library.zig's TrackerEntry");
-static_assert(sizeof(GogglesOverlayCheck) == 56 && offsetof(GogglesOverlayCheck, done) == 32 && offsetof(GogglesOverlayCheck, owner_name) == 40,
+              "GogglesOverlaySettings must match overlay_library.c3's Settings");
+static_assert(sizeof(GogglesOverlayTrackerEntry) == 56 && offsetof(GogglesOverlayTrackerEntry, group) == 28 &&
+                  offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 48,
+              "GogglesOverlayTrackerEntry must match overlay_library.c3's TrackerEntry");
+static_assert(sizeof(GogglesOverlayCheck) == 32 && offsetof(GogglesOverlayCheck, done) == 16 && offsetof(GogglesOverlayCheck, owner_name) == 24,
               "GogglesOverlayCheck must match overlay_library.c3's Check");
+static_assert(sizeof(GogglesOverlayArea) == 40 && sizeof(GogglesOverlayArchipelago) == 32,
+              "GogglesOverlayArea and GogglesOverlayArchipelago must match overlay_library.c3's Area and ArchipelagoClientView");
 
 namespace {
 
@@ -189,14 +191,14 @@ void applyZeldaStyle() {
     colors[ImGuiCol_ModalWindowDimBg] = rgba(0, 0, 0, 0.50f);
 }
 
-std::string stringOf(GogglesOverlayText text) {
-    return std::string(text.bytes, text.length);
+std::string stringOf(const char* text) {
+    return std::string(text);
 }
 
-void wrappedTextOf(GogglesOverlayText text, const ImVec4& color) {
+void wrappedTextOf(const char* text, const ImVec4& color) {
     ImGui::PushStyleColor(ImGuiCol_Text, color);
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextUnformatted(text.bytes, text.bytes + text.length);
+    ImGui::TextUnformatted(text);
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
 }
@@ -211,7 +213,7 @@ bool containsIgnoringCase(const std::string& text, const char* part) {
 }
 
 void logViewLine(const std::string& line) {
-    goggles_overlay_log(line.data(), line.size());
+    goggles_overlay_log(line.c_str());
 }
 
 // The first time: ImGui's context, its look, docking, and the system's fonts (Segoe UI, with Segoe UI Symbol for
@@ -260,8 +262,8 @@ void applyWindowOpacity(float opacity) {
 }
 
 // The texture of item icon `name` (gray copy or not), or null when the randomizer has no such file.
-ImTextureData* iconTexture(GogglesOverlayText name, bool gray) {
-    if (name.length == 0) return nullptr;
+ImTextureData* iconTexture(const char* name, bool gray) {
+    if (name[0] == '\0') return nullptr;
     std::string key = stringOf(name) + (gray ? "|gray" : "|color");
     auto found = icon_textures.find(key);
     if (found != icon_textures.end()) return found->second;
@@ -269,7 +271,7 @@ ImTextureData* iconTexture(GogglesOverlayText name, bool gray) {
     uint32_t width = 0;
     uint32_t height = 0;
     ImTextureData* texture = nullptr;
-    if (goggles_overlay_icon_pixels(name.bytes, name.length, gray, &pixels, &width, &height)) {
+    if (goggles_overlay_icon_pixels(name, gray, &pixels, &width, &height)) {
         texture = IM_NEW(ImTextureData)();
         texture->Create(ImTextureFormat_RGBA32, static_cast<int>(width), static_cast<int>(height));
         std::memcpy(texture->GetPixels(), pixels, static_cast<size_t>(width) * height * 4);
@@ -333,8 +335,8 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
         return;
     }
     wrappedTextOf(goggles_overlay_status_text(), ImGui::GetStyleColorVec4(ImGuiCol_Text));
-    GogglesOverlayText save_status = goggles_overlay_save_status_text();
-    if (save_status.length > 0) wrappedTextOf(save_status, muted_color);
+    const char* save_status = goggles_overlay_save_status_text();
+    if (save_status[0] != '\0') wrappedTextOf(save_status, muted_color);
 
     bool track_save = goggles_overlay_track_save();
     ImGui::BeginDisabled(!goggles_overlay_has_checklist());
@@ -391,10 +393,10 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         return;
     }
     // the seed and how far it is: "GogglesOfTruth_ABC123   12 / 544 checks done"
-    GogglesOverlayText seed_name = goggles_overlay_seed_name();
+    const char* seed_name = goggles_overlay_seed_name();
     size_t check_count = goggles_overlay_check_count();
     size_t done_count = goggles_overlay_done_count();
-    ImGui::TextColored(heading_color, "%.*s", static_cast<int>(seed_name.length), seed_name.bytes);
+    ImGui::TextColored(heading_color, "%s", seed_name);
     ImGui::SameLine();
     ImGui::TextColored(done_count == check_count ? done_color : ImGui::GetStyleColorVec4(ImGuiCol_Text), "  %zu / %zu checks done", done_count, check_count);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("This seed has %zu checks; %zu are left.", check_count, check_count - done_count);
@@ -431,8 +433,8 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
             if (row.is_heading) {
                 const GogglesOverlayArea& area = areas[row.index];
                 bool all_done = area.done_count == area.check_count;
-                std::snprintf(label, sizeof(label), "%s %s%.*s   %zu / %zu", area.collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE", all_done ? "\xE2\x9C\x93 " : "",
-                              static_cast<int>(area.name.length), area.name.bytes, area.done_count, area.check_count);
+                std::snprintf(label, sizeof(label), "%s %s%s   %zu / %zu", area.collapsed ? "\xE2\x96\xB8" : "\xE2\x96\xBE", all_done ? "\xE2\x9C\x93 " : "",
+                              area.name, area.done_count, area.check_count);
                 ImGui::PushStyleColor(ImGuiCol_Text, all_done ? done_color : heading_color);
                 if (ImGui::Selectable(label, false, ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                     goggles_overlay_send(GOGGLES_MESSAGE_TOGGLE_AREA, row.index, false);
@@ -441,19 +443,17 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
             } else {
                 GogglesOverlayCheck check = {};
                 goggles_overlay_check(row.index, &check);
-                if (check.done && check.owner_name.length > 0) {
+                if (check.done && check.owner_name[0] != '\0') {
                     // an Archipelago seed: another player's item, in their colour, with their name
-                    std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %.*s   \xE2\x86\x92   %.*s (for %.*s)", static_cast<int>(check.location_name.length),
-                                  check.location_name.bytes, static_cast<int>(check.item_name.length), check.item_name.bytes,
-                                  static_cast<int>(check.owner_name.length), check.owner_name.bytes);
+                    std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %s   \xE2\x86\x92   %s (for %s)", check.location_name, check.item_name,
+                                  check.owner_name);
                     ImGui::PushStyleColor(ImGuiCol_Text, other_player_color);
                 } else if (check.done) {
-                    std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %.*s   \xE2\x86\x92   %.*s", static_cast<int>(check.location_name.length), check.location_name.bytes,
-                                  static_cast<int>(check.item_name.length), check.item_name.bytes);
+                    std::snprintf(label, sizeof(label), "      \xE2\x9C\x93  %s   \xE2\x86\x92   %s", check.location_name, check.item_name);
                     ImGui::PushStyleColor(ImGuiCol_Text, done_color);
                 } else {
                     // the item stays hidden until the check is done
-                    std::snprintf(label, sizeof(label), "            %.*s", static_cast<int>(check.location_name.length), check.location_name.bytes);
+                    std::snprintf(label, sizeof(label), "            %s", check.location_name);
                     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_Text));
                 }
                 if (ImGui::Selectable(label, false, ImGuiSelectableFlags_AllowDoubleClick) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -490,12 +490,10 @@ void drawTrackerButton(size_t entry_index, const GogglesOverlayTrackerEntry& ent
     if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) goggles_overlay_send(GOGGLES_MESSAGE_TRACKER_STEP_UP, entry_index, false);
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) goggles_overlay_send(GOGGLES_MESSAGE_TRACKER_STEP_BACK, entry_index, false);
     if (ImGui::IsItemHovered()) {
-        if (entry.dungeon_name.length > 0) {
-            ImGui::SetTooltip("%.*s, %.*s: %.*s\n(left-click: one up, right-click: one back)", static_cast<int>(entry.dungeon_name.length), entry.dungeon_name.bytes,
-                              static_cast<int>(entry.label.length), entry.label.bytes, static_cast<int>(entry.state_text.length), entry.state_text.bytes);
+        if (entry.dungeon_name[0] != '\0') {
+            ImGui::SetTooltip("%s, %s: %s\n(left-click: one up, right-click: one back)", entry.dungeon_name, entry.label, entry.state_text);
         } else {
-            ImGui::SetTooltip("%.*s: %.*s\n(left-click: one up, right-click: one back)", static_cast<int>(entry.label.length), entry.label.bytes,
-                              static_cast<int>(entry.state_text.length), entry.state_text.bytes);
+            ImGui::SetTooltip("%s: %s\n(left-click: one up, right-click: one back)", entry.label, entry.state_text);
         }
     }
     if (entry.corner_count > 0) {
@@ -540,7 +538,7 @@ void drawDungeonItems(const std::vector<GogglesOverlayTrackerEntry>& entries, fl
     ImGui::TableSetupColumn("items", ImGuiTableColumnFlags_WidthStretch);
     for (int rank : dungeon_ranks) {
         std::vector<size_t> dungeon_entries;
-        GogglesOverlayText dungeon_name = {"", 0};
+        const char* dungeon_name = "";
         // maps and compasses come after the keys in the tracker's list: shown first, as in the window
         for (int pass = 0; pass < 2; pass += 1) {
             for (size_t entry_index = 0; entry_index < entries.size(); entry_index += 1) {
@@ -556,7 +554,7 @@ void drawDungeonItems(const std::vector<GogglesOverlayTrackerEntry>& entries, fl
         ImGui::TableSetColumnIndex(0);
         // the name in the middle of the icons' height
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + std::max(0.0f, (icon_size - ImGui::GetTextLineHeight()) * 0.5f));
-        ImGui::TextColored(heading_color, "%.*s", static_cast<int>(dungeon_name.length), dungeon_name.bytes);
+        ImGui::TextColored(heading_color, "%s", dungeon_name);
         ImGui::TableSetColumnIndex(1);
         drawWrappedTrackerButtons(dungeon_entries, entries, icon_size);
     }
@@ -639,7 +637,7 @@ void drawNotesWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImVec2 box_size(-1.0f, std::max(ImGui::GetTextLineHeight() * 3, ImGui::GetContentRegionAvail().y - hint_height));
     if (ImGui::InputTextMultiline("##notes", buffer.data(), buffer.size(), box_size)) {
         notes_being_typed = buffer.data();
-        goggles_overlay_set_notes(notes_being_typed.data(), notes_being_typed.size());
+        goggles_overlay_set_notes(notes_being_typed.c_str());
     }
     notes_box_active = ImGui::IsItemActive();
     if (shows_hint) ImGui::TextColored(muted_color, "Hints, barren areas, Rainbow Bridge requirements...");
@@ -741,7 +739,7 @@ void drawArchipelagoConnection(const GogglesOverlayArchipelago& client) {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("The room's password. It is never saved: type it each time you join.");
         ImGui::SameLine();
         if (ImGui::Button("Connect") || pressed_enter) {
-            goggles_overlay_archipelago_connect(archipelago_server, strlen(archipelago_server), archipelago_password, strlen(archipelago_password));
+            goggles_overlay_archipelago_connect(archipelago_server, archipelago_password);
             memset(archipelago_password, 0, sizeof(archipelago_password));
         }
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Join the room at the address above as %s from the game.", slot.c_str());
@@ -851,7 +849,7 @@ bool overlay_view_prepare(void* native_window) {
     if (!context_made) {
         std::string folder = overlay_platform_overlay_folder();
         makeContext(folder);
-        model_ready = !folder.empty() && goggles_overlay_model_start(folder.data(), folder.size());
+        model_ready = !folder.empty() && goggles_overlay_model_start(folder.c_str());
         if (model_ready) {
             goggles_overlay_view_begin();
             GogglesOverlaySettings settings = {};
@@ -869,14 +867,14 @@ bool overlay_view_prepare(void* native_window) {
     goggles_overlay_settings(&settings);
     goggles_overlay_view_end();
     // the key names are the model's constant texts: they stay valid after view_end
-    GogglesOverlayText trackers_key = goggles_overlay_hotkey_name(settings.hotkey_index);
-    GogglesOverlayText menu_key = goggles_overlay_hotkey_name(settings.menu_hotkey_index);
+    const char* trackers_key = goggles_overlay_hotkey_name(settings.hotkey_index);
+    const char* menu_key = goggles_overlay_hotkey_name(settings.menu_hotkey_index);
     bool was_visible = trackers_visible || menu_visible;
-    if (overlay_platform_hotkey_pressed(overlay_hotkey_trackers, trackers_key.bytes, trackers_key.length, native_window)) {
+    if (overlay_platform_hotkey_pressed(overlay_hotkey_trackers, trackers_key, strlen(trackers_key), native_window)) {
         trackers_visible = !trackers_visible;
         logViewLine(stringOf(trackers_key) + " pressed: Checks, Items and Notes are " + (trackers_visible ? "shown" : "hidden"));
     }
-    if (overlay_platform_hotkey_pressed(overlay_hotkey_menu, menu_key.bytes, menu_key.length, native_window)) {
+    if (overlay_platform_hotkey_pressed(overlay_hotkey_menu, menu_key, strlen(menu_key), native_window)) {
         menu_visible = !menu_visible;
         logViewLine(stringOf(menu_key) + " pressed: the bar and Settings are " + (menu_visible ? "shown" : "hidden"));
     }
@@ -893,15 +891,15 @@ bool overlay_view_prepare(void* native_window) {
 // The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds, whether
 // the overlay's windows are shown or not. It takes no clicks.
 void drawNotice() {
-    GogglesOverlayText notice = goggles_overlay_notice_text();
-    if (notice.length == 0) return;
+    const char* notice = goggles_overlay_notice_text();
+    if (notice[0] == '\0') return;
     const ImGuiViewport* game_view = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(game_view->Pos.x + game_view->Size.x * 0.5f, game_view->Pos.y + game_view->Size.y * 0.06f), ImGuiCond_Always, ImVec2(0.5f, 0.0f));
     ImGui::SetNextWindowBgAlpha(0.85f);
     const ImGuiWindowFlags notice_flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
         ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking;
     if (ImGui::Begin("##goggles_notice", nullptr, notice_flags)) {
-        ImGui::TextUnformatted(notice.bytes, notice.bytes + notice.length);
+        ImGui::TextUnformatted(notice);
     }
     ImGui::End();
 }
