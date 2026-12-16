@@ -8,6 +8,21 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.9.1 - 2026-12-16
+
+Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
+
+### Added
+
+- **Bigger icons on the in-game map, with a size you can pick.** The Map window's check icons now start about 3.5
+  times bigger, and a new Map icon size slider in the overlay's Settings window sets them anywhere from their old
+  size to 6 times that. Install the overlay again to get it. Not tested in-game yet.
+
+### Changed
+
+- **Reachable only is back above the seed name** in the overlay's Checks window, on a line of its own.
+
+
 ## 0.9.0 - 2026-12-15
 
 New placement version 0.9.0: a seed made with 0.9.0 puts items in different places than 0.8.9 did, even with the
