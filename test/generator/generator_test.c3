@@ -111,10 +111,11 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    Deku Sticks and Nuts bringing their base bag (basebags AMMO_BAGS), every seed too: the hooked ActionGuide and the
    save data's new unsaved String64 (with the gate fix: 77d2d1b7..., 02599508..., 2e55214c...). Re-pinned again for
    0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size table (with the stick
-   and nut bags: c116b4cf..., 5f841195..., 351a99db...). *>
-const String ZIG_DIGEST_1001 = "12399d7f95b148f0cab3f4f4c42bc9cfb8592a08dee4c4bf9162965d21fd0daa";
-const String ZIG_DIGEST_1070 = "7fd0bbc7a3595d481c738ed020a6ccf9603289c26c80d6c39d0f3bb80fc7cf00";
-const String ZIG_DIGEST_1073 = "fa6b751b2d8b14445373b2cd70ff6a35afedecf3eefc5f74a26dfbb3fa2808d2";
+   and nut bags: c116b4cf..., 5f841195..., 351a99db...). Re-pinned again for their Pouch_Bomb, Pouch_Bombchu and
+   Pouch_DekuNut copies, every seed: three more packs (before: 12399d7f..., 7fd0bbc7..., fa6b751b...). *>
+const String ZIG_DIGEST_1001 = "bf2383157edea745183927344a3c0cbf51ca409b7e046e01f5fe24778d5fb00d";
+const String ZIG_DIGEST_1070 = "f84b146dffe6f5e0b80a39691885bca076887b6a2c743e29c1000317c678b588";
+const String ZIG_DIGEST_1073 = "79a472bc28b42b587100f75a62997dd1bdf9f0bfad5ec1820047e19cf9be22a6";
 
 fn void keep_progress_line(void* context, String line) @local
 {

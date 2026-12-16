@@ -40,10 +40,10 @@ fn void a_single_bomb_becomes_a_bundle_of_three() @test => @pool()
 	assert(@catch(ammo_drops::triple_amount(other)) == patchset::NOT_AS_EXPECTED);
 }
 
-<* The amount a pickup's parameters give, as patched: BundleActorNum of a bundle, else 1. *>
-fn int amount_in(PatchSet* patches, String actor) @local
+<* The amount pickup `actor`'s parameters give in pack `pack_actor`, as patched: BundleActorNum of a bundle, else 1. *>
+fn int amount_in_pack(PatchSet* patches, String pack_actor, String actor) @local
 {
-	Latest pack = patches.read(ammo_drops::pack_path_of(tmem, actor))!!;
+	Latest pack = patches.read(ammo_drops::pack_path_of(tmem, pack_actor))!!;
 	String param_path = ammo_drops::param_path_of(tmem, actor);
 	foreach (file : sarc::list_files(tmem, pack.data)!!)
 	{
@@ -52,8 +52,10 @@ fn int amount_in(PatchSet* patches, String actor) @local
 		if ((param.get_int("IsBundle") ?? 0) == 0) return 1;
 		return (int)param.get_int("BundleActorNum")!!;
 	}
-	unreachable("no parameters for %s", actor);
+	unreachable("no parameters for %s in %s", actor, pack_actor);
 }
+
+fn int amount_in(PatchSet* patches, String actor) @local => amount_in_pack(patches, actor, actor);
 
 fn void the_games_ammo_pickups_give_three_times_their_amount() @test
 {
@@ -91,6 +93,12 @@ fn void the_games_ammo_pickups_give_three_times_their_amount() @test
 		assert(ammo_drops::triple_ammo_drops(game_world, &patches, &sizes, &quiet)!! == actors.len);
 		patches.end_step();
 		foreach (index, actor : actors) assert(amount_in(&patches, actor) == usual[index] * 3, "%s", actor);
+		// the pouch's own packs hold the same parameters, and the game may read theirs (0.9.0 test FEAT090AMMO3: a
+		// dropped bomb still gave one): they are tripled too; the chests' arrows keep their amount
+		assert(amount_in_pack(&patches, "Pouch_Bomb", "Obj_Bomb") == 3);
+		assert(amount_in_pack(&patches, "Pouch_Bombchu", "Obj_Bombchu") == 15);
+		assert(amount_in_pack(&patches, "Pouch_DekuNut", "Obj_DekuNut") == 3);
+		assert(amount_in_pack(&patches, "TBox_ArrowBundle_Small", "Obj_ArrowBundle_Small") == 3);
 		// the bomb's parameters grew (it became a bundle): its resource size entry, if listed, grew too
 		if (bomb_size_before > 0) assert(sizes.get_size(bomb_param)!! > bomb_size_before);
 	};

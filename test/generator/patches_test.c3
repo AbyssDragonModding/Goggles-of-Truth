@@ -300,6 +300,8 @@ items = ["Hookshot", "Fairy Bow"]
 // hooked ActionGuide and the save data's new unsaved String64 (with the gate fix: fbbc99e3..., 75caf0fa..., 4efe7cb6...).
 // Re-pinned again for 0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size
 // table (with the stick and nut bags: 6d20996d..., fb718d6c..., 17c21dbb...).
-const String ZIG_DIGEST_1074 = "1b4bbd8e6f22e23b84c9aba1ad8bfef40875db0c1e197fe48cf04435a8ac41ab"; // 213 files
-const String ZIG_DIGEST_POTS_COLORS = "fe31ce6529ada40efe04f98ace2f0360eb94d802bc9d8b05f24740a235094b47"; // 262 files
-const String ZIG_DIGEST_TEST_START = "8d091e3176d70be300334a6f17e381d55fcf6b0f7cb8650285ca381a28dab2b7"; // 181 files
+// Re-pinned again for the tripled drops' Pouch_Bomb, Pouch_Bombchu and Pouch_DekuNut copies, every seed: three more packs
+// (before: 1b4bbd8e..., fe31ce65..., 8d091e31...).
+const String ZIG_DIGEST_1074 = "51866b97adc583107469db20193b7864f7fdedef490cfcc6a8c02c8bf11a13e7"; // 216 files
+const String ZIG_DIGEST_POTS_COLORS = "398f6251dd0cf4221362d5069706686086ba296723cde3132a1ccaadf154bc5d"; // 265 files
+const String ZIG_DIGEST_TEST_START = "2aa95acd9dfeb83416136045c73e38889421da4912f782c5a2ac585124ccab94"; // 184 files

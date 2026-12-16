@@ -17,8 +17,11 @@
 // TBox_ actors) are left as they are. Deku Sticks are left too: a single one lying around is what gives their bag
 // (IsAbleToGetBagIfGet, basebags); a Deku Nut lying around doesn't (Obj_DekuNut turns it off), so nuts are tripled.
 //
-// The pickup's parameter file is named after the pickup and may be in other packs as well; its resource size entry is
-// raised once by its growth, as hardcore's drop tables are.
+// The pickup's parameter file is named after the pickup, and the same file is in other packs too: Pouch_Bomb,
+// Pouch_Bombchu and Pouch_DekuNut (the pouch's own actors) and the chests' TBox_ArrowBundle_* (dump: Pack/Actor). The
+// game reads one copy by its path, and with only the pickup's own pack changed a dropped bomb still gave one (0.9.0
+// test FEAT090AMMO3), so the changed file also goes in the Pouch_ pack. The chests' arrow packs are left alone, so
+// arrows found in a chest keep their amount. Its one resource size entry is raised once by its growth.
 //
 // Memory: everything lives in the step's scratch memory (patches.allocator), never freed piece by piece.
 module goggles::generator::ammo_drops;
@@ -30,20 +33,22 @@ import goggles::core::progress, goggles::core::bytes;
 <* How many times its usual amount a drop gives. *>
 const int AMOUNT_FACTOR = 3;
 
-<* A pickup the drops spawn: its pack and its PouchContentParam's name in it. *>
+<* A pickup the drops spawn (its own pack and parameter file are named after it) and the other actor whose pack has the
+   same parameter file, or "". *>
 struct AmmoPickup
 {
 	String actor;
+	String shared_with;
 }
 
 const AmmoPickup[*] AMMO_PICKUPS = {
-	{ "Obj_Bomb" },
-	{ "Obj_Bombchu" },
-	{ "Obj_ArrowBundle_Small" },
-	{ "Obj_ArrowBundle_Medium" },
-	{ "Obj_ArrowBundle_Large" },
-	{ "Obj_DekuSeed" },
-	{ "Obj_DekuNut" },
+	{ "Obj_Bomb", "Pouch_Bomb" },
+	{ "Obj_Bombchu", "Pouch_Bombchu" },
+	{ "Obj_ArrowBundle_Small", "" },
+	{ "Obj_ArrowBundle_Medium", "" },
+	{ "Obj_ArrowBundle_Large", "" },
+	{ "Obj_DekuSeed", "" },
+	{ "Obj_DekuNut", "Pouch_DekuNut" },
 };
 
 fn String pack_path_of(Allocator allocator, String actor) => string::format(allocator, "Pack/Actor/%s.pack.zs", actor);
@@ -82,6 +87,26 @@ fn int? triple_amount(byml::Dict* param)
 	param.put("MaxNumGameData", byml::string_value(""));
 	param.put("SmallBagActor", byml::string_value(""));
 	return AMOUNT_FACTOR;
+}
+
+<*
+ Puts `new_param` in place of the file `param_path` of the pack `pack_path` and emits the pack; false (nothing emitted)
+ when the pack has no such file.
+
+ @return? bytes::INVALID_DATA
+*>
+fn bool? replace_param(PatchSet* patches, String pack_path, Latest pack, String param_path, char[] new_param, Progress* progress) @local
+{
+	Allocator allocator = patches.allocator;
+	sarc::EntryList? files_in_pack = sarc::list_files(allocator, pack.data);
+	if (catch files_in_pack) return progress.fail(bytes::INVALID_DATA, "ammo drops: %s isn't a pack this version can read", pack_path)~;
+	bool found = false;
+	foreach (file : files_in_pack) if ((String)file.name == param_path) found = true;
+	if (!found) return false;
+	char[]? new_pack = sarc::rebuild(allocator, pack.data, { { .name = (char[])param_path, .data = new_param } }, {});
+	if (catch new_pack) return progress.fail(bytes::INVALID_DATA, "ammo drops: %s couldn't be rebuilt", pack_path)~;
+	patches.emit_zs(pack_path, pack, new_pack)!;
+	return true;
 }
 
 <*
@@ -131,9 +156,23 @@ fn usz? triple_ammo_drops(World* game_world, PatchSet* patches, Restbl* resource
 		}
 		byml::Value new_root = byml::dict_value(param);
 		char[] new_param = byml::dump(allocator, &new_root, document.version, document.big_endian)!;
-		char[]? new_pack = sarc::rebuild(allocator, pack.data, { { .name = (char[])param_path, .data = new_param } }, {});
-		if (catch new_pack) return progress.fail(bytes::INVALID_DATA, "ammo drops: %s couldn't be rebuilt", pack_path)~;
-		patches.emit_zs(pack_path, pack, new_pack)!;
+		replace_param(patches, pack_path, pack, param_path, new_param, progress)!;
+		if (pickup.shared_with.len > 0)
+		{
+			String shared_pack_path = pack_path_of(allocator, pickup.shared_with);
+			if (!game_world.files.exists(shared_pack_path))
+			{
+				progress.log("warning: ammo drops: %s not in this game; %s may stay as it is", shared_pack_path, pickup.actor);
+			}
+			else
+			{
+				Latest shared_pack = patches.read(shared_pack_path)!;
+				if (!replace_param(patches, shared_pack_path, shared_pack, param_path, new_param, progress)!)
+				{
+					progress.log("warning: ammo drops: %s has no %s; %s may stay as it is", shared_pack_path, param_path, pickup.actor);
+				}
+			}
+		}
 		if (new_param.len > original_param.len)
 		{
 			if (try listed_size = resource_sizes.get_size(param_path))
