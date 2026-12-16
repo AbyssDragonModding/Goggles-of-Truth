@@ -65,6 +65,9 @@ const String[] OVERLAY_CPP_FLAGS = {
 	"-fno-exceptions",
 	"-D_HAS_EXCEPTIONS=0",
 	"-fms-runtime-lib=dll",
+	// a newer Visual Studio library than the installed clang (GitHub's Windows runner: clang 20 with an STL that asks for
+	// clang 22) refuses to build without this; the overlay uses nothing the two disagree on
+	"-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH",
 	"-O2",
 	"-DVK_NO_PROTOTYPES=1",
 	"-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES=1",
