@@ -8,7 +8,7 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
-## 0.9.0 - WIP
+## 0.9.0 - 2026-12-15
 
 New placement version 0.9.0: a seed made with 0.9.0 puts items in different places than 0.8.9 did, even with the
 same seed number and settings. Finish a run you started with 0.8.9 on that version, or make a new seed.
