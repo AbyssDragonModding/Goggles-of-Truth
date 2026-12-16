@@ -85,6 +85,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   someone's gift before you have anything to carry them in used to give you nothing (or a Blue Rupee with Refills
   Need Their Item). Now the first ones give you the basic stick or nut bag, filled up: 10 sticks or 20 nuts.
   Bombchus still need the Bomb Bag. Make a new seed. Not tested in-game yet.
+- **Ammo drops give three times as much.** Bombs, Bombchus, arrows and Deku Seeds dropped by grass, pots,
+  enemies and the like now give three times their usual amount: a dropped bomb gives 3 bombs, a small arrow drop 9
+  arrows, Deku Seeds 9. Items from chests and gifts are unchanged. Make a new seed. Not tested in-game yet.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold

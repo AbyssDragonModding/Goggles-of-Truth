@@ -17,7 +17,7 @@ import goggles::core::fs, goggles::core::progress, goggles::core::bytes;
 import goggles::game::world, goggles::game::event_locations;
 import goggles::logic::logic, goggles::logic::progressive;
 import goggles::settings::settings, goggles::settings::cosmetics;
-import goggles::generator::patchset, goggles::generator::fill, goggles::generator::gamedata;
+import goggles::generator::patchset, goggles::generator::fill, goggles::generator::gamedata, goggles::generator::ammo_drops;
 import goggles::generator::faststart, goggles::generator::qol, goggles::generator::storyskip;
 import goggles::generator::hints, goggles::generator::npcrewards, goggles::generator::rewardmenu;
 import goggles::generator::textpatches, goggles::generator::ocarina_handover, goggles::generator::teststart;
@@ -1400,6 +1400,11 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	if (st.flag(ANJU_ONE_CUCCO)) qol::patch_anju(game_world, &patches, progress, 1)!;
 	if (st.flag(BIG_POE_ONE)) (void)qol::patch_big_poe_one(&patches, progress)!;
 	// the small flow edits above each touch one or two files, so they share one step
+	patches.end_step();
+
+	// every seed: bombs, Bombchus, arrows and Deku Seeds dropped by pots, grass and enemies give three times as much
+	// (ammo_drops: the pickups' own amounts, not the drop tables)
+	ammo_drops::triple_ammo_drops(game_world, &patches, &size_table, progress)!;
 	patches.end_step();
 
 	// Hardcore: Scarce Heart Drops (hardcore); after the pots and enemies have their own changes, which it keeps
