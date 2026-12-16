@@ -3,70 +3,108 @@
   Main window of the randomizer, in Raven's XML layout (https://github.com/oscar-soirey/Raven).
   Status badges (<StableBadge/>, <TestingBadge/>, <ExperimentalBadge/>) are declared in widgets.xml, which
   src/ui/App.zig registers first.
-  Every page of the TabView is defined in its own file in src/ui/pages, every widget written out there (the setting
+  Every page of the tabs is defined in its own file in src/ui/pages, every widget written out there (the setting
   rows too: src/ui/pagecheck.zig checks them against src/settings/table.zig). src/ui/layout.zig puts each page in at
   its marker and fills in the preset list below. src/ui/App.zig creates the window from the result, finds the
   widgets by Name and binds the actions (OnClicked / OnChanged / OnActivated).
 
-  Look: Kokiri-green accent, Triforce-gold card titles, frosted glass cards over a generated night sky.
+  Tabs: General Settings, Randomizer (its own tabs: World, Items, Dungeon Items, Starting Inventory, Exclusions),
+  QOL & Cosmetics, Checklist, Mod Manager, and in Debug builds Debug (Test Seeds and the other Debug-only pages: pages/debug_tools.xml).
+  Related pages share one tab so every tab fits the window; the settings keep their own tab names (the Randomize
+  buttons and src/settings/table.c3 use those).
+
+  Look: the theme chosen on the General Settings tab (Raven Dark by default), Triforce-gold card titles, cards with a
+  thin outline (style class Card, src/ui/themes.c3).
 -->
-<Window Title="Goggles of Truth Randomizer" Width="1000" Height="800" MinWidth="760" MinHeight="560">
-	<VBox Spacing="14">
-		<!-- Header: title, Theme (src/ui/themes.zig; saved to user_settings.toml), Open Folder, Launch Game, Generate Mod -->
-		<HBox Spacing="12" Slot.Auto="true" Slot.Padding="24,18,24,0">
-			<VBox Spacing="2" Slot.Fill="1">
-				<Label Name="app_title" Text="Goggles of Truth Randomizer" TextSize="28"/>
-				<Label Name="subtitle" Text="OOT 2026 edition" TextSize="13" Class="Muted"/>
-			</VBox>
-			<Label Text="Theme" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center" Tooltip="How the randomizer window looks: its own Goggles of Truth theme, or one of the looks of Raven (the window's toolkit): light or dark, glass, high contrast, or the look of Windows, macOS or GNOME. It changes right away and is saved to user_settings.toml."/>
-			<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Goggles of Truth (default)" Slot.Fill="0.35" Slot.MaxSize="230" Slot.VAlign="Center"/>
-			<Button Name="open_folder" Text="  Open Folder  " OnClicked="rando.open_folder" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Open the output folder, where your generated seeds are"/>
-			<Button Name="launch_game" Text="  Launch Game  " OnClicked="rando.launch_game" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Start the game or emulator the output folder belongs to: Longshot (stable, or the Nightly profile through its launcher), Triforce or an emulator (set their paths on the General Settings tab's Launch Game card). Generate first: the newest seed is the one switched on."/>
-			<Button Name="generate" Text="  Generate Mod  " Style="Primary" OnClicked="rando.generate" Slot.Auto="true" Slot.VAlign="Center"/>
-		</HBox>
-		<TabView Name="tabs" Slot.Fill="1" Slot.Padding="18,0,18,0">
-			<!--@@page general_settings@@-->
-			<!--@@page world@@-->
-			<!--@@page items@@-->
-			<!--@@page dungeon_items@@-->
-			<!--@@page starting_inventory@@-->
-			<!--@@page quality_of_life@@-->
-			<!--@@page exclusions@@-->
-			<!--@@page checklist@@-->
-			<!--@@page mod_manager@@-->
-			<!--@@page test_seeds@@-->
-		</TabView>
-		<!-- Footer: progress (in the header), presets, settings string, log. Its header's Hide/Show button collapses it to the header (App.zig
-		     updateBottomFrame; saved to user_settings.toml) -->
-		<Border CornerRadius="16" Padding="18,10,18,14" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="18,0,18,18">
-			<VBox Spacing="10">
+<Window Title="Goggles of Truth Randomizer" Width="1000" Height="800" MinWidth="760" MinHeight="560" CustomHeader="true">
+	<VBox Spacing="12">
+		<!-- the title gets the version, and "Debug Build" in Debug builds (app.c3 window_title_text) -->
+		<HeaderBar Name="title_bar" Title="Goggles of Truth Randomizer" ButtonSide="Right" TitleAlign="Left">
+			<!-- one control of three buttons (src/ui/segment_button.c3): round at its two ends, square where they meet -->
+			<HBox Spacing="10" Slot.VAlign="Center" Slot.HAlign="Right">
+				<SearchPicker FaceName="theme_in" LabelName="theme_in_label" Placeholder="Raven Dark" Slot.Fill="1"/>
+			</HBox>
+			<HBox Spacing="0" Slot.VAlign="Center" Slot.HAlign="Right" Slot.Padding="0,6">
+				<SegmentButton ButtonName="open_folder" Text="Open Folder" Action="rando.open_folder" Corners="Left" Tooltip="Open the output folder, where your generated seeds are"/>
+				<SegmentDivider/>
+				<SegmentButton ButtonName="launch_game" Text="Launch Game" Action="rando.launch_game" Corners="None" Tooltip="Start the game or emulator the output folder belongs to: Longshot (stable, or the Nightly profile through its launcher), Triforce or an emulator (set their paths on the General Settings tab's Launch Game card). Generate first: the newest seed is the one switched on."/>
+				<SegmentButton ButtonName="generate" Text="Generate Mod" Action="rando.generate" Look="Primary" Corners="Right"/>
+			</HBox>
+		</HeaderBar>
+		<!-- The window's tabs (src/ui/tab_bar.c3): a row of TabButtons, rounded at the top, over a Switcher showing one
+		     page; the Nth button opens the Nth page, so both lists keep the same order (and the button's text is the
+		     page's Slot.Title). The Randomizer and Debug pages have tabs of their own, hanging from the rule under this
+		     row, rounded at the bottom. -->
+		<VBox Spacing="0" Slot.Fill="1" Slot.Padding="18,0,18,0">
+			<HBox Name="tabs_bar" Spacing="4" Slot.Auto="true" Slot.Padding="8,0,8,0">
+				<TabButton Text="General Settings"/>
+				<TabButton Text="Randomizer"/>
+				<TabButton Text="QOL &amp; Cosmetics"/>
+				<TabButton Text="Checklist"/>
+				<TabButton Text="Mod Manager"/>
+				<!-- experimental: its page says so (pages/archipelago.xml) -->
+				<TabButton Text="Archipelago"/>
+				<!-- Debug builds only: a release build has no Debug page, so the tab bar hides this one -->
+				<TabButton Text="Debug"/>
+			</HBox>
+			<Border Class="TabRule" MinHeight="2" Slot.Auto="true"/>
+			<Switcher Name="tabs" Slot.Fill="1">
+				<!--@@page general_settings@@-->
+				<!-- The randomizer's settings, one tab each: the pages keep their titles, which the settings' tab names are -->
+				<VBox Spacing="0" Slot.Title="Randomizer">
+					<HBox Name="randomizer_tabs_bar" Spacing="4" Slot.Auto="true" Slot.Padding="8,0,8,0">
+						<TabButton Text="World"/>
+						<TabButton Text="Items"/>
+						<TabButton Text="Dungeon Items"/>
+						<TabButton Text="Starting Inventory"/>
+						<TabButton Text="Exclusions"/>
+					</HBox>
+					<Switcher Name="randomizer_tabs" Slot.Fill="1">
+						<!--@@page world@@-->
+						<!--@@page items@@-->
+						<!--@@page dungeon_items@@-->
+						<!--@@page starting_inventory@@-->
+						<!--@@page exclusions@@-->
+					</Switcher>
+				</VBox>
+				<!--@@page quality_of_life@@-->
+				<!--@@page checklist@@-->
+				<!--@@page mod_manager@@-->
+				<!--@@page archipelago@@-->
+				<!--@@page debug_tools@@-->
+			</Switcher>
+		</VBox>
+		<!-- Footer: progress and the save note (in the header), presets, settings string and seed, log. Its header's Hide/Show
+		     button collapses it to the header (app.c3 update_bottom_frame; saved to user_settings.toml) -->
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,10,18,12" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="18,0,18,16">
+			<VBox Spacing="8">
 				<HBox Spacing="10">
 					<Label Text="Presets, settings string &amp; log" TextSize="13" Class="Muted" Slot.Auto="true" Slot.VAlign="Center"/>
+					<Label Name="preset_lab" Text="" TextSize="12" Class="Muted" Slot.Fill="0.6" Slot.VAlign="Center" Tooltip="Your settings are saved to user_settings.toml next to the program. Delete that file (or press Reset) to go back to the defaults."/>
 					<!-- in the header so generating shows progress with the frame folded too -->
 					<ProgressBar Name="progress" Value="0" Slot.Fill="1" Slot.VAlign="Center"/>
 					<Button Name="bottom_frame_toggle" Text="▾ Hide" Style="Flat" OnClicked="rando.bottom_frame.toggle" Slot.Auto="true" Slot.VAlign="Center" Tooltip="Hide or show the presets, the settings string and the log, to give the tabs more room. The window remembers your choice."/>
 				</HBox>
-				<VBox Name="bottom_frame_body" Spacing="10" Slot.Fill="1">
-					<HBox Spacing="10">
-						<Label Text="Seed preset" TextSize="14" Slot.Fill="0.25" Slot.VAlign="Center" Tooltip="@@preset_tip@@"/>
-						<SearchPicker FaceName="preset_in" LabelName="preset_in_label" Placeholder="Custom" Slot.Fill="0.5"/>
+				<VBox Name="bottom_frame_body" Spacing="8" Slot.Fill="1">
+					<HBox Spacing="8">
+						<Label Text="Seed preset" TextSize="13" Slot.Auto="true" Slot.VAlign="Center" Tooltip="@@preset_tip@@"/>
+						<SearchPicker FaceName="preset_in" LabelName="preset_in_label" Placeholder="Custom" Slot.Fill="0.55" Slot.VAlign="Center"/>
 						<Button Text="Randomize All" OnClicked="rando.randomize.all" Slot.Auto="true" Tooltip="Random values for every gameplay setting on every tab (Stable and In Testing options only). Logic Rules, your exclusions, item restrictions and chosen starting items, and the General Settings tab are kept. Generate to make a seed with them."/>
-						<Label Name="preset_lab" Text="" TextSize="12" Class="Muted" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Your settings are saved to user_settings.toml next to the program. Delete that file (or press Reset) to go back to the defaults."/>
-					</HBox>
-					<HBox Spacing="10">
-						<Label Text="Your presets" TextSize="14" Slot.Fill="0.25" Slot.VAlign="Center" Tooltip="Save the settings you have now as your own preset. It shows in the Seed preset list with a star, after the built-in ones, and is kept in custom_presets.toml next to the program."/>
-						<TextInput Name="preset_name_in" Placeholder="Name for your preset" Slot.Fill="0.5"/>
+						<TextInput Name="preset_name_in" Placeholder="Name for your preset" Slot.Fill="0.45" Tooltip="Save the settings you have now as your own preset. It shows in the Seed preset list with a star, after the built-in ones, and is kept in custom_presets.toml next to the program."/>
 						<Button Text="Save Preset" OnClicked="rando.save_preset" Slot.Auto="true" Tooltip="Save every gameplay setting you have now under this name (a preset with the same name is updated). Excluded Locations and the Title Screen Subtitle aren't part of a preset."/>
-						<Button Text="Delete Preset" Style="Flat" OnClicked="rando.delete_preset" Slot.Auto="true" Tooltip="Delete the saved preset chosen in the Seed preset list (the built-in presets can't be deleted)."/>
+						<Button Text="Delete" Style="Flat" OnClicked="rando.delete_preset" Slot.Auto="true" Tooltip="Delete the saved preset chosen in the Seed preset list (the built-in presets can't be deleted)."/>
 					</HBox>
-					<HBox Spacing="10">
-						<Label Text="Settings string" TextSize="14" Slot.Fill="0.25" Slot.VAlign="Center"/>
+					<HBox Spacing="8">
+						<Label Text="Settings string" TextSize="13" Slot.Auto="true" Slot.VAlign="Center"/>
 						<TextInput Name="sstr_in" Slot.Fill="1"/>
 						<Button Text="Import" OnClicked="rando.import_string" Slot.Auto="true"/>
 						<Button Text="Copy" OnClicked="rando.copy_string" Slot.Auto="true"/>
+						<Label Text="Seed" TextSize="13" Slot.Auto="true" Slot.VAlign="Center" Tooltip="The seed number. Seeds are written to a folder named GoT_ and the seed number in the output folder."/>
+						<TextInput Name="seed_in" Placeholder="blank = random" OnChanged="rando.path.seed" Slot.Fill="0.3"/>
+						<Button Text="Random" OnClicked="rando.random_seed" Slot.Auto="true"/>
 						<Button Text="Reset" Style="Flat" OnClicked="rando.reset" Slot.Auto="true" Tooltip="Every setting back to its default (your game and output folders are kept)."/>
 					</HBox>
-					<ListView Name="log" Slot.Fill="1" Slot.MaxSize="130"/>
+					<ListView Name="log" Slot.Fill="1" Slot.MaxSize="64"/>
 				</VBox>
 			</VBox>
 		</Border>

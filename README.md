@@ -23,7 +23,7 @@ mod folders.
 ## Contents
 
 - [Features](#features)
-- [Why Zig?](#why-zig)
+- [Why C3?](#why-c3)
 - [What you need](#what-you-need)
 - [Getting the randomizer](#getting-the-randomizer)
 - [Making a seed](#making-a-seed)
@@ -173,10 +173,12 @@ When only some choices of an option have a different status, they're named in th
 Options the randomizer doesn't support yet include the entrance randomizer, cows and ice traps. The
 [changelog](CHANGELOG.md) says which version each setting was confirmed in.
 
-## Why Zig?
+## Why C3?
 
-Up to 0.6.2 the randomizer was a Python program. It is now written in [Zig](https://ziglang.org): one small program
-per system, with nothing to install, that opens straight away and makes seeds 9–14× faster, Insane speed gains due to zigs compiled nature and adding multi-threading (uses multiple cpu cores to generate seeds) and caching.
+Up to 0.6.2 the randomizer was a Python program. It is now written in [C3](https://c3-lang.org): one small program
+per system, with nothing to install, that opens straight away and makes seeds 9–14× faster. Insane speed gains due to
+C3's compiled nature, multi-threading (it uses several CPU cores to make a seed) and caching. The C3 version was
+checked against 0.8.9 seed by seed, byte for byte; 0.9.0 then changed the placements (placement version 0.9.0).
 
 The Python version is deprecated and no longer updated. Its last state is kept under the tag
 [`python-legacy`](https://github.com/AbyssDragonModding/Goggles-of-Truth/tree/python-legacy).
@@ -186,7 +188,7 @@ The Python version is deprecated and no longer updated. Its last state is kept u
 The same settings, the same game files and the same machine, every generator making a complete mod folder
 (including the spoiler log).
 
-> **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The Zig versions spread
+> **Note:** these were measured on an AMD Ryzen 9 9950X, which has 16 cores (32 threads). The compiled versions spread
 > the compressing over the CPU's cores (0.7.3 uses about 75% of them: 24 threads here), so on a CPU with fewer cores
 > the results may vary: seeds take longer, and the gain over Python is smaller.
 
@@ -194,7 +196,7 @@ The same settings, the same game files and the same machine, every generator mak
 
 Each cell is **first seed / each seed after it**:
 
-| Game files | Settings | Python 0.6.2 window | Zig 0.7.2 command line | Zig 0.7.2 window | Zig 0.7.3 window | Zig 0.7.3 window vs. Python window |
+| Game files | Settings | Python 0.6.2 window | 0.7.2 command line | 0.7.2 window | 0.7.3 window | 0.7.3 window vs. Python window |
 |---|---|---|---|---|---|---|
 | Extracted romfs | Defaults | 12.4 s / 11.3 s | 1.5 s / 1.5 s | 1.2 s / 1.1 s | **1.2 s / 1.2 s** | **9.7× faster** |
 | Extracted romfs | Expert preset | 20.8 s / 18.9 s | 2.1 s / 2.1 s | 2.6 s / 2.2 s | **1.5 s / 1.4 s** | **13.3× faster** |
@@ -202,9 +204,9 @@ Each cell is **first seed / each seed after it**:
 | `.nup` package | Expert preset | 24.1 s / 22.7 s | 2.8 s / 2.5 s | 2.6 s / 2.8 s | **1.9 s / 2.0 s** | **11.4× faster** |
 
 - **Window, first seed:** reading (scanning) the game plus the seed, as right after opening the window. Both windows
-  scan the game once, keep it, and make every seed on a background thread; later seeds skip the scan. The Zig
-  window's cache starts empty.
-- **Window, each seed after it:** the game is already scanned, and for Zig the cache holds what the earlier seeds
+  scan the game once, keep it, and make every seed on a background thread; later seeds skip the scan. The
+  compiled window's cache starts empty.
+- **Window, each seed after it:** the game is already scanned, and for the compiled versions the cache holds what the earlier seeds
   of the same settings compressed.
 - **Command line:** a whole `goggles_cli generate` run per seed (start, version check, scan, seed). The first run
   starts with an empty cache.
@@ -215,8 +217,8 @@ Each cell is **first seed / each seed after it**:
   of 8. "Expert preset" is the Expert preset of 0.7.2 in every column (0.7.3 changed the presets), so all columns
   make the same seeds' worth of work.
 
-In Zig the scan takes well under a second, so the window and the command line are about as fast; the differences
-between them in the table are within how much the runs varied (up to ±0.5 s for Zig, and up to ±4 s for the
+In the compiled versions the scan takes well under a second, so the window and the command line are about as fast; the differences
+between them in the table are within how much the runs varied (up to ±0.5 s for them, and up to ±4 s for the
 Python romfs runs). Python saves 1–2 s per seed by keeping the game in its window.
 
 <sub>The window times come from each window's own seed code (scan once with `_ensure_world` / `ensureWorld`, keep
@@ -228,14 +230,14 @@ case, each seed with its own number; times are averaged.</sub>
 
 Three runs per case, each with its own seed; times are wall-clock from start to exit, averaged.
 
-| Game files | Settings | Python 0.6.2 | Zig 0.7.0 | Zig 0.7.2 | Zig 0.7.2, cache filled | Zig 0.7.3 (empty / filled cache) | Faster than Python |
+| Game files | Settings | Python 0.6.2 | 0.7.0 | 0.7.2 | 0.7.2, cache filled | 0.7.3 (empty / filled cache) | Faster than Python |
 |---|---|---|---|---|---|---|---|
 | Extracted romfs | Defaults | 11.6 s | 3.8 s | 1.3 s | 1.4 s | **1.3 s / 1.3 s** | **9.1×** |
 | Extracted romfs | Expert preset | 17.5 s | 4.8 s | 1.6 s | 1.7 s | **1.6 s / 1.7 s** | **10.7×** |
 | `.nup` package | Defaults | 18.5 s | 8.9 s | 2.1 s | 1.5 s | **1.7 s / 1.4 s** | **13.5×** |
 | `.nup` package | Expert preset | 24.0 s | 10.3 s | 2.5 s | 2.5 s | **2.0 s / 2.0 s** | **12.0×** |
 
-"Zig 0.7.2" is a seed with an empty cache (or `goggles_cli --no-cache`: the same within ±0.05 s). "Cache filled"
+"0.7.2" is a seed with an empty cache (or `goggles_cli --no-cache`: the same within ±0.05 s). "Cache filled"
 means one seed with the same settings (and another seed number) was made before, as when you make several seeds in a
 row. (These runs were on a quieter machine than the window runs above, so they came out slightly faster.)
 "Faster than Python" compares Python with the faster of the two 0.7.3 times. In 0.7.3 the cache is always on, so its
@@ -262,28 +264,28 @@ extracted romfs used here only has English.
 Peak memory use (RAM). Compressing several files at once takes more memory than one at a time, and 0.7.3 compresses
 more at once than 0.7.2 (24 threads instead of 8 on this CPU; fewer cores use fewer threads and less memory):
 
-| Game files | Settings | Python 0.6.2 window | Zig 0.7.0 command line | Zig 0.7.2 command line | Zig 0.7.2 window | Zig 0.7.3 command line | Zig 0.7.3 window |
+| Game files | Settings | Python 0.6.2 window | 0.7.0 command line | 0.7.2 command line | 0.7.2 window | 0.7.3 command line | 0.7.3 window |
 |---|---|---|---|---|---|---|---|
 | Extracted romfs | Defaults / Expert | 213 / 234 MB | 172 / 236 MB | 308 / 354 MB | 309 / 357 MB | 384 / 424 MB | 366 / 420 MB |
 | `.nup` package | Defaults / Expert | 408 / 442 MB | 326 / 441 MB | 573 / 689 MB | 573 / 690 MB | 934 / 1054 MB | 934 / 1057 MB |
 
 <sub>Test machine: AMD Ryzen 9 9950X (16 cores), 64 GB RAM, Windows 11, game files on a local drive. Python 3.15.0
-with the 0.6.2 Python randomizer; Zig 0.17.1 `ReleaseFast` builds of 0.7.3 and 0.7.2 (and of 0.7.0 from its tag).
-With fewer cores the Zig versions use fewer threads, and the gain is smaller. Python 0.6.2 crashes in its small-chest patch (`qol.py`),
-so the Python runs used an in-memory fix of that one function (the same fix the Zig version has). The game files
+with the 0.6.2 Python randomizer; release builds of 0.7.3 and 0.7.2 (and of 0.7.0 from its tag).
+With fewer cores the compiled versions use fewer threads, and the gain is smaller. Python 0.6.2 crashes in its small-chest patch (`qol.py`),
+so the Python runs used an in-memory fix of that one function (the same fix the compiled version has). The game files
 and the Python source were not changed.</sub>
 
 ### What else changed for players
 
-| | Python version | Zig version |
+| | Python version | C3 version |
 |---|---|---|
 | Install | Python 3.14+, four pip packages, a setup script | Nothing. Unzip and run. |
 | Download | Python (~100 MB installed) + packages | About 5.7 MB on Windows (the program and `raven.dll`) |
 | Start | A script checks Python and packages first | Opens straight away |
-| Systems | Windows, Linux (macOS untested) | Windows, Linux, macOS (Intel and Apple Silicon) |
+| Systems | Windows, Linux (macOS untested) | Windows, Linux, macOS (Intel) |
 | Settings strings | | Work in both versions, in both directions |
 
-The same version, seed and settings string still always makes the same mod, but the Zig version picks items with a
+The same version, seed and settings string still always makes the same mod, but the C3 version picks items with a
 different random number generator, so **a seed number makes a different seed than it did in the Python version**.
 
 ## What you need
@@ -372,7 +374,7 @@ new folder. Up to 0.8.1 the window had its own Updates card; since 0.8.2 the lau
    folder:
 
 ```
-<output folder>/GogglesOfTruth_<seed>/
+<output folder>/GoT_<seed>/
     romfs/            <- the mod itself; this goes into the emulator
     settings.txt      <- version, seed and settings string
     spoiler.txt       <- where every item is, plus a playthrough
@@ -407,7 +409,7 @@ On macOS it's next to `Goggles of Truth Randomizer.app`, not inside it (as are `
 ### Emulator
 
 1. Right-click the game in your emulator and choose **Open Mod Data Location**.
-2. Copy the whole `GogglesOfTruth_<seed>` folder there, so you get `<mod data location>/GogglesOfTruth_<seed>/romfs/...`.
+2. Copy the whole `GoT_<seed>` folder there, so you get `<mod data location>/GoT_<seed>/romfs/...`.
 3. Enable only one randomizer seed at a time (usually the game's **Properties** > **Add-Ons**).
 4. **Start a new save file** for every seed, or use [per-seed saves](#per-seed-saves). A new save starts in front
    of the Kokiri Shop.
@@ -429,7 +431,7 @@ and the randomizer installs seeds and manages saves for you.
    `longshot.exe`) with **Browse**.
 3. **Close the game, then generate.** Longshot reads mods only when it starts.
 4. Longshot loads every mod in `mods`, so older seeds are **switched off** by renaming them to
-   `_GogglesOfTruth_<seed>` (seeds before 0.6.0 were `OoTR_Remake_<seed>`). Nothing is deleted; remove the `_` to
+   `_GoT_<seed>` (seeds before 0.9.0 were `GogglesOfTruth_<seed>`, before 0.6.0 `OoTR_Remake_<seed>`). Nothing is deleted; remove the `_` to
    play one again. Other mods are left alone.
 5. After a Longshot update (a new `Games\Longshot\<version>` folder), the randomizer switches to the new `mods`
    folder by itself. Seeds in the old folder aren't loaded any more.
@@ -530,7 +532,7 @@ goggles_cli test test_plans/my_test.test.toml
 A plan can put items at chosen locations, and start a new game in any area and start spot (or at exact
 coordinates), as a child or an adult, at any hour, with items already owned, quests at a chosen step, any save flag
 set, and cutscenes counted as seen or not seen. With `boot_event` an event starts as soon as Link arrives. The seed
-goes to the output folder the window uses, as `GogglesOfTruth_<name>`. Running the plan again keeps the seed, and
+goes to the output folder the window uses, as `GoT_<name>`. Running the plan again keeps the seed, and
 its saves when only the start changed. **Rebuild Seed** keeps the plan too. Start a **new game** in the test seed to
 get its start.
 
@@ -547,11 +549,10 @@ and items), loading and saving plans, and a **Generate Test Seed** button. It ma
 test`.
 
 The tab is only in **debug builds**. The releases on GitHub are release builds and don't have it. To get it,
-build the randomizer from source (see [Building](#building)) with Zig's debug build, the plain build command:
+build the randomizer from source (see [Building](#building)) with the debug build, the plain build command:
 
 ```bash
-zig build        # debug build: zig-out/<system>, with the Test Seeds tab
-zig build run    # the same, and opens the window
+c3c build    # debug build: build/debug, with the Test Seeds tab; open build/debug/goggles_of_truth_rando.exe
 ```
 
 A debug build says "(Debug Build)" after the name at the top of the window.
@@ -599,32 +600,40 @@ The **Seed preset** drop-down (bottom of the window) sets every gameplay setting
 Spoiler Log and Per-Seed Saves are kept. Presets never use an experimental option. Change anything afterwards and it
 shows **Custom** (it shows the preset's name again whenever your settings match one).
 
-| | Beginner | Standard | Expert | Race |
-|---|---|---|---|---|
-| Starting Age | Child | Child | Random | Child |
-| Kokiri Forest | Open | Closed Deku (exit open) | Closed | Closed Deku (exit open) |
-| Door of Time | Open | Open | Closed | Open |
-| Zora's Fountain / Death Mountain | Open / Open | Closed / Closed | Closed / Closed | Closed / Closed |
-| Rainbow Bridge | Vanilla | Vanilla | All 6 medallions | 4 medallions |
-| Skip Child Zelda | On | On | Off | On |
-| Songs | Song Locations | Song Locations | Anywhere | Song Locations |
-| Spiritual Stones / Medallions | Vanilla | Dungeon Reward Locations | Anywhere | Dungeon Reward Locations |
-| Ocarinas, Weird Egg, freestanding rupees | Not shuffled | Not shuffled | Shuffled | Not shuffled |
-| Kokiri Sword | In its chest | Shuffled | Shuffled | Shuffled |
-| Business Scrubs | Off | On (0-99 rupees) | On (0-200 rupees) | Off |
-| Tokensanity | Off | Dungeons Only | All Tokens | Off |
-| Items Shuffled Per Shop | Off | 2 items, 0-99 rupees | 4 items, 0-200 rupees | Off |
-| Maps & Compasses | Start With | Own Dungeon | Vanilla | Start With |
-| Hints | Strong, no Mask of Truth | Balanced | Balanced | Strong, no Mask of Truth |
-| Bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern | On | On | Off | On |
-| Gold Skulltulas any time, Saria's Song with an ocarina, Anju 1 Cucco | On | On | Off | On |
-| Skip Ganon's Trials | On | On | Off | On |
-| Poe shop requires only 1 Big Poe | On | On | Off | On |
+| | Beginner | Standard | Expert | Hell | Race |
+|---|---|---|---|---|---|
+| Starting Age | Child | Child | Random | Random | Child |
+| Kokiri Forest | Open | Closed Deku (exit open) | Closed | Closed | Closed Deku (exit open) |
+| Door of Time | Open | Open | Closed | Closed | Open |
+| Zora's Fountain / Death Mountain | Open / Open | Closed / Closed | Closed / Closed | Closed / Closed | Closed / Closed |
+| Rainbow Bridge | Vanilla | Vanilla | All 6 medallions | All tokens, medallions and stones | 4 medallions |
+| Skip Child Zelda | On | On | Off | Off | On |
+| Skip Epona Race | On | On | Off | Off | On |
+| Skip Mask Shop Quest | On | Off | Off | Off | Off |
+| Songs | Song Locations | Song Locations | Anywhere | Anywhere | Song Locations |
+| Spiritual Stones / Medallions | Vanilla | Dungeon Reward Locations | Anywhere | Anywhere | Dungeon Reward Locations |
+| Ocarinas, Weird Egg, freestanding rupees, pots | Not shuffled | Not shuffled | Shuffled | Shuffled | Not shuffled |
+| Kokiri Sword | In its chest | Shuffled | Shuffled | Shuffled | Shuffled |
+| Dampe's dig spots | Off | On | On | On | Off |
+| Business Scrubs | Off | On (0-99 rupees) | On (0-200 rupees) | On (0-1000 rupees) | Off |
+| Tokensanity | Off | Dungeons Only | All Tokens | All Tokens | Off |
+| Items Shuffled Per Shop | Off | 2 items, 0-99 rupees | 4 items, 0-200 rupees | 4 items, 0-1000 rupees | Off |
+| Chest Size Matches Contents | On | Off | Off | Off | On |
+| Maps & Compasses | Start With | Own Dungeon | Own Dungeon | Anywhere | Start With |
+| Hints | Strong, no Mask of Truth | Balanced | Balanced | Useless | Strong, no Mask of Truth |
+| Bombs without the Goron Bracelet, bag bombs open Dodongo's Cavern, Saria's Song with an ocarina | On | On | Off | Off | On |
+| Hardcore | Off | Off | Off | One heart, scarce heart drops, shield blocks cost half a heart | Off |
 
-All four: glitchless logic with every location reachable, balanced item pool, progressive items, freestanding
+All five: glitchless logic with every location reachable, balanced item pool, progressive items, freestanding
 items, boss Heart Containers, character gifts, quest rewards, Great Fairies and Skulltula House shuffled, vanilla
-keys, refills need their item, no barren dungeons or starting inventory, and every confirmed cutscene skip on (Skip
-NPC Dialogs stays off while it's In Testing).
+keys, refills need their item, no barren dungeons or starting inventory. They also share the same time savers: every
+cutscene skip (Skip Cutscenes and Skip NPC Dialogs too, though they are still In Testing), Ganon's trials skipped,
+Gold Skulltulas day and night at either age, Anju needs 1 Cucco, the Poe shop needs 1 Big Poe, and the Bunny Hood
+at 2x speed (it changes the game's code: build the game again in the Longshot launcher after making the seed).
+
+Choosing a built-in preset also turns on **New Navi and tunic colors for every seed** (QOL & Cosmetics tab): each
+Generate then gives Navi and the three tunics new random colors, shown in their swatches. Turn the switch off to keep
+colors you chose. Rebuild Seed keeps the colors shown. Colors never change where items are.
 
 **Race** follows the idea of the classic randomizer's tournament settings: a fast, fair seed with few places to check
 and strong hints anyone can read. Make the seed once and give the other racers its settings string (and seed
@@ -667,50 +676,62 @@ grotto chests (Chests 1 and 3) need bombs and the Song of Storms, its Chests 4 t
 
 ### Building
 
-You need [Zig 0.17.1](https://ziglang.org/download/). Nothing else: zstd is compiled from `vendor/zstd`, and Raven
-0.3 comes with prebuilt libraries in `vendor/Raven/lib`.
+You need [C3 0.8.6](https://c3-lang.org) (`c3c`). Nothing else: zstd is compiled from `vendor/zstd`, and Raven comes
+with prebuilt libraries in `vendor/raven.c3l`.
 
 ```bash
-zig build                              # debug build of this system: zig-out/<system> (has the Test Seeds tab)
-zig build --release                    # release build (ReleaseFast), as the GitHub releases are built
-zig build run                          # build and open the window
-zig build cli                          # only the command-line tool
-zig build launcher                     # only the launcher (goggles_launcher)
-zig build run-launcher -- --simulate   # watch the launcher's splash screen go through an update (changes nothing)
-zig build test                         # unit tests
+c3c build                    # debug build of this system: build/debug (has the Test Seeds tab)
+c3c build release            # release build (-O3), as the GitHub releases are built: build/release
+c3c build cli                # only the command-line tool (goggles_cli)
+c3c build launcher           # only the launcher (goggles_launcher)
+c3c build launcher-console   # the console launcher, for systems without a window
+c3c test                     # unit tests
 ```
 
-Cross-compiling works from any system, and every system gets its own folder in `zig-out`:
+The window, the launcher and the test runner load Raven's library, which must sit next to them. On Windows they copy
+it there from `vendor/` the first time they start, so `c3c build` is all you need. To copy it without starting them
+(to zip a build folder, say):
 
 ```bash
-zig build -Dtarget=x86_64-windows    # zig-out/windows
-zig build -Dtarget=aarch64-windows   # zig-out/windows-aarch64 (command-line tool only)
-zig build -Dtarget=x86_64-linux      # zig-out/linux
-zig build -Dtarget=aarch64-linux     # zig-out/linux-aarch64 (command-line tool only)
-zig build -Dtarget=x86_64-macos      # zig-out/macos
-zig build -Dtarget=aarch64-macos     # zig-out/macos-aarch64
+c3c compile-run --output-dir build scripts/copy_raven_libs.c3
 ```
 
-Raven has no prebuilt library for Windows or Linux on ARM yet, so those two builds have the command-line tool only.
+To build everything at once (debug and release, both launchers, the command-line tool, the Windows overlay, Raven's
+library next to them, and the unit tests):
 
-Each folder holds the window, the command-line tool, the launcher (`goggles_launcher`, every system, ARM too) and the
-Raven library, under the name the program loads:
-`raven.dll`, `libraven.so.0` or `libraven.0.dylib` (the macOS library is universal: Intel and Apple Silicon). On
-macOS the window and its library are in `Goggles of Truth Randomizer.app` (`Contents/MacOS`), with the icon and
-`Info.plist` (version from `src/version.zig`); the command-line tool sits next to the app. The Windows program carries
-the icon too (`src/ui/app.rc`); on Linux the window sets it when it opens.
-Ship the folder as it is: on Linux and macOS the programs look for the library next to themselves. The Linux window is a
-glibc program, because Raven is built against glibc; the Linux command-line tool is static and runs on any
-distribution. Release builds leave out debug information, which would hold the build machine's folder paths
-(`-Dstrip=false` keeps it). On Windows the window never opens a console window; `-Dconsole=true` gives it one for debugging.
+```bash
+c3c compile-run --output-dir build scripts/build_all.c3
+```
+
+The in-game overlay (Windows x64, for Longshot and Triforce) is half C++: its Vulkan layer and view use Dear ImGui
+(`vendor/imgui`) and the Vulkan headers (`vendor/Vulkan-Headers`). c3c compiles only C, so the overlay has its own
+script, which needs [LLVM](https://releases.llvm.org) (`clang++` and `llvm-lib`) and Visual Studio's C++ tools:
+
+```bash
+c3c compile-run --output-dir build scripts/build_overlay.c3
+```
+
+It builds `winmm.dll`, `goggles_overlay.dll` and `goggles_overlay_layer.json` into `build/overlay`, and copies them
+into an `overlay` folder next to the programs in `build/debug` and `build/release`, where **Install to game** looks for
+them. The overlay needs the Visual C++ runtime, which almost every Windows PC has. `build_all.c3` runs this script too.
+
+`c3c build release` doesn't build the overlay (c3c 0.8.6 can't run build steps of a target on Windows), so a
+release build with an old `build/release/overlay` installs that old overlay. To build the release program and its
+overlay in one go:
+
+```bash
+c3c compile-run --output-dir build scripts/build_release.c3
+```
+
+Other systems need their cross tools (`--cc`, `--linux-crt` / `--linux-crtbegin`, `--macos-sdk`) or are skipped with
+the reason; the options are listed at the top of `scripts/build_all.c3`. Raven has no prebuilt library for ARM yet,
+so ARM systems get the command-line tool only.
 
 ### Releases
 
-GitHub Actions (`.github/workflows/build.yml`) builds Windows, Linux and both macOS versions on every push and keeps
-them as artifacts of the run (Actions tab). When a push to `main` carries a version (`src/version.zig`) that has no
-Release yet, it also publishes one: tag `<version>`, a ZIP per system, and that version's section of `CHANGELOG.md` as
-the notes. To release: raise the version in `src/version.zig` and `build.zig.zon`, add its section to the changelog,
-and push.
+The version is in `src/version.c3`. To release: raise it, add its section to [CHANGELOG.md](CHANGELOG.md) (the
+heading `## <version> - <date>` is what the release notes are cut from), build with `c3c build release`, and publish.
+The C3 version has no GitHub Actions workflow yet.
 
 ### Layout
 
@@ -721,11 +742,13 @@ and push.
 | `src/game` | Reading the game (folder or `.nup`), the version check, the location scan |
 | `src/settings` | The setting table, presets, settings strings, `user_settings.toml` |
 | `src/logic` | Items and the access rules for every region and location |
-| `src/generator` | Item pool and fill, hints, every patch written to the mod, compressing on threads (`compressor.zig`) and the file cache (`filecache.zig`) |
-| `src/platform` | Longshot, emulator folders and per-seed saves, updates from GitHub (`updater.zig`), administrator rights for the launcher (`elevation.zig`) |
-| `src/ui` | The window: `main.xml`, `widgets.xml` and one XML file per tab in `pages` (every widget, the setting rows too: `pagecheck.zig` tests them against the setting table), and `App.zig` |
-| `src/cli.zig`, `src/main.zig`, `src/launcher_window.zig` | The three programs: command-line tool, window, launcher (its splash screen is `src/ui/launcher_splash.xml`; `launcher_flow.zig` holds its steps, `launcher.zig` is the console version for the ARM command-line builds) |
-| `vendor` | Raven (GUI), the string library, zstd 1.5.7 |
+| `src/generator` | Item pool and fill, hints, every patch written to the mod, compressing on threads (`compressor.c3`) and the file cache (`filecache.c3`) |
+| `src/platform` | Longshot, emulator folders and per-seed saves, updates from GitHub (`updater.c3`), administrator rights for the launcher (`elevation.c3`) |
+| `src/ui` | The window: `main.xml`, `widgets.xml` and one XML file per tab in `pages` (every widget, the setting rows too: `pagecheck.c3` tests them against the setting table), and `app.c3` |
+| `src/cli.c3`, `src/main.c3`, `src/launcher_window.c3` | The three programs: command-line tool, window, launcher (its splash screen is `src/ui/launcher_splash.xml`; `launcher_flow.c3` holds its steps, `launcher.c3` is the console version for the ARM command-line builds) |
+| `src/overlay` | The in-game overlay: its model in C3, its Vulkan layer and view in C++ (`vulkan_layer.cpp`, `overlay_view.cpp`), the input for each system (`platform`), and the Windows loader (`platform/windows/winmm_proxy.c3`) |
+| `vendor` | Raven (GUI) in `vendor/raven.c3l`, zstd 1.5.7, Dear ImGui 1.93.0 docking and the Vulkan headers 1.4.357 |
+| `test` | The unit tests (`c3c test`), one folder per `src` folder |
 
 Coding rules for this repository are in [AGENTS.md](AGENTS.md). In short: plain, explicit code that's easy to edit by
 hand; allocators passed explicitly (an arena per generation); concrete error sets; and a random number generator
@@ -742,7 +765,7 @@ rebuilt later with a better layout.
 
 The randomizer edits the game's data files, whose layout can change with an update. To avoid broken mods it only
 runs on versions it has been checked against, by comparing the SHA-256 of `exefs/main` (inside the `.nup`, or next
-to the romfs) with a list of known versions (`src/game/gamecheck.zig`).
+to the romfs) with a list of known versions (`src/game/gamecheck.c3`).
 
 | Game version | SHA-256 of `exefs/main` |
 |---|---|

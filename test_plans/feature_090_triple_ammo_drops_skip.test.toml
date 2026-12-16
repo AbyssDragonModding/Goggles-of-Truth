@@ -1,0 +1,24 @@
+# 0.9.0 feature: ammo drops give three times as much, with every cutscene skipped (test seed FEAT090AMMOSKIP).
+# Start: child Link in Kokiri Forest with the Kokiri Sword, the Deku Shield, the Fairy Slingshot and a Bomb Bag (full),
+# and every cutscene and NPC dialog skip on, so the drops can be checked straight away.
+# Check:
+# 1. Use a few bombs, then cut grass / break pots until a bomb drops: one pickup gives 3 bombs (was 1).
+# 2. Shoot a few seeds, then cut grass until Deku Seeds drop: one pickup gives 9 seeds (was 3).
+# 3. Rupees and hearts give their usual amount, and a full bag stays full.
+name = "FEAT090AMMOSKIP"
+seed = "FEAT090AMS1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield", "Fairy Slingshot", "Bomb Bag"]

@@ -8,6 +8,165 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## 0.9.0 - 2026-12-15
+
+New placement version 0.9.0: a seed made with 0.9.0 puts items in different places than 0.8.9 did, even with the
+same seed number and settings. Finish a run you started with 0.8.9 on that version, or make a new seed.
+
+### Added
+- **Archipelago multiworld (experimental).** A new Archipelago tab lets you play your seed in an Archipelago
+  multiworld room with other games: make your player file, join the room, then play. Keep the window open while you
+  play: it sends the room the checks you find and hands you the items other players find for you. Windows only for
+  now (Linux can join a room too, see below). Still being tested, so expect rough edges.
+- **Archipelago: the Linux download can join a room.** Its Archipelago tab now connects to the room as the Windows one
+  does, with nothing extra to install. Handing items to the running game still needs Windows for now. Not tested
+  with the game yet.
+- **Archipelago: the Checklist and the in-game tracker follow your multiworld seed.** Items other
+  players send you light up on the item tracker, checks the room has for you are marked done, and a check holding
+  another player's item shows whose it is ("Master Sword (for Malon)") instead of the Archipelago item. Make a new
+  room's seed to get this: seeds made before it don't know whose items are where.
+- **Archipelago: the in-game overlay's Archipelago window colours the server log.** Items others
+  found for you, items you found for others, chat, hints, players joining and leaving, and errors each have their
+  own colour, and switches at the top hide the kinds you don't want to see.
+- **The in-game overlay's notes have a window of their own.** Notes used to sit at the bottom of the Items window; now
+  the Notes window can be moved, resized, docked and hidden on its own, like the Checks and Items windows, and the
+  overlay remembers where you put it. The bar and the Settings window have a switch for it.
+- **Archipelago: join the room from inside the game.** The in-game overlay's bar (F9) has a Connect button:
+  it joins the room and slot you last joined in the randomizer window, sends the room the checks you find and hands
+  you the items other players find for you, so the window doesn't have to stay open. Type the room's password there
+  if it has one; it is never saved. If the room's address changed (a room on archipelago.gg
+  gets a new port when it is opened again), type the new one there too: it is kept for next time. The window and the overlay can't both be joined as the same slot: disconnect one
+  before connecting the other. Do this once in the randomizer window first: join the room there, which makes
+  your seed and puts it in the game, then install the overlay again (Install to game). After that the overlay can
+  connect on its own; a seed the window didn't make for the room can't connect from the overlay.
+- **New Hardcore setting: Swimming Requires Bronze Scale.** Deep water makes Link drown until he
+  finds the Bronze Scale, a new item and the first Progressive Scale. The scales become three: Bronze (swim), Silver
+  (dive), then Gold (dive deeper). The Bronze Scale looks like a bronze-colored Silver Scale (the pause menu still
+  shows the Silver Scale's picture). The logic makes sure you find it before any check it counts as needing a swim:
+  the water dungeons, the Zora areas, the castle moat, Kokiri Forest and the Lost Woods, Kakariko and Gerudo Valley.
+  Off by default.
+- **New Hardcore setting: Climbing Requires the Ladder.** Link can't climb ladders, vines, climbable
+  walls or fences until he finds the Ladder, a new item that looks like a small wooden ladder. Without it he slips
+  off as soon as he grabs on. The logic makes sure you find it before any check it counts as needing a climb: every dungeon with
+  ladders or vines (all but the Water Temple, the Ice Cavern and Ganon's Castle), Kokiri Forest, the Lost Woods,
+  Hyrule Castle, Kakariko, Zora's River, Zora's Fountain, the Gerudo Fortress (and its membership card), the Haunted
+  Wasteland, and Anju's cuccos as a child. Off by default.
+- **The Checklist tab's item tracker knows the Bronze Scale and the Ladder.** In a seed with Swimming Requires
+  Bronze Scale, the scale button goes Bronze Scale, Silver Scale, then Golden Scale. In a seed with Climbing Requires
+  the Ladder, the tracker has a Ladder button. Both work in the in-game overlay too, and Track save follows them.
+  Seeds without these settings keep the tracker they had. The two new icons show up after the randomizer next reads
+  your game.
+- **See what two conflicting mods change before you choose.** When two of your mods change the same file, the
+  conflict window now shows both mods' versions of it side by side, with the differences colored, the older mod on
+  the left. A button switches to one column. Game files that aren't text show as their bytes. For most files your game
+  must be chosen on the General Settings tab to see them.
+- **A new list of your seeds and saves.** On the General Settings tab each seed now has its own row with three
+  buttons: an arrow plays it, a circle of arrows rebuilds it, and a bin removes it. Removing asks first, then cleans up
+  safely: the seed's folder and every save of that seed (also its save slots in the game, if they are there now) go
+  to the Recycle Bin (the Trash on macOS and Linux), so you can get them back, and Longshot Nightly's mod list forgets
+  the seed. Your other seeds and their saves are never touched. The Play Seed and Rebuild Seed buttons are gone.
+- **The Checklist can show only the checks you can reach.** A new Reachable only switch, in the Checklist tab and
+  at the top of the in-game overlay's Checks window, hides the checks you can't get to yet with the items on your item tracker, using the
+  same logic the seed was made with. Shop items and Business Scrubs that cost more than your wallet holds wait
+  for the bigger wallet. Checks you marked done stay in the list, and each area's count shows how many
+  of the checks you can reach are done. The logic is careful: a check inside a
+  dungeon only shows once you have everything needed to finish that whole dungeon, so dungeon checks show up late.
+  Keep the tracker up to date (Track save does it for you). The randomizer has to read your game once with this
+  version (Scan Game; the Checklist tab does it by itself when it can), and install the overlay again to get the
+  switch in the game.
+- **In-game map tracker.** The overlay can show the game's own area and dungeon maps with a small
+  icon on each check for what it held in the original game (chest, key, Piece of Heart, Gold Skulltula, pot...),
+  and a checkmark once the check is done, whether you marked it, Track save did, or the Archipelago room did. It
+  works as a minimap: it shows the map Link is on, with a blue arrow where he stands and which way he faces, and
+  slides along when he walks away from the middle (Windows only). Follow can instead show the map of the last check
+  you got, or only the map you pick; double-click an icon to mark its check. The icons are a bit bigger, and they
+  and Link's arrow now sit on their true spots (they used to be pulled in toward the middle of the map, and the
+  arrow faced the wrong way). Zoom in and out with the
+  mouse wheel or the + and - keys, and move around by dragging or with the arrow keys while the pointer is over the
+  map; double-click an empty spot to see the whole map again. It's off for now: switch on
+  "Show the Map window" in the overlay's Settings window. Checks in grottos, graves, rooms the map
+  leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
+  version for the maps, and install the overlay again. The minimap has been tried in-game; the rest is not fully
+  tested yet.
+- **Your first Deku Sticks and Deku Nuts bring their bag.** Getting Deku Sticks or Deku Nuts from a chest or
+  someone's gift before you have anything to carry them in used to give you nothing (or a Blue Rupee with Refills
+  Need Their Item). Now the first ones give you the basic stick or nut bag, filled up: 10 sticks or 20 nuts.
+  Bombchus still need the Bomb Bag. Make a new seed. Tested in-game.
+- **Ammo drops give three times as much.** Bombs, Bombchus, arrows, Deku Seeds and Deku Nuts dropped by grass,
+  pots, enemies and the like now give three times their usual amount: a dropped bomb gives 3 bombs, a Deku Nut 3
+  nuts, a small arrow drop 9 arrows, Deku Seeds 9. Items from chests and gifts are unchanged. Make a new seed. Tested in-game.
+
+### Changed
+- **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold
+  Skulltulas day and night at either age, Anju needing 1 Cucco, the Poe shop needing 1 Big Poe, and the Bunny Hood at
+  2x speed (build the game again in the Longshot launcher after making a seed with it). Beginner also skips Epona's
+  race and the Happy Mask Shop's quest, and its chests show by their size what they hold; Standard and Race skip
+  Epona's race; Expert's maps and compasses are somewhere in their own dungeon; Hell's can be anywhere, and Hell starts
+  you with one heart, makes recovery hearts scarce and makes shield blocks cost half a heart. Hover the Seed preset
+  list to see each one. Choose a preset again to get its new settings.
+- **The presets give Navi and the tunics new colors for every seed.** Choosing a built-in preset turns on a new
+  switch on the QOL & Cosmetics tab, New Navi and tunic colors for every seed: each Generate then picks new random
+  colors for Navi and every tunic, and the swatches show them. Turn it off to keep colors you chose. Rebuild Seed keeps
+  the colors shown. Colors never change where items are.
+- **The randomizer has been rewritten in C3.** The randomizer and its GUI program has been rewritten in C3. This does nothing on the user side of things, its just easier for me to read as I like the C style syntax more.
+- **Internally renames placement_version**: the old placement_version in code is now changed to logic_version.
+- **Updated Raven GUI to 0.31** Upgraded from Raven 0.3 to 0.31 includes a new diff view widget that is now used for mod conflicts
+- **Making a seed now uses all of your CPU, not about three quarters of it**, so seeds are made a little faster.
+  Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
+- **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
+  Seeds come out the same.
+- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and the traditional tabs under it as sub tabs now, the GUI has not had its general style updated since 0.1. At the same time the in game overlays theme has been updated too. Your settings are kept.
+- **New seeds go in a folder named GoT_ and the seed number** (for example `GoT_123456`), instead of
+  `GogglesOfTruth_` and the seed number. Your older `GogglesOfTruth_` seeds keep working: they are still switched off
+  when you make a new seed, can still be rebuilt and played, and keep their saves and checklist. The Mod folder name
+  option is gone, and the Seed box moved down next to the settings string.
+- **Raven Dark is now the default theme, and the Goggles of Truth theme is gone.** If you used the Goggles of Truth
+  theme, the window opens in Raven Dark. You can pick another theme on the navigation bar combo box.
+- **The Hardcore switch Death Erases the Save is now called Death Resets the Save.** It works the same way: your
+  saves go back to the start of the run.
+- **Uninstalling a mod in the Mod Manager is safer.** After you confirm, the mod's files leave your game's mods folder
+  first, and whatever it replaced comes back: another mod's version of the same file, or the game's own. Only then is
+  the mod deleted, so if your mods folder can't be cleaned up (the game is running, or two other mods still need you to
+  pick a winner), nothing is removed and the window tells you why. Longshot Nightly's mod list forgets the mod too.
+
+### Fixed
+- **The randomizer's icon shows in Windows Explorer again.** The program files showed a blank icon in Explorer
+  and in shortcuts (the taskbar was fine). Now the window and the launcher carry their own icon, as before 0.9.0.
+- **The Checklist and the in-game tracker follow the save back.** When Death Erases the Save put your save back to
+  the start of the run, or you started a new game from the menu, the Checklist and the in-game tracker kept showing
+  everything from before. Now, with Track save on, the checks the save no longer shows are unmarked and the item
+  tracker starts over from what the save holds. Checks you marked by hand stay marked.
+- **The Water Temple's gate opens without a visit to the Ice Cavern first.** If you found the Iron Boots somewhere
+  else, the Hookshot target above the Water Temple's gate at the bottom of Lake Hylia never lit up until you had been
+  inside the Ice Cavern, so the temple stayed shut. Now it works as soon as you own the Iron Boots, wherever you found
+  them. Make a new seed.
+- **The game no longer crashes at start when an overlay window was left outside the game window.** If you had
+  dragged one of the in-game overlay's windows (such as the Archipelago window, with a multiworld seed) out of the
+  game window, the game could crash a few seconds after starting. Now those windows show up outside the game about
+  15 seconds after it starts. Press Install to game again on the Checklist tab.
+- **The windmill man in Kakariko gives his check even if you already have the Song of Storms.** If you found the
+  Song of Storms somewhere else first, the man in the windmill just chatted when you came back as an adult, and his
+  check could never be had. Now he plays his song for you until you've had his check, whatever songs you own. Make
+  a new seed.
+- **Archipelago: rooms with your seed fail to generate far less often.** Archipelago could stop with "Not all
+  required items reachable" while making a room, with some settings even the defaults: a few of your items could be
+  placed where only each other could reach. Install the apworld again (Archipelago tab) and make the room again.
+- **A seed you made again under the new GoT_ name keeps its saves.** If you made one of your older `GogglesOfTruth_`
+  seeds again with the same seed number, playing it keeps the saves you played the old one with (also ones put
+  away while you played another seed), the item tracker's Track save follows them, and Death Resets the Save watches
+  them too.
+- **A new seed no longer conflicts with your older seeds.** Making a seed used to leave the older seeds switched on,
+  so the Mod Manager asked which seed should win (both buttons said "Randomizer") and could stop new seeds from being
+  made. Now the new seed is switched on and the older ones are switched off. If you already have several seeds
+  switched on, only the newest stays on.
+- **Damaged mod archives no longer crash the Mod Manager.** Installing a broken or unsafe .zip mod now just shows
+  an error saying the mod can't be installed, instead of crashing the randomizer or making it act up afterwards.
+- **A mod file that can't be copied no longer breaks the Mod Manager.** When one of your mods' files couldn't be
+  put into the mods folder, the Mod Manager could crash or lose track of the mods it had already put there. Now it
+  shows the error and keeps working, and the next time you apply your mods it cleans up properly.
+- **The command-line game scan shows the right shop and fairy counts.** It printed nonsense numbers for how many
+  shop items and fairy spots your game has. Seeds were never affected.
+
 ## 0.8.9 - 2026-12-10
 
 Same placement version as 0.8.8: your seeds and saves keep working.
@@ -781,7 +940,7 @@ Bug fixes only. Items stay in the same places, so you can rebuild any 0.7.3 or 0
 
 ### Changed
 - **Generate Mod always makes a new seed.** If the seed number in the box was already used, it picks a new one.
-  (This worked in the Python version but was lost in the move to Zig.)
+  (This worked in the Python version but was lost in the move away from Python.)
 - **Beginner, Standard and Expert presets** were updated to better match their difficulty.
 - **The Not Supported tab** no longer lists hints, keysanity and scrubsanity, since they're all supported now.
 - **The file cache is always on.** It makes seeds faster and doesn't change them.
@@ -811,14 +970,14 @@ Bug fixes only. Items stay in the same places, so you can rebuild any 0.7.3 or 0
 
 ## 0.7.0 - 2026-11-21
 
-The randomizer has been rewritten in Zig.
+The randomizer has been rewritten as a compiled program; it no longer needs Python.
 
-### The Zig rewrite
+### The rewrite
 - **One small program, nothing to install.** No more Python or setup scripts: unzip it and run it, on Windows,
   Linux or macOS.
 - **Seeds are made 2–3× faster.**
 - **A seed number gives a different seed** than it did in the Python version.
-- **Settings strings still work** between the Python and Zig versions.
+- **Settings strings still work** between the Python and new versions.
 - **Updating:** download the new version and copy your `user_settings.toml` into its folder.
 
 ### Deprecated

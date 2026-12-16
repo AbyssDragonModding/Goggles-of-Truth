@@ -1,0 +1,281 @@
+{
+  // Language version of C3 (compiler 0.8.6).
+  "langrev": "1",
+  // Warnings used for all targets.
+  "warnings": [ "no-unused" ],
+  // Directories where C3 library files may be found.
+  "dependency-search-paths": [ "vendor" ],
+  // Libraries to use for all targets: Raven, the GUI library (vendor/raven.c3l).
+  "dependencies": [ "raven" ],
+  // Authors.
+  "authors": [ "Goggles of Truth" ],
+  // Version using semantic versioning.
+  "version": "0.1.0",
+  // Sources compiled for all targets: one folder per area, as in the Zig src/ (core, formats, game, generator,
+  // logic, platform, settings, ui, overlay). Module names follow the folders: src/core/rng.c3 is goggles::core::rng.
+  "sources": [ "src/**" ],
+  // zstd 1.5.7 (vendor/zstd, BSD licence), compiled from C for every target, as the Zig build did (build.zig buildZstd):
+  // the same files and the same macros, so compressed files come out byte for byte the same (src/formats/zstd.c3).
+  // No assembly decoder (ZSTD_DISABLE_ASM), so the same C builds everywhere; ZSTD_MULTITHREAD for zstd's own worker
+  // threads on very large files. Always optimized: a debug zstd makes scanning the game many times slower.
+  "c-sources": [
+    "vendor/zstd/lib/common/debug.c",
+    "vendor/zstd/lib/common/entropy_common.c",
+    "vendor/zstd/lib/common/error_private.c",
+    "vendor/zstd/lib/common/fse_decompress.c",
+    "vendor/zstd/lib/common/pool.c",
+    "vendor/zstd/lib/common/threading.c",
+    "vendor/zstd/lib/common/xxhash.c",
+    "vendor/zstd/lib/common/zstd_common.c",
+    "vendor/zstd/lib/compress/fse_compress.c",
+    "vendor/zstd/lib/compress/hist.c",
+    "vendor/zstd/lib/compress/huf_compress.c",
+    "vendor/zstd/lib/compress/zstd_compress.c",
+    "vendor/zstd/lib/compress/zstd_compress_literals.c",
+    "vendor/zstd/lib/compress/zstd_compress_sequences.c",
+    "vendor/zstd/lib/compress/zstd_compress_superblock.c",
+    "vendor/zstd/lib/compress/zstd_double_fast.c",
+    "vendor/zstd/lib/compress/zstd_fast.c",
+    "vendor/zstd/lib/compress/zstd_lazy.c",
+    "vendor/zstd/lib/compress/zstd_ldm.c",
+    "vendor/zstd/lib/compress/zstd_opt.c",
+    "vendor/zstd/lib/compress/zstd_preSplit.c",
+    "vendor/zstd/lib/compress/zstdmt_compress.c",
+    "vendor/zstd/lib/decompress/huf_decompress.c",
+    "vendor/zstd/lib/decompress/zstd_ddict.c",
+    "vendor/zstd/lib/decompress/zstd_decompress.c",
+    "vendor/zstd/lib/decompress/zstd_decompress_block.c",
+  ],
+  "c-include-dirs": [ "vendor/zstd/lib" ],
+  "cflags": "-O2 -DZSTD_DISABLE_ASM=1 -DZSTD_MULTITHREAD_SUPPORT_DEFAULT=0 -DZSTD_MULTITHREAD=1 -DXXH_NAMESPACE=ZSTD_",
+  // Test sources compiled for all targets (c3c test).
+  "test-sources": [ "test/**" ],
+  // Build location, relative to project file.
+  "build-dir": "build",
+  // Output location, relative to project file.
+  "output": "build",
+  // Targets. The first one is the default: `c3c build` makes the Debug build.
+  "targets": {
+    // Debug / Safe: runtime bounds checks and fault traces on, no optimization (local builds; the window's Debug-only
+    // Test Seeds tab).
+    // This target and `release` have the Archipelago tab (experimental): the GOGGLES_ARCHIPELAGO feature and the
+    // Archipelago client library (vendor/archipelago.c3l: APCpp behind a small C wrapper, prebuilt for Windows x64 and
+    // Linux x64; rebuilt by scripts/build_archipelago.c3). Its libraries must sit next to the program. On Windows it
+    // copies them there when it starts from the project (src/platform/runtime_libraries.c3; they are delay-loaded, as
+    // Raven is); on Linux its rpath also finds them in vendor/. A release download has them next to it
+    // (scripts/build_all.c3, scripts/copy_raven_libs.c3, scripts/build_release.sh / .ps1).
+    "debug": {
+      "type": "executable",
+      "name": "goggles_of_truth_rando",
+      "output": "build/debug",
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies": [ "archipelago", "app_icon" ],
+      "features": [ "GOGGLES_ARCHIPELAGO" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    // Release: what the GitHub builds publish (`c3c build release`).
+    "release": {
+      "type": "executable",
+      "name": "goggles_of_truth_rando",
+      "output": "build/release",
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies": [ "archipelago", "app_icon" ],
+      "features": [ "GOGGLES_ARCHIPELAGO" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // The launcher targets list src/core file by file: they leave out src/core/seedchecklist.c3, which imports the
+    // generator (hints) the launchers don't build, as the Zig launcher never reaches it.
+    // goggles_launcher for the releases with the window (src/launcher_window.c3; the Zig build's addLauncher with
+    // src/launcher_window.zig where Raven has a library): a splash screen with the launcher's steps. Only the folders it
+    // needs (no generator, overlay or the randomizer's own main, src/main.c3), with Raven and the two ui files of the
+    // splash screen; the GOGGLES_SPLASH_LAUNCHER feature turns on its `main` (a Windows GUI program, no console window,
+    // as Zig's subsystem windows). `c3c build launcher` (Debug, as `debug`) and `c3c build launcher-release` (as
+    // `release`). src/archipelago/archipelago_item.c3 is listed because game/world.c3 imports it; its module is
+    // @feat(GOGGLES_ARCHIPELAGO), so nothing of it is built here (the launcher-console lists have it for the same reason).
+    "launcher": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/debug",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+        "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
+        "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
+        "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/mod_manager/**",
+        "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/launcher_splash_model.c3",
+        "src/launcher_window.c3", "src/ui/themes.c3", "src/ui/wallpaper.c3" ],
+      "dependencies": [ "app_icon" ],
+      "features": [ "GOGGLES_SPLASH_LAUNCHER" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "launcher-release": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/release",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+        "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
+        "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
+        "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/mod_manager/**",
+        "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/launcher_splash_model.c3",
+        "src/launcher_window.c3", "src/ui/themes.c3", "src/ui/wallpaper.c3" ],
+      "dependencies": [ "app_icon" ],
+      "features": [ "GOGGLES_SPLASH_LAUNCHER" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_launcher for the command-line only releases (src/launcher.c3; the Zig build's console launcher,
+    // build.zig addLauncher with src/launcher.zig where Raven has no library): the launcher's steps as console lines.
+    // Only the folders it needs, without Raven or the randomizer's own main (src/main.c3); the GOGGLES_CONSOLE_LAUNCHER
+    // feature turns on its `main`. `c3c build launcher-console` (Debug) and `c3c build launcher-console-release`.
+    "launcher-console": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/debug",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+        "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
+        "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
+        "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/mod_manager/**",
+        "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3" ],
+      "dependencies-override": [ "app_icon" ],
+      "features": [ "GOGGLES_CONSOLE_LAUNCHER" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "launcher-console-release": {
+      "type": "executable",
+      "name": "goggles_launcher",
+      "output": "build/release",
+      "sources-override": [ "src/archipelago/archipelago_item.c3", "src/core/blake3_tree.c3", "src/core/bytes.c3", "src/core/core.c3", "src/core/crashlog.c3", "src/core/error_context.c3",
+        "src/core/error_log.c3", "src/core/error_messages.c3", "src/core/fs.c3", "src/core/fs_paths.c3", "src/core/hash.c3",
+        "src/core/progress.c3", "src/core/rng.c3", "src/core/seedinfo.c3", "src/core/testplan.c3", "src/core/threads.c3",
+        "src/core/wyhash.c3", "src/core/zig_math.c3", "src/core/mod_manager/**",
+        "src/formats/**", "src/game/**", "src/logic/**", "src/platform/**",
+        "src/settings/**", "src/version.c3", "src/launcher.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3" ],
+      "dependencies-override": [ "app_icon" ],
+      "features": [ "GOGGLES_CONSOLE_LAUNCHER" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_cli, the randomizer without a window (src/cli.c3; the Zig build's goggles_cli from src/cli.zig, on every
+    // target): the engine's folders (src/engine.c3 maps them) without Raven, the window (src/ui), the overlay, the
+    // launchers' programs or the window's own main (src/main.c3). The launcher's model and flow are in because
+    // generator/patches.c3 prints its numbers with launcher_splash_model::append_zig_f64_decimal. The GOGGLES_CLI
+    // feature turns on its `main`. `c3c build cli` (Debug, as `debug`) and `c3c build cli-release` (as `release`;
+    // scripts/baseline_diff.py runs build/release/goggles_cli).
+    "cli": {
+      "type": "executable",
+      "name": "goggles_cli",
+      "output": "build/debug",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CLI" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    "cli-release": {
+      "type": "executable",
+      "name": "goggles_cli",
+      "output": "build/release",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/engine.c3", "src/cli.c3" ],
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_CLI" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // winmm.dll, the overlay's loader (src/overlay/platform/windows/winmm_proxy.c3; the Zig build's "winmm" library):
+    // that one file, without Raven or zstd, as a Windows x64 DLL whose exports and ordinals winmm_proxy.def pins.
+    // The GOGGLES_WINMM_PROXY_DLL feature turns on its exported part (DllMain and the winmm jump stubs), which the
+    // randomizer's own program never has. `c3c build winmm`; optimized like the release, as it runs in the game.
+    "winmm": {
+      "type": "dynamic-lib",
+      "name": "winmm",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/overlay/platform/windows/winmm_proxy.c3" ],
+      "dependencies-override": [ ],
+      "c-sources-override": [ ],
+      "c-include-dirs-override": [ ],
+      "cflags-override": "",
+      "features": [ "GOGGLES_WINMM_PROXY_DLL" ],
+      "windef": "src/overlay/platform/windows/winmm_proxy.def",
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay/winmm.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_overlay_model, the overlay library's C3 part (src/overlay/overlay_model.c3 + overlay_library.c3; the Zig
+    // build's overlayModelModule, which Zig linked into goggles_overlay.dll with the C++ Vulkan layer, view and Dear
+    // ImGui). A DLL / shared library exporting the goggles_overlay_* functions of overlay_model_api.h. It is not the
+    // goggles_overlay.dll "Install to game" copies (that is the `overlay` target below, with the C++ half): a layer
+    // without the vk* entry points would stop the game's Vulkan from starting. The engine's folders as `cli` (seedchecklist needs the
+    // generator) without Raven; the GOGGLES_OVERLAY_LIBRARY feature turns on the exported part. `c3c build
+    // overlay-model`; optimized like the release, as it runs in the game. Windows x64 only for now, as Zig's Windows overlay
+    // (the games are x64 programs); Zig also built a Linux .so, which needs a target of its own (no /IMPLIB there).
+    "overlay-model": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay_model",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
+      // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
+      // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies-override": [ "archipelago" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO" ],
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay/goggles_overlay_model.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+    // goggles_overlay.dll, the in-game checklist overlay that "Install to game" copies (src/platform/overlayinstall.c3;
+    // the Zig build's addGameOverlay): the C3 model of overlay-model (feature GOGGLES_OVERLAY_LIBRARY) linked with the
+    // overlay's C++ half (the Vulkan layer, the view, the Windows input and Dear ImGui), which
+    // scripts/build_overlay.c3 compiles with clang++ into build/overlay_cpp/goggles_overlay_cpp.lib first: c3c 0.8.6
+    // compiles only C files. So build it with that script, which also runs this target and puts the layer's manifest
+    // next to the DLL:  c3c compile-run --output-dir build scripts/build_overlay.c3
+    // The libraries are the Windows ones the input and ImGui's Win32 backend use. Windows x64 only for now.
+    "overlay": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay",
+      "output": "build/overlay",
+      "target": "windows-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
+      // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
+      // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies-override": [ "archipelago" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO" ],
+      "linked-libraries": [ "user32", "gdi32", "imm32", "dwmapi" ],
+      // the C++ half, then the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "build/overlay_cpp/goggles_overlay_cpp.lib", "/IMPLIB:build/overlay/goggles_overlay.lib" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
+  },
+  // Global settings.
+  // CPU name, used for optimizations in the LLVM backend.
+  "cpu": "generic",
+  // See 'c3c --list-project-properties' for more properties.
+}

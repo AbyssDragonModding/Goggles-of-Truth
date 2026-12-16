@@ -9,7 +9,7 @@
 			<Label Text="" Slot.Fill="1"/>
 			<Button Text="  Randomize This Tab  " OnClicked="rando.randomize.tab.Dungeon Items" Slot.Auto="true" Tooltip="Random values for every setting on this tab (Stable and In Testing options only; Logic Rules stays as it is)."/>
 		</HBox>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Dungeon Items" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -37,7 +37,7 @@
 				</HBox>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Key Ring Dungeons" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -79,7 +79,7 @@
 				</UniformGrid>
 			</VBox>
 		</Border>
-		<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+		<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 			<VBox Spacing="10">
 				<HBox Spacing="12">
 					<Label Text="Barren Dungeons" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>

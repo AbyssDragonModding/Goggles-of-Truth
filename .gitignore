@@ -1,18 +1,9 @@
-# build output
-zig-out/
-.zig-cache/
-*.bat
-
-# generated mods, scratch output and anything copied from the game must never be committed
+build/
 out/
-romfs/
-error_log.txt
-checklist_sample_*.csv
-
-# your own settings and per-seed save backups (written next to the program)
-user_settings.toml
-user_settings.toml.tmp
-save_backups/
-
-# Visual Studio resource editor state (made when app.rc is opened); local only
-src/ui/app.aps
+__pycache__/
+llvm/
+obj/
+# Archipelago data-package cache (written when the local Archipelago tools run here)
+.datapkg-cache/
+models/# Release ZIPs (scripts/package_release.sh, scripts/build_release.*)
+dist/

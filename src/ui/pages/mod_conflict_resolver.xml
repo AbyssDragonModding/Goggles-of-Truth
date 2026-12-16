@@ -8,6 +8,10 @@
   when it closes), finds the widgets below by Name and fills them in:
     mm_resolver_description  what the conflicts are (and that a seed waits for them, when Generate was stopped)
     mm_resolver_detail       the selected file down to the bytes (offsets and hexadecimal values of the game and both mods)
+    mm_resolver_diff         the two mods' versions of the selected file compared in Raven's diff view, the older mod on
+                             the left (the text itself, or a hexadecimal listing of where they differ); hidden when the
+                             versions can't be read (a .zs file with no game chosen)
+    mm_resolver_diff_layout  switches the comparison between two columns and one (its text says which a click shows)
     mm_resolver_list         one row per unresolved file: the file, the mod that was there first and the newer one;
                              the rows are the only part made in code, as they depend on the mods installed
   The buttons are named after the mods by ModManagerTab.showResolverButtonNames: "Prioritize <mod>" for the selected
@@ -15,16 +19,22 @@
   "Randomizer"); the texts below are what they say before that.
   The actions are bound by ModManagerTab.bindActions: mm.resolve_existing / mm.resolve_incoming settle the selected row
   (the existing mod is the lower one in the list, the new mod the higher one), mm.resolve_all_existing /
-  mm.resolve_all_incoming settle every row the same way, mm.resolver_close closes the box.
+  mm.resolve_all_incoming settle every row the same way, mm.resolver_close closes the box, mm.resolver_diff_layout
+  switches the comparison's layout.
 
   The root is the dialog's content, not a <Window>.
 -->
-<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="820">
+<Border CornerRadius="16" Padding="24,20,24,18" Shadow="18,0,4" MinWidth="980">
 	<VBox Spacing="10">
 		<Label Text="Mod Conflict Detected" TextSize="20" Class="Heading" Slot.Auto="true"/>
 		<Label Name="mm_resolver_description" Text="The following mods modify the same part of a file:" TextSize="14" Wrap="true" Slot.Auto="true"/>
-		<ListView Name="mm_resolver_list" Slot.Auto="true" MinHeight="140" Tooltip="Each file two of your mods change in the same place: the mod that was there first, then the newer one. Select one and choose which mod wins."/>
-		<TextEditor Name="mm_resolver_detail" Slot.Auto="true" MinHeight="220" Tooltip="The selected file down to the bytes: what each mod writes, where they write the same bytes, and the game's and each mod's bytes there (hexadecimal)."/>
+		<ListView Name="mm_resolver_list" Slot.Auto="true" MinHeight="100" Tooltip="Each file two of your mods change in the same place: the mod that was there first, then the newer one. Select one and choose which mod wins."/>
+		<HBox Spacing="10" Slot.Auto="true">
+			<Label Text="Compare the two versions" TextSize="14" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
+			<Button Name="mm_resolver_diff_layout" Text="  Show in One Column  " Style="Flat" OnClicked="mm.resolver_diff_layout" Slot.Auto="true" Tooltip="Show the two versions next to each other, or in one column with the older mod's lines above the newer mod's."/>
+		</HBox>
+		<DiffView Name="mm_resolver_diff" Mode="Split" Context="3" WordDiff="true" Slot.Auto="true" MinHeight="220" Height="220" Tooltip="The selected file as each mod has it: the older mod on the left, the newer one on the right. Lines that differ are colored. Binary files are shown as their bytes in hexadecimal, 16 to a line."/>
+		<TextEditor Name="mm_resolver_detail" Slot.Auto="true" MinHeight="100" Tooltip="The selected file down to the bytes: what each mod writes, where they write the same bytes, and the game's and each mod's bytes there (hexadecimal)."/>
 		<HBox Spacing="10" Slot.Auto="true" Slot.Padding="0,8,0,0">
 			<Button Name="mm_resolve_all_existing" Text="  Prioritize Older Mods for All  " Style="Flat" OnClicked="mm.resolve_all_existing" Slot.Auto="true" Tooltip="For every file in this list, the mod that was there first (the lower one in the Mod Manager's list) wins."/>
 			<Button Name="mm_resolve_all_incoming" Text="  Prioritize Newer Mods for All  " Style="Flat" OnClicked="mm.resolve_all_incoming" Slot.Auto="true" Tooltip="For every file in this list, the newer mod (the higher one in the Mod Manager's list) wins."/>

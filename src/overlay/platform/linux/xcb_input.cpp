@@ -296,7 +296,7 @@ namespace {
     };
 
     void logPlatformLine(const std::string& line) {
-        goggles_overlay_log(line.data(), line.size());
+        goggles_overlay_log(line.c_str());
     }
 
     bool isFile(const std::string& path) {

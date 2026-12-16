@@ -1,0 +1,28 @@
+# 0.9.0 fix: the Water Temple gate's hookshot switch works with the Iron Boots found outside the Ice Cavern.
+# Start: adult Link at Lake Hylia, on the island above the Water Temple's gate, at noon, with the Iron Boots and the
+# Hookshot. The Ice Cavern has never been entered, so the Water Temple quest hasn't reached its Ice Cavern step.
+# No logic, so nothing else waits.
+#
+# Check:
+# 1. Jump into the water next to the island, put on the Iron Boots and sink to the gate at the bottom.
+# 2. Take out the Hookshot and aim at the round target above the gate: it lights up (green) and the Hookshot latches.
+#    The gate opens (its short scene plays) and the way into the Water Temple is free.
+# 3. Before the fix (a seed made with 0.8.9), step 2 did nothing: the target never lit up until the Ice Cavern had been
+#    entered.
+name = "FIX090WATERGATE"
+seed = "FIX090WG1"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "adult"
+barren_dungeons = "off"
+randomize_enemies = false
+
+[start]
+age = "adult"
+scene = "HyruleField"
+# the island over the gate (Land_LakeHrl_Island_E_05, a little above its ground)
+position = [-197.17, 132.0, 513.56]
+time = 12
+items = ["Iron Boots", "Hookshot"]

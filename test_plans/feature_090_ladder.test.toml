@@ -1,0 +1,35 @@
+# 0.9.0 feature: Hardcore, Climbing Requires the Ladder.
+# Start: child Link outside the Kokiri Shop, with the Kokiri Sword and the Deku Shield. The Ladder is in Kokiri Forest
+# Chest 5 (the spoiler log shows where it is), and the Bronze Scale (the first Progressive Scale) in Kokiri Forest
+# Chest 6. No logic, so nothing else waits for them.
+#
+# Check:
+# 1. Before opening the chest, walk into the ladder up to Link's house, jump at a vine wall (running, and from a
+#    ledge), and fall onto a ladder or vines from above: Link may start to climb, but lets go at once and drops
+#    (no crash, no stuck animation, he never gets higher).
+# 2. Open the chest: "You got the Ladder!", a short wooden ladder of four rungs held up (about half a metre tall),
+#    turning in Link's hands like any other item.
+# 3. Climb the ladder and the vines: Link climbs as usual, up and down, and gets off at the top.
+# 4. Load a save made before step 2: Link can't climb again.
+# 5. Open Kokiri Forest Chest 6: "You got the Bronze Scale!", the bronze-colored scale turning in Link's hands.
+name = "FEAT090LADDER"
+seed = "FEAT090LD1"
+# fixed settings, so the plan doesn't depend on your own window settings
+settings_string = "eNp9UMtuxCAM_BfOe-xpf8Yy4LDuEjs10GhV9d_rrJqoUtpeEMzY8-AjoLwOUCFIIyUN1wlro0uIWCDqHBuIQjRMVKkfbNasUpzYpw7mhpaTmstVniNLAaO3wUYNKuZMFq7dxjbI0iFz68ZxdFYJ1zCau7QWLqFq4QQ2_Om4eD4HDVmirh6HcyHH6Z3s0V2pONvQGKF5LtDkd8EjVEs2IizG6SlnNOOdoDBK3xZvuvxLNhTuD-densCYpkqQcV785AJt0d72Wjv9HeGE_zZrtPqvbeYoj_VGRj98bCxEp5VnozPq5f-QWYktA5Wy73S9kxzNsNbw-QWxp8Gz"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "child"
+barren_dungeons = "off"
+randomize_enemies = false
+hardcore_climbing_requires_ladder = true
+hardcore_swimming_requires_bronze_scale = true
+
+[place]
+"Kokiri Forest Chest 5" = "Ladder"
+"Kokiri Forest Chest 6" = "Progressive Scale"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

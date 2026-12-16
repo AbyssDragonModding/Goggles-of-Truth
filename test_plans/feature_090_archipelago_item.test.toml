@@ -1,0 +1,38 @@
+# 0.9 Debug feature: the Archipelago item (another player's item in a multiworld slot seed) lying in the world and in
+# chests. Debug builds only: make it with the Debug window's Test Seeds tab, or with a CLI built with the Archipelago
+# feature (c3c build cli -D GOGGLES_ARCHIPELAGO --libdir vendor --lib archipelago).
+# Start: child Link outside the Kokiri Shop, with the Kokiri Sword and the Deku Shield. Freestanding rupees are
+# shuffled. Archipelago items lie on Kokiri Forest Freestanding Rupees 5 and 6 and in the Kokiri Sword's chest
+# (Kokiri Forest Chest 1), all in the Kokiri Sword training area, through the crawl hole by the Kokiri Shop. No logic,
+# so nothing else waits for them.
+#
+# Check:
+# 1. In the training area, where two of the rupees used to be: the Archipelago logo stands there, upright, at a
+#    sensible size (not huge, not tiny, not sunk into the ground), lit and coloured like the model, and turns like
+#    other items.
+# 2. Walk into one: "You found an Archipelago item!", held up and turning; it gives nothing.
+# 3. Open the Kokiri Sword's chest: the same item comes out, held up.
+# 4. Leave the area and come back: the ones you took are not there again.
+name = "FEAT090APITEM"
+seed = "FEAT090AP1"
+# fixed settings, so the plan doesn't depend on your own window settings
+settings_string = "eNp9UMtuxCAM_BfOe-xpf8Yy4LDuEjs10GhV9d_rrJqoUtpeEMzY8-AjoLwOUCFIIyUN1wlro0uIWCDqHBuIQjRMVKkfbNasUpzYpw7mhpaTmstVniNLAaO3wUYNKuZMFq7dxjbI0iFz68ZxdFYJ1zCau7QWLqFq4QQ2_Om4eD4HDVmirh6HcyHH6Z3s0V2pONvQGKF5LtDkd8EjVEs2IizG6SlnNOOdoDBK3xZvuvxLNhTuD-densCYpkqQcV785AJt0d72Wjv9HeGE_zZrtPqvbeYoj_VGRj98bCxEp5VnozPq5f-QWYktA5Wy73S9kxzNsNbw-QWxp8Gz"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "child"
+barren_dungeons = "off"
+randomize_enemies = false
+shuffle_rupees = true
+hardcore_climbing_requires_ladder = false
+hardcore_swimming_requires_bronze_scale = false
+
+[place]
+"Kokiri Forest Freestanding Rupee 5" = "Archipelago Item"
+"Kokiri Forest Freestanding Rupee 6" = "Archipelago Item"
+"Kokiri Forest Chest 1" = "Archipelago Item"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

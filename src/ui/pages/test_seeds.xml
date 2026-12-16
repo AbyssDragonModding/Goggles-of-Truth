@@ -9,7 +9,7 @@
 	<ScrollBox Slot.Fill="1">
 		<VBox Spacing="12">
 			<!-- The seed and its settings -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,10,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,10,6,0">
 				<VBox Spacing="10">
 					<HBox Spacing="12">
 						<Label Text="Test seed" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>
@@ -38,7 +38,7 @@
 			</Border>
 
 			<!-- Items at chosen locations, items kept away -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Place and forbid items" TextSize="16" Class="Heading"/>
 					<HBox Spacing="10">
@@ -58,7 +58,7 @@
 			</Border>
 
 			<!-- Where and how a new game starts -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Start" TextSize="16" Class="Heading"/>
 					<HBox Spacing="10">
@@ -96,7 +96,7 @@
 			</Border>
 
 			<!-- Quests, flags and cutscenes -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,0">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,0">
 				<VBox Spacing="10">
 					<Label Text="Story" TextSize="16" Class="Heading"/>
 					<HBox Spacing="10">
@@ -122,7 +122,7 @@
 			</Border>
 
 			<!-- The plan the form makes -->
-			<Border CornerRadius="16" Padding="18,14,18,16" Shadow="18,0,4" Slot.Auto="true" Slot.Padding="6,0,6,10">
+			<Border Class="Card" BorderWidth="1" CornerRadius="14" Padding="18,14,18,16" Shadow="14,0,3" Slot.Auto="true" Slot.Padding="6,0,6,10">
 				<VBox Spacing="10">
 					<HBox Spacing="10">
 						<Label Text="Plan" TextSize="16" Class="Heading" Slot.Fill="1" Slot.VAlign="Center"/>

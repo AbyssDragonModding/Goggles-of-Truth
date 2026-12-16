@@ -1,0 +1,35 @@
+# 0.9.0 feature: Hardcore, Swimming Requires Bronze Scale.
+# Start: child Link outside the Kokiri Shop, with the Kokiri Sword and the Deku Shield. The three Progressive Scales
+# are in Kokiri Forest Chest 5 and Chest 6 (the spoiler log shows where they are) and the Lost Woods chest.
+# No logic, so the scales can sit where the logic would want them already owned.
+#
+# Check:
+# 1. Before opening any chest, walk into deep water (the Lost Woods pond by the Zora's River shortcut, or the
+#    Kokiri Forest stream where it is deep): Link dies at once and it's Game Over. Shallow water you can wade
+#    through should be fine.
+# 2. The first scale chest you open: "You got the Bronze Scale!", a bronze-colored scale in the item window. The pause menu's
+#    scale slot lists it (its picture there is the Silver Scale's).
+# 3. Deep water again: Link swims, no Game Over. He can't dive yet.
+# 4. The other Kokiri Forest scale chest: the Silver Scale. Link dives as usual. The Lost Woods chest: the Golden Scale.
+# 5. Load a save made before step 2: deep water kills him again.
+name = "FEAT090BRONZE"
+seed = "FEAT090BR1"
+# the settings of the first FEAT090BRONZE build, so the plan doesn't depend on your own window settings
+settings_string = "eNp9kEFuAzEIRe_idZZd5TKIsYlD44Ep2B2lVe5eEnVGldJ2Y9n_wYfvz4TyOkCFII-cNR1P2JwOacIKk86TgyhMhpka9Z0WLSo1wFa1kzNayWoEvvI8s1Qwehts5OGi8hEgY6N07Dbu5SwdCns3nkZnlXRMw2OWezqkppUz2Ihn6BJbhmjIMukadlxqGCV6J7v2cKpBHY0RPLYDzXEX3FfzbGOCxTg_7IxmvBBURun3xrMu_0JH4X4N9vIQxunUCArOS5xcwRftvsXa8PcKT_pvtUZr_N19OMp1PZPRjzk2FqKnlkeiZzXC_2GzElsBqnXr6Xoh2ZNha-n2BRZOxGQ"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "child"
+barren_dungeons = "off"
+randomize_enemies = false
+hardcore_swimming_requires_bronze_scale = true
+
+[place]
+"Kokiri Forest Chest 6" = "Progressive Scale"
+"Kokiri Forest Chest 5" = "Progressive Scale"
+"Lost Woods Chest 1" = "Progressive Scale"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

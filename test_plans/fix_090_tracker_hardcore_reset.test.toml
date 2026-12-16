@@ -1,0 +1,41 @@
+# 0.9.0 fix: the Checklist and the in-game tracker follow the save back after Death Erases the Save (and after a new
+# game from the menu).
+# Start: child Link in Kokiri Forest (the usual new game start) at night, with the Kokiri Sword and the Deku Shield, one
+# heart, Scarce Heart Drops and Death Erases the Save. Kokiri Forest Chest 1 and Chest 2 hold the Boomerang and the Fairy
+# Slingshot (the seed's spoiler log and the Checklist tab say where), so the tracker shows something new.
+#
+# Before starting: build the randomizer from c3-rewrite and Scan Game, so Track save can see opened chests; then
+# Install to game (the in-game overlay with this change). The Checklist tab's Track save stays on (it is on for a new
+# seed).
+# Check:
+# 1. Start a NEW game. Right after the first autosave, overlay_log.txt says "the start of ...'s run kept".
+# 2. Open those two chests (and any other Kokiri Forest chest). Within a few seconds of the next save
+#    (walk through a loading zone), the Checklist tab and the overlay's checklist mark them done, and the tracker
+#    shows the Boomerang and the Slingshot.
+# 3. Mark one more check by hand (double-click it in the Checklist tab), one the run hasn't done.
+# 4. Walk out to Hyrule Field (it's night: Stalchildren) and let them hit Link until he dies.
+# 5. After the save is put back to the start (the overlay's notice): within a few seconds the chests from step 2
+#    are unmarked again, the Boomerang and the Slingshot are gone from the tracker, and the window's log says the
+#    save "went back to an earlier point of the run". The check marked by hand in step 3 stays marked.
+# 6. Load the save and open a chest again: it is marked again.
+# 7. New game from the menu (a fresh file in another slot): once it has saved, the tracker follows the new file,
+#    not the old one.
+name = "FIX090TRACKRESET"
+seed = "FIX090TR1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+hardcore_one_heart_start = true
+hardcore_scarce_heart_drops = true
+hardcore_delete_save_on_death = true
+
+[place]
+"Kokiri Forest Chest 1" = "Boomerang"
+"Kokiri Forest Chest 2" = "Fairy Slingshot"
+
+[start]
+age = "child"
+time = 21
+items = ["Kokiri Sword", "Deku Shield"]

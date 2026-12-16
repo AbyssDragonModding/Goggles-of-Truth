@@ -1,25 +1,36 @@
-# Builds the randomizer for every desktop system on each push, and publishes a GitHub Release when the version in
-# src/version.zig has none yet.
+# Builds the C3 randomizer for every desktop system on each push, and publishes a GitHub Release when the version in
+# src/version.c3 (RELEASE_VERSION) has none yet. The C3 twin of the Zig workflow on main.
 #
-#   every push / pull request   tests, then the four builds, kept as downloadable artifacts of the run
-#   (pushes to main, 0.7.x-dev and 0.8.0-dev)
-#   a push to main with a new   also a Release named after the version (tag "<version>", e.g. 0.7.0) with one ZIP
-#   version in src/version.zig  per system, and the notes of that version from CHANGELOG.md
+#   every push / pull request   the tests (Linux), then the three builds, kept as downloadable artifacts of the run
+#   (pushes to main, c3-rewrite)
+#   a push to main with a new   also a Release named after the version (tag "<version>", e.g. 0.9.0) with one ZIP
+#   version in src/version.c3   per system, and the notes of that version from CHANGELOG.md
 #   a push to main while that   the draft gets this run's ZIPs (replacing files of the same name), the notes of
 #   version's Release is a      that version from CHANGELOG.md and this commit; it stays a draft until it's
 #   draft                       published on GitHub
 #
-# So to release: raise the version in src/version.zig (and build.zig.zon), add its section to CHANGELOG.md, push.
-# Pushes that don't change the version only update the artifacts. A Release can also be made again by deleting it
-# (and its tag) on GitHub and re-running the workflow from the Actions tab.
+# So to release: raise RELEASE_VERSION in src/version.c3, add its section to CHANGELOG.md, push to main. Pushes that
+# don't change the version only update the artifacts. A Release can also be made again by deleting it (and its tag)
+# on GitHub and re-running the workflow from the Actions tab.
+#
+# Each build runs on its own system, with the project's own release scripts (they add no build rules of their own):
+#   windows-x64   scripts/build_release.ps1: the window, both launchers, the command line, the in-game overlay
+#                 (overlay\: needs LLVM, which the Windows runner has), Raven and the Archipelago client libraries
+#   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, Raven and the Archipelago
+#                 client libraries (no in-game overlay on Linux yet)
+#   macos-x64     the same four programs with c3c directly (no macOS script yet), cross-built for Intel Macs from the
+#                 Apple Silicon runner; Raven comes prebuilt for x64 only. Not released yet: the launchers update a
+#                 Mac through "Goggles of Truth Randomizer.app", which isn't built, so the ZIP check fails on purpose
+#                 (without failing the run) and the Release has no macOS ZIP; Macs stay on their version.
+# Raven's shared library always comes from vendor/raven.c3l/linked-libs/<platform> (the newest Raven is committed
+# there), never from an older build. No ARM builds: Raven has no prebuilt ARM library.
 
 name: Build
 
 on:
   push:
-    # main releases; 0.7.x-dev (bug fixes) and 0.8.0-dev (new features) get the tests and builds only (the release job
-    # runs on main alone)
-    branches: [main, 0.8.x-dev]
+    # main releases; c3-rewrite gets the tests and builds only (the release job runs on main alone)
+    branches: [main, c3-rewrite]
   pull_request:
   workflow_dispatch:
 
@@ -27,58 +38,134 @@ permissions:
   contents: read
 
 env:
-  ZIG_VERSION: 0.17.1
+  C3C_VERSION: 0.8.6
 
 jobs:
+  test:
+    name: Test (linux-x64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install c3c
+        run: |
+          curl -fsSL -o c3.tar.gz "https://github.com/c3lang/c3c/releases/download/v${C3C_VERSION}/c3-linux.tar.gz"
+          mkdir -p "$RUNNER_TEMP/c3" && tar -xzf c3.tar.gz -C "$RUNNER_TEMP/c3" && rm c3.tar.gz
+          dirname "$(find "$RUNNER_TEMP/c3" -type f -name c3c | head -n 1)" >> "$GITHUB_PATH"
+
+      # the tests that need the game's files skip themselves here (no extracted romfs on the runner)
+      - name: Test
+        run: |
+          c3c --version
+          c3c test
+
   build:
     name: Build ${{ matrix.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: windows-x64,   target: x86_64-windows, folder: windows }
-          - { name: linux-x64,     target: x86_64-linux,   folder: linux }
-          - { name: macos-x64,     target: x86_64-macos,   folder: macos }
-          - { name: macos-arm64,   target: aarch64-macos,  folder: macos-aarch64 }
-          # Raven has no prebuilt library for Windows or Linux on ARM: these two hold the command-line tool only
-          - { name: windows-arm64-cli, target: aarch64-windows, folder: windows-aarch64 }
-          - { name: linux-arm64-cli,   target: aarch64-linux,   folder: linux-aarch64 }
+          - { name: windows-x64, runner: windows-latest, experimental: false }
+          - { name: linux-x64,   runner: ubuntu-latest,  experimental: false }
+          - { name: macos-x64,   runner: macos-latest,   experimental: true }
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: ${{ env.ZIG_VERSION }}
-
       - name: Read the version
         id: version
-        run: echo "version=$(sed -n 's/^pub const version = "\(.*\)";/\1/p' src/version.zig)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(sed -n 's/^const String RELEASE_VERSION = "\(.*\)";/\1/p' src/version.c3)" >> "$GITHUB_OUTPUT"
 
-      # the engine's and the launcher's tests run on the build machine (Linux), once is enough
-      - name: Test
+      - name: Install c3c
+        run: |
+          case "${{ matrix.name }}" in
+            windows-x64) archive=c3-windows.zip ;;
+            linux-x64)   archive=c3-linux.tar.gz ;;
+            macos-x64)   archive=c3-macos.zip ;;
+          esac
+          curl -fsSL -o "$archive" "https://github.com/c3lang/c3c/releases/download/v${C3C_VERSION}/$archive"
+          mkdir -p "$RUNNER_TEMP/c3"
+          case "$archive" in
+            *.zip) unzip -q "$archive" -d "$RUNNER_TEMP/c3" ;;
+            *)     tar -xzf "$archive" -C "$RUNNER_TEMP/c3" ;;
+          esac
+          rm "$archive"
+          compiler="$(find "$RUNNER_TEMP/c3" -type f \( -name c3c -o -name c3c.exe \) | head -n 1)"
+          chmod +x "$compiler"
+          compiler_folder="$(dirname "$compiler")"
+          if [ "${{ matrix.name }}" = windows-x64 ]; then compiler_folder="$(cygpath -w "$compiler_folder")"; fi
+          echo "$compiler_folder" >> "$GITHUB_PATH"
+
+      # the window, launchers, command line, overlay and libraries into build/release (scripts/build_release.ps1)
+      - name: Build (Windows)
+        if: matrix.name == 'windows-x64'
+        shell: pwsh
+        run: |
+          c3c --version
+          clang++ --version
+          ./scripts/build_release.ps1 -OutputFolder build/release
+
+      - name: Build (Linux)
         if: matrix.name == 'linux-x64'
-        run: zig build test
-
-      # builds the window (where Raven has a library), the command-line tool and the launcher (goggles_launcher,
-      # src/launcher.zig: updates the install from the newest Release, then opens the window) into one folder
-      - name: Build
-        run: zig build -Dtarget=${{ matrix.target }} -Doptimize=ReleaseFast
-
-      # every ZIP must hold the launcher: it is what players start, and how they get the next release
-      - name: Check the launcher is there
         run: |
-          ls "zig-out/${{ matrix.folder }}"/goggles_launcher* >/dev/null || {
-            echo "goggles_launcher is missing from zig-out/${{ matrix.folder }}"; exit 1; }
+          c3c --version
+          bash scripts/build_release.sh --output build/release
 
-      # zip on Linux keeps the programs' execute permission (and the macOS .app as it is)
+      # no macOS script yet: the four programs, then Raven's library from vendor
+      - name: Build (macOS)
+        if: matrix.name == 'macos-x64'
+        run: |
+          c3c --version
+          folder=build/release
+          for target in release launcher-release cli-release; do
+            mkdir -p "build/obj/$target"
+            c3c build "$target" --target macos-x64 --output-dir "$folder" --build-dir "build/obj/$target"
+          done
+          mkdir -p build/obj/launcher-console-release
+          c3c build launcher-console-release --target macos-x64 --output-dir "$folder/console" \
+            --build-dir build/obj/launcher-console-release
+          for library_folder in "$folder" "$folder/console"; do
+            cp -P vendor/raven.c3l/linked-libs/macos-x64/libraven*.dylib "$library_folder/"
+          done
+
+      # Raven's library in the ZIP must be the one committed in vendor/raven.c3l (the newest), and every ZIP must
+      # hold the launcher: it is what players start, and how they get the next release
+      - name: Check the release folder
+        run: |
+          folder=build/release
+          case "${{ matrix.name }}" in
+            windows-x64) libraries="raven.dll"; launcher=goggles_launcher.exe ;;
+            linux-x64)   libraries="libraven.so libraven.so.0"; launcher=goggles_launcher ;;
+            macos-x64)   libraries="libraven.dylib"; launcher=goggles_launcher ;;
+          esac
+          [ -f "$folder/$launcher" ] || { echo "$launcher is missing from $folder"; exit 1; }
+          for library in $libraries; do
+            cmp "vendor/raven.c3l/linked-libs/${{ matrix.name }}/$library" "$folder/$library" ||
+              { echo "$folder/$library isn't vendor/raven.c3l's copy"; exit 1; }
+          done
+          if [ "${{ matrix.name }}" = windows-x64 ]; then
+            for overlay_file in goggles_overlay.dll winmm.dll goggles_overlay_layer.json; do
+              [ -f "$folder/overlay/$overlay_file" ] || { echo "overlay/$overlay_file is missing"; exit 1; }
+            done
+          fi
+          ls -la "$folder"
+
+      # the ZIP the launchers download when they update (scripts/package_release.sh: never the player's own files,
+      # programs kept executable), then checked against what the launchers do with it (scripts/check_release_zip.c3:
+      # the 0.8.x Zig launcher on players' computers and the C3 one). Run both locally to see the same archive.
       - name: Package
+        run: bash scripts/package_release.sh build/release "${{ matrix.name }}" dist
+
+      # a macOS build has no .app yet (both launchers open "Goggles of Truth Randomizer.app"): it fails here, so its
+      # ZIP is never uploaded and never reaches a Release, where it would leave Intel Macs on a broken install
+      - name: Check the ZIP fits the launchers' updates
         run: |
-          name="Goggles-of-Truth-${{ steps.version.outputs.version }}-${{ matrix.name }}"
-          mkdir -p dist
-          cp -r "zig-out/${{ matrix.folder }}" "dist/$name"
-          cp README.md CHANGELOG.md LICENSE THIRD_PARTY.md "dist/$name/"
-          (cd dist && zip -r -y -q "$name.zip" "$name")
+          c3c compile-run --output-dir build scripts/check_release_zip.c3 src/version.c3 -- \
+            "dist/Goggles-of-Truth-${{ steps.version.outputs.version }}-${{ matrix.name }}.zip" "${{ matrix.name }}"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -88,7 +175,7 @@ jobs:
 
   release:
     name: Release
-    needs: build
+    needs: [test, build]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -101,7 +188,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$(sed -n 's/^pub const version = "\(.*\)";/\1/p' src/version.zig)"
+          version="$(sed -n 's/^const String RELEASE_VERSION = "\(.*\)";/\1/p' src/version.c3)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # a draft of this version (written by hand on GitHub) is filled in by this run, not replaced: see
           # "Update the draft" below

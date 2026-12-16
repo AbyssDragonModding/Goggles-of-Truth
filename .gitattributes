@@ -1,10 +1,6 @@
+# The window pages and widgets are built into the programs byte for byte as the Zig reference stores them (LF);
+# a CRLF checkout would change the embedded XML and the tests that pin it, so Git never converts these files.
+*.xml -text
+*.svg -text
+# Shell scripts run in Linux and WSL, where bash refuses CRLF line ends.
 *.sh text eol=lf
-*.bat text eol=crlf
-# prebuilt libraries and images are stored as they are
-*.dll binary
-*.lib binary
-*.so binary
-*.dylib binary
-*.png binary
-*.ico binary
-*.icns binary
