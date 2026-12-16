@@ -10,7 +10,12 @@
       "linked-libraries" : [ "raven" ]
     },
     "macos-x64" : {
-      "link-args" : [ "-rpath", "@executable_path", "-rpath", "@executable_path/../../vendor/raven.c3l/linked-libs/macos-x64" ],
+      "link-args" : [ "-rpath", "@executable_path", "-rpath", "@executable_path/../../vendor/raven.c3l/linked-libs/macos" ],
+      "dependencies" : [],
+      "linked-libraries" : [ "raven" ]
+    },
+    "macos-aarch64" : {
+      "link-args" : [ "-rpath", "@executable_path", "-rpath", "@executable_path/../../vendor/raven.c3l/linked-libs/macos" ],
       "dependencies" : [],
       "linked-libraries" : [ "raven" ]
     },

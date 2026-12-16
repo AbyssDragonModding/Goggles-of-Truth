@@ -18,12 +18,16 @@
 #                 (overlay\: needs LLVM, which the Windows runner has), Raven and the Archipelago client libraries
 #   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, Raven and the Archipelago
 #                 client libraries (no in-game overlay on Linux yet)
-#   macos-x64     the same four programs with c3c directly (no macOS script yet), built on an Intel Mac runner (the
-#                 Apple Silicon one left zstd out); Raven comes prebuilt for x64 only. Not released yet: the launchers update a
-#                 Mac through "Goggles of Truth Randomizer.app", which isn't built, so the ZIP check fails on purpose
-#                 (without failing the run) and the Release has no macOS ZIP; Macs stay on their version.
+#   macos-x64     scripts/build_release_macos.sh: the window as "Goggles of Truth Randomizer.app" (what the launchers
+#   macos-arm64   open and update), both launchers, the command line and Raven, signed ad hoc (no overlay, no
+#                 Archipelago client library on macOS yet); x64 for Intel Macs, arm64 for Apple Silicon (the names the
+#                 launchers ask for). Both built on the Apple Silicon runner: c3c 0.8.6 for macOS is an arm64 program,
+#                 and the script has c3c compile zstd's C files for the chosen chip. Experimental and not released yet:
+#                 their ZIPs are run artifacts only, never in a Release (the release job leaves macOS out), until
+#                 they have been tried on a Mac.
 # Raven's shared library always comes from vendor/raven.c3l/linked-libs/<platform> (the newest Raven is committed
-# there), never from an older build. No ARM builds: Raven has no prebuilt ARM library.
+# there; macOS has one universal library in linked-libs/macos for both chips), never from an older build. No ARM
+# builds of Windows or Linux: Raven has no prebuilt ARM library for them.
 
 name: Build
 
@@ -69,9 +73,10 @@ jobs:
         include:
           - { name: windows-x64, runner: windows-latest, experimental: false }
           - { name: linux-x64,   runner: ubuntu-latest,  experimental: false }
-          # an Intel Mac: c3c builds zstd's C files for the runner's own chip, so an Apple Silicon runner leaves them
-          # out of an x64 program
-          - { name: macos-x64,   runner: macos-15-intel, experimental: true }
+          # Apple Silicon for both: c3c's macOS download is arm64 only (it can't run on the Intel runner); the C3 code
+          # and zstd's C files are built for x64 from there too (scripts/build_release_macos.sh)
+          - { name: macos-x64,   runner: macos-latest,   experimental: true }
+          - { name: macos-arm64, runner: macos-latest,   experimental: true }
     defaults:
       run:
         shell: bash
@@ -87,7 +92,7 @@ jobs:
           case "${{ matrix.name }}" in
             windows-x64) archive=c3-windows.zip ;;
             linux-x64)   archive=c3-linux.tar.gz ;;
-            macos-x64)   archive=c3-macos.zip ;;
+            macos-*)     archive=c3-macos.zip ;;
           esac
           curl -fsSL -o "$archive" "https://github.com/c3lang/c3c/releases/download/v${C3C_VERSION}/$archive"
           mkdir -p "$RUNNER_TEMP/c3"
@@ -119,22 +124,13 @@ jobs:
           c3c --version
           bash scripts/build_release.sh --output build/release
 
-      # no macOS script yet: the four programs, then Raven's library from vendor
+      # the app bundle, both launchers, the command line and Raven (scripts/build_release_macos.sh)
       - name: Build (macOS)
-        if: matrix.name == 'macos-x64'
+        if: startsWith(matrix.name, 'macos-')
         run: |
           c3c --version
-          folder=build/release
-          for target in release launcher-release cli-release; do
-            mkdir -p "build/obj/$target"
-            c3c build "$target" --target macos-x64 --output-dir "$folder" --build-dir "build/obj/$target"
-          done
-          mkdir -p build/obj/launcher-console-release
-          c3c build launcher-console-release --target macos-x64 --output-dir "$folder/console" \
-            --build-dir build/obj/launcher-console-release
-          for library_folder in "$folder" "$folder/console"; do
-            cp -P vendor/raven.c3l/linked-libs/macos-x64/libraven*.dylib "$library_folder/"
-          done
+          clang --version
+          bash scripts/build_release_macos.sh --system "${{ matrix.name }}" --output build/release
 
       # Raven's library in the ZIP must be the one committed in vendor/raven.c3l (the newest), and every ZIP must
       # hold the launcher: it is what players start, and how they get the next release
@@ -144,11 +140,13 @@ jobs:
           case "${{ matrix.name }}" in
             windows-x64) libraries="raven.dll"; launcher=goggles_launcher.exe ;;
             linux-x64)   libraries="libraven.so libraven.so.0"; launcher=goggles_launcher ;;
-            macos-x64)   libraries="libraven.dylib"; launcher=goggles_launcher ;;
+            macos-*)     libraries="libraven.dylib"; launcher=goggles_launcher ;;
           esac
+          # one universal Raven for both Mac chips
+          case "${{ matrix.name }}" in macos-*) raven_folder=macos ;; *) raven_folder="${{ matrix.name }}" ;; esac
           [ -f "$folder/$launcher" ] || { echo "$launcher is missing from $folder"; exit 1; }
           for library in $libraries; do
-            cmp "vendor/raven.c3l/linked-libs/${{ matrix.name }}/$library" "$folder/$library" ||
+            cmp "vendor/raven.c3l/linked-libs/$raven_folder/$library" "$folder/$library" ||
               { echo "$folder/$library isn't vendor/raven.c3l's copy"; exit 1; }
           done
           if [ "${{ matrix.name }}" = windows-x64 ]; then
@@ -164,8 +162,8 @@ jobs:
       - name: Package
         run: bash scripts/package_release.sh build/release "${{ matrix.name }}" dist
 
-      # a macOS build has no .app yet (both launchers open "Goggles of Truth Randomizer.app"): it fails here, so its
-      # ZIP is never uploaded and never reaches a Release, where it would leave Intel Macs on a broken install
+      # every ZIP must have what the launchers start (on macOS "Goggles of Truth Randomizer.app"): one without it
+      # would leave players on a broken install
       - name: Check the ZIP fits the launchers' updates
         run: |
           c3c compile-run --output-dir build scripts/check_release_zip.c3 src/version.c3 -- \
@@ -215,6 +213,14 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+
+      # macOS is built and kept as a run artifact, but not released until it has been tried on a Mac: a ZIP named for
+      # macos-x64 / macos-arm64 in a Release is what the launchers on Macs would update to
+      - name: Leave macOS out of the Release
+        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
+        run: |
+          rm -f dist/*-macos-*.zip
+          ls -la dist
 
       # the release notes: this version's section of CHANGELOG.md (from its "## <version>" line to the next "## ")
       - name: Write the release notes

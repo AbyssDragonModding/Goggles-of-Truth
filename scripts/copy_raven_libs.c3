@@ -32,19 +32,20 @@ const String ARCHIPELAGO_LINKED_LIBS_FOLDER = "vendor/archipelago.c3l/linked-lib
 
 excuse UNSUPPORTED_PLATFORM;
 
-<* The linked-libs subfolder that holds Raven's shared library for the platform this script is built for. *>
+<*
+ The linked-libs subfolder that holds Raven's shared library for the platform this script is built for. macOS has one
+ folder for x64 and Apple Silicon: its library is universal (c3c looks in linked-libs/macos when there is no
+ linked-libs/macos-x64 or macos-aarch64).
+*>
 fn String? raven_platform_folder_name()
 {
-	$if env::ARCH_TYPE != ArchType.X86_64:
-		return UNSUPPORTED_PLATFORM~;
-	$else
-		$switch:
-			$case env::WIN32: return "windows-x64";
-			$case env::DARWIN: return "macos-x64";
-			$case env::LINUX: return "linux-x64";
-			$default: return UNSUPPORTED_PLATFORM~;
-		$endswitch
-	$endif
+	$switch:
+		$case env::DARWIN: return "macos";
+		$case env::ARCH_TYPE != ArchType.X86_64: return UNSUPPORTED_PLATFORM~;
+		$case env::WIN32: return "windows-x64";
+		$case env::LINUX: return "linux-x64";
+		$default: return UNSUPPORTED_PLATFORM~;
+	$endswitch
 }
 
 <*

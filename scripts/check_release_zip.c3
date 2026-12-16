@@ -107,9 +107,10 @@ fn int main(String[] args) => @pool()
 	{
 		case "windows-x64": required_files = WINDOWS_FILES; raven_files = WINDOWS_RAVEN;
 		case "linux-x64": required_files = LINUX_FILES; raven_files = LINUX_RAVEN;
-		case "macos-x64": required_files = MACOS_FILES; raven_files = MACOS_RAVEN;
+		case "macos-x64":
+		case "macos-arm64": required_files = MACOS_FILES; raven_files = MACOS_RAVEN;
 		default:
-			io::eprintfn("Unknown system '%s' (windows-x64, linux-x64 or macos-x64).", system_name);
+			io::eprintfn("Unknown system '%s' (windows-x64, linux-x64, macos-x64 or macos-arm64).", system_name);
 			return 1;
 	}
 

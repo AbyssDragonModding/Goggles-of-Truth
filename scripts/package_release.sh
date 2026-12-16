@@ -9,7 +9,7 @@
 #     wsl bash scripts/package_release.sh build/linux-x64/release linux-x64      (Linux, through WSL)
 #
 # <system> is the name the launchers ask for (src/platform/updater.c3 `release_system_name`, Zig's
-# releaseSystemName): windows-x64, linux-x64, macos-x64. The ZIP goes into <output folder> (default dist/):
+# releaseSystemName): windows-x64, linux-x64, macos-x64, macos-arm64. The ZIP goes into <output folder> (default dist/):
 #
 #     Goggles-of-Truth-<version>-<system>.zip
 #       Goggles-of-Truth-<version>-<system>/   the one folder the launcher looks for
@@ -48,8 +48,8 @@ PLAYER_AND_BUILD_ENTRIES=(
 )
 
 case "$system_name" in
-	windows-x64|linux-x64|macos-x64) ;;
-	*) echo "Unknown system '$system_name' (windows-x64, linux-x64 or macos-x64)." >&2; exit 1 ;;
+	windows-x64|linux-x64|macos-x64|macos-arm64) ;;
+	*) echo "Unknown system '$system_name' (windows-x64, linux-x64, macos-x64 or macos-arm64)." >&2; exit 1 ;;
 esac
 [ -d "$release_folder" ] || { echo "No release folder at $release_folder." >&2; exit 1; }
 
