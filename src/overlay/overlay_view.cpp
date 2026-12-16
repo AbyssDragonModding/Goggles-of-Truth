@@ -64,6 +64,8 @@ static_assert(offsetof(GogglesOverlaySettings, show_map_window) == 5 && sizeof(G
                   offsetof(GogglesOverlayMapSpot, icon) == 8 && offsetof(GogglesOverlayMapSpot, done) == 12 &&
                   offsetof(GogglesOverlayMapSpot, hidden) == 13 && offsetof(GogglesOverlayMapSpot, check_index) == 16,
               "GogglesOverlayMapSpot and show_map_window must match overlay_library.c3's MapSpot and Settings");
+static_assert(sizeof(GogglesOverlayMapPlayer) == 16 && offsetof(GogglesOverlayMapPlayer, x) == 4 && offsetof(GogglesOverlayMapPlayer, facing) == 12,
+              "GogglesOverlayMapPlayer must match overlay_library.c3's MapPlayer");
 
 namespace {
 
@@ -92,6 +94,10 @@ constexpr float MAP_MAX_ZOOM = 8.0f;
 float map_zoom = 1.0f;
 ImVec2 map_view_center(0.5f, 0.5f);
 size_t map_view_of_map = SIZE_MAX;
+// the player moved the map by hand: with Follow on Link it stops staying on him until another map shows, Follow is
+// picked again, or a double-click shows the whole map
+bool map_view_moved_by_hand = false;
+const char* const MAP_FOLLOW_NAMES[] = {"Link", "Last check", "Nothing"};
 // goggles_overlay/overlay_layout.ini: ImGui keeps the pointer, so the text lives as long as the game
 std::string layout_file_path;
 // windows of their own were allowed in the last frame (ImGui's viewports)
@@ -929,6 +935,23 @@ void drawCheckmark(ImDrawList* draw, ImVec2 icon_center, float icon_size) {
     draw->AddLine(bend, end, green, thickness);
 }
 
+// Link on the map: an arrow `size` long centred on `center`, pointing `facing` (radians: 0 down the picture, turning
+// toward its right edge), with a dark outline so it shows on any ground.
+void drawPlayerArrow(ImDrawList* draw, ImVec2 center, float size, float facing) {
+    ImVec2 forward(std::sin(facing), std::cos(facing));
+    ImVec2 side(forward.y, -forward.x);
+    float half = size * 0.5f;
+    ImVec2 tip(center.x + forward.x * half, center.y + forward.y * half);
+    ImVec2 back_left(center.x - forward.x * half + side.x * half * 0.75f, center.y - forward.y * half + side.y * half * 0.75f);
+    ImVec2 back_right(center.x - forward.x * half - side.x * half * 0.75f, center.y - forward.y * half - side.y * half * 0.75f);
+    ImVec2 notch(center.x - forward.x * half * 0.4f, center.y - forward.y * half * 0.4f);
+    ImVec2 outline[4] = {tip, back_left, notch, back_right};
+    draw->AddCircleFilled(center, half * 1.05f, IM_COL32(10, 30, 60, 110));
+    draw->AddTriangleFilled(tip, back_left, notch, IM_COL32(80, 200, 255, 255));
+    draw->AddTriangleFilled(tip, notch, back_right, IM_COL32(40, 150, 230, 255));
+    draw->AddPolyline(outline, 4, IM_COL32(8, 16, 30, 255), ImDrawFlags_Closed, 2.0f);
+}
+
 void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     freeRetiredMapTextures();
     ImGuiIO& io = ImGui::GetIO();
@@ -953,7 +976,10 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         ImGui::End();
         return;
     }
+    // where Link is, before the map shown is read: with Follow on Link it is his map
+    goggles_overlay_map_track_player();
     size_t selected = std::min(goggles_overlay_map_selected(), map_count - 1);
+    int follow = goggles_overlay_map_follow();
 
     // the picker, Follow, and how many of the map's checks are done
     ImGui::SetNextItemWidth(std::min(320.0f, ImGui::GetContentRegionAvail().x * 0.5f));
@@ -969,9 +995,26 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         ImGui::EndCombo();
     }
     ImGui::SameLine();
-    bool follows = goggles_overlay_map_follows_checks();
-    if (ImGui::Checkbox("Follow", &follows)) goggles_overlay_send(GOGGLES_MESSAGE_SET_MAP_FOLLOW, 0, follows);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show the map of the check marked done last (by you, Track save or the Archipelago room).");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Follow");
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(ImGui::CalcTextSize("Last check").x + ImGui::GetFrameHeight() * 2.0f);
+    if (ImGui::BeginCombo("##map_follow", MAP_FOLLOW_NAMES[std::clamp(follow, 0, 2)])) {
+        for (int choice = 0; choice < 3; choice += 1) {
+            if (ImGui::Selectable(MAP_FOLLOW_NAMES[choice], choice == follow)) {
+                goggles_overlay_send(GOGGLES_MESSAGE_SET_MAP_FOLLOW, static_cast<size_t>(choice), false);
+                map_view_moved_by_hand = false;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Link: the map Link is on, kept on him (a minimap).\n"
+                          "Last check: the map of the check marked done last (by you, Track save or the Archipelago room).\n"
+                          "Nothing: the map you pick stays.");
+    }
+    GogglesOverlayMapPlayer player = {};
+    goggles_overlay_map_player(selected, &player);
     std::vector<GogglesOverlayMapSpot> spots(goggles_overlay_map_spot_count(selected));
     size_t done_count = 0;
     for (size_t spot_index = 0; spot_index < spots.size(); spot_index += 1) {
@@ -980,6 +1023,13 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     }
     ImGui::SameLine();
     ImGui::TextColored(done_count == spots.size() && !spots.empty() ? done_color : muted_color, "%zu / %zu done here", done_count, spots.size());
+    if (follow == GOGGLES_MAP_FOLLOW_LINK && player.unknown) {
+        ImGui::SameLine();
+        ImGui::TextColored(muted_color, "(where Link is can't be read)");
+    } else if (follow == GOGGLES_MAP_FOLLOW_LINK && !player.on_map) {
+        ImGui::SameLine();
+        ImGui::TextColored(muted_color, "(Link isn't on a map here)");
+    }
 
     // the legend, folded away until opened
     if (ImGui::CollapsingHeader("Legend")) {
@@ -998,6 +1048,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         ImGui::TextColored(muted_color, "Checks in grottos, graves and rooms the game's map leaves out have no spot yet.");
         ImGui::TextColored(muted_color, "Zoom: mouse wheel or + and -. Move: drag, or the arrow keys (pointer over the map). "
                                         "Double-click the picture's empty ground to see the whole map.");
+        ImGui::TextColored(muted_color, "The blue arrow is Link (Follow: Link keeps the map on him).");
     }
 
     // the picture, as large as the window allows, its shape kept, on a dark ground
@@ -1026,11 +1077,12 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     bool picture_hovered = ImGui::IsItemHovered();
     bool picture_dragged = ImGui::IsItemActive();
 
-    // zoom and move: another map starts whole
+    // zoom and move: another map starts whole (following Link, it keeps the zoom: a minimap)
     if (map_view_of_map != selected) {
         map_view_of_map = selected;
-        map_zoom = 1.0f;
+        if (follow != GOGGLES_MAP_FOLLOW_LINK) map_zoom = 1.0f;
         map_view_center = ImVec2(0.5f, 0.5f);
+        map_view_moved_by_hand = false;
     }
     // the picture point under screen point `at`, for the zoom and centre before a change
     auto picturePointAt = [&](ImVec2 at) {
@@ -1052,6 +1104,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     if (picture_dragged && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
         map_view_center.x -= io.MouseDelta.x / (frame_size.x * map_zoom);
         map_view_center.y -= io.MouseDelta.y / (frame_size.y * map_zoom);
+        map_view_moved_by_hand = true;
     }
     // the keys: while the pointer is over the map, and kept from the game then (the arrows would move Link)
     bool map_window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
@@ -1065,7 +1118,13 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) map_view_center.x += step;
         if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) map_view_center.y -= step;
         if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) map_view_center.y += step;
+        if (ImGui::IsKeyDown(ImGuiKey_LeftArrow) || ImGui::IsKeyDown(ImGuiKey_RightArrow) || ImGui::IsKeyDown(ImGuiKey_UpArrow) ||
+            ImGui::IsKeyDown(ImGuiKey_DownArrow)) {
+            map_view_moved_by_hand = true;
+        }
     }
+    // following Link: the map stays on him (unless moved by hand)
+    if (follow == GOGGLES_MAP_FOLLOW_LINK && player.on_map && !map_view_moved_by_hand) map_view_center = ImVec2(player.x, player.y);
     // the frame always stays on the picture
     float half_view = 0.5f / map_zoom;
     map_view_center.x = std::clamp(map_view_center.x, half_view, 1.0f - half_view);
@@ -1099,11 +1158,14 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
             hovered_spot = spot_index;
         }
     }
+    // Link: an arrow the way he faces, over the spots
+    if (player.on_map) drawPlayerArrow(draw, ImVec2(picture_corner.x + player.x * picture_size.x, picture_corner.y + player.y * picture_size.y), icon_size * 1.3f, player.facing);
     draw->PopClipRect();
     // a double-click on the ground (not a spot) shows the whole map again
     if (hovered_spot == SIZE_MAX && picture_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         map_zoom = 1.0f;
         map_view_center = ImVec2(0.5f, 0.5f);
+        map_view_moved_by_hand = false;
     }
     if (hovered_spot != SIZE_MAX) {
         const GogglesOverlayMapSpot& spot = spots[hovered_spot];

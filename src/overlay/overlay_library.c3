@@ -128,6 +128,18 @@ struct MapSpot
 
 $assert usz::size != 8 || MapSpot::size == 24;
 
+<* GogglesOverlayMapPlayer: where Link is on a map of the Map window (overlay_map.c3's MapPlayerView) *>
+struct MapPlayer
+{
+	bool on_map;
+	bool unknown;
+	float x;
+	float y;
+	float facing;
+}
+
+$assert MapPlayer::size == 16;
+
 <* MapSpot.check_index of a spot whose check the checklist doesn't have (SIZE_MAX). *>
 const usz NO_CHECK_INDEX = usz::max;
 
@@ -323,7 +335,7 @@ fn Message? message_of(CInt message, usz index, bool value)
 		case MESSAGE_RELOAD: return { .kind = RELOAD };
 		case MESSAGE_SET_REACHABLE_ONLY: return { .kind = SET_REACHABLE_ONLY, .on = value };
 		case MESSAGE_SELECT_MAP: return { .kind = SELECT_MAP, .index = index };
-		case MESSAGE_SET_MAP_FOLLOW: return { .kind = SET_MAP_FOLLOW, .on = value };
+		case MESSAGE_SET_MAP_FOLLOW: return { .kind = SET_MAP_FOLLOW, .index = index };
 		default: return NOT_A_MESSAGE~;
 	}
 }
@@ -716,10 +728,23 @@ fn usz goggles_overlay_map_selected() @export("goggles_overlay_map_selected")
 	return model.map.selected_map;
 }
 
-fn bool goggles_overlay_map_follows_checks() @export("goggles_overlay_map_follows_checks")
+fn CInt goggles_overlay_map_follow() @export("goggles_overlay_map_follow")
 {
 	allow_scratch_memory_on_this_thread();
-	return !model.map.stays_on_chosen_map;
+	return (CInt)model.map.follow.ordinal;
+}
+
+fn void goggles_overlay_map_track_player() @export("goggles_overlay_map_track_player")
+{
+	allow_scratch_memory_on_this_thread();
+	model.track_player();
+}
+
+fn void goggles_overlay_map_player(usz map_index, MapPlayer* out) @export("goggles_overlay_map_player")
+{
+	allow_scratch_memory_on_this_thread();
+	MapPlayerView player = model.player_on_map(map_index);
+	*out = { .on_map = player.on_map, .unknown = player.unknown, .x = player.x, .y = player.y, .facing = player.facing };
 }
 
 fn usz goggles_overlay_map_spot_count(usz map_index) @export("goggles_overlay_map_spot_count")

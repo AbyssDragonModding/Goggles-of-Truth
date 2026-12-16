@@ -57,6 +57,10 @@ struct MapView
 	float view_height;
 	<* the game's picture width / height *>
 	float aspect;
+	<* a dungeon floor's heights (MapParam's TransY): it starts at floor_bottom and ends where the next floor starts
+	   (float::inf for the top floor); 0 for a field map *>
+	float floor_bottom;
+	float floor_top;
 }
 
 <* What a check's original (vanilla) item is, for its icon on the map. *>
@@ -136,6 +140,63 @@ fn PicturePoint MapView.picture_point(self, float world_x, float world_z)
 		.x = 0.5f + (world_x - self.center_x) / view_width,
 		.y = 0.5f + (world_z - self.center_z) / self.view_height,
 	};
+}
+
+<*
+ How far height `y` is from this dungeon floor's range: 0 inside it (with FLOOR_TOLERANCE, as a chest on the floor
+ counts), else the distance to its nearer end.
+*>
+fn float MapView.floor_distance(self, float y)
+{
+	float standing = y + FLOOR_TOLERANCE;
+	if (standing >= self.floor_top) return standing - self.floor_top;
+	if (standing < self.floor_bottom) return self.floor_bottom - standing;
+	return 0;
+}
+
+<* The game is on a stage no map of `views` shows (a house, a grotto, a boss room, Gerudo Training Ground...). *>
+excuse NO_MAP_OF_STAGE;
+
+<*
+ The map of `views` that shows stage `stage` (the game's current Banc's name: KokiriForest_Child,
+ KakarikoVillage_Adult_Alternative, InsideTheDekuTree) for Link at height `y`: a field area's map for the stage's age
+ (`childhood` when its name doesn't say), or a dungeon's floor whose height range holds `y` (else the nearest).
+ NO_MAP_OF_STAGE when none does.
+*>
+fn usz? map_of_stage(MapView[] views, String stage, bool childhood, float y)
+{
+	String area = stage;
+	if (area.ends_with("_Alternative")) area = area[:area.len - "_Alternative".len];
+	bool child = childhood;
+	if (area.ends_with("_Child"))
+	{
+		area = area[:area.len - "_Child".len];
+		child = true;
+	}
+	else if (area.ends_with("_Adult"))
+	{
+		area = area[:area.len - "_Adult".len];
+		child = false;
+	}
+	usz best = usz::max;
+	float best_distance = float::inf;
+	foreach (usz index, view : views)
+	{
+		if (view.area != area) continue;
+		if (view.floor.len == 0)
+		{
+			if (view.age == BOTH || (view.age == CHILD) == child) return index;
+			continue;
+		}
+		float distance = view.floor_distance(y);
+		if (distance < best_distance)
+		{
+			best_distance = distance;
+			best = index;
+		}
+	}
+	if (best == usz::max) return NO_MAP_OF_STAGE~;
+	return best;
 }
 
 <* True when the point is on the picture (its edges included). *>
@@ -239,7 +300,7 @@ const String DUNGEON_PICTURE_FOLDER @local = "UI/CustomTex/Map/Dungeon";
 <* The game's map pictures are this wide and tall (the field and the dungeon ones alike). *>
 const float GAME_PICTURE_ASPECT = 2000.0f / 1440.0f;
 <* A check this far above a floor's height (world units) still counts as on it: chests stand on the floor. *>
-const float FLOOR_TOLERANCE @local = 1.0f;
+const float FLOOR_TOLERANCE = 1.0f;
 
 <*
  One map view with what the table writer needs besides MapView: a dungeon floor's height range, and where the
@@ -248,8 +309,6 @@ const float FLOOR_TOLERANCE @local = 1.0f;
 struct MapViewBuild @local
 {
 	MapView view;
-	float floor_bottom;
-	float floor_top;
 	<* the game file of the picture (UI/CustomTex/Map/...bntx.zs) *>
 	String picture_file;
 	bool drawn_tried;
@@ -413,9 +472,8 @@ fn List{MapViewBuild}? read_map_views(Allocator allocator, World* game_world) @l
 					.view = {
 						.image_name = image_name, .area = location_name, .age = BOTH, .floor = floor_label,
 						.center_x = camera.x, .center_z = camera.z, .view_height = camera.height, .aspect = GAME_PICTURE_ASPECT,
+						.floor_bottom = float_in(floor, "TransY"), .floor_top = top,
 					},
-					.floor_bottom = float_in(floor, "TransY"),
-					.floor_top = top,
 				});
 			}
 			continue;
@@ -571,14 +629,8 @@ fn void sort_floors_by_nearness(sz[] candidates, MapViewBuild[] builds, float y)
 	}
 }
 
-<* How far height `y` is from a floor's range (0 inside it; the lowest floor's range has no bottom). *>
-fn float floor_distance(MapViewBuild build, float y) @local
-{
-	float standing = y + FLOOR_TOLERANCE;
-	if (standing >= build.floor_top) return standing - build.floor_top;
-	if (standing < build.floor_bottom) return build.floor_bottom - standing;
-	return 0;
-}
+<* How far height `y` is from a build's floor range (MapView.floor_distance). *>
+fn float floor_distance(MapViewBuild build, float y) @local => build.view.floor_distance(y);
 
 <* A String as a C3 string literal ("..." with \ and " escaped). *>
 fn void append_c3_string(DString* out, String text) @local
@@ -611,8 +663,21 @@ fn void append_table_source(DString* out, MapTable* table)
 		append_c3_string(out, view.area);
 		out.appendf(", .age = %s, .floor = ", view.age);
 		append_c3_string(out, view.floor);
-		out.appendf(", .center_x = %.1ff, .center_z = %.1ff, .view_height = %.1ff, .aspect = %.6ff },\n",
+		out.appendf(", .center_x = %.1ff, .center_z = %.1ff, .view_height = %.1ff, .aspect = %.6ff",
 			view.center_x, view.center_z, view.view_height, view.aspect);
+		if (view.floor.len > 0)
+		{
+			out.appendf(", .floor_bottom = %.2ff, .floor_top = ", view.floor_bottom);
+			if (view.floor_top == float::inf)
+			{
+				out.append("float::inf");
+			}
+			else
+			{
+				out.appendf("%.2ff", view.floor_top);
+			}
+		}
+		out.append(" },\n");
 	}
 	out.append("};\n\n");
 

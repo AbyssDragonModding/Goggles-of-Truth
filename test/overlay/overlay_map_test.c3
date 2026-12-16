@@ -7,7 +7,8 @@ import goggles::core::fs, goggles::core::seedchecklist;
 import goggles::platform::env, goggles::platform::overlay_settings;
 import goggles::formats::png;
 import goggles::game::map_check_positions, goggles::game::mapimages;
-import std::io, std::time;
+import std::io, std::time, std::math;
+import goggles::platform::game_memory, goggles::game::map_layout;
 
 const String KOKIRI_SWORD_CHEST = "Kokiri Forest Chest 1";
 const String DEKU_MAP_CHEST = "Great Deku Tree Chest 1 (room 0)";
@@ -94,6 +95,9 @@ fn void spots_show_their_checks_done_and_follow_the_check_done_last() @test => @
 	assert(!sword_spot.done && sword_spot.icon == CHEST);
 	assert(sword_spot.x > 0 && sword_spot.x < 1 && sword_spot.y > 0 && sword_spot.y < 1);
 	assert(model.map.selected_map == 0);
+	// Follow is on Link at first (a minimap); here it follows the last check
+	assert(model.map.follow == LINK);
+	model.update({ .kind = SET_MAP_FOLLOW, .index = MapFollow.LAST_CHECK.ordinal });
 
 	// a check marked done: its spot is done, and Follow shows its map
 	model.update({ .kind = TOGGLE_CHECK, .index = deku_check });
@@ -102,13 +106,13 @@ fn void spots_show_their_checks_done_and_follow_the_check_done_last() @test => @
 	// the player picks a map; Follow off keeps it when another check is done
 	model.update({ .kind = SELECT_MAP, .index = kokiri_forest });
 	assert(model.map.selected_map == kokiri_forest);
-	model.update({ .kind = SET_MAP_FOLLOW, .on = false });
+	model.update({ .kind = SET_MAP_FOLLOW, .index = MapFollow.NOTHING.ordinal });
 	model.update({ .kind = SELECT_MAP, .index = deku_tree_2f });
 	model.update({ .kind = TOGGLE_CHECK, .index = sword_check });
 	assert(model.map.selected_map == deku_tree_2f);
 	assert(spot_of_check(&model, kokiri_forest, sword_check)!!.done);
 	// Follow on again: the next check done brings its map (the Kokiri Sword chest's child map, the first of its two)
-	model.update({ .kind = SET_MAP_FOLLOW, .on = true });
+	model.update({ .kind = SET_MAP_FOLLOW, .index = MapFollow.LAST_CHECK.ordinal });
 	model.update({ .kind = TOGGLE_CHECK, .index = sword_check });
 	assert(!spot_of_check(&model, kokiri_forest, sword_check)!!.done);
 	model.update({ .kind = TOGGLE_CHECK, .index = sword_check });
@@ -166,7 +170,11 @@ fn void the_views_map_types_keep_their_c_layout() @test
 	assert(overlay_library::map_icon_name_of(0).str_view() == "Chest");
 	assert(overlay_library::map_icon_name_of(-1).str_view() == "");
 	assert(overlay_library::message_of(overlay_library::MESSAGE_SELECT_MAP, 3, false)!!.kind == SELECT_MAP);
-	assert(overlay_library::message_of(overlay_library::MESSAGE_SET_MAP_FOLLOW, 0, true)!!.on);
+	assert(overlay_library::message_of(overlay_library::MESSAGE_SET_MAP_FOLLOW, 2, false)!!.index == 2);
+	$if usz::size == 8:
+		overlay_library::MapPlayer player;
+		assert(offset_in(&player, &player.x) == 4 && offset_in(&player, &player.facing) == 12);
+	$endif
 }
 
 <* The Map window's switch: off by default, written only when on, so files without it read as before. *>
@@ -184,4 +192,50 @@ fn void the_map_window_switch_is_off_by_default_and_written_only_when_on() @test
 	// from the view and back
 	overlay_library::Settings from_view = { .show_map_window = true };
 	assert(overlay_library::overlay_settings_from(&from_view).show_map_window);
+}
+
+<* Link's place as the game would read it: standing at `x` `y` `z` on stage `stage`. *>
+fn PlayerPlace place_at(String stage, float x, float y, float z, bool childhood = true) @local
+{
+	PlayerPlace place = { .x = x, .y = y, .z = z, .facing = 0, .childhood = childhood, .stage_length = stage.len };
+	place.stage_text[:stage.len] = stage[..];
+	return place;
+}
+
+fn void the_map_follows_link_and_shows_where_he_is() @test
+{
+	OverlayModel model;
+	usz kokiri_forest = view_named("KokiriForest_Child_00");
+	usz deku_tree_2f = view_named("InsideTheDekuTree_2F");
+	// before anything is read: unknown
+	assert(model.player_on_map(kokiri_forest).unknown);
+	// in Kokiri Forest, at the Kokiri Sword's chest: its map, Link where the chest's spot is
+	CheckMapSpot sword_chest;
+	foreach (spot : map_check_positions::CHECK_MAP_SPOTS)
+	{
+		if (spot.location_name == KOKIRI_SWORD_CHEST && spot.map_index == kokiri_forest) sword_chest = spot;
+	}
+	model.map.show_player_place(place_at("KokiriForest_Child", sword_chest.x, 0, sword_chest.z));
+	assert(model.map.selected_map == kokiri_forest);
+	MapPlayerView player = model.player_on_map(kokiri_forest);
+	assert(player.on_map && !player.unknown);
+	PicturePoint chest_point = map_check_positions::MAP_VIEWS[kokiri_forest].picture_point(sword_chest.x, sword_chest.z);
+	assert(player.x == chest_point.x && player.y == chest_point.y);
+	// not on another map
+	assert(!model.player_on_map(deku_tree_2f).on_map && !model.player_on_map(deku_tree_2f).unknown);
+	// a dungeon floor by height
+	model.map.show_player_place(place_at("InsideTheDekuTree", -36, 110, 18));
+	assert(model.map.selected_map == deku_tree_2f);
+	// a house: no map, the map shown stays
+	model.map.show_player_place(place_at("LinkHouse", 0, 0, 0));
+	assert(model.map.player_map == overlay_model::NO_MAP && model.map.selected_map == deku_tree_2f);
+	assert(!model.player_on_map(deku_tree_2f).on_map);
+	// Follow on the last check, or nothing: Link's map isn't shown by itself
+	model.update({ .kind = SET_MAP_FOLLOW, .index = MapFollow.NOTHING.ordinal });
+	model.map.show_player_place(place_at("KokiriForest_Child", sword_chest.x, 0, sword_chest.z));
+	assert(model.map.selected_map == deku_tree_2f);
+	assert(model.player_on_map(kokiri_forest).on_map);
+	// a facing past a full turn is degrees
+	assert(math::abs(overlay_model::facing_radians(180.0f) - (float)math::PI) < 0.0001f);
+	assert(overlay_model::facing_radians(1.0f) == 1.0f);
 }

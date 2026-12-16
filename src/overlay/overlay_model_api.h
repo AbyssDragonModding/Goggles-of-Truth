@@ -110,7 +110,7 @@ enum GogglesOverlayMessage {
     GOGGLES_MESSAGE_RELOAD = 7,
     GOGGLES_MESSAGE_SET_REACHABLE_ONLY = 8,
     GOGGLES_MESSAGE_SELECT_MAP = 9,      // the Map window's picker: `index` is the map
-    GOGGLES_MESSAGE_SET_MAP_FOLLOW = 10, // the Map window's Follow: `value`
+    GOGGLES_MESSAGE_SET_MAP_FOLLOW = 10, // the Map window's Follow: `index` is a GogglesOverlayMapFollow
 };
 
 // Starts the model once: reads goggles_overlay/overlay_config.toml next to `overlay_library_folder` (UTF-8) and starts
@@ -210,9 +210,31 @@ typedef struct GogglesOverlayMapSpot {
 size_t goggles_overlay_map_count(void);
 // "Kokiri Forest (child)", "Deku Tree 1F"; "" past the last map
 const char* goggles_overlay_map_name(size_t map_index);
-// the map shown (changed by GOGGLES_MESSAGE_SELECT_MAP, and by Follow when a check becomes done)
+// the map shown (changed by GOGGLES_MESSAGE_SELECT_MAP, and by Follow)
 size_t goggles_overlay_map_selected(void);
-bool goggles_overlay_map_follows_checks(void);
+// what the window shows by itself (overlay_map.c3's MapFollow)
+typedef enum GogglesOverlayMapFollow {
+    GOGGLES_MAP_FOLLOW_LINK = 0,       // the map Link is on: a minimap
+    GOGGLES_MAP_FOLLOW_LAST_CHECK = 1, // the map of the check marked done last
+    GOGGLES_MAP_FOLLOW_NOTHING = 2,    // the map picked
+} GogglesOverlayMapFollow;
+int goggles_overlay_map_follow(void);
+// Reads where Link is in the game's memory (once a frame, before drawing the window; Windows only) and, with Follow on
+// Link, shows his map.
+void goggles_overlay_map_track_player(void);
+// Where Link is on map `map_index`.
+typedef struct GogglesOverlayMapPlayer {
+    // Link is on this map's picture
+    bool on_map;
+    // where Link is can't be read (the game is loading, another game update, or not Windows)
+    bool unknown;
+    // where on the picture: 0..1 from its left and top edges
+    float x;
+    float y;
+    // the way he faces on the picture, in radians: 0 down the picture, turning toward its right edge
+    float facing;
+} GogglesOverlayMapPlayer;
+void goggles_overlay_map_player(size_t map_index, GogglesOverlayMapPlayer* out);
 size_t goggles_overlay_map_spot_count(size_t map_index);
 void goggles_overlay_map_spot(size_t map_index, size_t spot_index, GogglesOverlayMapSpot* out);
 // the icon kinds (Chest, Small key...), for the legend

@@ -253,3 +253,23 @@ fn void the_maps_are_taken_from_the_game_for_every_view() @test => @pool()
 		assert(fs::is_file(string::tformat("%s/%s.png", folder, view.image_name)), "no picture of %s", view.image_name);
 	}
 }
+
+fn void the_games_stage_finds_its_map() @test
+{
+	MapView[] views = &map_check_positions::MAP_VIEWS;
+	// a field stage names its age; the Alternative stage (Kakariko after the fire) is the same area
+	assert(map_layout::map_of_stage(views, "KokiriForest_Child", false, 0)!! == view_named("KokiriForest_Child_00"));
+	assert(map_layout::map_of_stage(views, "KokiriForest_Adult", true, 0)!! == view_named("KokiriForest_Adult_00"));
+	assert(map_layout::map_of_stage(views, "KakarikoVillage_Adult_Alternative", true, 0)!! == view_named("KakarikoVillage_Adult_00"));
+	// a stage that doesn't say takes the age the game says (Hyrule Castle has a child map only)
+	assert(map_layout::map_of_stage(views, "HyruleCastle", true, 0)!! == view_named("HyruleCastle_Child_00"));
+	assert(@catch(map_layout::map_of_stage(views, "HyruleCastle", false, 0)) == map_layout::NO_MAP_OF_STAGE);
+	// a dungeon's floor by height (the Deku Tree: 1F from 93.5, 2F from 106.5, 3F from 118), else the nearest
+	assert(map_layout::map_of_stage(views, "InsideTheDekuTree", true, 100)!! == view_named("InsideTheDekuTree_1F"));
+	assert(map_layout::map_of_stage(views, "InsideTheDekuTree", true, 110)!! == view_named("InsideTheDekuTree_2F"));
+	assert(map_layout::map_of_stage(views, "InsideTheDekuTree", true, 500)!! == view_named("InsideTheDekuTree_3F"));
+	assert(map_layout::map_of_stage(views, "InsideTheDekuTree", true, -50)!! == view_named("InsideTheDekuTree_B2"));
+	// a stage with no map: a boss room, Ganon's tower, nothing at all
+	assert(@catch(map_layout::map_of_stage(views, "CrumblingGanonCastle", false, 0)) == map_layout::NO_MAP_OF_STAGE);
+	assert(@catch(map_layout::map_of_stage(views, "", true, 0)) == map_layout::NO_MAP_OF_STAGE);
+}

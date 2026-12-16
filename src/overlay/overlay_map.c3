@@ -7,17 +7,37 @@
 //   pictures are the randomizer's map cache (game/mapimages, written by its game scan), read here when shown.
 // - "Done" is the checklist's own (seedchecklist's Check.done): what the Checks window and the tracker show, marked by
 //   hand, by Track save, or by the Archipelago room. A spot finds its check by the check's location name.
-// - Follow: when a check becomes done, the window shows that check's map (the overlay can't see where the player is;
-//   the player can pick any map).
+// - Follow: Link (the default: a minimap), the map Link is on, with an arrow where he is and which way he faces, read
+//   from the game's memory as its own map screen keeps it (platform/game_memory's PlayerPlace; Windows only, as the
+//   overlay reads the game from inside it there); the last check (when a check becomes done, its map); or nothing (the
+//   map picked stays). The player can pick any map: with Follow on Link the window goes back to Link's map when he
+//   moves to another.
 module goggles::overlay::overlay_model;
 
-import std::collections::list, std::collections::map;
+import std::collections::list, std::collections::map, std::math;
 import goggles::core::fs;
 import goggles::core::seedchecklist;
 import goggles::formats::png;
 import goggles::game::map_layout;
 import goggles::game::map_check_positions;
 import goggles::game::mapimages;
+import goggles::platform::game_memory, goggles::platform::wall_clock;
+
+<* What the Map window shows by itself (MapTracker.follow; the view's Follow choice, SET_MAP_FOLLOW's index). *>
+enum MapFollow : char
+{
+	<* the map Link is on (a minimap) *>
+	LINK,
+	<* the map of the check marked done last *>
+	LAST_CHECK,
+	<* the map picked, until another is picked *>
+	NOTHING,
+}
+
+<* How long after a failed look the game's memory is looked at again (the title screen, loading). *>
+const long PLAYER_LOOK_AGAIN_NS = 1_000_000_000;
+<* Link is on no map (MapTracker.player_map). *>
+const usz NO_MAP = usz::max;
 
 <* A map spot whose check the checklist doesn't have (another version's table, or a check the seed left out). *>
 const usz NO_CHECK = usz::max;
@@ -27,8 +47,8 @@ struct MapTracker
 {
 	<* the map shown: an index of map_check_positions::MAP_VIEWS *>
 	usz selected_map;
-	<* the map follows the check marked done last *>
-	bool stays_on_chosen_map;
+	<* what the window shows by itself *>
+	MapFollow follow;
 	<* each map's spots: map_spot_indexes[map_spot_starts[m] : map_spot_starts[m + 1]] are indexes of CHECK_MAP_SPOTS *>
 	bool has_spot_order;
 	ushort[] map_spot_indexes;
@@ -46,6 +66,28 @@ struct MapTracker
 	bool has_picture;
 	usz picture_map;
 	DecodedPicture picture;
+	<* Link's place: where its values are in the game's memory (found once), and what was read last *>
+	bool player_reader_found;
+	PlayerPlaceReader player_reader;
+	long player_look_again_at;
+	bool player_known;
+	PlayerPlace player;
+	<* the map Link is on (NO_MAP while on none: a house, a grotto) *>
+	usz player_map;
+}
+
+<* Where Link is on one map, for the view (overlay_library's MapPlayer). *>
+struct MapPlayerView
+{
+	<* Link's place could be read, and he is on this map (somewhere on its picture) *>
+	bool on_map;
+	<* the game's memory can't be read (not running, loading, another game update): the view says so *>
+	bool unknown;
+	<* where on the picture: 0..1 from its left and top edges *>
+	float x;
+	float y;
+	<* the way he faces on the picture, in radians: 0 down the picture (+Z), turning toward its right edge (+X) *>
+	float facing;
 }
 
 <* What the view gets for one spot (overlay_library's MapSpot). *>
@@ -137,7 +179,7 @@ fn void MapTracker.follow_checklist(&self, Allocator allocator, seedchecklist::C
 		if (check.done && !self.done_before[check_index]) newly_done = (usz)check_index;
 		self.done_before[check_index] = check.done;
 	}
-	if (newly_done == NO_CHECK || self.stays_on_chosen_map) return;
+	if (newly_done == NO_CHECK || self.follow != LAST_CHECK) return;
 	// the newly done check's map: the shown one if the check is on it (a child and an adult map share spots), else
 	// its first
 	usz first_map = NO_CHECK;
@@ -228,8 +270,72 @@ fn void OverlayModel.update_map(&self, Message message)
 		case SELECT_MAP:
 			if (message.index < map_check_positions::MAP_VIEWS.len) self.map.selected_map = message.index;
 		case SET_MAP_FOLLOW:
-			self.map.stays_on_chosen_map = !message.on;
+			if (message.index <= MapFollow.NOTHING.ordinal) self.map.follow = MapFollow::from_ordinal((int)message.index);
 		default:
 			return;
 	}
+}
+
+// ------------------------------------------------------------------------------------------------- Link's place
+
+<*
+ Reads where Link is (once a frame, from the view: a tick, not a choice of the player's) and, with Follow on Link,
+ shows his map. The values' addresses are found the first time (and again after a failed read, at most once a
+ second); each frame reads 81 bytes.
+*>
+fn void OverlayModel.track_player(&self)
+{
+	$if env::WIN32:
+		MapTracker* map = &self.map;
+		InProcessMemory memory = game_memory::own_game_memory();
+		if (!map.player_reader_found)
+		{
+			long now = (long)wall_clock::now_nanoseconds();
+			if (now < map.player_look_again_at) return;
+			map.player_look_again_at = now + PLAYER_LOOK_AGAIN_NS;
+			GameData? data = game_memory::locate(&memory);
+			if (catch data) return;
+			PlayerPlaceReader? reader = game_memory::find_player_place(&data);
+			if (catch reader) return;
+			map.player_reader = reader;
+			map.player_reader_found = true;
+		}
+		PlayerPlace? place = map.player_reader.read(&memory);
+		if (catch place)
+		{
+			map.player_known = false;
+			map.player_reader_found = false;
+			return;
+		}
+		self.map.show_player_place(place);
+	$endif
+}
+
+<* Takes Link's place `place` as read: his map, which Follow on Link shows. *>
+fn void MapTracker.show_player_place(&self, PlayerPlace place)
+{
+	self.player = place;
+	self.player_known = true;
+	self.player_map = map_layout::map_of_stage(&map_check_positions::MAP_VIEWS, place.stage(), place.childhood, place.y) ?? NO_MAP;
+	if (self.follow == LINK && self.player_map != NO_MAP) self.selected_map = self.player_map;
+}
+
+<* Where Link is on map `map_index`, as the view draws him. *>
+fn MapPlayerView OverlayModel.player_on_map(&self, usz map_index)
+{
+	MapTracker* map = &self.map;
+	if (!map.player_known) return { .unknown = true };
+	if (map_index != map.player_map || map_index >= map_check_positions::MAP_VIEWS.len) return {};
+	PicturePoint point = map_check_positions::MAP_VIEWS[map_index].picture_point(map.player.x, map.player.z);
+	if (!point.on_picture()) return {};
+	return { .on_map = true, .x = point.x, .y = point.y, .facing = facing_radians(map.player.facing) };
+}
+
+<*
+ Player_Rot_For_Map as an angle in radians. Not seen in the game yet: a value past a full turn is taken as degrees.
+*>
+fn float facing_radians(float facing)
+{
+	if (facing > 6.3f || facing < -6.3f) return facing * (float)math::PI / 180.0f;
+	return facing;
 }
