@@ -94,9 +94,14 @@ constexpr float MAP_MAX_ZOOM = 8.0f;
 float map_zoom = 1.0f;
 ImVec2 map_view_center(0.5f, 0.5f);
 size_t map_view_of_map = SIZE_MAX;
+// Following Link, the map moves only when he gets this far from the frame's middle (a share of the frame's shorter
+// side): he walks about the middle without the map sliding under him at every step.
+constexpr float MAP_FOLLOW_RADIUS = 0.2f;
 // the player moved the map by hand: with Follow on Link it stops staying on him until another map shows, Follow is
 // picked again, or a double-click shows the whole map
 bool map_view_moved_by_hand = false;
+// the map shown changed: following Link, it starts centred on him
+bool map_view_needs_link = true;
 const char* const MAP_FOLLOW_NAMES[] = {"Link", "Last check", "Nothing"};
 // goggles_overlay/overlay_layout.ini: ImGui keeps the pointer, so the text lives as long as the game
 std::string layout_file_path;
@@ -1004,6 +1009,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
             if (ImGui::Selectable(MAP_FOLLOW_NAMES[choice], choice == follow)) {
                 goggles_overlay_send(GOGGLES_MESSAGE_SET_MAP_FOLLOW, static_cast<size_t>(choice), false);
                 map_view_moved_by_hand = false;
+                map_view_needs_link = true;
             }
         }
         ImGui::EndCombo();
@@ -1083,6 +1089,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         if (follow != GOGGLES_MAP_FOLLOW_LINK) map_zoom = 1.0f;
         map_view_center = ImVec2(0.5f, 0.5f);
         map_view_moved_by_hand = false;
+        map_view_needs_link = true;
     }
     // the picture point under screen point `at`, for the zoom and centre before a change
     auto picturePointAt = [&](ImVec2 at) {
@@ -1123,8 +1130,25 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
             map_view_moved_by_hand = true;
         }
     }
-    // following Link: the map stays on him (unless moved by hand)
-    if (follow == GOGGLES_MAP_FOLLOW_LINK && player.on_map && !map_view_moved_by_hand) map_view_center = ImVec2(player.x, player.y);
+    // following Link (unless moved by hand): a new map starts on him; then the map moves only to keep him within
+    // MAP_FOLLOW_RADIUS of the frame's middle
+    if (follow == GOGGLES_MAP_FOLLOW_LINK && player.on_map && !map_view_moved_by_hand) {
+        if (map_view_needs_link) {
+            map_view_center = ImVec2(player.x, player.y);
+            map_view_needs_link = false;
+        } else {
+            float pixels_wide = frame_size.x * map_zoom;
+            float pixels_high = frame_size.y * map_zoom;
+            ImVec2 off_middle((player.x - map_view_center.x) * pixels_wide, (player.y - map_view_center.y) * pixels_high);
+            float distance = std::sqrt(off_middle.x * off_middle.x + off_middle.y * off_middle.y);
+            float radius = MAP_FOLLOW_RADIUS * std::min(frame_size.x, frame_size.y);
+            if (distance > radius) {
+                float beyond = (distance - radius) / distance;
+                map_view_center.x += off_middle.x * beyond / pixels_wide;
+                map_view_center.y += off_middle.y * beyond / pixels_high;
+            }
+        }
+    }
     // the frame always stays on the picture
     float half_view = 0.5f / map_zoom;
     map_view_center.x = std::clamp(map_view_center.x, half_view, 1.0f - half_view);
@@ -1143,7 +1167,8 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     }
 
     // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
-    float icon_size = std::max(9.0f, std::min(22.0f, frame_size.x * 0.022f));
+    // a bit larger than the game's own map pins, to read at a glance over the game
+    float icon_size = std::max(12.0f, std::min(30.0f, frame_size.x * 0.03f));
     ImVec2 mouse = io.MousePos;
     size_t hovered_spot = SIZE_MAX;
     float hovered_distance = icon_size * 0.6f;
@@ -1166,6 +1191,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         map_zoom = 1.0f;
         map_view_center = ImVec2(0.5f, 0.5f);
         map_view_moved_by_hand = false;
+        map_view_needs_link = true;
     }
     if (hovered_spot != SIZE_MAX) {
         const GogglesOverlayMapSpot& spot = spots[hovered_spot];

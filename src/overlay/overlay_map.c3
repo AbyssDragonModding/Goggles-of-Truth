@@ -332,10 +332,11 @@ fn MapPlayerView OverlayModel.player_on_map(&self, usz map_index)
 }
 
 <*
- Player_Rot_For_Map as an angle in radians. Not seen in the game yet: a value past a full turn is taken as degrees.
+ Player_Rot_For_Map as the picture's angle in radians (MapPlayerView.facing). The game turns the other way round
+ (seen in-game: taken as is, the arrow was mirrored left to right). A value past a full turn is taken as degrees.
 *>
 fn float facing_radians(float facing)
 {
-	if (facing > 6.3f || facing < -6.3f) return facing * (float)math::PI / 180.0f;
-	return facing;
+	if (facing > 6.3f || facing < -6.3f) return -facing * (float)math::PI / 180.0f;
+	return -facing;
 }
