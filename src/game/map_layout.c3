@@ -9,7 +9,9 @@
 //   its pictures by age (TextureName: KokiriForest_Child_00, KokiriForest_Adult_00; a dungeon's is its own name).
 // - Game/MapCaptureInfo/MapCaptureInfo.game__MapCaptureInfo.bgyml: how each picture was captured, in the same order
 //   (entry 9's 736-unit view is Hyrule Field, entries 20..29 are the ten dungeons flagged IsDungeon): an orthographic
-//   camera straight above CameraPos, seeing Height world units from the picture's top edge to its bottom edge.
+//   camera straight above CameraPos, seeing Height world units from the picture's left edge to its right edge (as
+//   OotrR's tracker reads it, checked there by walking; read here at first as the picture's height, which put every
+//   spot and Link's arrow too close to the middle by the picture's shape, 2000/1440).
 //   A field picture takes the camera of the entry whose LocationName starts its name: Hyrule Castle's entry also
 //   lists Ganon's Castle's picture, which entry 30 (GanonCastle) has its own camera for.
 // - Banc/BancBasedResource/MapParam.byml.zs: each dungeon's floors (MinFloor, Floor[].TransY: a floor's height), so
@@ -17,9 +19,10 @@
 // - Each check's position: its stage actor's Translate (game/world's Location.pos, the first copy's; the child and
 //   adult copies of a spot share it). Events, shops' gifts and NPCs have no stage actor: they are listed as unplaced.
 //
-// The transform (`MapView.picture_point`): the picture is `view_height` world units tall and `view_height * aspect`
-// wide, centred on the camera; world +X is the picture's right and world +Z its bottom (checked on the pictures:
-// Kokiri Forest's chests and Skulltulas land on their houses and trees).
+// The transform (`MapView.picture_point`): the picture is `view_width` world units wide and `view_width / aspect`
+// tall, centred on the camera; world +X is the picture's right and world +Z its bottom (checked on the pictures:
+// Kakariko's Gold Skulltulas land on the roofs and the windmill, Kokiri Forest's on the Know-it-All house and the
+// maze; and in the game, where Link's arrow stands).
 module goggles::game::map_layout;
 import goggles::game::world;
 import goggles::game::mapimages;
@@ -53,8 +56,8 @@ struct MapView
 	String floor;
 	float center_x;
 	float center_z;
-	<* world units from the picture's top edge to its bottom *>
-	float view_height;
+	<* world units from the picture's left edge to its right (MapCaptureInfo's Height) *>
+	float view_width;
 	<* the game's picture width / height *>
 	float aspect;
 	<* a dungeon floor's heights (MapParam's TransY): it starts at floor_bottom and ends where the next floor starts
@@ -135,10 +138,10 @@ struct PicturePoint
 <* Where world position (`world_x`, `world_z`) is on this view's picture. *>
 fn PicturePoint MapView.picture_point(self, float world_x, float world_z)
 {
-	float view_width = self.view_height * self.aspect;
+	float view_tall = self.view_width / self.aspect;
 	return {
-		.x = 0.5f + (world_x - self.center_x) / view_width,
-		.y = 0.5f + (world_z - self.center_z) / self.view_height,
+		.x = 0.5f + (world_x - self.center_x) / self.view_width,
+		.y = 0.5f + (world_z - self.center_z) / view_tall,
 	};
 }
 
@@ -387,7 +390,8 @@ struct MapCamera @local
 	bool has_camera;
 	float x;
 	float z;
-	float height;
+	<* world units across the picture (MapCaptureInfo's Height) *>
+	float width;
 }
 
 fn float float_in(Dict* dict, String key) @local => (float)(dict.get(key).as_float() ?? 0);
@@ -400,9 +404,10 @@ fn MapCamera camera_at(Array* captures, sz index) @local
 	if (catch entry) return {};
 	Dict*? position = entry.get_dict("CameraPos");
 	if (catch position) return {};
-	float height = float_in(entry, "Height");
-	if (height <= 0) return {};
-	return { .has_camera = true, .x = float_in(position, "X"), .z = float_in(position, "Z"), .height = height };
+	// Height: the picture's width in world units (see the top of the file)
+	float width = float_in(entry, "Height");
+	if (width <= 0) return {};
+	return { .has_camera = true, .x = float_in(position, "X"), .z = float_in(position, "Z"), .width = width };
 }
 
 <* "KokiriForest_Child" -> "KokiriForest" (a Banc name without its age). *>
@@ -471,7 +476,7 @@ fn List{MapViewBuild}? read_map_views(Allocator allocator, World* game_world) @l
 					.picture_file = picture_file,
 					.view = {
 						.image_name = image_name, .area = location_name, .age = BOTH, .floor = floor_label,
-						.center_x = camera.x, .center_z = camera.z, .view_height = camera.height, .aspect = GAME_PICTURE_ASPECT,
+						.center_x = camera.x, .center_z = camera.z, .view_width = camera.width, .aspect = GAME_PICTURE_ASPECT,
 						.floor_bottom = float_in(floor, "TransY"), .floor_top = top,
 					},
 				});
@@ -502,7 +507,7 @@ fn List{MapViewBuild}? read_map_views(Allocator allocator, World* game_world) @l
 				.view = {
 					.image_name = texture, .area = banc_folder_of(banc_names.items[age_index].as_string() ?? ""),
 					.age = age_index == 0 ? CHILD : ADULT, .floor = "",
-					.center_x = camera.x, .center_z = camera.z, .view_height = camera.height, .aspect = GAME_PICTURE_ASPECT,
+					.center_x = camera.x, .center_z = camera.z, .view_width = camera.width, .aspect = GAME_PICTURE_ASPECT,
 				},
 			});
 		}
@@ -663,8 +668,8 @@ fn void append_table_source(DString* out, MapTable* table)
 		append_c3_string(out, view.area);
 		out.appendf(", .age = %s, .floor = ", view.age);
 		append_c3_string(out, view.floor);
-		out.appendf(", .center_x = %.1ff, .center_z = %.1ff, .view_height = %.1ff, .aspect = %.6ff",
-			view.center_x, view.center_z, view.view_height, view.aspect);
+		out.appendf(", .center_x = %.1ff, .center_z = %.1ff, .view_width = %.1ff, .aspect = %.6ff",
+			view.center_x, view.center_z, view.view_width, view.aspect);
 		if (view.floor.len > 0)
 		{
 			out.appendf(", .floor_bottom = %.2ff, .floor_top = ", view.floor_bottom);

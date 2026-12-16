@@ -235,7 +235,9 @@ fn void the_map_follows_link_and_shows_where_he_is() @test
 	model.map.show_player_place(place_at("KokiriForest_Child", sword_chest.x, 0, sword_chest.z));
 	assert(model.map.selected_map == deku_tree_2f);
 	assert(model.player_on_map(kokiri_forest).on_map);
-	// the game turns the other way round from the picture; a facing past a full turn is degrees
-	assert(math::abs(overlay_model::facing_radians(180.0f) + (float)math::PI) < 0.0001f);
-	assert(overlay_model::facing_radians(1.0f) == -1.0f);
+	// degrees; 0 faces up the picture (the arrow's (sin, cos) of half a turn), 90 faces left
+	float up = overlay_model::facing_radians(0.0f);
+	assert(math::abs(math::sin(up)) < 0.0001f && math::abs(math::cos(up) + 1.0f) < 0.0001f);
+	float left = overlay_model::facing_radians(90.0f);
+	assert(math::abs(math::sin(left) + 1.0f) < 0.0001f && math::abs(math::cos(left)) < 0.0001f);
 }

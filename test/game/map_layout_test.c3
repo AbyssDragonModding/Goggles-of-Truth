@@ -51,21 +51,21 @@ fn UnplacedReason? unplaced_reason_of(String location_name) @local
 
 // --------------------------------------------------------------------------------------------- the transform
 
-fn void the_camera_is_the_pictures_middle_and_the_view_height_its_height() @test
+fn void the_camera_is_the_pictures_middle_and_the_view_width_its_width() @test
 {
-	MapView view = { .center_x = -5, .center_z = -12, .view_height = 300, .aspect = 2000.0f / 1440.0f };
+	MapView view = { .center_x = -5, .center_z = -12, .view_width = 300, .aspect = 2000.0f / 1440.0f };
 	PicturePoint middle = view.picture_point(-5, -12);
 	assert(near(middle.x, 0.5f) && near(middle.y, 0.5f));
-	// half the view height towards +Z is the bottom edge, towards -Z the top
-	assert(near(view.picture_point(-5, -12 + 150).y, 1.0f));
-	assert(near(view.picture_point(-5, -12 - 150).y, 0.0f));
-	// the width is the height times the picture's shape; +X is the right
-	float half_width = 150.0f * 2000.0f / 1440.0f;
-	assert(near(view.picture_point(-5 + half_width, -12).x, 1.0f));
-	assert(near(view.picture_point(-5 - half_width, -12).x, 0.0f));
-	assert(view.picture_point(-5 + half_width, -12).on_picture());
-	assert(!view.picture_point(-5 + half_width + 1, -12).on_picture());
-	assert(!view.picture_point(-5, -12 - 151).on_picture());
+	// half the view width towards +X is the right edge, towards -X the left
+	assert(near(view.picture_point(-5 + 150, -12).x, 1.0f));
+	assert(near(view.picture_point(-5 - 150, -12).x, 0.0f));
+	// the height is the width over the picture's shape; +Z is the bottom
+	float half_height = 150.0f * 1440.0f / 2000.0f;
+	assert(near(view.picture_point(-5, -12 + half_height).y, 1.0f));
+	assert(near(view.picture_point(-5, -12 - half_height).y, 0.0f));
+	assert(view.picture_point(-5, -12 + half_height).on_picture());
+	assert(!view.picture_point(-5, -12 + half_height + 1).on_picture());
+	assert(!view.picture_point(-5 - 151, -12).on_picture());
 }
 
 fn void dungeon_floors_are_named_as_the_game_names_their_pictures() @test
@@ -118,7 +118,7 @@ fn void every_spot_is_on_its_maps_picture() @test
 	}
 	foreach (view : map_check_positions::MAP_VIEWS)
 	{
-		assert(view.image_name.len > 0 && view.area.len > 0 && view.view_height > 0 && view.aspect > 1);
+		assert(view.image_name.len > 0 && view.area.len > 0 && view.view_width > 0 && view.aspect > 1);
 		// a dungeon view is a floor and has no age; a field view has an age and no floor
 		assert((view.age == BOTH) == (view.floor.len > 0), "%s", view.image_name);
 	}
@@ -160,11 +160,11 @@ fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor()
 fn void known_spots_land_where_the_game_draws_them() @test
 {
 	// Kokiri Forest's first chest is in the Kokiri Sword's maze, left of the village's centre and below it (looked at
-	// on the picture: 0.31, 0.65)
+	// on the picture: 0.24, 0.71)
 	usz kokiri_forest = view_named("KokiriForest_Child_00");
 	CheckMapSpot sword_chest = spot_of("Kokiri Forest Chest 1", kokiri_forest)!!;
 	PicturePoint at = map_check_positions::MAP_VIEWS[kokiri_forest].picture_point(sword_chest.x, sword_chest.z);
-	assert(math::abs(at.x - 0.31f) < 0.02f && math::abs(at.y - 0.65f) < 0.02f);
+	assert(math::abs(at.x - 0.24f) < 0.02f && math::abs(at.y - 0.71f) < 0.02f);
 	assert(sword_chest.icon == CHEST);
 	// the same spot on the adult map
 	assert(@ok(spot_of("Kokiri Forest Chest 1", view_named("KokiriForest_Adult_00"))));
@@ -172,8 +172,9 @@ fn void known_spots_land_where_the_game_draws_them() @test
 	CheckMapSpot map_chest = spot_of("Great Deku Tree Chest 1 (room 0)", view_named("InsideTheDekuTree_2F"))!!;
 	assert(map_chest.icon == DUNGEON_MAP);
 	assert(!@ok(spot_of("Great Deku Tree Chest 1 (room 0)", view_named("InsideTheDekuTree_1F"))));
-	// a Hyrule Field grotto's chest is below the field, off the drawn map; Ganon's Castle has no map; a song is an event
-	assert(unplaced_reason_of("Hyrule Field Chest 1")!! == OFF_THE_DRAWN_MAP);
+	// a Hyrule Field grotto's chest is in a room of its own, away from the field's picture; Ganon's Castle has no map;
+	// a song is an event
+	assert(unplaced_reason_of("Hyrule Field Chest 1")!! == OUTSIDE_PICTURE);
 	assert(unplaced_reason_of("Song from Saria")!! == NO_POSITION);
 	assert(unplaced_reason_of("Inside Ganondorf's Castle Chest 8 (room 12)")!! == NO_MAP);
 	assert(unplaced_reason_of("Gerudo Proving Grounds Chest 1")!! == NO_MAP);
@@ -215,7 +216,7 @@ fn void the_committed_table_is_what_the_game_gives() @test => @pool()
 		MapView committed = map_check_positions::MAP_VIEWS[index];
 		assert(view.image_name == committed.image_name && view.area == committed.area && view.age == committed.age);
 		assert(view.floor == committed.floor && view.center_x == committed.center_x && view.center_z == committed.center_z);
-		assert(view.view_height == committed.view_height);
+		assert(view.view_width == committed.view_width);
 	}
 	assert(table.spots.len() == map_check_positions::CHECK_MAP_SPOTS.len);
 	foreach (index, spot : table.spots)
