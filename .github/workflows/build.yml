@@ -18,8 +18,8 @@
 #                 (overlay\: needs LLVM, which the Windows runner has), Raven and the Archipelago client libraries
 #   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, Raven and the Archipelago
 #                 client libraries (no in-game overlay on Linux yet)
-#   macos-x64     the same four programs with c3c directly (no macOS script yet), cross-built for Intel Macs from the
-#                 Apple Silicon runner; Raven comes prebuilt for x64 only. Not released yet: the launchers update a
+#   macos-x64     the same four programs with c3c directly (no macOS script yet), built on an Intel Mac runner (the
+#                 Apple Silicon one left zstd out); Raven comes prebuilt for x64 only. Not released yet: the launchers update a
 #                 Mac through "Goggles of Truth Randomizer.app", which isn't built, so the ZIP check fails on purpose
 #                 (without failing the run) and the Release has no macOS ZIP; Macs stay on their version.
 # Raven's shared library always comes from vendor/raven.c3l/linked-libs/<platform> (the newest Raven is committed
@@ -69,7 +69,9 @@ jobs:
         include:
           - { name: windows-x64, runner: windows-latest, experimental: false }
           - { name: linux-x64,   runner: ubuntu-latest,  experimental: false }
-          - { name: macos-x64,   runner: macos-latest,   experimental: true }
+          # an Intel Mac: c3c builds zstd's C files for the runner's own chip, so an Apple Silicon runner leaves them
+          # out of an x64 program
+          - { name: macos-x64,   runner: macos-15-intel, experimental: true }
     defaults:
       run:
         shell: bash
