@@ -86,14 +86,16 @@ struct Settings
 	usz menu_hotkey_index;
 	float icon_size;
 	float window_opacity;
+	<* 0.9.0: the Map window's icon size, a multiple of the frame-fitted size (at the end: offset 32, size 40) *>
+	float map_icon_scale;
 }
 
 // the C++ view reads these through overlay_model_api.h: the same layout on both sides (overlay_view.cpp checks too).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3; TrackerEntry.group 28,
+// member offsets (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32; TrackerEntry.group 28,
 // dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
-$assert usz::size != 8 || (Settings::size == 32 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
+$assert usz::size != 8 || (Settings::size == 40 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
 <* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the bar *>
 struct ArchipelagoClientView
@@ -390,6 +392,7 @@ fn Settings settings_of(OverlayModel* model)
 		.menu_hotkey_index = settings.menu_hotkey_index,
 		.icon_size = settings.icon_size,
 		.window_opacity = settings.window_opacity,
+		.map_icon_scale = settings.map_icon_scale,
 	};
 }
 
@@ -407,6 +410,7 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.menu_hotkey_index = settings.menu_hotkey_index,
 		.icon_size = settings.icon_size,
 		.window_opacity = settings.window_opacity,
+		.map_icon_scale = settings.map_icon_scale,
 	};
 }
 

@@ -96,6 +96,8 @@ typedef struct GogglesOverlaySettings {
     float icon_size;
     // the windows' backgrounds: 0.2 (see-through) to 1 (solid)
     float window_opacity;
+    // the Map window's icons: 1 (the size that fits the map frame) to 6 times that (0.9.0; at the end, offset 32)
+    float map_icon_scale;
 } GogglesOverlaySettings;
 
 // What the view can send (goggles_overlay_send). `index` is a check, area or tracker entry; `value` an on/off.

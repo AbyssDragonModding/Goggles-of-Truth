@@ -12,7 +12,7 @@
 //   "Goggles of Truth"  a small bar: the seed line, Track save, and switches for the other windows; for an
 //                       Archipelago seed, the overlay's own connection to the room (overlay_archipelago.c3): its
 //                       state, the server address (editable), a password box and Connect / Disconnect
-//   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
+//   "Overlay Settings"  which windows show, the two keys, the icon sizes (Items and Map), how see-through the windows are
 //   "Map"               the game's area and dungeon maps (off by default: the Settings window's switch), each
 //                       check an icon on its spot for its original item, with a checkmark once done; pick a map, or
 //                       let it follow the check marked done last; double-click an icon to mark its check
@@ -48,9 +48,9 @@
 #include "overlay_view.h"
 
 // the same layout as the C3 side (overlay_library.c3 checks it too)
-static_assert(sizeof(GogglesOverlaySettings) == 32 && offsetof(GogglesOverlaySettings, menu_hotkey_index) == 16 &&
+static_assert(sizeof(GogglesOverlaySettings) == 40 && offsetof(GogglesOverlaySettings, menu_hotkey_index) == 16 &&
                   offsetof(GogglesOverlaySettings, window_opacity) == 28 && offsetof(GogglesOverlaySettings, windows_leave_game) == 3 &&
-                  offsetof(GogglesOverlaySettings, show_notes_window) == 4,
+                  offsetof(GogglesOverlaySettings, show_notes_window) == 4 && offsetof(GogglesOverlaySettings, map_icon_scale) == 32,
               "GogglesOverlaySettings must match overlay_library.c3's Settings");
 static_assert(sizeof(GogglesOverlayTrackerEntry) == 56 && offsetof(GogglesOverlayTrackerEntry, group) == 28 &&
                   offsetof(GogglesOverlayTrackerEntry, dungeon_rank) == 48,
@@ -431,16 +431,7 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
         ImGui::End();
         return;
     }
-    // the seed and how far it is: "GogglesOfTruth_ABC123   12 / 544 checks done"
-    const char* seed_name = goggles_overlay_seed_name();
-    size_t check_count = goggles_overlay_check_count();
-    size_t done_count = goggles_overlay_done_count();
-    ImGui::TextColored(heading_color, "%s", seed_name);
-    ImGui::SameLine();
-    ImGui::TextColored(done_count == check_count ? done_color : ImGui::GetStyleColorVec4(ImGuiCol_Text), "  %zu / %zu checks done", done_count, check_count);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("This seed has %zu checks; %zu are left.", check_count, check_count - done_count);
-    ImGui::SameLine();
-    // Reachable only, on the seed line right of the count: the list (and each area's count) holds only the checks
+    // Reachable only, on its own line above the seed name: the list (and each area's count) holds only the checks
     // the tracker's items reach
     bool reachable_only = goggles_overlay_reachable_only();
     if (ImGui::Checkbox("Reachable only", &reachable_only)) goggles_overlay_send(GOGGLES_MESSAGE_SET_REACHABLE_ONLY, 0, reachable_only);
@@ -449,6 +440,14 @@ void drawChecksWindow(GogglesOverlaySettings& settings, bool& settings_changed) 
                           "(checks you marked done stay; each area counts only the checks shown). Dungeon checks\n"
                           "show only once you can finish the whole dungeon. Needs a game scan in the randomizer.");
     }
+    // the seed and how far it is: "GoT_ABC123   12 / 544 checks done"
+    const char* seed_name = goggles_overlay_seed_name();
+    size_t check_count = goggles_overlay_check_count();
+    size_t done_count = goggles_overlay_done_count();
+    ImGui::TextColored(heading_color, "%s", seed_name);
+    ImGui::SameLine();
+    ImGui::TextColored(done_count == check_count ? done_color : ImGui::GetStyleColorVec4(ImGuiCol_Text), "  %zu / %zu checks done", done_count, check_count);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("This seed has %zu checks; %zu are left.", check_count, check_count - done_count);
 
     ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Collapse All  Expand All  ").x - ImGui::GetStyle().ItemSpacing.x * 4);
     ImGui::InputTextWithHint("##area_filter", "Filter areas (part of a name, such as Kokiri or Temple)", area_filter, sizeof(area_filter));
@@ -1167,8 +1166,10 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     }
 
     // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
-    // a bit larger than the game's own map pins, to read at a glance over the game
-    float icon_size = std::max(12.0f, std::min(30.0f, frame_size.x * 0.03f));
+    // the frame-fitted size (12 to 30 px, a bit larger than the game's own map pins) times the Settings window's
+    // Map icon size (default 3.5x, so they read at a glance over the game); Link's arrow keeps the frame-fitted size
+    float frame_fitted_icon_size = std::max(12.0f, std::min(30.0f, frame_size.x * 0.03f));
+    float icon_size = frame_fitted_icon_size * std::clamp(settings.map_icon_scale, 1.0f, 6.0f);
     ImVec2 mouse = io.MousePos;
     size_t hovered_spot = SIZE_MAX;
     float hovered_distance = icon_size * 0.6f;
@@ -1184,7 +1185,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         }
     }
     // Link: an arrow the way he faces, over the spots
-    if (player.on_map) drawPlayerArrow(draw, ImVec2(picture_corner.x + player.x * picture_size.x, picture_corner.y + player.y * picture_size.y), icon_size * 1.3f, player.facing);
+    if (player.on_map) drawPlayerArrow(draw, ImVec2(picture_corner.x + player.x * picture_size.x, picture_corner.y + player.y * picture_size.y), frame_fitted_icon_size * 1.3f, player.facing);
     draw->PopClipRect();
     // a double-click on the ground (not a spot) shows the whole map again
     if (hovered_spot == SIZE_MAX && picture_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -1393,6 +1394,13 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     settings_changed |= hotkeyCombo("Bar and Settings key", settings.menu_hotkey_index, settings.hotkey_index);
     ImGui::SetNextItemWidth(160.0f);
     settings_changed |= ImGui::SliderFloat("Icon size", &settings.icon_size, 16.0f, 96.0f, "%.0f px");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The Items window's icons.");
+    ImGui::SetNextItemWidth(160.0f);
+    settings_changed |= ImGui::SliderFloat("Map icon size", &settings.map_icon_scale, 1.0f, 6.0f, "%.1fx");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("The Map window's check icons: 1x fits the map, larger reads more easily over the game.\n"
+                          "Ctrl+click to type a size.");
+    }
     float opacity_percent = settings.window_opacity * 100.0f;
     ImGui::SetNextItemWidth(160.0f);
     if (ImGui::SliderFloat("Window opacity", &opacity_percent, 20.0f, 100.0f, "%.0f%%")) {

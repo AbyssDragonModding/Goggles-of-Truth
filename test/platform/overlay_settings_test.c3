@@ -22,6 +22,8 @@ fn OverlaySettings settings_of(ZigSettings zig) @local
 		.window_opacity = bitcast(zig.window_opacity_bits, float),
 		.visible_at_start = zig.visible_at_start,
 		.windows_leave_game = zig.windows_leave_game,
+		// not in the Zig reference (0.9.0): the default, which isn't written, as Zig's map had no such setting
+		.map_icon_scale = overlay_settings::DEFAULT_MAP_ICON_SCALE,
 	};
 }
 

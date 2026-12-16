@@ -33,7 +33,9 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 {
 	$if usz::size == 8:
 		overlay_library::Settings settings;
-		assert(overlay_library::Settings::size == 32);
+		assert(overlay_library::Settings::size == 40);
+		// 0.9.0's Map icon size sits at the end: the size grows, the offsets before it stay
+		assert(offset_in(&settings, &settings.map_icon_scale) == 32);
 		assert(offset_in(&settings, &settings.menu_hotkey_index) == 16);
 		assert(offset_in(&settings, &settings.window_opacity) == 28);
 		assert(offset_in(&settings, &settings.windows_leave_game) == 3);

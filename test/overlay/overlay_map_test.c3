@@ -160,7 +160,7 @@ fn void the_views_map_types_keep_their_c_layout() @test
 		overlay_library::Settings settings;
 		// in the padding before hotkey_index, after the Notes switch: the size and the other offsets stay
 		assert(offset_in(&settings, &settings.show_map_window) == 5);
-		assert(overlay_library::Settings::size == 32 && offset_in(&settings, &settings.menu_hotkey_index) == 16);
+		assert(overlay_library::Settings::size == 40 && offset_in(&settings, &settings.menu_hotkey_index) == 16);
 		overlay_library::MapSpot spot;
 		assert(overlay_library::MapSpot::size == 24);
 		assert(offset_in(&spot, &spot.icon) == 8 && offset_in(&spot, &spot.done) == 12);
@@ -192,6 +192,31 @@ fn void the_map_window_switch_is_off_by_default_and_written_only_when_on() @test
 	// from the view and back
 	overlay_library::Settings from_view = { .show_map_window = true };
 	assert(overlay_library::overlay_settings_from(&from_view).show_map_window);
+}
+
+<*
+ The Map window's icon size: 3.5x by default and then not written (files keep reading as before), written once
+ changed, kept within 1x to 6x when read, and carried from the view and back.
+*>
+fn void the_map_icon_size_defaults_to_three_and_a_half_and_is_kept_within_its_range() @test => @pool()
+{
+	assert(overlay_settings::DEFAULTS.map_icon_scale == 3.5f);
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("map_icon_scale"));
+	assert(overlay_settings::from_text(tmem, default_text.str_view()).map_icon_scale == 3.5f);
+
+	OverlaySettings smaller = overlay_settings::DEFAULTS;
+	smaller.map_icon_scale = 1.5f;
+	DString smaller_text = smaller.to_text(tmem);
+	assert(smaller_text.str_view().contains("map_icon_scale = 1.50\n"));
+	assert(overlay_settings::from_text(tmem, smaller_text.str_view()).map_icon_scale == 1.5f);
+
+	assert(overlay_settings::from_text(tmem, "[overlay]\nmap_icon_scale = 40\n").map_icon_scale == 6.0f);
+	assert(overlay_settings::from_text(tmem, "[overlay]\nmap_icon_scale = 0\n").map_icon_scale == 1.0f);
+
+	overlay_library::Settings from_view = { .map_icon_scale = 2.0f };
+	OverlaySettings back = overlay_library::overlay_settings_from(&from_view);
+	assert(back.map_icon_scale == 2.0f);
 }
 
 <* Link's place as the game would read it: standing at `x` `y` `z` on stage `stage`. *>

@@ -385,6 +385,7 @@ fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 	if (changed.hotkey_index >= overlay_settings::HOTKEY_NAMES.len) changed.hotkey_index = overlay_settings::DEFAULT_HOTKEY_INDEX;
 	if (changed.menu_hotkey_index >= overlay_settings::HOTKEY_NAMES.len) changed.menu_hotkey_index = overlay_settings::DEFAULT_MENU_HOTKEY_INDEX;
 	changed.window_opacity = clamp_like_zig(settings.window_opacity, overlay_settings::MIN_WINDOW_OPACITY, overlay_settings::MAX_WINDOW_OPACITY);
+	changed.map_icon_scale = clamp_like_zig(settings.map_icon_scale, overlay_settings::MIN_MAP_ICON_SCALE, overlay_settings::MAX_MAP_ICON_SCALE);
 	if (settings_equal(changed, self.settings)) return;
 	if (changed.hotkey_index != self.settings.hotkey_index)
 	{
@@ -402,7 +403,7 @@ fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 		&& a.show_notes_window == b.show_notes_window && a.show_map_window == b.show_map_window
 		&& a.hotkey_index == b.hotkey_index && a.menu_hotkey_index == b.menu_hotkey_index && a.icon_size == b.icon_size
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
-		&& a.windows_leave_game == b.windows_leave_game;
+		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale;
 }
 
 <*

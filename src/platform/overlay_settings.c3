@@ -57,6 +57,11 @@ const float MIN_ICON_SIZE = 16;
 const float MAX_ICON_SIZE = 96;
 const float MIN_WINDOW_OPACITY = 0.2f;
 const float MAX_WINDOW_OPACITY = 1.0f;
+<* The Map window's icons: a multiple of the size that fits the map frame (overlay_view.cpp's mapIconBaseSize). *>
+const float MIN_MAP_ICON_SCALE = 1.0f;
+const float MAX_MAP_ICON_SCALE = 6.0f;
+<* why 3.5: the frame-fitted size alone (12 to 30 px) was too small to read over the game *>
+const float DEFAULT_MAP_ICON_SCALE = 3.5f;
 
 struct OverlaySettings
 {
@@ -81,6 +86,8 @@ struct OverlaySettings
 	<* a window dragged past the game window's edge becomes a window of its own on the desktop (Windows only; else it
 	   stays inside the game window) *>
 	bool windows_leave_game;
+	<* the Map window's icons: MIN_MAP_ICON_SCALE to MAX_MAP_ICON_SCALE times the size that fits the map frame *>
+	float map_icon_scale;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -95,6 +102,7 @@ const OverlaySettings DEFAULTS = {
 	.window_opacity = 0.9f,
 	.visible_at_start = false,
 	.windows_leave_game = true,
+	.map_icon_scale = DEFAULT_MAP_ICON_SCALE,
 };
 
 <*
@@ -150,6 +158,10 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	if (try value = overlay_table.get("window_opacity") && try opacity = value.as_number())
 	{
 		settings.window_opacity = clamp_like_zig((float)opacity, MIN_WINDOW_OPACITY, MAX_WINDOW_OPACITY);
+	}
+	if (try value = overlay_table.get("map_icon_scale") && try scale = value.as_number())
+	{
+		settings.map_icon_scale = clamp_like_zig((float)scale, MIN_MAP_ICON_SCALE, MAX_MAP_ICON_SCALE);
 	}
 	return settings;
 }
@@ -332,6 +344,14 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	text.append("\n# how solid the windows' backgrounds are: 0.2 (see-through) to 1 (solid)\nwindow_opacity = ");
 	append_zig_f32_decimal(&text, self.window_opacity, 2);
 	text.append("\n");
+	// the Map window's icon size, written only when changed: like show_map_window, so a file with the default reads
+	// (and is written) the same as the Zig reference's
+	if (self.map_icon_scale != DEFAULT_MAP_ICON_SCALE)
+	{
+		text.append("# the Map window's icons: 1 (fits the map) to 6 times that\nmap_icon_scale = ");
+		append_zig_f32_decimal(&text, self.map_icon_scale, 2);
+		text.append("\n");
+	}
 	return text;
 }
 
