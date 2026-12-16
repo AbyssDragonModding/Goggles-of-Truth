@@ -166,6 +166,9 @@ fn void? touch(String path)
 <* The whole file, allocated with `allocator` (free with `allocator`). Zig: `readAll`. *>
 fn char[]? read_all(Allocator allocator, String path)
 {
+	// why: a folder opens fine on Linux, and some filesystems (ext4 with hashed folders) give it a size near the
+	// largest long, which the allocation below can't meet. Zig answered IsDir (IO_FAILED) before reading.
+	if (is_dir(path)) return IO_FAILED~;
 	File? file = file::open(path, "rb");
 	if (catch failure = file) return map_open_error(failure, path)~;
 	defer (void)file.close();
