@@ -81,12 +81,13 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   slides along when he walks away from the middle (Windows only). Follow can instead show the map of the last check
   you got, or only the map you pick; double-click an icon to mark its check. The icons are a bit bigger, and they
   and Link's arrow now sit on their true spots (they used to be pulled in toward the middle of the map, and the
-  arrow faced the wrong way); the arrow's direction is not checked in-game yet. Zoom in and out with the
+  arrow faced the wrong way). Zoom in and out with the
   mouse wheel or the + and - keys, and move around by dragging or with the arrow keys while the pointer is over the
   map; double-click an empty spot to see the whole map again. It's off for now: switch on
   "Show the Map window (in development)" in the overlay's Settings window. Checks in grottos, graves, rooms the map
   leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
-  version for the maps, and install the overlay again. Not tested in-game yet.
+  version for the maps, and install the overlay again. The minimap has been tried in-game; the rest is not fully
+  tested yet.
 - **Your first Deku Sticks and Deku Nuts bring their bag.** Getting Deku Sticks or Deku Nuts from a chest or
   someone's gift before you have anything to carry them in used to give you nothing (or a Blue Rupee with Refills
   Need Their Item). Now the first ones give you the basic stick or nut bag, filled up: 10 sticks or 20 nuts.
