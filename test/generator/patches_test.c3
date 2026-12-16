@@ -301,7 +301,8 @@ items = ["Hookshot", "Fairy Bow"]
 // Re-pinned again for 0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size
 // table (with the stick and nut bags: 6d20996d..., fb718d6c..., 17c21dbb...).
 // Re-pinned again for the tripled drops' Pouch_Bomb, Pouch_Bombchu and Pouch_DekuNut copies, every seed: three more packs
-// (before: 1b4bbd8e..., fe31ce65..., 8d091e31...).
-const String ZIG_DIGEST_1074 = "51866b97adc583107469db20193b7864f7fdedef490cfcc6a8c02c8bf11a13e7"; // 216 files
-const String ZIG_DIGEST_POTS_COLORS = "398f6251dd0cf4221362d5069706686086ba296723cde3132a1ccaadf154bc5d"; // 265 files
-const String ZIG_DIGEST_TEST_START = "2aa95acd9dfeb83416136045c73e38889421da4912f782c5a2ac585124ccab94"; // 184 files
+// (before: 1b4bbd8e..., fe31ce65..., 8d091e31...). Re-pinned again for their item table rows (RSDB PouchActorInfo),
+// every seed (before: 51866b97..., 398f6251..., 2aa95acd...).
+const String ZIG_DIGEST_1074 = "ddce068be853887fe8dc3b7189df9a7d0428d85dcf89d744a392d6ac351a44af"; // 216 files
+const String ZIG_DIGEST_POTS_COLORS = "773ac5dfb655d6aa2088056fb4d327001f4d198f12eb2581aed033979ee982de"; // 265 files
+const String ZIG_DIGEST_TEST_START = "360f22e50cb1e79100daaa732b90500796b9ae11495364cef86f0b0a1ea9eee3"; // 184 files

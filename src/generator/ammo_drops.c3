@@ -17,17 +17,22 @@
 // TBox_ actors) are left as they are. Deku Sticks are left too: a single one lying around is what gives their bag
 // (IsAbleToGetBagIfGet, basebags); a Deku Nut lying around doesn't (Obj_DekuNut turns it off), so nuts are tripled.
 //
+// The game's item table (RSDB PouchActorInfo) repeats each pickup's amount in its row (BundleActor, BundleActorNum,
+// and the stock and bag fields of a single item), and that row is what counts: with only the parameters changed a
+// dropped bomb still gave one (0.9.0 tests FEAT090AMMO3, AM1 and AM2). So each pickup's row is changed the same way
+// (triple_row), a single item's row made like Obj_Bombchu's (a bundle of its item, nothing stockable).
+//
 // The pickup's parameter file is named after the pickup, and the same file is in other packs too: Pouch_Bomb,
-// Pouch_Bombchu and Pouch_DekuNut (the pouch's own actors) and the chests' TBox_ArrowBundle_* (dump: Pack/Actor). The
-// game reads one copy by its path, and with only the pickup's own pack changed a dropped bomb still gave one (0.9.0
-// test FEAT090AMMO3), so the changed file also goes in the Pouch_ pack. The chests' arrow packs are left alone, so
-// arrows found in a chest keep their amount. Its one resource size entry is raised once by its growth.
+// Pouch_Bombchu and Pouch_DekuNut (the pouch's own actors) and the chests' TBox_ArrowBundle_* (dump: Pack/Actor).
+// The Pouch_ packs get the changed file as well, so no copy of the pickup's parameters disagrees with its row; the
+// chests' arrow packs are left alone (their own rows are TBox_ ones), so arrows found in a chest keep their amount.
+// Its one resource size entry is raised once by its growth.
 //
 // Memory: everything lives in the step's scratch memory (patches.allocator), never freed piece by piece.
 module goggles::generator::ammo_drops;
 import goggles::formats::byml, goggles::formats::sarc, goggles::formats::restbl;
 import goggles::game::world;
-import goggles::generator::patchset;
+import goggles::generator::patchset, goggles::generator::pickups;
 import goggles::core::progress, goggles::core::bytes;
 
 <* How many times its usual amount a drop gives. *>
@@ -90,6 +95,21 @@ fn int? triple_amount(byml::Dict* param)
 }
 
 <*
+ The item table row `row` of a pickup made to give `amount` of `bundle_actor` (the pickup's changed parameters'
+ BundleActor and BundleActorNum): a bundle row, without a single item's stock and bag fields (as Obj_Bombchu's row).
+*>
+fn void triple_row(byml::Dict* row, String bundle_actor, int amount)
+{
+	byml::Value count = row.get("BundleActorNum") ?? byml::int_value(1);
+	row.put("BundleActor", byml::string_value(bundle_actor));
+	row.put("BundleActorNum", count.same_int_type(amount));
+	foreach (single_item_key : SINGLE_ITEM_ROW_KEYS) (void)row.remove(single_item_key);
+}
+
+<* A single item's item table fields, which a bundle's row doesn't have (Obj_Bomb's against Obj_Bombchu's). *>
+const String[3] SINGLE_ITEM_ROW_KEYS @local = { "PouchStockable", "MaxNumGameData", "SmallBagActor" };
+
+<*
  Puts `new_param` in place of the file `param_path` of the pack `pack_path` and emits the pack; false (nothing emitted)
  when the pack has no such file.
 
@@ -119,6 +139,12 @@ fn usz? triple_ammo_drops(World* game_world, PatchSet* patches, Restbl* resource
 {
 	Allocator allocator = patches.allocator;
 	usz changed = 0;
+	String table_path = game_world.find(allocator, "RSDB", "PouchActorInfo")!;
+	Latest original_table = patches.read(table_path)!;
+	byml::Document? table = byml::load(allocator, original_table.data);
+	if (catch table) return progress.fail(bytes::INVALID_DATA, "ammo drops: %s isn't readable", table_path)~;
+	byml::Array*? rows = table.has_root ? table.root.as_array() : bytes::INVALID_DATA~;
+	if (catch rows) return progress.fail(bytes::INVALID_DATA, "ammo drops: %s isn't a list of rows", table_path)~;
 	foreach (pickup : AMMO_PICKUPS)
 	{
 		String pack_path = pack_path_of(allocator, pickup.actor);
@@ -154,6 +180,13 @@ fn usz? triple_ammo_drops(World* game_world, PatchSet* patches, Restbl* resource
 			progress.log("warning: ammo drops: %s is neither a bundle nor a single item; its drops stay as they are", pickup.actor);
 			continue;
 		}
+		byml::Dict* row = pickups::find_row(rows, pickup.actor);
+		if (row == null)
+		{
+			progress.log("warning: ammo drops: %s has no row in %s; its drops stay as they are", pickup.actor, table_path);
+			continue;
+		}
+		triple_row(row, param.get_string("BundleActor") ?? "", amount);
 		byml::Value new_root = byml::dict_value(param);
 		char[] new_param = byml::dump(allocator, &new_root, document.version, document.big_endian)!;
 		replace_param(patches, pack_path, pack, param_path, new_param, progress)!;
@@ -182,6 +215,7 @@ fn usz? triple_ammo_drops(World* game_world, PatchSet* patches, Restbl* resource
 		}
 		changed++;
 	}
+	patches.emit_zs(table_path, original_table, byml::dump(allocator, &&byml::array_value(rows), table.version, table.big_endian)!)!;
 	progress.log("Ammo drops: %d pickups give %d times their amount (bombs, Bombchus, arrows, Deku Seeds, Deku Nuts)", changed, AMOUNT_FACTOR);
 	return changed;
 }

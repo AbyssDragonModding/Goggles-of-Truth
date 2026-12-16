@@ -1,6 +1,6 @@
 // Tests for goggles::generator::ammo_drops (src/generator/ammo_drops.c3): ammo drops give three times as much.
 module goggles::tests::generator::ammo_drops;
-import goggles::generator::ammo_drops, goggles::generator::patchset;
+import goggles::generator::ammo_drops, goggles::generator::patchset, goggles::generator::pickups;
 import goggles::formats::byml, goggles::formats::sarc, goggles::formats::restbl;
 import goggles::game::world;
 import goggles::core::progress, goggles::core::fs;
@@ -57,6 +57,16 @@ fn int amount_in_pack(PatchSet* patches, String pack_actor, String actor) @local
 
 fn int amount_in(PatchSet* patches, String actor) @local => amount_in_pack(patches, actor, actor);
 
+<* Pickup `actor`'s row in the item table (RSDB PouchActorInfo), as patched. *>
+fn byml::Dict* item_table_row(World* game_world, PatchSet* patches, String actor) @local
+{
+	String table_path = game_world.find(tmem, "RSDB", "PouchActorInfo")!!;
+	byml::Array* rows = byml::load(tmem, patches.read(table_path)!!.data)!!.root.as_array()!!;
+	byml::Dict* row = pickups::find_row(rows, actor);
+	assert(row != null, "no row for %s", actor);
+	return row;
+}
+
 fn void the_games_ammo_pickups_give_three_times_their_amount() @test
 {
 	if (!fs::exists(GAME_ROMFS))
@@ -99,6 +109,19 @@ fn void the_games_ammo_pickups_give_three_times_their_amount() @test
 		assert(amount_in_pack(&patches, "Pouch_Bombchu", "Obj_Bombchu") == 15);
 		assert(amount_in_pack(&patches, "Pouch_DekuNut", "Obj_DekuNut") == 3);
 		assert(amount_in_pack(&patches, "TBox_ArrowBundle_Small", "Obj_ArrowBundle_Small") == 3);
+		// the item table's rows, which are what the game counts (0.9.0 tests FEAT090AMMO3 AM1/AM2: a dropped bomb gave
+		// one with only the parameters changed)
+		foreach (index, actor : actors)
+		{
+			byml::Dict* row = item_table_row(game_world, &patches, actor);
+			assert(row.get_int("BundleActorNum")!! == (int128)(usual[index] * 3), "%s", actor);
+			assert((row.get_string("BundleActor") ?? "").len > 0, "%s", actor);
+		}
+		byml::Dict* bomb_row = item_table_row(game_world, &patches, "Obj_Bomb");
+		assert(bomb_row.get_string("BundleActor")!! == "Work/Actor/Item_Bomb.engine__actor__ActorParam.gyml");
+		assert(!bomb_row.contains("PouchStockable") && !bomb_row.contains("MaxNumGameData") && !bomb_row.contains("SmallBagActor"));
+		// the chests' arrows keep theirs
+		assert(item_table_row(game_world, &patches, "TBox_ArrowBundle_Small").get_int("BundleActorNum")!! == 3);
 		// the bomb's parameters grew (it became a bundle): its resource size entry, if listed, grew too
 		if (bomb_size_before > 0) assert(sizes.get_size(bomb_param)!! > bomb_size_before);
 	};
