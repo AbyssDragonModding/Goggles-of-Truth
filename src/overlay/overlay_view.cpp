@@ -1011,7 +1011,9 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImVec2 far_corner(corner.x + picture_size.x, corner.y + picture_size.y);
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(corner, far_corner, IM_COL32(18, 22, 16, 255), 4.0f);
-    if (texture != nullptr) draw->AddImage(ImTextureRef(texture), corner, far_corner);
+    // GetTexRef, never ImTextureRef(texture): that picks ImGui's legacy void* constructor, which hands the driver the
+    // ImTextureData's address as a descriptor set (the game crashed in the graphics driver)
+    if (texture != nullptr) draw->AddImage(texture->GetTexRef(), corner, far_corner);
     ImGui::Dummy(room);
 
     // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
