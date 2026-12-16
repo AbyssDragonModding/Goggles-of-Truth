@@ -1402,7 +1402,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	// the small flow edits above each touch one or two files, so they share one step
 	patches.end_step();
 
-	// every seed: bombs, Bombchus, arrows and Deku Seeds dropped by pots, grass and enemies give three times as much
+	// every seed: bombs, Bombchus, arrows, Deku Seeds and Nuts dropped by pots, grass and enemies give three times as much
 	// (ammo_drops: the pickups' own amounts, not the drop tables)
 	ammo_drops::triple_ammo_drops(game_world, &patches, &size_table, progress)!;
 	patches.end_step();

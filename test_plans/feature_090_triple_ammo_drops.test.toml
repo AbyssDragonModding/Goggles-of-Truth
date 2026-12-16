@@ -1,11 +1,14 @@
 # 0.9.0 feature: ammo drops give three times as much (every seed).
 # Start: child Link in Kokiri Forest with the Kokiri Sword, the Deku Shield, the Fairy Slingshot and a Bomb Bag (so
-# grass, pots and enemies drop Deku Seeds and bombs).
+# grass, pots and enemies drop Deku Seeds and bombs). Kokiri Forest Chest 2 holds Deku Nuts: opening it gives the nut
+# bag (20 nuts), so nuts drop too.
 # Check:
 # 1. Shoot a few seeds, then cut grass / break pots until Deku Seeds drop: one pickup gives 9 seeds (was 3).
 # 2. Use a few bombs, then cut grass until a bomb drops: one pickup gives 3 bombs (was 1). It looks like the usual
 #    single bomb.
-# 3. Nothing else changed: rupees and hearts give their usual amount, and a full bag stays full (the count doesn't go
+# 3. Open Kokiri Forest Chest 2, throw a few nuts, then cut grass until a Deku Nut drops: one pickup gives 3 nuts
+#    (was 1).
+# 4. Nothing else changed: rupees and hearts give their usual amount, and a full bag stays full (the count doesn't go
 #    past the bag's size).
 # Arrows (adult with the Bow) should give 9 / 15 / 30 per drop instead of 3 / 5 / 10, and Bombchus 15 instead of 5.
 name = "FEAT090AMMO3"
@@ -15,6 +18,9 @@ seed = "FEAT090AM1"
 random_start_items = "off"
 randomize_enemies = false
 randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Chest 2" = "Three Deku Nuts"
 
 [start]
 age = "child"

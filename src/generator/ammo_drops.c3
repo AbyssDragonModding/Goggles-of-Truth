@@ -4,18 +4,18 @@
 // The pots, grass, rocks, crates and enemies drop by kind (their drop tables' Type and DropCreateCount: "a bomb",
 // "a ranged weapon refill"), and the game spawns that kind's pickup: Obj_Bomb, Obj_ArrowBundle_Small, Obj_DekuSeed...
 // How much one pickup gives is in its own PouchContentParam (Pack/Actor/<pickup>.pack.zs): a bundle's BundleActorNum
-// (3 arrows, 3 seeds, 5 Bombchus), or one item for a pickup that isn't a bundle (Obj_Bomb). So each pickup here is
-// made to give three times its amount:
+// (3 arrows, 3 seeds, 5 Bombchus), or one item for a pickup that isn't a bundle (Obj_Bomb, Obj_DekuNut). So each
+// pickup here is made to give three times its amount:
 //
 // - a bundle: BundleActorNum x 3 (arrows 9 / 15 / 30, seeds 9, Bombchus 15);
-// - Obj_Bomb: made a bundle of three of its own item, the way Obj_DekuSeed is a bundle of Item_DekuSeed (IsBundle,
-//   BundleActor = its PouchActor, and the stock and bag fields the item's own parameters set cleared, as
-//   Obj_DekuSeed clears them).
+// - Obj_Bomb and Obj_DekuNut: made a bundle of three of their own item, the way Obj_DekuSeed is a bundle of
+//   Item_DekuSeed (IsBundle, BundleActor = its PouchActor, and the stock and bag fields the item's own parameters
+//   set cleared, as Obj_DekuSeed clears them).
 //
 // Raising DropCreateCount instead would spawn three pickups side by side; a check's item lying on the ground uses
 // these pickups too, so it gives three times as much as well. The items got from chests and hand-overs (Item_ and
-// TBox_ actors) are left as they are. Deku Sticks and Nuts are left too: a single one lying around is what gives
-// their bag (IsAbleToGetBagIfGet, basebags).
+// TBox_ actors) are left as they are. Deku Sticks are left too: a single one lying around is what gives their bag
+// (IsAbleToGetBagIfGet, basebags); a Deku Nut lying around doesn't (Obj_DekuNut turns it off), so nuts are tripled.
 //
 // The pickup's parameter file is named after the pickup and may be in other packs as well; its resource size entry is
 // raised once by its growth, as hardcore's drop tables are.
@@ -43,6 +43,7 @@ const AmmoPickup[*] AMMO_PICKUPS = {
 	{ "Obj_ArrowBundle_Medium" },
 	{ "Obj_ArrowBundle_Large" },
 	{ "Obj_DekuSeed" },
+	{ "Obj_DekuNut" },
 };
 
 fn String pack_path_of(Allocator allocator, String actor) => string::format(allocator, "Pack/Actor/%s.pack.zs", actor);
@@ -142,6 +143,6 @@ fn usz? triple_ammo_drops(World* game_world, PatchSet* patches, Restbl* resource
 		}
 		changed++;
 	}
-	progress.log("Ammo drops: %d pickups give %d times their amount (bombs, Bombchus, arrows, Deku Seeds)", changed, AMOUNT_FACTOR);
+	progress.log("Ammo drops: %d pickups give %d times their amount (bombs, Bombchus, arrows, Deku Seeds, Deku Nuts)", changed, AMOUNT_FACTOR);
 	return changed;
 }

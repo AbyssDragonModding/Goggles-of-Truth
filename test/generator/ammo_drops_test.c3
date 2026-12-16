@@ -82,8 +82,8 @@ fn void the_games_ammo_pickups_give_three_times_their_amount() @test
 		patches.end_step();
 
 		// the game's own amounts (dump: Pack/Actor/<pickup>.pack's PouchContentParam)
-		String[6] actors = { "Obj_Bomb", "Obj_Bombchu", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large", "Obj_DekuSeed" };
-		int[6] usual = { 1, 5, 3, 5, 10, 3 };
+		String[7] actors = { "Obj_Bomb", "Obj_Bombchu", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large", "Obj_DekuSeed", "Obj_DekuNut" };
+		int[7] usual = { 1, 5, 3, 5, 10, 3, 1 };
 		foreach (index, actor : actors) assert(amount_in(&patches, actor) == usual[index], "%s", actor);
 		String bomb_param = ammo_drops::param_path_of(tmem, "Obj_Bomb");
 		uint bomb_size_before = sizes.get_size(bomb_param) ?? 0;

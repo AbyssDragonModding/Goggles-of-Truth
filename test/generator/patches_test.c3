@@ -298,8 +298,8 @@ items = ["Hookshot", "Fairy Bow"]
 // vines fix already changes, and one log line (with the windmill fix: 81602b88..., 23aa7934..., 3e9f6087...).
 // Re-pinned again for 0.9.0's Deku Sticks and Nuts bringing their base bag (basebags AMMO_BAGS), every seed too: the
 // hooked ActionGuide and the save data's new unsaved String64 (with the gate fix: fbbc99e3..., 75caf0fa..., 4efe7cb6...).
-// Re-pinned again for 0.9.0's tripled ammo drops (ammo_drops), every seed: six pickup packs and the resource size
+// Re-pinned again for 0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size
 // table (with the stick and nut bags: 6d20996d..., fb718d6c..., 17c21dbb...).
-const String ZIG_DIGEST_1074 = "5c38608ee43dca66506f4fe24c0764a92f2504aee27a7d60efa55af06998df51"; // 213 files
-const String ZIG_DIGEST_POTS_COLORS = "66cf899cff6bb6cf8c33b2aacedcc4ed0f2083d15dbf05ccc6f90cc3b9a802e6"; // 262 files
-const String ZIG_DIGEST_TEST_START = "902379b73f3a1d3498d5c260fa853041edd6a2c8e0538d4b250a00e15984750d"; // 181 files
+const String ZIG_DIGEST_1074 = "1b4bbd8e6f22e23b84c9aba1ad8bfef40875db0c1e197fe48cf04435a8ac41ab"; // 213 files
+const String ZIG_DIGEST_POTS_COLORS = "fe31ce6529ada40efe04f98ace2f0360eb94d802bc9d8b05f24740a235094b47"; // 262 files
+const String ZIG_DIGEST_TEST_START = "8d091e3176d70be300334a6f17e381d55fcf6b0f7cb8650285ca381a28dab2b7"; // 181 files
