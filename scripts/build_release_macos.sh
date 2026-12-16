@@ -219,10 +219,14 @@ for vendor_library in "$RAVEN_VENDOR_FOLDER"/libraven*.dylib; do
 done
 # the .app's copy is the vendor's library with a signature of its own (so not the same bytes): the same build when
 # it has the same install name and the same UUID for each chip (the linker's id of that build)
-library_identity() { otool -D "$1" | tail -n +2 | sort -u; dwarfdump --uuid "$1" | awk '{ print $2, $3 }'; }
-[ "$(library_identity "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME")" = \
-	"$(library_identity "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME")" ] ||
+# (otool's header lines, "<path> (architecture x86_64):", name the file, so they are left out)
+library_identity() { otool -D "$1" | grep -v ':$' | sort -u; dwarfdump --uuid "$1" | awk '{ print $2, $3 }'; }
+vendor_raven_identity="$(library_identity "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME")"
+app_raven_identity="$(library_identity "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME")"
+if [ "$vendor_raven_identity" != "$app_raven_identity" ]; then
+	printf 'Raven in vendor/:\n%s\nRaven in the .app:\n%s\n' "$vendor_raven_identity" "$app_raven_identity"
 	stale_libraries+=("$app_name.app: $RAVEN_INSTALL_NAME")
+fi
 # every program must be code for the chosen chip (the C files included: a wrong zstd fails to link, but check anyway)
 wrong_architecture=()
 for program in "$app_bundle/Contents/MacOS/$WINDOW_PROGRAM" "$release_folder/goggles_launcher" \
