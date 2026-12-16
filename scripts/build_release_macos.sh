@@ -15,10 +15,12 @@
 #   2. the app bundle, "Goggles of Truth Randomizer.app" (the name the launchers open; updater APP_BUNDLE_NAME):
 #        Contents/Info.plist                  which program to start, its icon, the version (src/version.c3)
 #        Contents/MacOS/goggles_of_truth_rando
-#        Contents/MacOS/libraven*.dylib       the window finds Raven next to itself (rpath @executable_path)
+#        Contents/MacOS/libraven.0.dylib      the window finds Raven next to itself (rpath @executable_path), under
+#                                             the name it was linked with (Raven's install name)
 #        Contents/Resources/AppIcon.icns      vendor/app_icon.c3l/GogglesRandoAppIcon.icns
 #      then signed ad hoc (no developer certificate), as macOS asks of every program: Gatekeeper still warns on the
-#      first start of a download, and players open it once with right click > Open.
+#      first start of a download, and players open it once with right click > Open. Raven's library comes signed
+#      already and is left as it is (signing it again would change it from the vendor's copy).
 #   3. Raven's library (libraven.dylib, .0.dylib, .0.3.1.dylib from vendor/raven.c3l) next to the splash launcher,
 #      which finds it there the same way. The console launcher and the command line don't use Raven.
 #   4. a check that every file above is there, that the programs are x86_64, and that Raven's copies are the vendor's
@@ -47,6 +49,8 @@ TARGET_SYSTEM="macos-x64"
 RAVEN_VENDOR_FOLDER="vendor/raven.c3l/linked-libs/$TARGET_SYSTEM"
 APP_ICON_FILE="vendor/app_icon.c3l/GogglesRandoAppIcon.icns"
 WINDOW_PROGRAM="goggles_of_truth_rando"
+# the file the programs ask for when they start (Raven's install name, @rpath/libraven.0.dylib)
+RAVEN_INSTALL_NAME="libraven.0.dylib"
 BUNDLE_IDENTIFIER="com.abyssdragonmodding.gogglesoftruthrando"
 
 # ----------------------------------------------------------------------------------------------------- options
@@ -134,7 +138,7 @@ print_step_title "App bundle ($app_name.app)"
 rm -rf -- "$app_bundle"
 mkdir -p "$app_bundle/Contents/MacOS" "$app_bundle/Contents/Resources"
 mv -f "$release_folder/$WINDOW_PROGRAM" "$app_bundle/Contents/MacOS/$WINDOW_PROGRAM"
-cp -P "$RAVEN_VENDOR_FOLDER"/libraven*.dylib "$app_bundle/Contents/MacOS/"
+cp -f "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME" "$app_bundle/Contents/MacOS/"
 cp -f "$APP_ICON_FILE" "$app_bundle/Contents/Resources/AppIcon.icns"
 cat > "$app_bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -180,9 +184,8 @@ cp -P "$RAVEN_VENDOR_FOLDER"/libraven*.dylib "$release_folder/"
 step_results+=("ok    Raven's library next to the launcher")
 
 print_step_title "Signing (ad hoc)"
-# the libraries first, then the programs, then the bundle (its signature covers what is inside)
-for program in "$release_folder"/libraven*.dylib "$release_folder/goggles_launcher" "$release_folder/goggles_cli" \
-	"$release_folder/console/goggles_launcher" "$app_bundle"/Contents/MacOS/libraven*.dylib; do
+# the programs, then the bundle (its signature covers what is inside, Raven's own signed library included)
+for program in "$release_folder/goggles_launcher" "$release_folder/goggles_cli" "$release_folder/console/goggles_launcher"; do
 	run_build_command "signed $(basename "$program")" codesign --force --sign - "$program"
 done
 run_build_command "signed $app_name.app" codesign --force --sign - "$app_bundle"
@@ -199,8 +202,9 @@ stale_libraries=()
 for vendor_library in "$RAVEN_VENDOR_FOLDER"/libraven*.dylib; do
 	library_name="$(basename "$vendor_library")"
 	cmp -s "$vendor_library" "$release_folder/$library_name" || stale_libraries+=("$library_name")
-	cmp -s "$vendor_library" "$app_bundle/Contents/MacOS/$library_name" || stale_libraries+=("$app_name.app: $library_name")
 done
+cmp -s "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME" "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME" ||
+	stale_libraries+=("$app_name.app: $RAVEN_INSTALL_NAME")
 # every program must be x86_64 code (the C files included: an arm64 zstd would have failed to link, but check anyway)
 wrong_architecture=()
 for program in "$app_bundle/Contents/MacOS/$WINDOW_PROGRAM" "$release_folder/goggles_launcher" \
