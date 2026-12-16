@@ -85,6 +85,13 @@ std::unordered_map<std::string, ImTextureData*> icon_textures;
 ImTextureData* map_texture = nullptr;
 size_t map_texture_index = SIZE_MAX;
 std::vector<ImTextureData*> retiring_map_textures;
+// The Map window's zoom and where it looks: only how the view shows the picture (not the model's), back to the whole
+// map when another map is shown. `map_view_center` is the picture point (0..1) in the middle of the frame.
+constexpr float MAP_MIN_ZOOM = 1.0f;
+constexpr float MAP_MAX_ZOOM = 8.0f;
+float map_zoom = 1.0f;
+ImVec2 map_view_center(0.5f, 0.5f);
+size_t map_view_of_map = SIZE_MAX;
 // goggles_overlay/overlay_layout.ini: ImGui keeps the pointer, so the text lives as long as the game
 std::string layout_file_path;
 // windows of their own were allowed in the last frame (ImGui's viewports)
@@ -929,7 +936,8 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     ImGui::SetNextWindowSize(ImVec2(std::min(760.0f, io.DisplaySize.x * 0.5f), std::min(640.0f, io.DisplaySize.y * 0.6f)), ImGuiCond_FirstUseEver);
     bool open = true;
     // "###map": the window keeps its place and docking if the title changes when the map leaves development
-    bool shown = ImGui::Begin("Map (in development)###map", &open);
+    // the mouse wheel zooms the map: it doesn't scroll the window
+    bool shown = ImGui::Begin("Map (in development)###map", &open, ImGuiWindowFlags_NoScrollWithMouse);
     undockWhenBarIsDragged();
     if (!open) {
         settings.show_map_window = false;
@@ -988,6 +996,8 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
             ImGui::TextUnformatted(goggles_overlay_map_icon_name(icon));
         }
         ImGui::TextColored(muted_color, "Checks in grottos, graves and rooms the game's map leaves out have no spot yet.");
+        ImGui::TextColored(muted_color, "Zoom: mouse wheel or + and -. Move: drag, or the arrow keys (pointer over the map). "
+                                        "Double-click the picture's empty ground to see the whole map.");
     }
 
     // the picture, as large as the window allows, its shape kept, on a dark ground
@@ -1004,38 +1014,100 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
         ImGui::End();
         return;
     }
-    ImVec2 picture_size(room.x, room.x / aspect);
-    if (picture_size.y > room.y) picture_size = ImVec2(room.y * aspect, room.y);
+    // the frame: as large as the window allows, the map's shape kept, on a dark ground
+    ImVec2 frame_size(room.x, room.x / aspect);
+    if (frame_size.y > room.y) frame_size = ImVec2(room.y * aspect, room.y);
     ImVec2 corner = ImGui::GetCursorScreenPos();
-    corner.x += (room.x - picture_size.x) * 0.5f;
-    ImVec2 far_corner(corner.x + picture_size.x, corner.y + picture_size.y);
+    corner.x += (room.x - frame_size.x) * 0.5f;
+    ImVec2 far_corner(corner.x + frame_size.x, corner.y + frame_size.y);
+    // the whole frame takes the mouse: a drag moves the map (and doesn't move the window)
+    ImGui::SetCursorScreenPos(corner);
+    ImGui::InvisibleButton("##map_picture", frame_size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    bool picture_hovered = ImGui::IsItemHovered();
+    bool picture_dragged = ImGui::IsItemActive();
+
+    // zoom and move: another map starts whole
+    if (map_view_of_map != selected) {
+        map_view_of_map = selected;
+        map_zoom = 1.0f;
+        map_view_center = ImVec2(0.5f, 0.5f);
+    }
+    // the picture point under screen point `at`, for the zoom and centre before a change
+    auto picturePointAt = [&](ImVec2 at) {
+        return ImVec2(map_view_center.x + (at.x - (corner.x + frame_size.x * 0.5f)) / (frame_size.x * map_zoom),
+                      map_view_center.y + (at.y - (corner.y + frame_size.y * 0.5f)) / (frame_size.y * map_zoom));
+    };
+    // zooms by `factor`, keeping the picture point under `anchor` (the pointer, or the frame's middle) where it is
+    auto zoomBy = [&](float factor, ImVec2 anchor) {
+        float new_zoom = std::clamp(map_zoom * factor, MAP_MIN_ZOOM, MAP_MAX_ZOOM);
+        if (new_zoom == map_zoom) return;
+        ImVec2 anchored = picturePointAt(anchor);
+        map_zoom = new_zoom;
+        ImVec2 anchored_after = picturePointAt(anchor);
+        map_view_center.x += anchored.x - anchored_after.x;
+        map_view_center.y += anchored.y - anchored_after.y;
+    };
+    ImVec2 frame_middle(corner.x + frame_size.x * 0.5f, corner.y + frame_size.y * 0.5f);
+    if (picture_hovered && io.MouseWheel != 0.0f) zoomBy(std::pow(1.2f, io.MouseWheel), io.MousePos);
+    if (picture_dragged && (io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f)) {
+        map_view_center.x -= io.MouseDelta.x / (frame_size.x * map_zoom);
+        map_view_center.y -= io.MouseDelta.y / (frame_size.y * map_zoom);
+    }
+    // the keys: while the pointer is over the map, and kept from the game then (the arrows would move Link)
+    bool map_window_focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if (picture_hovered && map_window_focused && !io.WantTextInput) {
+        ImGui::SetNextFrameWantCaptureKeyboard(true);
+        if (ImGui::IsKeyPressed(ImGuiKey_Equal) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd)) zoomBy(1.25f, frame_middle);
+        if (ImGui::IsKeyPressed(ImGuiKey_Minus) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract)) zoomBy(1.0f / 1.25f, frame_middle);
+        // half the frame a second, whatever the zoom
+        float step = 0.5f * io.DeltaTime / map_zoom;
+        if (ImGui::IsKeyDown(ImGuiKey_LeftArrow)) map_view_center.x -= step;
+        if (ImGui::IsKeyDown(ImGuiKey_RightArrow)) map_view_center.x += step;
+        if (ImGui::IsKeyDown(ImGuiKey_UpArrow)) map_view_center.y -= step;
+        if (ImGui::IsKeyDown(ImGuiKey_DownArrow)) map_view_center.y += step;
+    }
+    // the frame always stays on the picture
+    float half_view = 0.5f / map_zoom;
+    map_view_center.x = std::clamp(map_view_center.x, half_view, 1.0f - half_view);
+    map_view_center.y = std::clamp(map_view_center.y, half_view, 1.0f - half_view);
+    // the whole (zoomed) picture's place on the screen: the frame clips it
+    ImVec2 picture_size(frame_size.x * map_zoom, frame_size.y * map_zoom);
+    ImVec2 picture_corner(frame_middle.x - map_view_center.x * picture_size.x, frame_middle.y - map_view_center.y * picture_size.y);
+
     ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(corner, far_corner, true);
     draw->AddRectFilled(corner, far_corner, IM_COL32(18, 22, 16, 255), 4.0f);
     // GetTexRef, never ImTextureRef(texture): that picks ImGui's legacy void* constructor, which hands the driver the
     // ImTextureData's address as a descriptor set (the game crashed in the graphics driver)
-    if (texture != nullptr) draw->AddImage(texture->GetTexRef(), corner, far_corner);
-    ImGui::Dummy(room);
+    if (texture != nullptr) {
+        draw->AddImage(texture->GetTexRef(), picture_corner, ImVec2(picture_corner.x + picture_size.x, picture_corner.y + picture_size.y));
+    }
 
     // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
-    float icon_size = std::max(9.0f, std::min(22.0f, picture_size.x * 0.022f));
+    float icon_size = std::max(9.0f, std::min(22.0f, frame_size.x * 0.022f));
     ImVec2 mouse = io.MousePos;
-    bool window_hovered = ImGui::IsWindowHovered();
     size_t hovered_spot = SIZE_MAX;
     float hovered_distance = icon_size * 0.6f;
     for (size_t spot_index = 0; spot_index < spots.size(); spot_index += 1) {
         const GogglesOverlayMapSpot& spot = spots[spot_index];
-        ImVec2 center(corner.x + spot.x * picture_size.x, corner.y + spot.y * picture_size.y);
+        ImVec2 center(picture_corner.x + spot.x * picture_size.x, picture_corner.y + spot.y * picture_size.y);
         drawMapIcon(draw, center, icon_size, spot.icon, spot.hidden ? 0.35f : (spot.done ? 0.75f : 1.0f));
         if (spot.done) drawCheckmark(draw, center, icon_size);
         float distance = std::sqrt((mouse.x - center.x) * (mouse.x - center.x) + (mouse.y - center.y) * (mouse.y - center.y));
-        if (window_hovered && distance < hovered_distance) {
+        if (picture_hovered && !picture_dragged && distance < hovered_distance) {
             hovered_distance = distance;
             hovered_spot = spot_index;
         }
     }
+    draw->PopClipRect();
+    // a double-click on the ground (not a spot) shows the whole map again
+    if (hovered_spot == SIZE_MAX && picture_hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        map_zoom = 1.0f;
+        map_view_center = ImVec2(0.5f, 0.5f);
+    }
     if (hovered_spot != SIZE_MAX) {
         const GogglesOverlayMapSpot& spot = spots[hovered_spot];
-        ImVec2 center(corner.x + spot.x * picture_size.x, corner.y + spot.y * picture_size.y);
+        ImVec2 center(picture_corner.x + spot.x * picture_size.x, picture_corner.y + spot.y * picture_size.y);
         draw->AddCircle(center, icon_size * 0.8f, ImGui::ColorConvertFloat4ToU32(heading_color), 0, 2.0f);
         GogglesOverlayCheck check = {};
         bool has_check = spot.check_index != SIZE_MAX && spot.check_index < goggles_overlay_check_count();
