@@ -77,7 +77,9 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
 - **In-game map tracker (in development).** The overlay can show the game's own area and dungeon maps with a small
   icon on each check for what it held in the original game (chest, key, Piece of Heart, Gold Skulltula, pot...),
   and a checkmark once the check is done, whether you marked it, Track save did, or the Archipelago room did. Pick a
-  map, or let it follow the last check you got; double-click an icon to mark its check. It's off for now: switch on
+  map, or let it follow the last check you got; double-click an icon to mark its check. Zoom in and out with the
+  mouse wheel or the + and - keys, and move around by dragging or with the arrow keys while the pointer is over the
+  map; double-click an empty spot to see the whole map again. It's off for now: switch on
   "Show the Map window (in development)" in the overlay's Settings window. Checks in grottos, graves, rooms the map
   leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
   version for the maps, and install the overlay again. Not tested in-game yet.
