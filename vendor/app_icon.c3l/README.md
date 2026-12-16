@@ -7,6 +7,9 @@ passes it to the linker on Windows only (Linux and macOS programs have no icon o
 when it opens, from `src/ui/GogglesRandoAppIcon.png`).
 
 - `GogglesRandoAppIcon.ico`: `src/ui/GogglesRandoAppIcon.png` at 16-256 px. Keep the two in step.
+- `GogglesRandoAppIcon.icns`: the same icon for macOS, from the Zig build (`src/ui/GogglesRandoAppIcon.icns`).
+  `scripts/build_release_macos.sh` puts it in the app bundle as `Contents/Resources/AppIcon.icns` (Finder and the
+  Dock show it). Keep it in step with the `.png` too.
 - `app_icon.rc`: the resource script.
 - `linked-libs/windows-x64/app_icon.res`: the compiled resource. After changing the icon, make it again (LLVM's
   `llvm-rc`, or `rc.exe` from the Windows SDK), from this folder:
