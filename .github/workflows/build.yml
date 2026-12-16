@@ -90,7 +90,9 @@ jobs:
           curl -fsSL -o "$archive" "https://github.com/c3lang/c3c/releases/download/v${C3C_VERSION}/$archive"
           mkdir -p "$RUNNER_TEMP/c3"
           case "$archive" in
-            *.zip) unzip -q "$archive" -d "$RUNNER_TEMP/c3" ;;
+            # Git Bash on the Windows runners has no unzip; 7-Zip is installed there
+            *.zip) if command -v unzip > /dev/null; then unzip -q "$archive" -d "$RUNNER_TEMP/c3"
+                   else 7z x -y -o"$RUNNER_TEMP/c3" "$archive" > /dev/null; fi ;;
             *)     tar -xzf "$archive" -C "$RUNNER_TEMP/c3" ;;
           esac
           rm "$archive"
