@@ -182,7 +182,9 @@ fn bool is_loaded_shared_library(String file_name)
 <* Copies Raven's shared library for `platform` into `destination_folder`; says how many files it copied. *>
 fn usz? copy_raven_shared_library(String platform, String destination_folder) => @pool()
 {
-	String source_folder = string::tformat("%s/%s", RAVEN_LINKED_LIBS_FOLDER, platform);
+	// macOS has one folder for x64 and Apple Silicon (its library is universal)
+	String raven_folder_name = platform.starts_with("macos") ? "macos" : platform;
+	String source_folder = string::tformat("%s/%s", RAVEN_LINKED_LIBS_FOLDER, raven_folder_name);
 	path::mkdir(destination_folder, recursive: true)!;
 	PathList library_files = path::ls(tmem, path::tnew(source_folder)!, no_dirs: true)!;
 	usz copied_file_count = 0;

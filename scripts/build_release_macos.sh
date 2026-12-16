@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Builds a complete macOS x64 release of the randomizer into one folder, ready to zip or to use: the window as an app
+# Builds a complete macOS release (Intel or Apple Silicon) of the randomizer into one folder, ready to zip or to use: the window as an app
 # bundle, both launchers, the command line and Raven's library. The macOS twin of scripts/build_release.sh.
 #
 # Run it on a Mac (Intel or Apple Silicon), from anywhere:
 #
-#     bash scripts/build_release_macos.sh
+#     bash scripts/build_release_macos.sh                          (macos-x64: Intel Macs)
+#     bash scripts/build_release_macos.sh --system macos-arm64     (Apple Silicon)
 #
 # What it does, in order (each program is one of the project's own builds, so this script adds no build rules of its own):
-#   1. the programs, all in Release (project.json: -O3, no debug info), for macos-x64:
+#   1. the programs, all in Release (project.json: -O3, no debug info), for the chosen system:
 #        goggles_of_truth_rando     the window (`release`), moved into the app bundle below
 #        goggles_launcher           the splash launcher (`launcher-release`)
 #        console/goggles_launcher   the console launcher (`launcher-console-release`; same name, so a folder of its own)
@@ -19,16 +20,19 @@
 #                                             the name it was linked with (Raven's install name)
 #        Contents/Resources/AppIcon.icns      vendor/app_icon.c3l/GogglesRandoAppIcon.icns
 #      then signed ad hoc (no developer certificate), as macOS asks of every program: Gatekeeper still warns on the
-#      first start of a download, and players open it once with right click > Open. Raven's library comes signed
-#      already and is left as it is (signing it again would change it from the vendor's copy).
-#   3. Raven's library (libraven.dylib, .0.dylib, .0.3.1.dylib from vendor/raven.c3l) next to the splash launcher,
+#      first start of a download, and players open it once with right click > Open. A bundle's signature needs
+#      everything inside signed, and Raven's universal library is only half signed (its arm64 part, by its linker),
+#      so the .app's own copy of it is signed too; the copy next to the launcher stays the vendor's file as it is.
+#   3. Raven's library (libraven.dylib, .0.dylib, .0.3.1.dylib from vendor/raven.c3l/linked-libs/macos: one universal
+#      library for both systems) next to the splash launcher,
 #      which finds it there the same way. The console launcher and the command line don't use Raven.
-#   4. a check that every file above is there, that the programs are x86_64, and that Raven's copies are the vendor's
+#   4. a check that every file above is there, that the programs are for the chosen chip, and that Raven's copies are
+#      the vendor's
 #
-# Why x64 only: it is the one macOS system the launchers know (updater `release_system_name`). Apple Silicon Macs run
-# it through Rosetta. On an Apple Silicon Mac c3c builds the C3 code for x64 itself, but compiles the C files (zstd)
-# with the system's `cc`, which makes code for the Mac it runs on, and c3c passes it no target. So this script gives
-# c3c a small compiler of its own (`--cc`): clang with `-arch x86_64`.
+# The systems are the launchers' names for them (updater `release_system_name`): macos-x64 (c3c's macos-x64) and
+# macos-arm64 (c3c's macos-aarch64). Either builds on either Mac: c3c builds the C3 code for the target itself, but
+# compiles the C files (zstd) with the system's `cc`, which makes code for the Mac it runs on, as c3c passes it no
+# target. So this script gives c3c a small compiler of its own (`--cc`): clang with `-arch x86_64` or `-arch arm64`.
 #
 # Not on macOS: the in-game overlay (neither game runs there), and the Archipelago client library (vendor/
 # archipelago.c3l has no macOS build yet).
@@ -36,6 +40,7 @@
 # The player's own files already in the folder (settings, presets, mods, logs, saves) are left alone.
 #
 # Options:
+#   -s, --system <name>     macos-x64 (default) or macos-arm64
 #   -o, --output <folder>   where the release goes (default build/release)
 #   -h, --help              this text
 #
@@ -45,8 +50,7 @@ set -euo pipefail
 PROJECT_FOLDER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_FOLDER"
 
-TARGET_SYSTEM="macos-x64"
-RAVEN_VENDOR_FOLDER="vendor/raven.c3l/linked-libs/$TARGET_SYSTEM"
+RAVEN_VENDOR_FOLDER="vendor/raven.c3l/linked-libs/macos"
 APP_ICON_FILE="vendor/app_icon.c3l/GogglesRandoAppIcon.icns"
 WINDOW_PROGRAM="goggles_of_truth_rando"
 # the file the programs ask for when they start (Raven's install name, @rpath/libraven.0.dylib)
@@ -56,13 +60,21 @@ BUNDLE_IDENTIFIER="com.abyssdragonmodding.gogglesoftruthrando"
 # ----------------------------------------------------------------------------------------------------- options
 
 output_folder="build/release"
+release_system="macos-x64"
 while [ $# -gt 0 ]; do
 	case "$1" in
+		-s|--system) release_system="$2"; shift 2 ;;
 		-o|--output) output_folder="$2"; shift 2 ;;
 		-h|--help) sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "Unknown option: $1 (see --help)" >&2; exit 1 ;;
 	esac
 done
+# c3c's name for the system, and the chip's name for clang and lipo
+case "$release_system" in
+	macos-x64)   c3c_target="macos-x64";     chip="x86_64" ;;
+	macos-arm64) c3c_target="macos-aarch64"; chip="arm64" ;;
+	*) echo "Unknown system '$release_system' (macos-x64 or macos-arm64)." >&2; exit 1 ;;
+esac
 
 # ------------------------------------------------------------------------------------------------------ helpers
 
@@ -86,7 +98,7 @@ build_target() {
 	local description="$1" target="$2" folder="$3"
 	local object_folder="$output_root/obj/$target"
 	mkdir -p "$folder" "$object_folder"
-	run_build_command "$description" c3c build "$target" --target "$TARGET_SYSTEM" --cc "$x64_c_compiler" \
+	run_build_command "$description" c3c build "$target" --target "$c3c_target" --cc "$chip_c_compiler" \
 		--output-dir "$folder" --build-dir "$object_folder"
 }
 
@@ -117,13 +129,13 @@ if [ -n "$running_programs" ]; then
 	exit 1
 fi
 
-# c3c's C compiler for the zstd files: clang making x86_64 code, whatever Mac this is (see the top)
-x64_c_compiler="$output_root/obj/macos-x64-cc/cc"
-mkdir -p "$(dirname "$x64_c_compiler")"
-printf '#!/bin/sh\nexec clang -arch x86_64 "$@"\n' > "$x64_c_compiler"
-chmod +x "$x64_c_compiler"
+# c3c's C compiler for the zstd files: clang making code for the chosen chip, whatever Mac this is (see the top)
+chip_c_compiler="$output_root/obj/$release_system-cc/cc"
+mkdir -p "$(dirname "$chip_c_compiler")"
+printf '#!/bin/sh\nexec clang -arch %s "$@"\n' "$chip" > "$chip_c_compiler"
+chmod +x "$chip_c_compiler"
 
-echo "Release build of $app_name $version for $TARGET_SYSTEM into $release_folder"
+echo "Release build of $app_name $version for $release_system into $release_folder"
 
 # ------------------------------------------------------------------------------------------------------- steps
 
@@ -184,8 +196,9 @@ cp -P "$RAVEN_VENDOR_FOLDER"/libraven*.dylib "$release_folder/"
 step_results+=("ok    Raven's library next to the launcher")
 
 print_step_title "Signing (ad hoc)"
-# the programs, then the bundle (its signature covers what is inside, Raven's own signed library included)
-for program in "$release_folder/goggles_launcher" "$release_folder/goggles_cli" "$release_folder/console/goggles_launcher"; do
+# the programs, Raven's copy in the .app, then the bundle (its signature covers what is inside)
+for program in "$release_folder/goggles_launcher" "$release_folder/goggles_cli" "$release_folder/console/goggles_launcher" \
+	"$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME"; do
 	run_build_command "signed $(basename "$program")" codesign --force --sign - "$program"
 done
 run_build_command "signed $app_name.app" codesign --force --sign - "$app_bundle"
@@ -203,14 +216,23 @@ for vendor_library in "$RAVEN_VENDOR_FOLDER"/libraven*.dylib; do
 	library_name="$(basename "$vendor_library")"
 	cmp -s "$vendor_library" "$release_folder/$library_name" || stale_libraries+=("$library_name")
 done
-cmp -s "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME" "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME" ||
+# the .app's copy is the vendor's library with a signature of its own: the same once both lose their signatures
+signature_free_folder="$output_root/obj/$release_system-raven-check"
+rm -rf -- "$signature_free_folder"
+mkdir -p "$signature_free_folder/vendor" "$signature_free_folder/app"
+cp -f "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME" "$signature_free_folder/vendor/"
+cp -f "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME" "$signature_free_folder/app/"
+for library_copy in "$signature_free_folder"/vendor/* "$signature_free_folder"/app/*; do
+	codesign --remove-signature "$library_copy"
+done
+cmp -s "$signature_free_folder/vendor/$RAVEN_INSTALL_NAME" "$signature_free_folder/app/$RAVEN_INSTALL_NAME" ||
 	stale_libraries+=("$app_name.app: $RAVEN_INSTALL_NAME")
-# every program must be x86_64 code (the C files included: an arm64 zstd would have failed to link, but check anyway)
+# every program must be code for the chosen chip (the C files included: a wrong zstd fails to link, but check anyway)
 wrong_architecture=()
 for program in "$app_bundle/Contents/MacOS/$WINDOW_PROGRAM" "$release_folder/goggles_launcher" \
 	"$release_folder/console/goggles_launcher" "$release_folder/goggles_cli"; do
 	[ -e "$program" ] || continue
-	[ "$(lipo -archs "$program")" = "x86_64" ] || wrong_architecture+=("$(basename "$program"): $(lipo -archs "$program")")
+	[ "$(lipo -archs "$program")" = "$chip" ] || wrong_architecture+=("$(basename "$program"): $(lipo -archs "$program")")
 done
 codesign --verify --deep --strict "$app_bundle" || stale_libraries+=("$app_name.app's signature")
 
@@ -220,7 +242,7 @@ echo
 otool -L "$app_bundle/Contents/MacOS/$WINDOW_PROGRAM"
 [ ${#missing_files[@]} -eq 0 ] || printf '\033[31mMissing from the release: %s\033[0m\n' "${missing_files[*]}"
 [ ${#stale_libraries[@]} -eq 0 ] || printf '\033[31mNot the vendor'"'"'s copy, or not signed: %s\033[0m\n' "${stale_libraries[*]}"
-[ ${#wrong_architecture[@]} -eq 0 ] || printf '\033[31mNot x86_64: %s\033[0m\n' "${wrong_architecture[*]}"
+[ ${#wrong_architecture[@]} -eq 0 ] || printf '\033[31mNot '"$chip"': %s\033[0m\n' "${wrong_architecture[*]}"
 if [ ${#missing_files[@]} -gt 0 ] || [ ${#stale_libraries[@]} -gt 0 ] || [ ${#wrong_architecture[@]} -gt 0 ]; then exit 1; fi
 
 printf '\033[32mRelease ready in %s\033[0m\n' "$release_folder"
