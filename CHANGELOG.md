@@ -115,7 +115,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   Other programs may feel slower for the few seconds a seed takes. Seeds come out the same.
 - **Opening the game and making seeds is faster**, as fast as 0.8.9 or a little faster, most of all on newer processors.
   Seeds come out the same.
-- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and its sub tabs now, the gui has not had its general style updated since 0.1. At the same time the in game overlays theme has been updated too. Your settings are kept.
+- **A full UI refresh.** A full GUI Refresh has been done for 0.9 with tabs taking less space and all the randomizer settings are under the randomizer tab and the traditional tabs under it as sub tabs now, the GUI has not had its general style updated since 0.1. At the same time the in game overlays theme has been updated too. Your settings are kept.
 - **New seeds go in a folder named GoT_ and the seed number** (for example `GoT_123456`), instead of
   `GogglesOfTruth_` and the seed number. Your older `GogglesOfTruth_` seeds keep working: they are still switched off
   when you make a new seed, can still be rebuilt and played, and keep their saves and checklist. The Mod folder name

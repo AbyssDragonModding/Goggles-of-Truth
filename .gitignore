@@ -5,4 +5,5 @@ llvm/
 obj/
 # Archipelago data-package cache (written when the local Archipelago tools run here)
 .datapkg-cache/
-models/
+models/# Release ZIPs (scripts/package_release.sh, scripts/build_release.*)
+dist/
