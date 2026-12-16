@@ -71,8 +71,8 @@ while [ $# -gt 0 ]; do
 done
 # c3c's name for the system, and the chip's name for clang and lipo
 case "$release_system" in
-	macos-x64)   c3c_target="macos-x64";     chip="x86_64" ;;
-	macos-arm64) c3c_target="macos-aarch64"; chip="arm64" ;;
+	macos-x64)   c3c_target="macos-x64";     chip="x86_64"; oldest_macos="10.13" ;;
+	macos-arm64) c3c_target="macos-aarch64"; chip="arm64";  oldest_macos="11.0" ;;
 	*) echo "Unknown system '$release_system' (macos-x64 or macos-arm64)." >&2; exit 1 ;;
 esac
 
@@ -129,10 +129,11 @@ if [ -n "$running_programs" ]; then
 	exit 1
 fi
 
-# c3c's C compiler for the zstd files: clang making code for the chosen chip, whatever Mac this is (see the top)
+# c3c's C compiler for the zstd files: clang making code for the chosen chip, whatever Mac this is (see the top), and
+# for the oldest macOS c3c links the programs for (its default minimum: 10.13 on Intel, 11.0 on Apple Silicon)
 chip_c_compiler="$output_root/obj/$release_system-cc/cc"
 mkdir -p "$(dirname "$chip_c_compiler")"
-printf '#!/bin/sh\nexec clang -arch %s "$@"\n' "$chip" > "$chip_c_compiler"
+printf '#!/bin/sh\nexec clang -arch %s -mmacosx-version-min=%s "$@"\n' "$chip" "$oldest_macos" > "$chip_c_compiler"
 chmod +x "$chip_c_compiler"
 
 echo "Release build of $app_name $version for $release_system into $release_folder"
@@ -216,16 +217,11 @@ for vendor_library in "$RAVEN_VENDOR_FOLDER"/libraven*.dylib; do
 	library_name="$(basename "$vendor_library")"
 	cmp -s "$vendor_library" "$release_folder/$library_name" || stale_libraries+=("$library_name")
 done
-# the .app's copy is the vendor's library with a signature of its own: the same once both lose their signatures
-signature_free_folder="$output_root/obj/$release_system-raven-check"
-rm -rf -- "$signature_free_folder"
-mkdir -p "$signature_free_folder/vendor" "$signature_free_folder/app"
-cp -f "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME" "$signature_free_folder/vendor/"
-cp -f "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME" "$signature_free_folder/app/"
-for library_copy in "$signature_free_folder"/vendor/* "$signature_free_folder"/app/*; do
-	codesign --remove-signature "$library_copy"
-done
-cmp -s "$signature_free_folder/vendor/$RAVEN_INSTALL_NAME" "$signature_free_folder/app/$RAVEN_INSTALL_NAME" ||
+# the .app's copy is the vendor's library with a signature of its own (so not the same bytes): the same build when
+# it has the same install name and the same UUID for each chip (the linker's id of that build)
+library_identity() { otool -D "$1" | tail -n +2 | sort -u; dwarfdump --uuid "$1" | awk '{ print $2, $3 }'; }
+[ "$(library_identity "$RAVEN_VENDOR_FOLDER/$RAVEN_INSTALL_NAME")" = \
+	"$(library_identity "$app_bundle/Contents/MacOS/$RAVEN_INSTALL_NAME")" ] ||
 	stale_libraries+=("$app_name.app: $RAVEN_INSTALL_NAME")
 # every program must be code for the chosen chip (the C files included: a wrong zstd fails to link, but check anyway)
 wrong_architecture=()
