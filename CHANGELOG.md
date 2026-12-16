@@ -94,7 +94,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   Bombchus still need the Bomb Bag. Make a new seed. Not tested in-game yet.
 - **Ammo drops give three times as much.** Bombs, Bombchus, arrows, Deku Seeds and Deku Nuts dropped by grass,
   pots, enemies and the like now give three times their usual amount: a dropped bomb gives 3 bombs, a Deku Nut 3
-  nuts, a small arrow drop 9 arrows, Deku Seeds 9. Items from chests and gifts are unchanged. Make a new seed. Bombs tested in-game; the others not yet.
+  nuts, a small arrow drop 9 arrows, Deku Seeds 9. Items from chests and gifts are unchanged. Make a new seed. Tested in-game.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold
