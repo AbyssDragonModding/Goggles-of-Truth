@@ -13,7 +13,7 @@
 //                       Archipelago seed, the overlay's own connection to the room (overlay_archipelago.c3): its
 //                       state, the server address (editable), a password box and Connect / Disconnect
 //   "Overlay Settings"  which windows show, the two keys, the icon size, how see-through the windows are
-//   "Map (in development)"  the game's area and dungeon maps (off by default: the Settings window's switch), each
+//   "Map"               the game's area and dungeon maps (off by default: the Settings window's switch), each
 //                       check an icon on its spot for its original item, with a checkmark once done; pick a map, or
 //                       let it follow the check marked done last; double-click an icon to mark its check
 //   "Archipelago"       an Archipelago seed's server log (written by whichever is joined to the room: the randomizer
@@ -965,7 +965,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     bool open = true;
     // "###map": the window keeps its place and docking if the title changes when the map leaves development
     // the mouse wheel zooms the map: it doesn't scroll the window
-    bool shown = ImGui::Begin("Map (in development)###map", &open, ImGuiWindowFlags_NoScrollWithMouse);
+    bool shown = ImGui::Begin("Map###map", &open, ImGuiWindowFlags_NoScrollWithMouse);
     undockWhenBarIsDragged();
     if (!open) {
         settings.show_map_window = false;
@@ -1383,10 +1383,10 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     settings_changed |= ImGui::Checkbox("Show the Checks window", &settings.show_checks_window);
     settings_changed |= ImGui::Checkbox("Show the Items window", &settings.show_items_window);
     settings_changed |= ImGui::Checkbox("Show the Notes window", &settings.show_notes_window);
-    settings_changed |= ImGui::Checkbox("Show the Map window (in development)", &settings.show_map_window);
+    settings_changed |= ImGui::Checkbox("Show the Map window", &settings.show_map_window);
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
-                          "Still in development: not every check has a spot yet. Shows and hides with the Checks key.");
+                          "Not every check has a spot yet. Shows and hides with the Checks key.");
     }
     settings_changed |= ImGui::Checkbox("Show Checks, Items and Notes when the game starts", &settings.visible_at_start);
     settings_changed |= hotkeyCombo("Checks, Items and Notes key", settings.hotkey_index, settings.menu_hotkey_index);

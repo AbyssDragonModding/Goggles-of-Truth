@@ -323,7 +323,7 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	// as the Zig reference's, whose tests compare the files byte for byte
 	if (!self.show_notes_window) text.append("show_notes_window = false\n");
 	// the same for the Map window (in development), written only when it is on
-	if (self.show_map_window) text.append("# the Map window (in development)\nshow_map_window = true\n");
+	if (self.show_map_window) text.append("# the Map window\nshow_map_window = true\n");
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
 	text.appendf("# a window dragged past the game window's edge becomes a window of its own (Windows only)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");

@@ -74,7 +74,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   Keep the tracker up to date (Track save does it for you). The randomizer has to read your game once with this
   version (Scan Game; the Checklist tab does it by itself when it can), and install the overlay again to get the
   switch in the game.
-- **In-game map tracker (in development).** The overlay can show the game's own area and dungeon maps with a small
+- **In-game map tracker.** The overlay can show the game's own area and dungeon maps with a small
   icon on each check for what it held in the original game (chest, key, Piece of Heart, Gold Skulltula, pot...),
   and a checkmark once the check is done, whether you marked it, Track save did, or the Archipelago room did. It
   works as a minimap: it shows the map Link is on, with a blue arrow where he stands and which way he faces, and
@@ -84,7 +84,7 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   arrow faced the wrong way). Zoom in and out with the
   mouse wheel or the + and - keys, and move around by dragging or with the arrow keys while the pointer is over the
   map; double-click an empty spot to see the whole map again. It's off for now: switch on
-  "Show the Map window (in development)" in the overlay's Settings window. Checks in grottos, graves, rooms the map
+  "Show the Map window" in the overlay's Settings window. Checks in grottos, graves, rooms the map
   leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
   version for the maps, and install the overlay again. The minimap has been tried in-game; the rest is not fully
   tested yet.
