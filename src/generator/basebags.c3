@@ -20,6 +20,21 @@
 // A bigger bag found before its weapon does the base bag's job, so the base one is never added over it. A weapon in
 // the start items gets its base bag at the start instead (patches.zig), as nothing is "got" there.
 //
+// Since 0.9.0 (written in C3) Deku Sticks and Deku Nuts do the same: the first ones got from a check bring their base
+// bag, full. Their bundles (Item_DekuStickBundle_Small, TBox_DekuNutBundle: the chests' and hand-overs' items) lack
+// the game's IsAbleToGetBagIfGet, which only a single stick or nut lying around has, so one found before the bag gave
+// nothing (or, with Refills Need Their Item, a Blue Rupee). They have no saved IsGet flag either, so the item-get
+// entry (ActionGuide:ActionGuide {ActorName}) first keeps the name of what was just got in an unsaved String64 of
+// its own (GOT_ACTOR_NAME, gamedata add_temp_string64, shaped like Shop_SelectItemName) and compares it:
+//
+//       GOT_ACTOR_NAME = ActorName           (GameDataActor.EventTriggerSetGameDataString64)
+//       GOT_ACTOR_NAME is a stick's name?    (GameDataActor.EventQueryIsGameDataString64, case 0: equal)
+//         yes -> own any stick bag? -> no: add the base bag, then 10 sticks (its capacity) -> on
+//         no  -> on (the nuts' check the same way, 20 nuts, then the weapons' checks)
+//
+// Bombchus stay as they were: their bag is the Bomb Bag, which the logic counts as bombs. A purchase isn't checked:
+// a shelf only sells sticks or nuts to a player who can carry them.
+//
 // Memory: as in flows, nothing is freed piece by piece; pass the step's scratch allocator (or a file arena).
 module goggles::generator::basebags;
 import goggles::formats::evfl, goggles::generator::flows, goggles::generator::patchset, goggles::core::progress;
@@ -45,6 +60,36 @@ const WeaponBags[2] WEAPON_BAGS = {
 	{ .weapon = "Weapon_Range_Bow", .stem = "Bow",
 	  .bags = { "Item_Quiver_Small", "Item_Quiver_Medium", "Item_Quiver_Large" }, .ammo = "Item_Arrow_Normal", .ammo_count = 30 },
 };
+
+<* Ammo that has no weapon of its own: the names its items are got under, its bags (base first) and the base bag's
+   capacity. *>
+struct AmmoBags
+{
+	<* a short name for the added events *>
+	String stem;
+	<* the chests' and hand-overs' bundle, the single item and the one lying around *>
+	String[3] got_actors;
+	String[3] bags;
+	String ammo;
+	int ammo_count;
+}
+
+const AmmoBags[2] AMMO_BAGS = {
+	{ .stem = "DekuStick", .got_actors = { "Item_DekuStickBundle_Small", "Item_DekuStick", "Obj_DekuStick" },
+	  .bags = { "Item_StickBag_Small", "Item_StickBag_Medium", "Item_StickBag_Large" }, .ammo = "Item_DekuStick", .ammo_count = 10 },
+	{ .stem = "DekuNut", .got_actors = { "TBox_DekuNutBundle", "Item_DekuNut", "Obj_DekuNut" },
+	  .bags = { "Item_NutBag_Small", "Item_NutBag_Medium", "Item_NutBag_Large" }, .ammo = "Item_DekuNut", .ammo_count = 20 },
+};
+
+<* The unsaved String64 the item-get entry keeps the got item's name in (gamedata add_temp_string64). *>
+const String GOT_ACTOR_NAME = "Rando_ActionGuide_GotActorName";
+
+<*
+ Whether the item `item` (an item key: "DekuStickBundle_Small", "DekuNutBundle") brings its own base bag when got
+ (AMMO_BAGS), so a chest needn't check for the bag before giving it (patches; fill.refill_container still decides
+ where it may be placed).
+*>
+fn bool brings_its_bag(String item) => item.starts_with("DekuStickBundle") || item.starts_with("DekuNutBundle");
 
 <* A null String (`.ptr == null`): no base bag. *>
 const String NO_BASE_BAG = {};
@@ -76,6 +121,8 @@ const HookedEntry[2] HOOKED_ENTRIES @local = {
 };
 <* the prefix of every event added here *>
 const String ADDED_PREFIX = "RandoBaseBag";
+<* the entry every item get ends in (HOOKED_ENTRIES[0]); its ActorName is the got item *>
+const String ITEM_GET_ENTRY @local = "ActionGuide";
 const String POUCH_ACTOR_NAME = "PouchSystemActor";
 <* the pouch query's cases (dump: MiniGame_BombchuBowling Event76) *>
 const uint CASE_OWNED @local = 0;
@@ -90,6 +137,8 @@ struct HookCalls @local
 	ushort[2] is_bool;
 	ushort[2] owns;
 	ushort[2] add_or_remove;
+	ushort[2] is_string;
+	ushort[2] set_string;
 }
 
 <*
@@ -116,6 +165,8 @@ fn char[]? add_hook(Allocator allocator, char[] data, Progress* progress)
 	calls.is_bool = flows::require_query(flowchart, allocator, "GameDataActor", "EventQueryIsGameDataBool", progress)!;
 	calls.owns = flows::require_query(flowchart, allocator, POUCH_ACTOR_NAME, "EventQueryIsExistInPouch", progress)!;
 	calls.add_or_remove = flows::require_action(flowchart, allocator, POUCH_ACTOR_NAME, "EventTriggerAddOrRemovePouchContent", progress)!;
+	calls.is_string = flows::require_query(flowchart, allocator, "GameDataActor", "EventQueryIsGameDataString64", progress)!;
+	calls.set_string = flows::require_action(flowchart, allocator, "GameDataActor", "EventTriggerSetGameDataString64", progress)!;
 	foreach (hooked : HOOKED_ENTRIES)
 	{
 		evfl::EntryPoint*? entry = flowchart.entry_point(hooked.name);
@@ -129,6 +180,20 @@ fn char[]? add_hook(Allocator allocator, char[] data, Progress* progress)
 		for (usz weapon_index = WEAPON_BAGS.len; weapon_index > 0; weapon_index--)
 		{
 			following = add_weapon_check(allocator, flowchart, calls, WEAPON_BAGS[weapon_index - 1], hooked.suffix, following);
+		}
+		// the item-get entry only (it has the got item's ActorName): sticks and nuts, in front of the weapons
+		if (hooked.name == ITEM_GET_ENTRY)
+		{
+			for (usz ammo_index = AMMO_BAGS.len; ammo_index > 0; ammo_index--)
+			{
+				following = add_ammo_check(allocator, flowchart, calls, AMMO_BAGS[ammo_index - 1], following);
+			}
+			following = flowchart.add_event(allocator, evfl::make_action(string::format(allocator, "%sKeepGotName", ADDED_PREFIX),
+				calls.set_string, following, evfl::container_from(allocator, {
+					{ "GameDataName", evfl::string_param(GOT_ACTOR_NAME) },
+					{ "Index", evfl::int_param(-1) },
+					{ "Value", evfl::argument_param("ActorName") },
+				})));
 		}
 		// `entry` still points into the entry list: only events were added
 		entry.main_event = following;
@@ -158,6 +223,57 @@ fn ushort add_weapon_check(Allocator allocator, Flowchart* flowchart, HookCalls 
 	String got_flag = string::format(allocator, "IsGet.%s", weapon.weapon);
 	return bool_switch(allocator, flowchart, calls.is_bool, string::format(allocator, "%sGot_%s%s", ADDED_PREFIX, weapon.stem, suffix),
 		got_flag, bag_check, following);
+}
+
+<* One ammo's check in the item-get entry, leading to `following` either way; returns its first event. *>
+fn ushort add_ammo_check(Allocator allocator, Flowchart* flowchart, HookCalls calls, AmmoBags ammo, ushort following) @local
+{
+	ushort add_ammo = flowchart.add_event(allocator, evfl::make_action(
+		string::format(allocator, "%sAmmo_%s", ADDED_PREFIX, ammo.stem), calls.add_or_remove, following,
+		silent_add_params(allocator, ammo.ammo, ammo.ammo_count)));
+	ushort add_bag = flowchart.add_event(allocator, evfl::make_action(
+		string::format(allocator, "%sGive_%s", ADDED_PREFIX, ammo.stem), calls.add_or_remove, add_ammo,
+		silent_add_params(allocator, ammo.bags[0], 1)));
+	ushort bag_check = add_bag;
+	for (usz bag_index = ammo.bags.len; bag_index > 0; bag_index--)
+	{
+		bag_check = pouch_switch(allocator, flowchart, calls.owns,
+			string::format(allocator, "%sOwns_%s%d", ADDED_PREFIX, ammo.stem, bag_index), ammo.bags[bag_index - 1],
+			following, bag_check);
+	}
+	// got one of its items? the last name's "no" goes on
+	ushort name_check = following;
+	for (usz name_index = ammo.got_actors.len; name_index > 0; name_index--)
+	{
+		name_check = string_switch(allocator, flowchart, calls.is_string,
+			string::format(allocator, "%sGot_%s%d", ADDED_PREFIX, ammo.stem, name_index), ammo.got_actors[name_index - 1],
+			bag_check, name_check);
+	}
+	return name_check;
+}
+
+<* A switch on GOT_ACTOR_NAME being `value`: `when_equal` (case 0, as the game's shops read theirs) or `when_not`. *>
+fn ushort string_switch(Allocator allocator, Flowchart* flowchart, ushort[2] query, String name, String value,
+	ushort when_equal, ushort when_not) @local
+{
+	evfl::CaseList cases;
+	cases.init(allocator);
+	cases.push({ .value = CASE_TRUE, .event = when_equal });
+	cases.push({ .value = CASE_FALSE, .event = when_not });
+	return flowchart.add_event(allocator, {
+		.name = name,
+		.kind = SWITCH,
+		.switch_event = {
+			.actor = query[0],
+			.query = query[1],
+			.cases = cases,
+			.params = evfl::container_from(allocator, {
+				{ "GameDataName", evfl::string_param(GOT_ACTOR_NAME) },
+				{ "Index", evfl::int_param(-1) },
+				{ "Value", evfl::string_param(value) },
+			}),
+		},
+	});
 }
 
 <* The parameters of the game's own silent add (Dm_Kokiri_0155 Event68), for `count` of `actor`. Zig: addParams. *>

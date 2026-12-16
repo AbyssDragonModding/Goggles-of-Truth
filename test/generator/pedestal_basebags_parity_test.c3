@@ -308,14 +308,18 @@ fn void same_scenarios_as_the_zig_pedestal_and_base_bags() @test
 	assert(lines.len() == (sz)ZIG_SCENARIO_LINES.len);
 }
 
-<* What the Zig harness (pedestal-basebags-parity-harness.zig in the thread's notes) printed for the romfs. *>
+<*
+ What the Zig harness (pedestal-basebags-parity-harness.zig in the thread's notes) printed for the romfs. Except: the
+ hooked ActionGuide (its two " P Event/EventFlow/ActionGuide" lines) is C3's since 0.9.0, whose hook also gives Deku
+ Sticks' and Nuts' base bags (basebags AMMO_BAGS).
+*>
 const String[*] ZIG_SCENARIO_LINES @local = {
 	"SCENARIO clean",
 	"RESULT pedestal=true",
 	"RESULT basebags=emitted",
 	"STATE clean count=4",
 	" P Banc/Market/Market_Adult_Static.bcett.byml.zs len=30504 sha=573d3c719044d6f6b7a824a3a4cdf6b9b572c4a1eee708612d086124002f24d5 dict=bcett.byml.zsdic compressed=true original=30540",
-	" P Event/EventFlow/ActionGuide.bfevfl.zs len=26800 sha=8e1d5e3d9f4e6f6e1843ae2a5dc58ad5f819bc96a078a5b298ed845c7acb5fb4 dict=zs.zsdic compressed=true original=20160",
+	" P Event/EventFlow/ActionGuide.bfevfl.zs len=32008 sha=a7960eff3d1abe7bfa4a3222c9b69a620e692ce79c8f01b529928266d69beb5a dict=zs.zsdic compressed=true original=20160",
 	" P Event/EventFlow/ReplaceEquipmentForEraChange.bfevfl.zs len=11416 sha=f25752bab4980eddf48d501cd5c68f6e0dad7e41c1461cd7749aa637da6494bc dict=zs.zsdic compressed=true original=11160",
 	" P Logic/Market_Adult_Prefab_89da.logic.module.ainb len=1945 sha=8a03941c67175e1f62c2854d583d9f6b0b408a4fee9ab1abb0f42f59c77b2f99 dict=-null- compressed=false original=1919",
 	"SCENARIO again",
@@ -325,7 +329,7 @@ const String[*] ZIG_SCENARIO_LINES @local = {
 	"RESULT basebags error=NotAsExpected failure=ActionGuide already has the base bag checks",
 	"STATE again count=4",
 	" P Banc/Market/Market_Adult_Static.bcett.byml.zs len=30504 sha=573d3c719044d6f6b7a824a3a4cdf6b9b572c4a1eee708612d086124002f24d5 dict=bcett.byml.zsdic compressed=true original=30540",
-	" P Event/EventFlow/ActionGuide.bfevfl.zs len=26800 sha=8e1d5e3d9f4e6f6e1843ae2a5dc58ad5f819bc96a078a5b298ed845c7acb5fb4 dict=zs.zsdic compressed=true original=20160",
+	" P Event/EventFlow/ActionGuide.bfevfl.zs len=32008 sha=a7960eff3d1abe7bfa4a3222c9b69a620e692ce79c8f01b529928266d69beb5a dict=zs.zsdic compressed=true original=20160",
 	" P Event/EventFlow/ReplaceEquipmentForEraChange.bfevfl.zs len=11416 sha=f25752bab4980eddf48d501cd5c68f6e0dad7e41c1461cd7749aa637da6494bc dict=zs.zsdic compressed=true original=11160",
 	" P Logic/Market_Adult_Prefab_89da.logic.module.ainb len=1945 sha=8a03941c67175e1f62c2854d583d9f6b0b408a4fee9ab1abb0f42f59c77b2f99 dict=-null- compressed=false original=1919",
 	"SCENARIO logic_flag_renamed",

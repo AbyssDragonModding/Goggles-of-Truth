@@ -29,6 +29,25 @@ added: `RandoBaseBagAmmo_<stem><suffix>`, `...Give_...`, `...Owns_<stem>3...`, `
 
 ## Differences from Zig
 
-- **None in the bytes.** On the real ActionGuide (and on three changed copies) the emitted file and failure messages
-  match the Zig harness line for line (see docs/api/pedestal.md, which shares the scenario test).
+- **None in the bytes until 0.9.0.** On the real ActionGuide (and on three changed copies) the emitted file and failure
+  messages matched the Zig harness line for line (see docs/api/pedestal.md, which shares the scenario test). Since
+  0.9.0 the hooked ActionGuide is C3's own (the scenario test pins its new digest): see below.
+
+## Deku Sticks and Nuts (0.9.0, C3 only)
+
+`AMMO_BAGS` lists the ammo with no weapon of its own: Deku Sticks (base bag `Item_StickBag_Small`, 10) and Deku Nuts
+(`Item_NutBag_Small`, 20), with the names their items are got under (`got_actors`: the chests' and hand-overs'
+bundle, the single item, the one lying around). In the `ActionGuide` entry only (it has the got item's `ActorName`;
+the shop entry doesn't), `add_hook` puts in front of the weapons' checks:
+
+- `RandoBaseBagKeepGotName`: `GameDataActor.EventTriggerSetGameDataString64 {GameDataName = GOT_ACTOR_NAME, Index = -1,
+  Value = argument ActorName}`;
+- per ammo, `RandoBaseBagGot_<stem><1..3>`: `EventQueryIsGameDataString64` on each name (case 0 equal, 1 not; read
+  from DisplayShop's real cases) -> `Owns_<stem><1..3>` (as the weapons') -> `Give_<stem>` (the base bag) ->
+  `Ammo_<stem>` (its capacity) -> the next check.
+
+`GOT_ACTOR_NAME` (`Rando_ActionGuide_GotActorName`) is added to the save data by
+`gamedata::GameDataPatcher.add_temp_string64`, shaped like `Shop_SelectItemName` (an unsaved String64: the call
+refuses with NOT_AS_EXPECTED otherwise). `brings_its_bag(item)` tells patches that a stick or nut bundle's chest needn't
+check for the bag (Refills Need Their Item); the fill still places them as before, so placements don't change.
 - `base_bag_of` returns a null String instead of Zig's null.

@@ -840,6 +840,30 @@ fn void? GameDataPatcher.add_temp_int(&self, String name)
 	self.changed += 1;
 }
 
+<*
+ Adds String64 `name` ('', not saved), shaped like the game's Shop_SelectItemName (the item a shop's shelf offers, also
+ a scratch value). False when it's already there; NOT_AS_EXPECTED when Shop_SelectItemName isn't an unsaved String64.
+*>
+fn bool? GameDataPatcher.add_temp_string64(&self, String name)
+{
+	ulong flag_hash = hash::murmur3_flag_hash(name);
+	if (self.index.has_key(flag_hash)) return false;
+	SaveDataRow? shape = self.lookup(TEMP_STRING64_SHAPE);
+	if (catch shape) return patchset::NOT_AS_EXPECTED~;
+	// why: a saved String64 would take room in a save file (its size and offsets, as add_saved_bool grows them)
+	if (shape.kind_name != "String64" || (shape.row.get_int("SaveFileIndex") ?? 0) != -1) return patchset::NOT_AS_EXPECTED~;
+	byml::Dict* row = byml::dict_value(shape.row).clone(self.allocator).dict;
+	row.put("Hash", (shape.row.get("Hash") ?? byml::uint_value(0)).same_int_type(flag_hash));
+	byml::Dict* data = self.root.get_dict("Data") ?? bytes::INVALID_DATA~!;
+	byml::Array* rows = data.get_array("String64") ?? bytes::INVALID_DATA~!;
+	rows.append(byml::dict_value(row));
+	self.index.set(flag_hash, { .kind = OTHER, .kind_name = "String64", .row = row });
+	self.changed += 1;
+	return true;
+}
+
+const String TEMP_STRING64_SHAPE @private = "Shop_SelectItemName";
+
 <* Adds a new computed flag `name` = flag1 OR flag2 OR ... (plain Bools). Computed flags are not saved. *>
 fn bool? GameDataPatcher.add_bool_exp_any(&self, String name, String[] flags)
 {

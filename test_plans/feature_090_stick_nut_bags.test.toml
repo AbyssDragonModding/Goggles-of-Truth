@@ -1,0 +1,29 @@
+# 0.9.0 feature: the first Deku Sticks and Deku Nuts got from a check bring their base bag, full.
+# Start: child Link in Kokiri Forest (the usual new game start) with the Kokiri Sword and the Deku Shield, and no
+# stick or nut bag. Refills Need Their Item is on, so this also checks that those chests no longer give a Blue Rupee
+# when the bag is missing. Kokiri Forest Chest 1 holds Deku Sticks, Chest 2 Deku Nuts (the spoiler log and the
+# Checklist tab say where they are).
+# Check:
+# 1. Open the Deku Sticks chest: the sticks' get window shows (not a Blue Rupee). Afterwards the pause menu has the
+#    Deku Stick in the items and Link carries 10 sticks (the base bag's capacity).
+# 2. Open the Deku Nuts chest: the same with 20 Deku Nuts.
+# 3. Use a few sticks, then pick a stick up from a Deku Baba: the count goes up by one, nothing else changes (the bag
+#    is only added once, and the count isn't refilled to full again).
+# 4. Nothing else changed: getting other items (rupees from grass, the Kokiri Sword's chest if shuffled elsewhere) shows
+#    no extra window and no extra items.
+name = "FEAT090STICKNUT"
+seed = "FEAT090SN1"
+
+[settings]
+random_start_items = "off"
+randomize_enemies = false
+randomize_enemy_size = false
+refill_needs_item = true
+
+[place]
+"Kokiri Forest Chest 1" = "Three Deku Sticks"
+"Kokiri Forest Chest 2" = "Three Deku Nuts"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

@@ -406,8 +406,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	{
 		if (item == fill::NO_ITEM) continue;
 		Location* loc = &locs[index];
-		String needs = (refills && world::chest_can_check_owned(loc, st.flag(CHEST_SIZE_MATCHES)))
-			? fill::refill_container(items.name(item)) : pickups::NO_NAME;
+		String needs = (refills && world::chest_can_check_owned(loc, st.flag(CHEST_SIZE_MATCHES))
+			&& !basebags::brings_its_bag(items.name(item))) ? fill::refill_container(items.name(item)) : pickups::NO_NAME;
 		// a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
 		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked)
 		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY) continue;
@@ -531,6 +531,22 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			return failure~;
 		}
 		patches.emit_zs(basebags::ACTION_GUIDE_FLOW_PATH, orig, hooked)!;
+		// the String64 the hook keeps the got item's name in (Deku Sticks and Nuts)
+		String save_data_rel = game_world.find(a, "GameData", "GameDataList")!;
+		Latest save_data_orig = patches.read(save_data_rel)!;
+		gamedata::GameDataPatcher save_data = gamedata::patcher_init(a, save_data_rel, save_data_orig.data,
+			save_data_orig.dictionary, progress)!;
+		bool? added = save_data.add_temp_string64(basebags::GOT_ACTOR_NAME);
+		if (catch failure = added)
+		{
+			if (is_not_as_expected(failure))
+			{
+				return progress.fail(SETTING_FAILED, "Deku Sticks' and Nuts' base bags: the save data is not as expected (no unsaved %s)",
+					"Shop_SelectItemName")~;
+			}
+			return failure~;
+		}
+		save_data.finish(&patches)!;
 		patches.end_step();
 	}
 	// an Archipelago slot's seed: how the items other players send reach the game (Debug builds only)
@@ -1794,7 +1810,8 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// the chest that checks what the player owns, of the wanted size, in this chest's place: the other chests
 			// ignore Drop__CheckActor (world::conditional_chest_actor, pickups big_tier_chest)
 			String conditional_actor = pickups::NO_NAME;
-			if (refills && fill::refill_container(name).ptr != null)
+			// Deku Sticks and Nuts bring their base bag (basebags), so their chest gives them whatever is owned
+			if (refills && fill::refill_container(name).ptr != null && !basebags::brings_its_bag(name))
 			{
 				conditional_actor = checking_chest_of(cloner, original_chest, wanted_size, size_matches, progress)!;
 			}

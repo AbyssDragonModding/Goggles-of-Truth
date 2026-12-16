@@ -107,10 +107,12 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    (qol::windmill_teaches_until_its_song_is_given), which every seed gets: one flow more, its size table entry and a
    log line. Zig's were ac80f32f... (1001), 902d5f63... (1070) and 6b6b8210... (1073). Re-pinned again for the 0.9.0
    Water Temple gate fix (longshot_vines::open_water_temple_gate_switch), every seed too: the two Hyrule Field stage
-   files and a log line (with the windmill fix: ed485ffe..., 5a308839..., 574b5d7b...). *>
-const String ZIG_DIGEST_1001 = "77d2d1b7e87b67f25b5a422263fa6a642a1f4be0a986df93e199dfc2c8643335";
-const String ZIG_DIGEST_1070 = "0259950894cb2c23d9e81f63c89972dd8a9de6b3dd80e901764da1ca0b3d5002";
-const String ZIG_DIGEST_1073 = "2e55214c4ff34a9e8cea118b7b78d734289bb318253e8f17a02fcd6cfc7e1a92";
+   files and a log line (with the windmill fix: ed485ffe..., 5a308839..., 574b5d7b...). Re-pinned again for 0.9.0's
+   Deku Sticks and Nuts bringing their base bag (basebags AMMO_BAGS), every seed too: the hooked ActionGuide and the
+   save data's new unsaved String64 (with the gate fix: 77d2d1b7..., 02599508..., 2e55214c...). *>
+const String ZIG_DIGEST_1001 = "c116b4cf7d5261c54b07ecf2afc8b6c4b600800b39583819443d5ba456bac01e";
+const String ZIG_DIGEST_1070 = "5f8411959bbbd09d21c234fafb046b3e0e4c32df2818346e093d1f5305118fca";
+const String ZIG_DIGEST_1073 = "351a99db7d3f9f2ba310949dae143f4699da856f3716a5039a0b9885ee69d7a4";
 
 fn void keep_progress_line(void* context, String line) @local
 {

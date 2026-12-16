@@ -296,6 +296,8 @@ items = ["Hookshot", "Fairy Bow"]
 // Re-pinned again for the 0.9.0 Water Temple gate fix (longshot_vines::open_water_temple_gate_switch: the wall on the
 // gate's hookshot switch reads the Iron Boots' IsGet flag), every seed too: the two Hyrule Field stage files the
 // vines fix already changes, and one log line (with the windmill fix: 81602b88..., 23aa7934..., 3e9f6087...).
-const String ZIG_DIGEST_1074 = "fbbc99e31889167efa69561100836ca959c54200c89e1fb7dbafcc0bfc3ca767"; // 213 files
-const String ZIG_DIGEST_POTS_COLORS = "75caf0fa0011036e5f7c8e9d312d32d741b943def31243936bd115afb0eec80c"; // 262 files
-const String ZIG_DIGEST_TEST_START = "4efe7cb6b59c80a159fb48c5ee4796882fb34d2e16aba45321c9ff80d8725357"; // 181 files
+// Re-pinned again for 0.9.0's Deku Sticks and Nuts bringing their base bag (basebags AMMO_BAGS), every seed too: the
+// hooked ActionGuide and the save data's new unsaved String64 (with the gate fix: fbbc99e3..., 75caf0fa..., 4efe7cb6...).
+const String ZIG_DIGEST_1074 = "6d20996dbb4b854175c1694299aa6831e8aa06c99add8735f64aea3922515451"; // 213 files
+const String ZIG_DIGEST_POTS_COLORS = "fb718d6c9fcbfcbbfb92c2b4962ba5b73ade6fb980a8916e27f5618b464a9f92"; // 262 files
+const String ZIG_DIGEST_TEST_START = "17c21dbb098e171da6e36b0a92bb9bc2cfb1f3327eb74170692751c501d4067d"; // 181 files

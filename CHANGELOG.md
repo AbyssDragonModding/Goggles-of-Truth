@@ -81,6 +81,10 @@ same seed number and settings. Finish a run you started with 0.8.9 on that versi
   "Show the Map window (in development)" in the overlay's Settings window. Checks in grottos, graves, rooms the map
   leaves out, Gerudo Training Ground and inside Ganon's Castle have no icon yet. Scan the game once with this
   version for the maps, and install the overlay again. Not tested in-game yet.
+- **Your first Deku Sticks and Deku Nuts bring their bag.** Getting Deku Sticks or Deku Nuts from a chest or
+  someone's gift before you have anything to carry them in used to give you nothing (or a Blue Rupee with Refills
+  Need Their Item). Now the first ones give you the basic stick or nut bag, filled up: 10 sticks or 20 nuts.
+  Bombchus still need the Bomb Bag. Make a new seed. Not tested in-game yet.
 
 ### Changed
 - **The seed presets were reviewed.** Every preset now skips every cutscene it can, skips Ganon's trials, has Gold
