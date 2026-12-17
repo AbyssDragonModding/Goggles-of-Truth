@@ -556,6 +556,10 @@ struct SeedChecklist
 	<* sorted by area (hint order), then by name (numbers in names counted as numbers) *>
 	Check[] checks;
 	AreaGroup[] areas;
+	<* the items spoiler.json lists at places the seed left as they are in the game (its settings didn't shuffle them,
+	   such as Freestanding Rupees with that setting off): they aren't checks, but the tracker's counts (Pieces of
+	   Heart, small keys) still count them, as the player finds them all the same *>
+	String[] unlisted_item_names;
 	<* per tracker entry: how far it is clicked up (0 = none) *>
 	char[TRACKER_ENTRY_COUNT] tracker_levels;
 	<* per tracker entry: the highest level (tiers' count, or the count for this seed) *>
@@ -612,13 +616,13 @@ fn SeedChecklist? load_from_seed_folder(Allocator allocator, String seed_folder,
 	String spoiler_path = fs::join(tmem, seed_folder, SPOILER_FILE_NAME);
 	char[]? spoiler_text = fs::read_all(tmem, spoiler_path);
 	if (catch spoiler_text) return SPOILER_MISSING~;
-	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas)!;
+	// why no fault: a seed without spoiler.txt only loses its prices (Reachable only then asks for no wallet) and
+	// lists every location spoiler.json has, shuffled or not
+	String spoiler_log_text;
+	if (try spoiler_log_bytes = fs::read_all(tmem, fs::join(tmem, seed_folder, SPOILER_TEXT_FILE_NAME))) spoiler_log_text = (String)spoiler_log_bytes;
+	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas, spoiler_log_text)!;
 	checklist.load_archipelago_items();
-	// why no fault: a seed without spoiler.txt only loses its prices (Reachable only then asks for no wallet)
-	if (try price_text = fs::read_all(tmem, fs::join(tmem, seed_folder, SPOILER_TEXT_FILE_NAME)))
-	{
-		checklist.apply_spoiler_prices((String)price_text);
-	}
+	if (spoiler_log_text.len > 0) checklist.apply_spoiler_prices(spoiler_log_text);
 	return checklist;
 }
 
@@ -654,11 +658,15 @@ fn int compare_bytes(String left, String right) @local
 
 <*
  The checklist of a spoiler.json's text (copied: the checklist owns all it holds, in its own arena of `allocator`).
- Zig: fromSpoilerText.
+ `spoiler_log_text` is the seed's spoiler.txt: only the locations its Locations list names are checks (see
+ `shuffled_location_names`); "" (no spoiler.txt) makes every location of spoiler.json a check. Zig: fromSpoilerText.
 *>
-fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, String seed_folder, LocationAreas* location_areas) => @pool()
+fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, String seed_folder, LocationAreas* location_areas,
+	String spoiler_log_text = "") => @pool()
 {
 	SpoilerLocations spoiler = read_spoiler_locations(spoiler_text)!;
+	HashMap{String, bool} shuffled_names;
+	bool keeps_only_shuffled = shuffled_location_names(spoiler_log_text, spoiler.pairs.array_view(), &shuffled_names);
 
 	SeedChecklist checklist = { .allocator = allocator, .track_save = true };
 	checklist.arena = alloc::new(allocator, DynamicArenaAllocator);
@@ -684,8 +692,15 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	// each check with the area it goes under
 	List{SortableCheck} sortable;
 	sortable.init(tmem, spoiler.pairs.len());
+	List{String} unlisted_item_names;
+	unlisted_item_names.init(tmem);
 	foreach (pair : spoiler.pairs)
 	{
+		if (keeps_only_shuffled && !shuffled_names.has_key(pair.location_name))
+		{
+			unlisted_item_names.push(pair.item_name.copy(arena));
+			continue;
+		}
 		String area_key;
 		if (location_areas)
 		{
@@ -719,8 +734,48 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	checklist.checks = checks;
 	checklist.areas = alloc::new_array(arena, AreaGroup, (usz)areas.len());
 	foreach (usz i, area : areas) checklist.areas[i] = area;
+	checklist.unlisted_item_names = alloc::new_array(arena, String, (usz)unlisted_item_names.len());
+	foreach (usz i, item_name : unlisted_item_names) checklist.unlisted_item_names[i] = item_name;
 	checklist.count_tracker_maximums();
 	return checklist;
+}
+
+<* The line before spoiler.txt's Locations list, its last part (generator.write_spoiler). *>
+const String SPOILER_LOG_LOCATIONS_HEADING @local = "\nLocations:\n";
+
+<*
+ Which of spoiler.json's locations (`pairs`) are checks: the ones spoiler.txt's Locations list names, into `out`
+ (in `tmem`). That list holds exactly the locations the generator shuffled (fill.Plan.shuffled), so it follows every
+ setting that decides it (Freestanding Rupees, Potsanity, Tokensanity, Dampé's dig spots...) and the seed's own choices
+ (shops picked, Barren Dungeons' Heart Containers, Open Mountain's Zelda's Letter). spoiler.json lists every location
+ with an item, the ones left as in the game too.
+
+ A row is "    <location> <item>", the location padded with spaces to 55 characters: the row's location is the
+ longest of `pairs`' names that starts it and is followed by a space.
+
+ Returns false when `spoiler_log_text` has no Locations list (no spoiler.txt): every location is then a check.
+*>
+fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, HashMap{String, bool}* out) @local
+{
+	out.tinit();
+	sz? locations_at = spoiler_log_text.index_of(SPOILER_LOG_LOCATIONS_HEADING);
+	if (catch locations_at) return false;
+	HashMap{String, bool} spoiler_json_names;
+	spoiler_json_names.tinit();
+	foreach (pair : pairs) spoiler_json_names.set(pair.location_name, true);
+	foreach (raw_line : spoiler_log_text[(usz)locations_at + SPOILER_LOG_LOCATIONS_HEADING.len..].tsplit("\n"))
+	{
+		String row = raw_line.trim_right("\r").trim_left(" ");
+		String row_location;
+		// each place a space ends a possible name, the longest name last
+		foreach (usz end, character : row)
+		{
+			if (character != ' ' || end == 0) continue;
+			if (spoiler_json_names.has_key(row[:end])) row_location = row[:end];
+		}
+		if (row_location.len > 0) out.set(row_location, true);
+	}
+	return true;
 }
 
 <*
@@ -748,6 +803,11 @@ fn void SeedChecklist.count_tracker_maximums(&self)
 					{
 						if (item_steps_up(check.item_name, entry_index)) heart_piece_count++;
 					}
+					// the ones left where they are in the game are found all the same
+					foreach (item_name : self.unlisted_item_names)
+					{
+						if (item_steps_up(item_name, entry_index)) heart_piece_count++;
+					}
 					// an Archipelago seed's pieces other players hold count too
 					foreach (incoming : self.archipelago_incoming)
 					{
@@ -763,6 +823,11 @@ fn void SeedChecklist.count_tracker_maximums(&self)
 				{
 					if (is_dungeon_item(check.item_name, "Key Ring (", dungeon.folder, dungeon.name)) self.tracker_is_key_ring[entry_index] = true;
 					if (is_dungeon_item(check.item_name, "Small Key (", dungeon.folder, dungeon.name)) small_key_count++;
+				}
+				foreach (item_name : self.unlisted_item_names)
+				{
+					if (is_dungeon_item(item_name, "Key Ring (", dungeon.folder, dungeon.name)) self.tracker_is_key_ring[entry_index] = true;
+					if (is_dungeon_item(item_name, "Small Key (", dungeon.folder, dungeon.name)) small_key_count++;
 				}
 				foreach (incoming : self.archipelago_incoming)
 				{

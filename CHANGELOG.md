@@ -22,6 +22,14 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
 
 - **Reachable only is back above the seed name** in the overlay's Checks window, on a line of its own.
 
+### Fixed
+
+- **The checklist and the in-game map only list what your seed shuffled.** With a setting such as Shuffle
+  Freestanding Rupees, Potsanity or Tokensanity off, its rupees, pots or Gold Skulltulas no longer show up as checks
+  in the window's Checklist tab, the overlay's Checks window or its map. Pieces of Heart and keys left in their usual
+  places still count toward the tracker's totals. Works with seeds you already have. Install the overlay again to get
+  the map change. Not tested in-game yet.
+
 
 ## 0.9.0 - 2026-12-15
 

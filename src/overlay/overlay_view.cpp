@@ -1020,11 +1020,19 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
     }
     GogglesOverlayMapPlayer player = {};
     goggles_overlay_map_player(selected, &player);
-    std::vector<GogglesOverlayMapSpot> spots(goggles_overlay_map_spot_count(selected));
+    // With a seed's checklist, only its checks: a spot the seed left as it is in the game (Freestanding Rupees or
+    // Potsanity off...) isn't one. Without a checklist every spot shows.
+    bool seed_has_checklist = goggles_overlay_check_count() > 0;
+    size_t map_spot_count = goggles_overlay_map_spot_count(selected);
+    std::vector<GogglesOverlayMapSpot> spots;
+    spots.reserve(map_spot_count);
     size_t done_count = 0;
-    for (size_t spot_index = 0; spot_index < spots.size(); spot_index += 1) {
-        goggles_overlay_map_spot(selected, spot_index, &spots[spot_index]);
-        if (spots[spot_index].done) done_count += 1;
+    for (size_t spot_number = 0; spot_number < map_spot_count; spot_number += 1) {
+        GogglesOverlayMapSpot spot = {};
+        goggles_overlay_map_spot(selected, spot_number, &spot);
+        if (seed_has_checklist && spot.check_index == SIZE_MAX) continue;
+        if (spot.done) done_count += 1;
+        spots.push_back(spot);
     }
     ImGui::SameLine();
     ImGui::TextColored(done_count == spots.size() && !spots.empty() ? done_color : muted_color, "%zu / %zu done here", done_count, spots.size());

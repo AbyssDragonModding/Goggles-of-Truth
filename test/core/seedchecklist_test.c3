@@ -1165,3 +1165,43 @@ fn void with_climbing_requires_the_ladder_the_ladder_has_a_button() @test => @po
 	// the scale is the usual one
 	assert(checklist.tracker_max[entry("scale")] == 2);
 }
+
+// spoiler.json lists every location with an item, the ones the seed left as in the game too; spoiler.txt's Locations
+// list (the generator's shuffled ones) says which are checks: with Freestanding Rupees and Potsanity off, the rupees
+// and pots aren't, while the Piece of Heart and small key they hold still count on the tracker.
+fn void only_the_locations_spoiler_txt_lists_are_checks_and_the_others_still_count_on_the_tracker() @test => @pool()
+{
+	String spoiler = `{"seed": "SHUFFLED", "locations": {
+  "Kokiri Forest Chest 3": "Piece of Heart",
+  "Kokiri Forest Freestanding Rupee 3": "Piece of Heart",
+  "Kokiri Forest Freestanding Rupee 1": "Green Rupee",
+  "Kakariko Village Child Pot 1": "Small Key (Fire Temple)",
+  "Kakariko Village Child Pot 10": "Green Rupee",
+  "Fire Temple Chest 2": "Small Key (Fire Temple)"
+}}`;
+	String spoiler_log = "Settings:\n  Shuffle Freestanding Rupees: False\n\nPlaythrough:\n  Sphere 1\n"
+		"    Kokiri Forest Freestanding Rupee 1                      Green Rupee\n"
+		"\nLocations:\n  Fire Temple\n"
+		"    Fire Temple Chest 2                                     Small Key (Fire Temple)\n"
+		"  Kakariko Village\n"
+		"    Kakariko Village Child Pot 10                           Green Rupee\n"
+		"  Kokiri Forest\n"
+		"    Kokiri Forest Chest 3                                   Piece of Heart\n";
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, spoiler, "", null, spoiler_log)!!;
+	defer checklist.free();
+	List{String} names;
+	names.tinit();
+	foreach (check : checklist.checks) names.push(check.location_name);
+	assert(checklist.checks.len == 3, "checks: %s", names);
+	// "Pot 1" isn't "Pot 10", and the Playthrough's rows don't count
+	assert(names.contains("Kakariko Village Child Pot 10") && !names.contains("Kakariko Village Child Pot 1"));
+	assert(names.contains("Fire Temple Chest 2") && names.contains("Kokiri Forest Chest 3"));
+	assert(!names.contains("Kokiri Forest Freestanding Rupee 1") && !names.contains("Kokiri Forest Freestanding Rupee 3"));
+	assert(checklist.tracker_max[entry("heart_pieces")] == 2);
+	assert(checklist.tracker_max[entry("small_keys_FireTemple")] == 2);
+
+	// no spoiler.txt (or one without a Locations list): every location is a check, as before
+	SeedChecklist without_log = seedchecklist::from_spoiler_text(mem, spoiler, "", null, "Settings:\n")!!;
+	defer without_log.free();
+	assert(without_log.checks.len == 6 && without_log.unlisted_item_names.len == 0);
+}
