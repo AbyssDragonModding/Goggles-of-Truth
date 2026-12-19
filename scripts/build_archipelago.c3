@@ -23,7 +23,8 @@
  CMake is told not to use an OpenSSL or a pkg-config jsoncpp it may find on this computer, so the build is the same
  everywhere: APCpp's own bundled zlib, jsoncpp and mbedTLS.
 
- Linux x64: needs only gcc, g++ and tar (build-essential), no CMake. The same sources as APCpp's CMake build with its
+ Linux x64: needs only a C and a C++ compiler and tar, no CMake: gcc and g++ (build-essential), or others named by
+ $CC and $CXX (scripts/linux_toolchain.sh sets them to `zig cc` and `zig c++` wrappers when gcc is missing). The same sources as APCpp's CMake build with its
  bundled libraries (the mbedTLS, IXWebSocket, jsoncpp and zlib file lists and macros of their CMakeLists), compiled
  directly, several at once: a CMake build on Linux would take the computer's own OpenSSL and zlib instead, and players'
  computers may have other versions or none. So the two libraries need nothing but glibc: libstdc++ and libgcc are
@@ -32,7 +33,7 @@
  (rpath $ORIGIN), and the programs find them next to themselves (vendor/archipelago.c3l's manifest).
 *>
 module build_archipelago;
-import std::io, std::io::file, std::io::path, std::os::process, std::collections::list, std::sort;
+import std::io, std::io::file, std::io::path, std::os::process, std::os::env, std::collections::list, std::sort;
 
 const String APCPP_SOURCE_FOLDER = "vendor/apcpp";
 const String WRAPPER_SOURCE = "src/platform/archipelago/goggles_archipelago.cpp";
@@ -113,6 +114,11 @@ const String[] LINUX_LINK_FLAGS = {
 };
 
 // --------------------------------------------------------------------------------------------------- helpers
+
+<* Linux: the C compiler, $CC when set (scripts/linux_toolchain.sh), else gcc. One program: no arguments in it. *>
+fn String linux_c_compiler() => env::tget_var("CC") ?? "gcc";
+<* Linux: the C++ compiler (and the libraries' linker), $CXX when set, else g++. *>
+fn String linux_cpp_compiler() => env::tget_var("CXX") ?? "g++";
 
 <* Runs one command with this console's output, and says whether it ended with exit code 0. *>
 fn bool run_command_and_report(String[] command_line)
@@ -347,46 +353,46 @@ fn bool build_linux_libraries()
 	flags.tinit();
 	flags.push_all(LINUX_HIDDEN_C_FLAGS);
 	flags.push_all({ mbedtls_include, string::tformat("-I%s/library", mbedtls_folder) });
-	add_compile_jobs(&jobs, &object_files, "gcc", flags.array_view(), mbedtls_sources, "mbedtls", object_folder);
+	add_compile_jobs(&jobs, &object_files, linux_c_compiler(), flags.array_view(), mbedtls_sources, "mbedtls", object_folder);
 
 	flags.clear();
 	flags.push_all(LINUX_HIDDEN_C_FLAGS);
 	flags.push_all(ZLIB_FLAGS);
-	add_compile_jobs(&jobs, &object_files, "gcc", flags.array_view(), zlib_sources.array_view(), "zlib", object_folder);
+	add_compile_jobs(&jobs, &object_files, linux_c_compiler(), flags.array_view(), zlib_sources.array_view(), "zlib", object_folder);
 
 	flags.clear();
 	flags.push("-std=c++17");
 	flags.push_all(LINUX_HIDDEN_CPP_FLAGS);
 	flags.push("-Ivendor/apcpp/jsoncpp/include");
-	add_compile_jobs(&jobs, &object_files, "g++", flags.array_view(), jsoncpp_sources, "jsoncpp", object_folder);
+	add_compile_jobs(&jobs, &object_files, linux_cpp_compiler(), flags.array_view(), jsoncpp_sources, "jsoncpp", object_folder);
 
 	flags.clear();
 	flags.push("-std=c++17");
 	flags.push_all(LINUX_HIDDEN_CPP_FLAGS);
 	flags.push_all(IXWEBSOCKET_DEFINES);
 	flags.push_all({ mbedtls_include, "-Ivendor/apcpp/zlib", "-Ivendor/apcpp/IXWebSocket" });
-	add_compile_jobs(&jobs, &object_files, "g++", flags.array_view(), ixwebsocket_sources, "ixwebsocket", object_folder);
+	add_compile_jobs(&jobs, &object_files, linux_cpp_compiler(), flags.array_view(), ixwebsocket_sources, "ixwebsocket", object_folder);
 
 	// APCpp's own files keep the default visibility: their AP_* functions are the library's API
 	flags.clear();
 	flags.push("-std=c++17");
 	flags.push_all(IXWEBSOCKET_DEFINES);
 	flags.push_all({ "-Ivendor/apcpp", "-Ivendor/apcpp/IXWebSocket", "-Ivendor/apcpp/jsoncpp/include" });
-	add_compile_jobs(&jobs, &object_files, "g++", flags.array_view(), apcpp_sources.array_view(), "apcpp", object_folder);
+	add_compile_jobs(&jobs, &object_files, linux_cpp_compiler(), flags.array_view(), apcpp_sources.array_view(), "apcpp", object_folder);
 
 	if (!run_compile_jobs(jobs.array_view())) return false;
 
 	String apcpp_library = string::tformat("%s/%s", LINUX_BUILD_FOLDER, APCPP_LIBRARY_FILE_NAME);
 	List{String} link_command;
 	link_command.tinit();
-	link_command.push_all({ "g++", "-o", apcpp_library, string::tformat("-Wl,-soname,%s", APCPP_LIBRARY_FILE_NAME) });
+	link_command.push_all({ linux_cpp_compiler(), "-o", apcpp_library, string::tformat("-Wl,-soname,%s", APCPP_LIBRARY_FILE_NAME) });
 	link_command.push_all(object_files.array_view());
 	link_command.push_all(LINUX_LINK_FLAGS);
 	if (!run_command_and_report(link_command.array_view())) return false;
 
 	// the wrapper: only its goggles_ap_* functions are exported (GOGGLES_AP_API in its header)
 	link_command.clear();
-	link_command.push_all({ "g++", "-std=c++17", "-O2", "-fPIC" });
+	link_command.push_all({ linux_cpp_compiler(), "-std=c++17", "-O2", "-fPIC" });
 	link_command.push_all(LINUX_HIDDEN_CPP_FLAGS);
 	link_command.push_all({ "-Ivendor/apcpp", WRAPPER_SOURCE, "-o", string::tformat("%s/%s", LINUX_BUILD_FOLDER, WRAPPER_LIBRARY_FILE_NAME),
 		string::tformat("-Wl,-soname,%s", WRAPPER_LIBRARY_FILE_NAME), string::tformat("-L%s", LINUX_BUILD_FOLDER), "-lAPCpp" });

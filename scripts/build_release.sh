@@ -9,7 +9,7 @@
 #
 # What it does, in order (each step is one of the project's own builds, so this script adds no build rules of its own):
 #   0. with --rebuild-archipelago only: the Archipelago client's libraries from source (scripts/build_archipelago.c3;
-#      needs gcc, g++ and tar). Without it the prebuilt copies kept in vendor/archipelago.c3l are used. A rebuild
+#      needs the C and C++ compilers below, and tar). Without it the prebuilt copies kept in vendor/archipelago.c3l are used. A rebuild
 #      changes those files in git: commit them if they are meant to stay.
 #   1. the programs, all in Release (project.json: -O3, no debug info):
 #        goggles_of_truth_rando     the window (`release`, with Archipelago)
@@ -37,11 +37,16 @@
 #   --rebuild-archipelago   rebuild the Archipelago client's libraries from source first (step 0)
 #   -h, --help              this text
 #
-# Needs c3c 0.8.6 and a C compiler (gcc or clang: build-essential) on the PATH.
+# Compilers (scripts/linux_toolchain.sh): GCC (gcc and g++, build-essential) first, Zig (`zig cc`, `zig c++`) as the
+# backup when GCC is missing. GOGGLES_COMPILER=gcc or GOGGLES_COMPILER=zig picks one.
+#
+# Needs c3c 0.8.6 and GCC or Zig on the PATH.
 set -euo pipefail
 
 PROJECT_FOLDER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$PROJECT_FOLDER"
+# shellcheck source=scripts/linux_toolchain.sh
+source scripts/linux_toolchain.sh
 
 RAVEN_VENDOR_FOLDER="vendor/raven.c3l/linked-libs/linux-x64"
 ARCHIPELAGO_VENDOR_FOLDER="vendor/archipelago.c3l/linked-libs/linux-x64"
@@ -92,7 +97,8 @@ build_target() {
 	local description="$1" target="$2" folder="$3"
 	local object_folder="$output_root/obj/$target"
 	mkdir -p "$folder" "$object_folder"
-	run_build_command "$description" c3c build "$target" --output-dir "$folder" --build-dir "$object_folder"
+	run_build_command "$description" c3c build "$target" "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$folder" \
+		--build-dir "$object_folder"
 }
 
 # --------------------------------------------------------------------------------------------- before building
@@ -103,12 +109,12 @@ if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
 	exit 1
 fi
 command -v c3c >/dev/null || { echo "c3c isn't on the PATH (c3c 0.8.6 is needed)." >&2; exit 1; }
-command -v cc >/dev/null || { echo "No C compiler (cc) on the PATH: install build-essential (or clang)." >&2; exit 1; }
 
 mkdir -p "$output_folder"
 release_folder="$(cd "$output_folder" && pwd)"
 # the object folders sit beside the release folder (build/obj, or build/linux-x64/obj in WSL), never in it
 output_root="$(dirname "$release_folder")"
+choose_linux_compilers "$output_root/toolchain"
 
 # A program running from the folder would be replaced halfway through.
 running_programs="$(pgrep -a -f "^$release_folder/" || true)"
@@ -118,13 +124,13 @@ if [ -n "$running_programs" ]; then
 	exit 1
 fi
 
-echo "Release build into $release_folder"
+echo "Release build into $release_folder, with $LINUX_COMPILER_DESCRIPTION"
 
 # ------------------------------------------------------------------------------------------------------- steps
 
 if [ "$rebuild_archipelago" -eq 1 ]; then
 	print_step_title "Archipelago client libraries from source"
-	run_build_command "Archipelago client libraries (from source)" c3c compile-run --output-dir "$output_root" \
+	run_build_command "Archipelago client libraries (from source)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" \
 		scripts/build_archipelago.c3
 fi
 
@@ -144,12 +150,12 @@ for folder in "$release_folder" "$release_folder/console"; do
 		rm -f -- "$old_library"
 	done
 done
-run_build_command "Raven and Archipelago libraries" c3c compile-run --output-dir "$output_root" scripts/copy_raven_libs.c3 -- \
+run_build_command "Raven and Archipelago libraries" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" scripts/copy_raven_libs.c3 -- \
 	"$release_folder" "$release_folder/console"
 
 print_step_title "Archipelago world (.apworld)"
 if [ -f "$world_data_file" ]; then
-	run_build_command "Archipelago world (packed)" c3c compile-run -D GOGGLES_ARCHIPELAGO --output-dir "$output_root" \
+	run_build_command "Archipelago world (packed)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" -D GOGGLES_ARCHIPELAGO --output-dir "$output_root" \
 		scripts/build_apworld.c3 src/archipelago/apworld_package.c3 -- "$world_data_file"
 	mkdir -p "$release_folder/archipelago"
 	cp -f "$BUILT_APWORLD" "$release_folder/archipelago/"
@@ -185,6 +191,7 @@ if [ -e "$release_folder/goggles_of_truth_rando" ]; then
 fi
 
 echo
+echo "  Compilers: $LINUX_COMPILER_DESCRIPTION"
 for step_result in "${step_results[@]}"; do echo "  $step_result"; done
 echo
 [ ${#missing_files[@]} -eq 0 ] || printf '\033[31mMissing from the release: %s\033[0m\n' "${missing_files[*]}"
