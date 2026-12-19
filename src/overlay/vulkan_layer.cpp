@@ -476,6 +476,8 @@ bool drawOverlay(SwapchainState* state, VkQueue queue, uint32_t image_index, con
     submit_info.pSignalSemaphores = &frame.finished_semaphore;
     if (device->queue_submit(draw_queue, 1, &submit_info, frame.finished_fence) != VK_SUCCESS) {
         logLine("the overlay's drawing couldn't be submitted");
+        // ImGui's frame still ends with its windows of their own (it checks that on the next frame)
+        overlay_view_draw_own_windows();
         return false;
     }
     *finished = frame.finished_semaphore;

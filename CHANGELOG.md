@@ -24,6 +24,10 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
 
 ### Fixed
 
+- **Overlay windows outside the game wait until the game has settled.** With "Windows can leave the game window"
+  on, a window you left outside the game is now always brought back 15 seconds after the overlay first shows. Before,
+  it could appear right away if the overlay was hidden at the start or the game took a while to load, and the game
+  could crash. Install the overlay again to get it. Not tested in-game yet.
 - **The checklist and the in-game map only list what your seed shuffled.** With a setting such as Shuffle
   Freestanding Rupees, Potsanity or Tokensanity off, its rupees, pots or Gold Skulltulas no longer show up as checks
   in the window's Checklist tab, the overlay's Checks window or its map. Pieces of Heart and keys left in their usual

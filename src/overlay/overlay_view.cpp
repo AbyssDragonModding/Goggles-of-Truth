@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstddef>
@@ -112,7 +113,14 @@ bool own_windows_were_enabled = false;
 // inside the graphics driver, on a thread of its own, while it was still starting (the Archipelago window, with a
 // multiworld seed). Every step of making and drawing the window had finished by then; made later, as when a window is
 // dragged out while playing, it never crashed. Until then those windows wait (outside the picture, unseen).
+// The wait is counted on the wall clock from the first frame the overlay made, not with ImGui::GetTime(): ImGui's
+// Win32 backend counts its first frame's time from when it was set up, at the game's first present. An overlay hidden
+// at the start (shown later with its key) or a game that loads a long while between its first presents got a first
+// frame "older" than 15 s, and the windows of their own were made at once, on ImGui's very first frames.
 constexpr double OWN_WINDOWS_START_DELAY_SECONDS = 15.0;
+// when the overlay made its first frame (own_windows_wait_started: it has)
+std::chrono::steady_clock::time_point first_frame_time;
+bool own_windows_wait_started = false;
 // the style's colors (applyZeldaStyle) before the Settings window's opacity is applied
 ImVec4 base_colors[ImGuiCol_COUNT];
 
@@ -1520,7 +1528,12 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     GogglesOverlaySettings switches = {};
     goggles_overlay_settings(&switches);
     goggles_overlay_view_end();
-    bool game_settled = ImGui::GetTime() >= OWN_WINDOWS_START_DELAY_SECONDS;
+    auto now = std::chrono::steady_clock::now();
+    if (!own_windows_wait_started) {
+        first_frame_time = now;
+        own_windows_wait_started = true;
+    }
+    bool game_settled = std::chrono::duration<double>(now - first_frame_time).count() >= OWN_WINDOWS_START_DELAY_SECONDS;
     bool own_windows_wanted = switches.windows_leave_game && overlay_platform_supports_own_windows() && game_settled;
     if (own_windows_wanted && !own_windows_were_enabled) goggles_overlay_log("windows of their own: on");
     if (own_windows_wanted) {
@@ -1583,8 +1596,10 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
 
 void overlay_view_draw_own_windows() {
     // ImGui's windows of their own on the desktop: made, moved and drawn by the backends (imgui_impl_win32 and
-    // imgui_impl_vulkan, which presents each on the game's queue)
-    if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) return;
+    // imgui_impl_vulkan, which presents each on the game's queue).
+    // UpdatePlatformWindows runs after every frame, windows of their own or not: ImGui checks it was called after the
+    // last frame when they are switched on, and with them off it only notes the frame as finished.
     ImGui::UpdatePlatformWindows();
+    if ((ImGui::GetIO().ConfigFlags & ImGuiConfigFlags_ViewportsEnable) == 0) return;
     ImGui::RenderPlatformWindowsDefault();
 }
