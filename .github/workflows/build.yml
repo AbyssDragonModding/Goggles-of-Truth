@@ -50,7 +50,7 @@ jobs:
     name: Test (linux-x64)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install c3c
         run: |
@@ -82,7 +82,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Read the version
         id: version
@@ -196,10 +196,11 @@ jobs:
           c3c compile-run --output-dir build scripts/check_release_zip.c3 src/version.c3 -- \
             "dist/Goggles-of-Truth-${{ steps.version.outputs.version }}-${{ matrix.name }}.zip" "${{ matrix.name }}"
 
-      - uses: actions/upload-artifact@v4
+      # the ZIP itself, not wrapped in another ZIP (archive: false: one file, named as the file)
+      - uses: actions/upload-artifact@v7
         with:
-          name: Goggles-of-Truth-${{ steps.version.outputs.version }}-${{ matrix.name }}
-          path: dist/*.zip
+          path: dist/Goggles-of-Truth-${{ steps.version.outputs.version }}-${{ matrix.name }}.zip
+          archive: false
           if-no-files-found: error
 
   release:
@@ -210,7 +211,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Is this version released yet?
         id: check
@@ -235,7 +236,7 @@ jobs:
             echo "draft=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
         with:
           path: dist
