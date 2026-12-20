@@ -106,3 +106,17 @@ fn void the_ports_programs_are_known_by_name() @test
 		assert(!game_memory::is_port_program("longshot.exe.bak"));
 	$endif
 }
+
+<*
+ Linux, the in-game overlay's reader of its own process (platform/game_memory_in_process_linux.c3): memory that isn't
+ mapped (here: the game's fixed address, as this test program has no game there) is GAME_NOT_RUNNING, not a crash.
+*>
+fn void the_linux_in_process_reader_refuses_unmapped_memory_without_crashing() @test
+{
+	$if env::LINUX:
+		game_memory::InProcessMemory memory = game_memory::own_game_memory();
+		char[8] buffer;
+		assert(@catch(memory.read(game_memory::GAMEDATA_SLOT, &buffer)) == game_memory::GAME_NOT_RUNNING);
+		assert(@catch(game_memory::locate(&memory)) == game_memory::GAME_NOT_RUNNING);
+	$endif
+}

@@ -273,6 +273,32 @@
       "opt": "O3",
       "debug-info": "none",
     },
+    // libgoggles_overlay.so, the Linux twin of `overlay` (the Zig build's Linux addGameOverlay): the same C3 model
+    // linked with the overlay's C++ half for Linux (the Vulkan layer, the view, the X11 and Wayland input, Dear ImGui),
+    // which scripts/build_overlay.c3 compiles with g++ (or clang++) into build/overlay_cpp/libgoggles_overlay_cpp.a
+    // first; run that script, not this target. Install to game copies it to ~/.local/share/goggles_overlay.
+    // Without the Archipelago client's libraries: the game process can't find them (no delay-load on Linux, and a
+    // missing library would stop the layer, and with it the game's Vulkan, from loading); the overlay only loads
+    // them on Windows (platform/archipelago_preload), so its Archipelago window stays unjoined on Linux. The C++ library is linked in
+    // statically, and -Bsymbolic keeps the overlay's own calls inside it: the game has its own Dear ImGui.
+    "overlay-linux": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay",
+      "output": "build/overlay",
+      "target": "linux-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        "vendor/archipelago.c3l/src/**" ],
+      // the Archipelago client's C3 sources, but not its library (GOGGLES_ARCHIPELAGO_UNLINKED: nothing calls it)
+      "dependencies-override": [ ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO", "GOGGLES_ARCHIPELAGO_UNLINKED" ],
+      "linked-libraries": [ "dl", "pthread", "m" ],
+      "link-args": [ "--whole-archive", "build/overlay_cpp/libgoggles_overlay_cpp.a", "--no-whole-archive", "-Bsymbolic", "--exclude-libs=libstdc++.a:libgcc_eh.a:libgcc.a", "-l:libstdc++.a", "-l:libgcc_eh.a", "-l:libgcc.a" ],
+      "opt": "O3",
+      "debug-info": "none",
+    },
   },
   // Global settings.
   // CPU name, used for optimizations in the LLVM backend.

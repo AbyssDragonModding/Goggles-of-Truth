@@ -765,3 +765,39 @@ fn ModClash[] mods_replacing_seed_files(Allocator allocator, String mods_dir, St
 	}
 	return clashes.array_view();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Longshot Nightly: which version a profile plays
+
+<*
+ The id of the Nightly version profile `profile_folder` (<data>/profiles/<id>) plays: its profile.json "version",
+ or, when that has none, the launcher's default version, "default" in its library.json (<data>/launcher/library.json,
+ or <data>/library.json where the data folder is the launcher's own). The Linux launcher seen in December 2026
+ (nightly-1747, a profile made in its window) writes no "version" into profile.json: such a profile plays the
+ default version. "" when neither names one. In `allocator`.
+*>
+fn String nightly_profile_version_id(Allocator allocator, String profile_folder)
+{
+	if (try profile = read_json(allocator, fs::join(allocator, profile_folder, "profile.json")))
+	{
+		if (profile.kind == OBJECT)
+		{
+			String version_id = json_string(profile.object, "version") ?? "";
+			if (version_id.len > 0) return version_id;
+		}
+	}
+	String data_folder = fs::dirname(fs::dirname(profile_folder));
+	String[2] library_files = {
+		fs::join(allocator, data_folder, "launcher", "library.json"),
+		fs::join(allocator, data_folder, "library.json"),
+	};
+	foreach (library_file : library_files)
+	{
+		JsonValue? library = read_json(allocator, library_file);
+		if (catch library) continue;
+		if (library.kind != OBJECT) continue;
+		String version_id = json_string(library.object, "default") ?? "";
+		if (version_id.len > 0) return version_id;
+	}
+	return "";
+}

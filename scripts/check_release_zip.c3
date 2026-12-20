@@ -47,6 +47,7 @@ const String[] WINDOWS_FILES = {
 const String[] LINUX_FILES = {
 	"goggles_of_truth_rando", "goggles_launcher", "goggles_cli", "console/goggles_launcher",
 	"libraven.so", "libraven.so.0", "libgoggles_archipelago.so", "libAPCpp.so",
+	"overlay/libgoggles_overlay.so",
 };
 <* On macOS both launchers open the .app (updater APP_BUNDLE_NAME: the randomizer's name + ".app"). *>
 const String[] MACOS_FILES = {

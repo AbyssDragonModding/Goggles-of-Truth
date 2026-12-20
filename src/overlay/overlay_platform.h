@@ -30,7 +30,7 @@ void overlay_platform_attach_window(void* native_window);
 // Once per frame, before the hotkeys are read (shown or hidden): the input that arrived since the last frame.
 void overlay_platform_poll_events(void* native_window);
 // Overlay windows can become windows of their own on the desktop when dragged past the game window's edge (ImGui's
-// viewports): Windows yes; Linux not yet (it would need an X11 window maker for ImGui), its windows stay inside.
+// viewports): Windows yes; Linux with a native Wayland game (wayland_input.cpp), not under X11 or XWayland.
 bool overlay_platform_supports_own_windows();
 // ImGui's platform frame start: the time since the last frame and the mouse.
 void overlay_platform_new_frame();

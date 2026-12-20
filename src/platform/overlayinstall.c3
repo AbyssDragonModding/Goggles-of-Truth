@@ -52,7 +52,7 @@
 //   - Flatpak: a Flatpak sandbox sees neither the user's implicit_layer.d nor the library, and doesn't pass the
 //     user's environment in, so a game installed as a Flatpak is refused with a notice (neither game is known to
 //     ship one). Input works with X11 and XWayland, not with a native Wayland window (overlay/platform/linux/
-//     xcb_input.cpp says why). Not run on a Linux computer yet: built and checked by cross-compiling only.
+//     xcb_input.cpp says why). Built on Linux by scripts/build_overlay.c3 (project.json's `overlay-linux`).
 //
 // Files, Windows (in the game folder, the folder holding longshot.exe, longshot-game.exe or Triforce.exe):
 //   winmm.dll                                  the loader (overlay/platform/windows/winmm_proxy.c3)
@@ -260,17 +260,13 @@ fn OverlayTarget? target_for(Allocator allocator, ProgramEnvironment* environmen
 		case TRIFORCE:
 			String game_folder = fs::dirname(target.mods);
 			if (has_game_program(game_folder, kind)) game_folders.push(game_folder);
-		// <data>/profiles/<id>/mods -> profile.json "version" -> <data>/versions/<version>/builds/<each build>
+		// <data>/profiles/<id>/mods -> profile.json "version" (or the launcher's default version)
+		// -> <data>/versions/<version>/builds/<each build>
 		case LONGSHOT_NIGHTLY:
 			String profile_folder = fs::dirname(target.mods);
 			profile_overlay_folder = profile_overlay_folder_of(allocator, profile_folder);
 			String data_folder = fs::dirname(fs::dirname(profile_folder));
-			String profile_file = fs::join(allocator, profile_folder, "profile.json");
-			String version_id = "";
-			if (try profile = longshot::read_json(allocator, profile_file))
-			{
-				if (profile.kind == OBJECT) version_id = longshot::json_string(profile.object, "version") ?? "";
-			}
+			String version_id = longshot::nightly_profile_version_id(allocator, profile_folder);
 			if (version_id.len > 0)
 			{
 				String builds_folder = fs::join(allocator, data_folder, "versions", version_id, "builds");

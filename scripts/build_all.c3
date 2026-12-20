@@ -310,16 +310,16 @@ fn void build_platform(String platform, BuildOptions* options)
 		copy_raven_shared_library_and_record(platform, release_folder);
 	}
 
-	if (platform == "windows-x64" && host_platform_name() == "windows-x64")
+	if ((platform == "windows-x64" || platform == "linux-x64") && host_platform_name() == platform)
 	{
-		// scripts/build_overlay.c3: the C++ half with clang++, winmm and overlay into build/overlay, then the three files
-		// into an overlay folder next to the programs (where Install to game looks for them)
+		// scripts/build_overlay.c3: the C++ half (clang++ on Windows, $CXX or g++ on Linux), the library into
+		// build/overlay, then its files into an overlay folder next to the programs (where Install to game looks)
 		List{String} command_line;
 		command_line.tinit();
 		command_line.push_all({ "c3c", "compile-run", "--output-dir", "build", "scripts/build_overlay.c3", "--", debug_folder });
 		if (options.build_release) command_line.push(string::tformat("%s/release", platform_root));
 		bool built = run_command_and_report(command_line.array_view());
-		record_step("windows-x64: the in-game overlay (scripts/build_overlay.c3)", built ? PASSED : FAILED,
+		record_step(string::tformat("%s: the in-game overlay (scripts/build_overlay.c3)", platform), built ? PASSED : FAILED,
 			built ? "" : "the overlay didn't build (see its output above)");
 	}
 }

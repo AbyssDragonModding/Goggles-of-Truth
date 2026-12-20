@@ -225,3 +225,46 @@ fn void linux_install_to_game_puts_in_the_layer_switched_on_only_by_goggles_over
 		assert(entry.contains(overlayinstall::LINUX_START_SCRIPT_NAME));
 	$endif
 }
+
+fn void linux_install_to_game_finds_a_nightly_profiles_build_through_the_launchers_default_version() @test
+	=> @pool()
+{
+	$if host::HOST_SYSTEM != OTHER_UNIX:
+		return;
+	$else
+		String root = make_scratch_folder("linux_nightly");
+		defer (void)fs::delete_tree(root);
+		EnvironmentVariables variables;
+		variables.init(tmem);
+		variables.set("XDG_DATA_HOME", fs::join(tmem, root, "data"));
+		String app_dir = fs::join(tmem, root, "Goggles");
+		ProgramEnvironment environment = { .variables = &variables, .app_dir = app_dir };
+		fs::make_path(fs::join(tmem, app_dir, overlayinstall::BUILT_OVERLAY_FOLDER_NAME))!!;
+		fs::write_all(fs::join(tmem, app_dir, overlayinstall::BUILT_OVERLAY_FOLDER_NAME,
+			overlayinstall::LINUX_LIBRARY_FILE_NAME), "\x7fELF built")!!;
+
+		// the Linux launcher's layout (nightly-1747, December 2026): profile.json without "version", the version in
+		// launcher/library.json's "default", and the game program longshot-game in builds/default
+		String longshot_data = fs::join(tmem, root, "data", "longshot");
+		String profile = fs::join(tmem, longshot_data, "profiles", "p-3ba15087");
+		String profile_mods = fs::join(tmem, profile, "mods");
+		fs::make_path(profile_mods)!!;
+		fs::write_all(fs::join(tmem, profile, "profile.json"), "{\"name\":\"Randomizer\",\"v\":1}")!!;
+		fs::make_path(fs::join(tmem, longshot_data, "launcher"))!!;
+		fs::write_all(fs::join(tmem, longshot_data, "launcher", "library.json"),
+			"{\"default\":\"05b58675ea1efee1\",\"format\":1}")!!;
+		String build_folder = fs::join(tmem, longshot_data, "versions", "05b58675ea1efee1", "builds", "default");
+		fs::make_path(build_folder)!!;
+		fs::write_executable(fs::join(tmem, build_folder, "longshot-game"), "#!/bin/sh\n")!!;
+
+		assert(longshot::nightly_profile_version_id(tmem, profile) == "05b58675ea1efee1");
+		InstallReport report = overlayinstall::install(tmem, &environment, profile_mods, {})!!;
+		assert(report.kind == LONGSHOT_NIGHTLY);
+		assert(report.game_folders.len == 1);
+		assert(fs::same_path(report.game_folders[0], build_folder));
+		assert(fs::is_file(fs::join(tmem, build_folder, overlayinstall::INSTALLED_OVERLAY_FOLDER_NAME,
+			overlayinstall::CONFIG_FILE_NAME)));
+		assert(@ok(overlayinstall::installed_profile_overlay_folder(tmem, profile)));
+		assert(overlayinstall::linux_layer_installed(tmem, &environment));
+	$endif
+}

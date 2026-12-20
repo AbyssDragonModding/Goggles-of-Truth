@@ -253,3 +253,23 @@ fn void install_puts_the_world_and_the_player_file_in_their_folders() @test => @
 	archipelago_install::install(archipelago_folder, "goggles_of_truth.apworld", "zip2", "Link.yaml", "name: Link2")!!;
 	assert(fs::read_all(tmem, fs::join(tmem, archipelago_folder, "custom_worlds", "goggles_of_truth.apworld"))!! == "zip2");
 }
+
+<* Linux: Archipelago 0.6.8's AppImage keeps its folder in $XDG_DATA_HOME/Archipelago (~/.local/share/Archipelago), and
+   Install Into Archipelago finds it there (older AppImages' ~/Archipelago is still looked in). *>
+fn void linux_finds_the_appimages_archipelago_folder_in_the_data_folder() @test => @pool()
+{
+	$if env::LINUX:
+		Path temporary_root = path::temp_directory(tmem)!!;
+		String home = fs::join(tmem, (String)temporary_root, string::tformat("goggles_ap_find_test_%d", (long)time::now()));
+		String data_folder = fs::join(tmem, home, ".local", "share");
+		String archipelago_folder = fs::join(tmem, data_folder, "Archipelago");
+		fs::make_path(fs::join(tmem, archipelago_folder, "Players"))!!;
+		defer (void)fs::delete_tree(home);
+		EnvironmentVariables variables;
+		variables.init(mem);
+		defer variables.free();
+		variables.set("HOME", home);
+		ProgramEnvironment environment = { .variables = &variables, .app_dir = home };
+		assert(archipelago_install::find_folder(tmem, &environment)!! == archipelago_folder);
+	$endif
+}

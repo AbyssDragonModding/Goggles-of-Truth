@@ -60,8 +60,9 @@ const float MAX_WINDOW_OPACITY = 1.0f;
 <* The Map window's icons: a multiple of the size that fits the map frame (overlay_view.cpp's mapIconBaseSize). *>
 const float MIN_MAP_ICON_SCALE = 1.0f;
 const float MAX_MAP_ICON_SCALE = 6.0f;
-<* why 3.5: the frame-fitted size alone (12 to 30 px) was too small to read over the game *>
-const float DEFAULT_MAP_ICON_SCALE = 3.5f;
+<* why 2: the frame-fitted size alone (12 to 30 px) was too small to read over the game, and 3.5 (0.9.1) covered
+   too much of the map *>
+const float DEFAULT_MAP_ICON_SCALE = 2.0f;
 
 struct OverlaySettings
 {

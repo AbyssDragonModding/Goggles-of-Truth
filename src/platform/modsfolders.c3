@@ -279,7 +279,6 @@ fn FoundModsFolder[] find_longshot_nightly_profiles(Allocator allocator, Program
 			String profile_folder = fs::join(allocator, profiles_folder, profile_id);
 			if (!is_longshot_nightly_profile(profile_folder)) continue;
 			String profile_name = profile_id;
-			String version_id = "";
 			String game_file = "";
 			if (try profile_json = longshot::read_json(allocator, fs::join(allocator, profile_folder, NIGHTLY_PROFILE_FILE)))
 			{
@@ -289,10 +288,10 @@ fn FoundModsFolder[] find_longshot_nightly_profiles(Allocator allocator, Program
 					{
 						if (name.len > 0) profile_name = name;
 					}
-					version_id = longshot::json_string(profile_json.object, "version") ?? "";
 					game_file = gamefiles::clean_path(allocator, longshot::json_string(profile_json.object, "game") ?? "");
 				}
 			}
+			String version_id = longshot::nightly_profile_version_id(allocator, profile_folder);
 			profiles.push({
 				.launcher = LONGSHOT_NIGHTLY,
 				.version = nightly_build_name(allocator, data_folder, version_id),

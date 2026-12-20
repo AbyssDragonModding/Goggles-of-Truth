@@ -406,7 +406,7 @@ void drawControlBar(GogglesOverlaySettings& settings, bool& settings_changed) {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Read the seed's spoiler log and checklist.toml again.");
     std::string trackers_key = hotkeyName(settings.hotkey_index);
     std::string menu_key = hotkeyName(settings.menu_hotkey_index);
-    ImGui::TextColored(muted_color, "%s shows and hides Checks, Items and Notes.   %s shows and hides this bar and Settings.", trackers_key.c_str(), menu_key.c_str());
+    ImGui::TextColored(muted_color, "%s shows and hides Checks, Items, Notes and Map.   %s shows and hides this bar and Settings.", trackers_key.c_str(), menu_key.c_str());
     GogglesOverlayArchipelago client = {};
     goggles_overlay_archipelago_client(&client);
     if (client.state != GOGGLES_AP_UNAVAILABLE && client.state != GOGGLES_AP_NOT_A_SLOT_SEED) drawArchipelagoConnection(client);
@@ -1183,7 +1183,7 @@ void drawMapWindow(GogglesOverlaySettings& settings, bool& settings_changed) {
 
     // the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name
     // the frame-fitted size (12 to 30 px, a bit larger than the game's own map pins) times the Settings window's
-    // Map icon size (default 3.5x, so they read at a glance over the game); Link's arrow keeps the frame-fitted size
+    // Map icon size (default 2x, so they read at a glance over the game); Link's arrow keeps the frame-fitted size
     float frame_fitted_icon_size = std::max(12.0f, std::min(30.0f, frame_size.x * 0.03f));
     float icon_size = frame_fitted_icon_size * std::clamp(settings.map_icon_scale, 1.0f, 6.0f);
     ImVec2 mouse = io.MousePos;
@@ -1403,10 +1403,10 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     settings_changed |= ImGui::Checkbox("Show the Map window", &settings.show_map_window);
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
-                          "Not every check has a spot yet. Shows and hides with the Checks key.");
+                          "Not every check has a spot yet. Shows and hides with Checks, Items and Notes (their key, and when the game starts).");
     }
-    settings_changed |= ImGui::Checkbox("Show Checks, Items and Notes when the game starts", &settings.visible_at_start);
-    settings_changed |= hotkeyCombo("Checks, Items and Notes key", settings.hotkey_index, settings.menu_hotkey_index);
+    settings_changed |= ImGui::Checkbox("Show Checks, Items, Notes and Map when the game starts", &settings.visible_at_start);
+    settings_changed |= hotkeyCombo("Checks, Items, Notes and Map key", settings.hotkey_index, settings.menu_hotkey_index);
     settings_changed |= hotkeyCombo("Bar and Settings key", settings.menu_hotkey_index, settings.hotkey_index);
     ImGui::SetNextItemWidth(160.0f);
     settings_changed |= ImGui::SliderFloat("Icon size", &settings.icon_size, 16.0f, 96.0f, "%.0f px");
@@ -1429,9 +1429,16 @@ void drawSettingsWindow(GogglesOverlaySettings& settings, bool& settings_changed
     settings_changed |= ImGui::Checkbox("Windows can leave the game window", &settings.windows_leave_game);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+#ifdef __linux__
+        // Wayland (wayland_input.cpp): the compositor moves the window, and the overlay can't see it over the game
+        ImGui::SetTooltip(own_windows_supported ? "A window dragged past the game window's edge becomes a window of its own on the desktop\n"
+                                                  "(on another screen too). Close it from the taskbar (or Alt+F4) to put it back inside the game."
+                                                : "Only with Windows, or a game running as a native Wayland window:\nhere the windows stay inside the game window.");
+#else
         ImGui::SetTooltip(own_windows_supported ? "A window dragged past the game window's edge becomes a window of its own on the desktop\n"
                                                   "(on another screen too). Drag it back over the game to put it inside again."
                                                 : "Only on Windows for now: here the windows stay inside the game window.");
+#endif
     }
     ImGui::TextColored(muted_color, "Drag a window's title to an edge of the game or onto another window to dock it.");
     ImGui::TextColored(muted_color, "Drag its tab or bar away to undock it.");
@@ -1477,7 +1484,7 @@ bool overlay_view_prepare(void* native_window) {
     bool was_visible = trackers_visible || menu_visible;
     if (overlay_platform_hotkey_pressed(overlay_hotkey_trackers, trackers_key, strlen(trackers_key), native_window)) {
         trackers_visible = !trackers_visible;
-        logViewLine(stringOf(trackers_key) + " pressed: Checks, Items and Notes are " + (trackers_visible ? "shown" : "hidden"));
+        logViewLine(stringOf(trackers_key) + " pressed: Checks, Items, Notes and Map are " + (trackers_visible ? "shown" : "hidden"));
     }
     if (overlay_platform_hotkey_pressed(overlay_hotkey_menu, menu_key, strlen(menu_key), native_window)) {
         menu_visible = !menu_visible;
@@ -1549,13 +1556,9 @@ ImDrawData* overlay_view_make_frame(void* native_window, uint32_t width, uint32_
     ImGuiViewport* pointer_viewport = ImGui::GetCurrentContext()->MouseViewport;
     bool pointer_over_own_window = own_windows_wanted && pointer_viewport != nullptr && pointer_viewport != ImGui::GetMainViewport();
     #ifdef __linux__
-    const char* session_type = std::getenv("XDG_SESSION_TYPE");
-    const char* wayland_display = std::getenv("WAYLAND_DISPLAY");
-
-    bool is_wayland_type = (session_type != nullptr && std::strcmp(session_type, "wayland") == 0);
-    bool has_wayland_display = (wayland_display != nullptr && wayland_display[0] != '\0');
-
-    io.MouseDrawCursor = false;
+    // over the game window the game's own pointer shows; a window of the overlay's own has none (wayland_input.cpp
+    // hides the system's there), so ImGui draws one
+    io.MouseDrawCursor = pointer_over_own_window;
     #else
     io.MouseDrawCursor = !pointer_over_own_window;
     #endif

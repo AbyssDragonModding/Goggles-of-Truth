@@ -6,8 +6,13 @@
 // call them.
 module archipelago::c;
 
-<* True where linked-libs has the libraries (the manifest links them): Windows x64 and Linux x64 for now. *>
-const bool LIBRARY_LINKED = (env::WIN32 || env::LINUX) && env::ARCH_TYPE == ArchType.X86_64;
+<*
+ True where linked-libs has the libraries (the manifest links them): Windows x64 and Linux x64 for now. False in a
+ build with the GOGGLES_ARCHIPELAGO_UNLINKED feature, which compiles these sources without the libraries (the Linux
+ in-game overlay: the game program can't find them, and a missing library would stop the overlay from loading).
+*>
+const bool LIBRARY_LINKED = (env::WIN32 || env::LINUX) && env::ARCH_TYPE == ArchType.X86_64
+	&& !$feat(GOGGLES_ARCHIPELAGO_UNLINKED);
 
 <* The wrapper's API version this binding matches (goggles_ap_api_version). *>
 const CInt API_VERSION = 3;

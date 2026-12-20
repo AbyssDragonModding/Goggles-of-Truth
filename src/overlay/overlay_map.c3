@@ -8,8 +8,8 @@
 // - "Done" is the checklist's own (seedchecklist's Check.done): what the Checks window and the tracker show, marked by
 //   hand, by Track save, or by the Archipelago room. A spot finds its check by the check's location name.
 // - Follow: Link (the default: a minimap), the map Link is on, with an arrow where he is and which way he faces, read
-//   from the game's memory as its own map screen keeps it (platform/game_memory's PlayerPlace; Windows only, as the
-//   overlay reads the game from inside it there); the last check (when a check becomes done, its map); or nothing (the
+//   from the game's memory as its own map screen keeps it (platform/game_memory's PlayerPlace; Windows and Linux,
+//   where the overlay reads the game from inside it); the last check (when a check becomes done, its map); or nothing (the
 //   map picked stays). The player can pick any map: with Follow on Link the window goes back to Link's map when he
 //   moves to another.
 module goggles::overlay::overlay_model;
@@ -285,7 +285,8 @@ fn void OverlayModel.update_map(&self, Message message)
 *>
 fn void OverlayModel.track_player(&self)
 {
-	$if env::WIN32:
+	// the game's memory from inside it: platform/game_memory_in_process_windows.c3 and _linux.c3
+	$if env::WIN32 || env::LINUX:
 		MapTracker* map = &self.map;
 		InProcessMemory memory = game_memory::own_game_memory();
 		if (!map.player_reader_found)

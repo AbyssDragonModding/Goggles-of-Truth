@@ -664,8 +664,9 @@ void overlay_platform_attach_window(void* native_window) {
 }
 
 bool overlay_platform_supports_own_windows() {
-    // ImGui has no X11 window maker of its own (only through GLFW or SDL): the overlay's windows stay in the game's
-    return false;
+    // a native Wayland game: wayland_input.cpp makes them. X11 (and XWayland): ImGui has no X11 window maker of its own
+    // (only through GLFW or SDL), so the overlay's windows stay in the game's
+    return wayland_active && overlay_wayland_supports_own_windows();
 }
 
 void overlay_platform_poll_events(void* native_window) {

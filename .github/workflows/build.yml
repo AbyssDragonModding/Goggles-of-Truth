@@ -16,8 +16,9 @@
 # Each build runs on its own system, with the project's own release scripts (they add no build rules of their own):
 #   windows-x64   scripts/build_release.ps1: the window, both launchers, the command line, the in-game overlay
 #                 (overlay\: needs LLVM, which the Windows runner has), Raven and the Archipelago client libraries
-#   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, Raven and the Archipelago
-#                 client libraries (no in-game overlay on Linux yet)
+#   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, the in-game overlay
+#                 (overlay/libgoggles_overlay.so: g++ and its static libstdc++, which the Ubuntu runner has), Raven and
+#                 the Archipelago client libraries
 #   macos-x64     scripts/build_release_macos.sh: the window as "Goggles of Truth Randomizer.app" (what the launchers
 #   macos-arm64   open and update), both launchers, the command line and Raven, signed ad hoc (no overlay, no
 #                 Archipelago client library on macOS yet); x64 for Intel Macs, arm64 for Apple Silicon (the names the
@@ -122,6 +123,7 @@ jobs:
         if: matrix.name == 'linux-x64'
         run: |
           c3c --version
+          g++ --version
           bash scripts/build_release.sh --output build/release
 
       # the app bundle, both launchers, the command line and Raven (scripts/build_release_macos.sh)
@@ -149,9 +151,34 @@ jobs:
             cmp "vendor/raven.c3l/linked-libs/$raven_folder/$library" "$folder/$library" ||
               { echo "$folder/$library isn't vendor/raven.c3l's copy"; exit 1; }
           done
-          if [ "${{ matrix.name }}" = windows-x64 ]; then
-            for overlay_file in goggles_overlay.dll winmm.dll goggles_overlay_layer.json; do
-              [ -f "$folder/overlay/$overlay_file" ] || { echo "overlay/$overlay_file is missing"; exit 1; }
+          case "${{ matrix.name }}" in
+            windows-x64) overlay_files="goggles_overlay.dll winmm.dll goggles_overlay_layer.json"
+                         archipelago_files="goggles_archipelago.dll APCpp.dll" ;;
+            linux-x64)   overlay_files="libgoggles_overlay.so"
+                         archipelago_files="libgoggles_archipelago.so libAPCpp.so" ;;
+            *)           overlay_files=""; archipelago_files="" ;;
+          esac
+          for overlay_file in $overlay_files; do
+            [ -f "$folder/overlay/$overlay_file" ] || { echo "overlay/$overlay_file is missing"; exit 1; }
+          done
+          for archipelago_file in $archipelago_files; do
+            [ -f "$folder/$archipelago_file" ] || { echo "$archipelago_file (the Archipelago client) is missing"; exit 1; }
+          done
+          # Linux: the overlay runs inside the game, so it may need nothing the game's computer lacks (no libstdc++,
+          # no Archipelago library: platform/overlayinstall.c3 and project.json's overlay-linux say why), and the
+          # Vulkan loader must find its three entry points
+          if [ "${{ matrix.name }}" = linux-x64 ]; then
+            overlay_library="$folder/overlay/libgoggles_overlay.so"
+            needed="$(readelf -d "$overlay_library" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+            echo "overlay needs: $needed"
+            for library in $needed; do
+              case "$library" in
+                libc.so.6|libm.so.6|libgcc_s.so.1|ld-linux-x86-64.so.2) ;;
+                *) echo "the overlay needs $library, which a game's computer may not have"; exit 1 ;;
+              esac
+            done
+            for entry in vkNegotiateLoaderLayerInterfaceVersion vkGetInstanceProcAddr vkGetDeviceProcAddr; do
+              nm -D --defined-only "$overlay_library" | grep -q " $entry\$" || { echo "the overlay doesn't export $entry"; exit 1; }
             done
           fi
           ls -la "$folder"

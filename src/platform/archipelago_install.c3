@@ -4,7 +4,8 @@
 // An Archipelago folder holds host.yaml, a custom_worlds folder (the .apworld files of games it doesn't ship with) and
 // a Players folder (one player file per slot of the next room it generates). Its installers put it in:
 //     Windows: %ProgramData%\Archipelago (the installer's default), or a folder the player chose
-//     Linux:   the AppImage keeps it in ~/Archipelago, or the folder a source checkout is in
+//     Linux:   the AppImage keeps it in ${XDG_DATA_HOME:-~/.local/share}/Archipelago (0.6.8; older ones used
+//              ~/Archipelago, still looked in), or the folder a source checkout is in
 //     macOS:   ~/Archipelago (source installs)
 // $ARCHIPELAGO_FOLDER names another one. Only with the GOGGLES_ARCHIPELAGO feature, like the tab.
 module goggles::platform::archipelago_install @feat(GOGGLES_ARCHIPELAGO);
@@ -36,11 +37,14 @@ fn String? find_folder(Allocator allocator, ProgramEnvironment* environment) => 
 	{
 		if (is_archipelago_folder(named)) return named.copy(allocator);
 	}
-	String[3] candidates;
+	String[4] candidates;
 	usz candidate_count = 0;
 	$if host::HOST_SYSTEM == WINDOWS:
 		candidates[candidate_count++] = fs::join(tmem, environment.get("ProgramData") ?? "C:\\ProgramData", "Archipelago");
 		candidates[candidate_count++] = fs::join(tmem, environment.local_app_data(tmem), "Programs", "Archipelago");
+	$endif
+	$if host::HOST_SYSTEM == OTHER_UNIX:
+		candidates[candidate_count++] = fs::join(tmem, environment.xdg_data(tmem), "Archipelago");
 	$endif
 	candidates[candidate_count++] = fs::join(tmem, environment.home(), "Archipelago");
 	foreach (candidate : candidates[:candidate_count])

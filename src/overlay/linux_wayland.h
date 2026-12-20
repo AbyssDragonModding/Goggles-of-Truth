@@ -31,3 +31,6 @@ void overlay_wayland_poll(bool overlay_visible);
 void overlay_wayland_new_frame();
 // True once each time a key giving `keysym` went down while the game window had the keyboard focus.
 bool overlay_wayland_hotkey_pressed(int hotkey_slot, uint32_t keysym);
+// Whether windows dragged past the game window's edge can become windows of their own (xdg_toplevels; the
+// compositor has xdg-shell version 3 or later).
+bool overlay_wayland_supports_own_windows();

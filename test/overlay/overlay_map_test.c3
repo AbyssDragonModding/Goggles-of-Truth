@@ -195,15 +195,15 @@ fn void the_map_window_switch_is_off_by_default_and_written_only_when_on() @test
 }
 
 <*
- The Map window's icon size: 3.5x by default and then not written (files keep reading as before), written once
+ The Map window's icon size: 2x by default and then not written (files keep reading as before), written once
  changed, kept within 1x to 6x when read, and carried from the view and back.
 *>
-fn void the_map_icon_size_defaults_to_three_and_a_half_and_is_kept_within_its_range() @test => @pool()
+fn void the_map_icon_size_defaults_to_two_and_is_kept_within_its_range() @test => @pool()
 {
-	assert(overlay_settings::DEFAULTS.map_icon_scale == 3.5f);
+	assert(overlay_settings::DEFAULTS.map_icon_scale == 2.0f);
 	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
 	assert(!default_text.str_view().contains("map_icon_scale"));
-	assert(overlay_settings::from_text(tmem, default_text.str_view()).map_icon_scale == 3.5f);
+	assert(overlay_settings::from_text(tmem, default_text.str_view()).map_icon_scale == 2.0f);
 
 	OverlaySettings smaller = overlay_settings::DEFAULTS;
 	smaller.map_icon_scale = 1.5f;

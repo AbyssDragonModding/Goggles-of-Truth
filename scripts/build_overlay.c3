@@ -1,5 +1,5 @@
 <*
- Builds the in-game checklist overlay for Windows x64, the three files "Install to game" copies into the game folder
+ Builds the in-game checklist overlay. Windows x64: the three files "Install to game" copies into the game folder
  (src/platform/overlayinstall.c3): winmm.dll (the loader, project.json's `winmm` target), goggles_overlay.dll (the
  Vulkan layer and the overlay) and goggles_overlay_layer.json (the layer's manifest). They are built into
  build/overlay, then copied into an `overlay` folder next to the randomizer's programs, where Install to game looks
@@ -29,11 +29,16 @@
  (vcruntime140.dll, msvcp140.dll), as every C3 program here needs vcruntime140.dll. clang++ finds Visual Studio's
  C++ headers and libraries itself. Needs clang++ and llvm-lib (LLVM) on the PATH, and Visual Studio's C++ tools.
 
- Windows only for now: Zig also built a Linux libgoggles_overlay.so (with the xcb and Wayland input files, which are
- in src/overlay/platform/linux), which needs a Linux target of its own.
+ Linux x64: one file, libgoggles_overlay.so (Install to game copies it to ~/.local/share/goggles_overlay and writes
+ the layer's manifest itself). The same C++ files with the X11 and Wayland input (src/overlay/platform/linux) in place
+ of the Windows ones, compiled with $CXX (else g++) as position-independent code with hidden symbols into
+ build/overlay_cpp/libgoggles_overlay_cpp.a, then project.json's `overlay-linux` target. c3c links a shared library
+ with its built-in lld, so the static C++ library (libstdc++.a, from the compiler's own folder, passed with -L) is
+ linked in and its symbols kept private: the overlay runs inside the game, which may bring its own. The Archipelago
+ client isn't linked in on Linux (the `overlay-linux` target says why). Needs g++ or clang++ with libstdc++.a, and ar.
 *>
 module build_overlay;
-import std::io, std::io::file, std::io::path, std::os::process, std::collections::list;
+import std::io, std::io::file, std::io::path, std::os::process, std::os::env, std::collections::list;
 
 <* Where the built files go first (the `winmm` and `overlay` targets' output folder). *>
 const String BUILT_OVERLAY_FOLDER = "build/overlay";
@@ -45,6 +50,43 @@ const String CPP_OBJECT_FOLDER = "build/overlay_cpp";
 const String CPP_LIBRARY_FILE = "build/overlay_cpp/goggles_overlay_cpp.lib";
 const String LAYER_MANIFEST_SOURCE = "src/overlay/goggles_overlay_layer.json";
 const String LAYER_MANIFEST_FILE_NAME = "goggles_overlay_layer.json";
+
+<* Linux: the C++ library project.json's `overlay-linux` target links in, what that target builds (c3c names a shared
+   library <name>.so), and the name Install to game looks for (overlayinstall.c3's LINUX_LIBRARY_FILE_NAME). *>
+const String LINUX_CPP_LIBRARY_FILE = "build/overlay_cpp/libgoggles_overlay_cpp.a";
+const String LINUX_BUILT_LIBRARY_FILE = "build/overlay/goggles_overlay.so";
+const String LINUX_INSTALLED_LIBRARY_FILE_NAME = "libgoggles_overlay.so";
+
+<* The C++ files of the overlay library, Linux (the Windows list with the X11 and Wayland input). *>
+const String[] LINUX_OVERLAY_CPP_SOURCES = {
+	"vendor/imgui/imgui.cpp",
+	"vendor/imgui/imgui_draw.cpp",
+	"vendor/imgui/imgui_tables.cpp",
+	"vendor/imgui/imgui_widgets.cpp",
+	"vendor/imgui/backends/imgui_impl_vulkan.cpp",
+	"src/overlay/vulkan_layer.cpp",
+	"src/overlay/overlay_view.cpp",
+	"src/overlay/platform/linux/xcb_input.cpp",
+	"src/overlay/platform/linux/wayland_input.cpp",
+};
+
+<* The Windows flags' Linux twins: position-independent (a shared library), and every symbol hidden but the layer's
+   vk* entry points (GOGGLES_LAYER_EXPORT), so the overlay's Dear ImGui never meets the game's. *>
+const String[] LINUX_OVERLAY_CPP_FLAGS = {
+	"-std=c++17",
+	"-fno-exceptions",
+	"-fPIC",
+	"-fvisibility=hidden",
+	"-fvisibility-inlines-hidden",
+	"-O2",
+	"-DVK_NO_PROTOTYPES=1",
+	"-DIMGUI_IMPL_VULKAN_NO_PROTOTYPES=1",
+	"-DIMGUI_DISABLE_DEMO_WINDOWS=1",
+	"-DIMGUI_USER_CONFIG=<overlay_imconfig.h>",
+	"-Ivendor/imgui",
+	"-Ivendor/Vulkan-Headers/include",
+	"-Isrc/overlay",
+};
 
 <* The C++ files of the overlay library, Windows x64 (the Zig build's list for Windows). *>
 const String[] OVERLAY_CPP_SOURCES = {
@@ -142,12 +184,87 @@ fn bool copy_file_and_report(String source_file, String destination_file)
 	return true;
 }
 
+<* Linux: the C++ compiler, $CXX when set (scripts/linux_toolchain.sh), else g++. *>
+fn String linux_cpp_compiler() => env::tget_var("CXX") ?? "g++";
+
+<*
+ Linux: the folder of the C++ compiler's static libstdc++.a (and libgcc_eh.a, libgcc.a), which the `overlay-linux`
+ target links by name. Empty when the compiler has none (Zig's c++ brings libc++ instead).
+*>
+fn String linux_static_cpp_library_folder(String cpp_compiler)
+{
+	char[4096] output_buffer;
+	String? printed = process::run_capture_stdout(&output_buffer, { cpp_compiler, "-print-file-name=libstdc++.a" },
+		SpawnOptions.INHERIT_ENV);
+	if (catch printed) return "";
+	String library_file = printed.trim();
+	// the compiler prints the bare name back when it has no such file
+	if (!library_file.contains("/") || !file::is_file(library_file)) return "";
+	return library_file[:library_file.rindex_of_char('/')!!].tcopy();
+}
+
+<* Linux: compiles every C++ file and puts the objects into one static library. False when a step failed. *>
+fn bool build_linux_cpp_library(String cpp_compiler)
+{
+	path::mkdir(CPP_OBJECT_FOLDER, recursive: true) ?? false;
+	List{String} object_files;
+	object_files.tinit();
+	foreach (source_file : LINUX_OVERLAY_CPP_SOURCES)
+	{
+		String object_file = object_file_of(source_file);
+		List{String} command_line;
+		command_line.tinit();
+		command_line.push(cpp_compiler);
+		command_line.push_all(LINUX_OVERLAY_CPP_FLAGS);
+		command_line.push_all({ "-c", source_file, "-o", object_file });
+		if (!run_command_and_report(command_line.array_view())) return false;
+		object_files.push(object_file);
+	}
+	// rcs: a new library each time (an old one would keep objects of files since removed)
+	(void)file::delete(LINUX_CPP_LIBRARY_FILE);
+	List{String} archive_command;
+	archive_command.tinit();
+	archive_command.push_all({ "ar", "rcs", LINUX_CPP_LIBRARY_FILE });
+	archive_command.push_all(object_files.array_view());
+	return run_command_and_report(archive_command.array_view());
+}
+
+<* Linux: the whole build (see the top of this file), into `program_folders`/overlay. *>
+fn int build_linux_overlay(String[] program_folders)
+{
+	String cpp_compiler = linux_cpp_compiler();
+	String static_library_folder = linux_static_cpp_library_folder(cpp_compiler);
+	if (static_library_folder.len == 0)
+	{
+		io::eprintfn("%s has no static libstdc++.a to link into the overlay: build it with g++ or clang++ (CXX=g++).", cpp_compiler);
+		return 1;
+	}
+	if (!build_linux_cpp_library(cpp_compiler))
+	{
+		io::eprintn("\nThe overlay's C++ part didn't build (see the output above).");
+		return 1;
+	}
+	path::mkdir(BUILT_OVERLAY_FOLDER, recursive: true) ?? false;
+	if (!run_command_and_report({ "c3c", "build", "overlay-linux", "--output-dir", BUILT_OVERLAY_FOLDER,
+		"-L", static_library_folder }))
+	{
+		io::eprintn("\nc3c build overlay-linux failed (see the output above).");
+		return 1;
+	}
+	io::printn("\nCopying the overlay's library:");
+	foreach (program_folder : program_folders)
+	{
+		String overlay_folder = string::tformat("%s/overlay", program_folder);
+		path::mkdir(overlay_folder, recursive: true) ?? false;
+		String destination_file = string::tformat("%s/%s", overlay_folder, LINUX_INSTALLED_LIBRARY_FILE_NAME);
+		if (!copy_file_and_report(LINUX_BUILT_LIBRARY_FILE, destination_file)) return 1;
+	}
+	io::printfn("\nThe overlay is built: %s, and an overlay folder in %s.", LINUX_BUILT_LIBRARY_FILE, string::tjoin(program_folders, " and "));
+	return 0;
+}
+
 fn int main(String[] args)
 {
-	$if !env::WIN32:
-		io::eprintn("The overlay is built on Windows for now (the Linux library isn't set up for the C3 build yet).");
-		return 1;
-	$endif
 	if (!file::is_file(LAYER_MANIFEST_SOURCE))
 	{
 		io::eprintfn("Can't find %s. Run this from the project folder (the one with project.json).", LAYER_MANIFEST_SOURCE);
@@ -155,7 +272,18 @@ fn int main(String[] args)
 	}
 	// args[0] is the script's own program; folders after `--` replace build/debug and build/release.
 	String[] program_folders = args.len > 1 ? args[1..] : DEFAULT_PROGRAM_FOLDERS;
+	$switch:
+		$case env::LINUX: return build_linux_overlay(program_folders);
+		$case env::WIN32: return build_windows_overlay(program_folders);
+		$default:
+			io::eprintn("The overlay is built on Windows and Linux only (neither game runs elsewhere).");
+			return 1;
+	$endswitch
+}
 
+<* Windows: the whole build (see the top of this file), into `program_folders`/overlay. *>
+fn int build_windows_overlay(String[] program_folders)
+{
 	if (!build_cpp_library())
 	{
 		io::eprintn("\nThe overlay's C++ part didn't build (see the output above).");

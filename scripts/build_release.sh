@@ -25,8 +25,9 @@
 #   4. a check that every file above is in the folder, that Raven's and the Archipelago client's libraries are the
 #      vendor's copies, and that the window finds every library it needs in the folder (ldd)
 #
-# Not on Linux yet: the in-game overlay (scripts/build_overlay.c3 is Windows only). The window's Archipelago tab joins
-# a room, but sending items into the running game is Windows only (it reads the emulator's memory).
+# The in-game overlay: libgoggles_overlay.so into <folder>/overlay (scripts/build_overlay.c3), where Install to game
+# (Checklist tab) looks for it. The window's Archipelago tab joins a room, but sending items into the running game is
+# Windows only (it reads the emulator's memory), and the Linux overlay doesn't join rooms.
 #
 # The player's own files already in the folder (settings, presets, mods, logs, saves) are left alone.
 #
@@ -153,6 +154,12 @@ done
 run_build_command "Raven and Archipelago libraries" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" scripts/copy_raven_libs.c3 -- \
 	"$release_folder" "$release_folder/console"
 
+print_step_title "In-game overlay"
+# always optimized (it runs inside the game); its C++ half with $CXX (scripts/linux_toolchain.sh), which must be g++ or
+# clang++ (it links in their static libstdc++.a)
+run_build_command "in-game overlay (overlay/libgoggles_overlay.so)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" \
+	scripts/build_overlay.c3 -- "$release_folder"
+
 print_step_title "Archipelago world (.apworld)"
 if [ -f "$world_data_file" ]; then
 	run_build_command "Archipelago world (packed)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" -D GOGGLES_ARCHIPELAGO --output-dir "$output_root" \
@@ -170,7 +177,7 @@ fi
 print_step_title "Check"
 missing_files=()
 for expected_file in goggles_of_truth_rando goggles_launcher console/goggles_launcher goggles_cli \
-	libraven.so libraven.so.0 console/libraven.so.0 "${ARCHIPELAGO_LIBRARIES[@]}"; do
+	libraven.so libraven.so.0 console/libraven.so.0 overlay/libgoggles_overlay.so "${ARCHIPELAGO_LIBRARIES[@]}"; do
 	[ -e "$release_folder/$expected_file" ] || missing_files+=("$expected_file")
 done
 stale_libraries=()
