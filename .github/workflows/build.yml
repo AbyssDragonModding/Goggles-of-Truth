@@ -236,19 +236,43 @@ jobs:
             echo "draft=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # skip-decompress: each artifact is a release ZIP itself (archive: false above); without it, v8 unpacked each one
+      # into a folder named after the ZIP (0.9.1's first run), and `dist/*.zip` matched no file
       - uses: actions/download-artifact@v8
         if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
         with:
           path: dist
           merge-multiple: true
+          skip-decompress: true
+
+      # The ZIPs as files right in dist/: one that still came as a folder of its name holding the ZIP is moved out;
+      # a folder without it (unpacked after all) stops the run here, with the listing, rather than at the upload
+      - name: Put the ZIPs in dist
+        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
+        run: |
+          ls -laR dist | head -40
+          for entry in dist/*.zip; do
+            [ -d "$entry" ] || continue
+            zip_name="$(basename "$entry")"
+            if [ -f "$entry/$zip_name" ]; then
+              mv "$entry/$zip_name" "dist/$zip_name.moving"
+              rm -rf "$entry"
+              mv "dist/$zip_name.moving" "dist/$zip_name"
+            else
+              echo "::error::$entry is a folder without $zip_name in it (the artifact was unpacked)"
+              exit 1
+            fi
+          done
+          ls -la dist
 
       # macOS is built and kept as a run artifact, but not released until it has been tried on a Mac: a ZIP named for
       # macos-x64 / macos-arm64 in a Release is what the launchers on Macs would update to
       - name: Leave macOS out of the Release
         if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
         run: |
-          rm -f dist/*-macos-*.zip
+          rm -rf dist/*-macos-*.zip
           ls -la dist
+          ls dist/*-windows-x64.zip dist/*-linux-x64.zip
 
       # the release notes: this version's section of CHANGELOG.md (from its "## <version>" line to the next "## ")
       - name: Write the release notes
