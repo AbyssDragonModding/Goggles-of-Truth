@@ -8,6 +8,9 @@
 #   a push to main while that   the draft gets this run's ZIPs (replacing files of the same name), the notes of
 #   version's Release is a      that version from CHANGELOG.md and this commit; it stays a draft until it's
 #   draft                       published on GitHub
+#   a push to main (or a run    the published Release gets this run's ZIPs for the systems it has none for yet
+#   from the Actions tab) once  (a build added after it was published, macOS for 0.9.1); the files it has, its
+#   it's published              notes and its tag stay as they are
 #
 # So to release: raise RELEASE_VERSION in src/version.c3, add its section to CHANGELOG.md, push to main. Pushes that
 # don't change the version only update the artifacts. A Release can also be made again by deleting it (and its tag)
@@ -23,9 +26,8 @@
 #   macos-arm64   open and update), both launchers, the command line and Raven, signed ad hoc (no overlay, no
 #                 Archipelago client library on macOS yet); x64 for Intel Macs, arm64 for Apple Silicon (the names the
 #                 launchers ask for). Both built on the Apple Silicon runner: c3c 0.8.6 for macOS is an arm64 program,
-#                 and the script has c3c compile zstd's C files for the chosen chip. Experimental and not released yet:
-#                 their ZIPs are run artifacts only, never in a Release (the release job leaves macOS out), until
-#                 they have been tried on a Mac.
+#                 and the script has c3c compile zstd's C files for the chosen chip. Released since 0.9.1, still
+#                 experimental: a failed macOS build doesn't stop the run, and the Release then goes out without it.
 # Raven's shared library always comes from vendor/raven.c3l/linked-libs/<platform> (the newest Raven is committed
 # there; macOS has one universal library in linked-libs/macos for both chips), never from an older build. No ARM
 # builds of Windows or Linux: Raven has no prebuilt ARM library for them.
@@ -228,7 +230,7 @@ jobs:
               echo "Release $version is a draft: its files and notes are updated from this run."
               echo "draft=true" >> "$GITHUB_OUTPUT"
             else
-              echo "Release $version already exists: nothing to publish."
+              echo "Release $version is published: this run only adds the ZIPs it has none of yet."
               echo "draft=false" >> "$GITHUB_OUTPUT"
             fi
           else
@@ -239,7 +241,6 @@ jobs:
       # skip-decompress: each artifact is a release ZIP itself (archive: false above); without it, v8 unpacked each one
       # into a folder named after the ZIP (0.9.1's first run), and `dist/*.zip` matched no file
       - uses: actions/download-artifact@v8
-        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
         with:
           path: dist
           merge-multiple: true
@@ -248,7 +249,6 @@ jobs:
       # The ZIPs as files right in dist/: one that still came as a folder of its name holding the ZIP is moved out;
       # a folder without it (unpacked after all) stops the run here, with the listing, rather than at the upload
       - name: Put the ZIPs in dist
-        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
         run: |
           ls -laR dist | head -40
           for entry in dist/*.zip; do
@@ -265,12 +265,9 @@ jobs:
           done
           ls -la dist
 
-      # macOS is built and kept as a run artifact, but not released until it has been tried on a Mac: a ZIP named for
-      # macos-x64 / macos-arm64 in a Release is what the launchers on Macs would update to
-      - name: Leave macOS out of the Release
-        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
+      # Windows and Linux must be there (their builds stop the run when they fail); macOS goes in when it was built
+      - name: Check the ZIPs
         run: |
-          rm -rf dist/*-macos-*.zip
           ls -la dist
           ls dist/*-windows-x64.zip dist/*-linux-x64.zip
 
@@ -296,6 +293,24 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Goggles of Truth Randomizer $VERSION" \
             --notes-file notes.md
+
+      # a published Release keeps its files, notes and tag: it only gets the ZIPs of systems it has none for yet
+      - name: Add the missing ZIPs
+        if: steps.check.outputs.new == 'false' && steps.check.outputs.draft == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          released="$(gh release view "$VERSION" --json assets --jq '.assets[].name')"
+          for zip in dist/*.zip; do
+            zip_name="$(basename "$zip")"
+            if printf '%s\n' "$released" | grep -qxF "$zip_name"; then
+              echo "$zip_name: already in the Release"
+            else
+              echo "$zip_name: added"
+              gh release upload "$VERSION" "$zip"
+            fi
+          done
 
       # a draft stays a draft (publish it on GitHub when it's ready): this run's ZIPs replace the files of the same
       # name, and its notes and commit become this version's CHANGELOG.md section and this commit

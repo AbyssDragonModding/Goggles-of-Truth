@@ -305,7 +305,10 @@ different random number generator, so **a seed number makes a different seed tha
 ## Getting the randomizer
 
 1. Download the build for your system from the project's **Releases** page, or [build it yourself](#building).
-2. Extract the ZIP somewhere easy to find (not inside your romfs folder).
+2. Extract the ZIP somewhere easy to find (not inside your romfs folder). Everything is in one folder,
+   `Goggles-of-Truth-<version>-<system>`, so Windows' **Extract All** may give you that folder inside another folder of
+   the same name: open the inner one, or move it wherever you like. The launcher needs that folder in the ZIP to
+   update, so it stays.
 3. Start the **launcher**: it updates the randomizer when a new version is out, then opens it.
 
 | System | Start this | The randomizer it opens |
