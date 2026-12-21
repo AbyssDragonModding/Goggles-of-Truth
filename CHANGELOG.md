@@ -16,7 +16,7 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
 
 - **Bigger icons on the in-game map, with a size you can pick.** The Map window's check icons now start twice as
   big, and a new Map icon size slider in the overlay's Settings window sets them anywhere from their old
-  size to 6 times that. Install the overlay again to get it. Not tested in-game yet.
+  size to 6 times that. Install the overlay again to get it.
 - **"Windows can leave the game window" works on Linux (Wayland).** Drag an overlay window by its title past the
   edge of the game and it becomes a window of its own on your desktop. Closing it there (its taskbar entry or
   Alt+F4) puts it back inside the game. Not yet on X11. Install the overlay again to get it.
@@ -29,8 +29,7 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
 
 - **Install to game works on Linux.** The Linux download now includes the in-game overlay, so the button in the
   Checklist tab installs it instead of saying the overlay files are missing. It also finds the game for Longshot
-  profiles made in the newer Longshot launcher. Start the game with Launch Game or the start script it writes. The
-  overlay can't join an Archipelago room on Linux yet.
+  profiles made in the newer Longshot launcher. Start the game with Launch Game or the start script it writes.
 - **The overlay's map follows Link on Linux too.** Before, the Map window showed the checks but never where Link was.
   Install the overlay again to get it.
 - **Clicking the overlay works right away on Linux (Wayland).** Before, the overlay ignored the mouse until you
@@ -42,12 +41,12 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
 - **Overlay windows outside the game wait until the game has settled.** With "Windows can leave the game window"
   on, a window you left outside the game is now always brought back 15 seconds after the overlay first shows. Before,
   it could appear right away if the overlay was hidden at the start or the game took a while to load, and the game
-  could crash. Install the overlay again to get it. Not tested in-game yet.
+  could crash. Install the overlay again to get it.
 - **The checklist and the in-game map only list what your seed shuffled.** With a setting such as Shuffle
   Freestanding Rupees, Potsanity or Tokensanity off, its rupees, pots or Gold Skulltulas no longer show up as checks
   in the window's Checklist tab, the overlay's Checks window or its map. Pieces of Heart and keys left in their usual
   places still count toward the tracker's totals. Works with seeds you already have. Install the overlay again to get
-  the map change. Not tested in-game yet.
+  the map change.
 
 
 ## 0.9.0 - 2026-12-15
