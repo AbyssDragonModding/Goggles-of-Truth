@@ -31,6 +31,7 @@ import goggles::generator::progressive_pickups, goggles::generator::basebags;
 import goggles::generator::great_fairy_rewards, goggles::generator::longshot_vines;
 import goggles::generator::bronze_scale;
 import goggles::generator::ladder;
+import goggles::generator::basic_pickups;
 import goggles::generator::enemies, goggles::generator::hardcore, goggles::generator::progressive_flows;
 import goggles::launcher_splash_model;
 import std::collections::list, std::collections::map, std::sort, std::math;
@@ -320,6 +321,7 @@ enum FlowEditKind : char @local
 	QUICK_CHEST,
 	EPONA,
 	MALON_VISITS,
+	QUICK_BASIC_GET,
 }
 
 struct FlowEdit @local
@@ -344,6 +346,7 @@ fn char[]? run_flow_edit(Allocator s, FlowEdit edit, char[] data, qol::DigSpotGi
 		case QUICK_CHEST: return faststart::quick_chest(s, data, progress);
 		case EPONA: return faststart::epona_without_race(s, data, progress);
 		case MALON_VISITS: return qol::malon_later_visits_guard(s, data, progress);
+		case QUICK_BASIC_GET: return basic_pickups::add_quick_get(s, data, progress);
 	}
 }
 
@@ -829,6 +832,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	if (st.flag(SKIP_DEKU_TALK) && !st.is(OPEN_FOREST, "open")) flow_edits.push({ .what = "Skip the Great Deku Tree's Talk", .rel = faststart::MIDO_FLOW, .kind = DEKU_MEETING });
 	if (st.flag(QUICK_CHESTS)) flow_edits.push({ .what = "Chests Without Cutscene", .rel = faststart::CHEST_FLOW, .kind = QUICK_CHEST });
 	if (st.flag(SKIP_EPONA_RACE)) flow_edits.push({ .what = "Skip Epona Race", .rel = faststart::EPONA_SONG_FLOW, .kind = EPONA });
+	// every seed: rupees, ammo, hearts and Gold Skulltula tokens picked up without the item-get scene (basic_pickups)
+	flow_edits.push({ .what = "Basic pickups without the item-get scene", .rel = basic_pickups::GET_FLOW_PATH, .kind = QUICK_BASIC_GET });
 	qol::DigSpotGift[] dig_spot_gifts = dampe_dig_spot_gifts(a, game_world, plan, locs, placed, progress)!;
 	patches.end_step();
 	if (dig_spot_gifts.len > 0) progress.log("Shuffle Dampe's Dig Spots: %d dig spots give their items on the first dig", dig_spot_gifts.len);

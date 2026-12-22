@@ -1,0 +1,49 @@
+# 0.9.2 fix: basic pickups lying in the world no longer play the item-get scene (Link holding the item up, the text
+# box and the jingle). Rupees, Gold Skulltula tokens, Pieces of Heart, Heart Containers, recovery hearts and ammo just
+# show the small count popup. Major items (here a Progressive Strength Upgrade) keep the scene. Chests, gifts and
+# shops are unchanged.
+# Start: child Link in Kokiri Forest at night, with the Kokiri Sword and the Deku Shield, no stick or nut bag. The
+# eight child freestanding rupee spots of Kokiri Forest hold the items below; the Gold Skulltulas are their own tokens
+# (the spoiler log and the Checklist tab say where each one is).
+#   Freestanding Rupee 1: Piece of Heart        Freestanding Rupee 5: Three Deku Sticks (first sticks: brings the bag)
+#   Freestanding Rupee 2: Heart Container       Freestanding Rupee 6: Red Rupee
+#   Freestanding Rupee 3: Progressive Strength   Freestanding Rupee 7: Recovery Heart
+#   Freestanding Rupee 4: Three Deku Nuts (first nuts: brings the bag)    Freestanding Rupee 8: Purple Rupee
+# Check:
+# 1. Red and Purple Rupee: no scene, the rupee counter goes up by 20 / 50.
+# 2. Piece of Heart: no scene; the heart meter shows a quarter more (pause screen). Heart Container: no scene; one more
+#    full heart, and Link's health is refilled.
+# 3. Recovery Heart (take some damage first): no scene, one heart back.
+# 4. Three Deku Nuts and Three Deku Sticks: no scene, but the first ones still bring their bag (pause menu: the item is
+#    there, 20 nuts / 10 sticks).
+# 5. Kill a Gold Skulltula (Know-it-All Brothers' house at night) and take its token: no scene, the token count goes up.
+#    Leave the area and come back: the Skulltula stays gone and the count stays (it was saved). Also save, quit and
+#    reload once to check it survived.
+# 6. Progressive Strength Upgrade: the scene still plays (the Goron's Bracelet held up, its text box and jingle).
+# 7. Nothing else changed: opening a chest (Kokiri Forest chests, Mido's house) still plays the chest scene, and
+#    picking things up while standing in shallow water or right after a jump doesn't freeze Link.
+name = "FIX092QUICKGET"
+seed = "FIX092QG1"
+
+[settings]
+random_start_items = "off"
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Freestanding Rupee 1" = "Piece of Heart"
+"Kokiri Forest Freestanding Rupee 2" = "Heart Container"
+"Kokiri Forest Freestanding Rupee 3" = "Progressive Strength Upgrade"
+"Kokiri Forest Freestanding Rupee 4" = "Three Deku Nuts"
+"Kokiri Forest Freestanding Rupee 5" = "Three Deku Sticks"
+"Kokiri Forest Freestanding Rupee 6" = "Red Rupee"
+"Kokiri Forest Freestanding Rupee 7" = "Recovery Heart"
+"Kokiri Forest Freestanding Rupee 8" = "Purple Rupee"
+"Kokiri Forest Gold Skulltula 1" = "Token"
+"Kokiri Forest Gold Skulltula 2" = "Token"
+
+[start]
+age = "child"
+time = 21
+items = ["Kokiri Sword", "Deku Shield"]

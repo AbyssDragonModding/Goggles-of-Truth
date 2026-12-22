@@ -13,7 +13,7 @@ fn void release_and_name_match_the_spoiler_log_header()
 {
 	// the first line of every spoiler.txt and settings.txt is "<name> <release>"
 	assert(version::RANDOMIZER_NAME == "Goggles of Truth Randomizer");
-	assert(version::RELEASE_VERSION == "0.9.1");
+	assert(version::RELEASE_VERSION == "0.9.2");
 }
 
 fn void semantic_versions_compare_by_number_not_by_text()

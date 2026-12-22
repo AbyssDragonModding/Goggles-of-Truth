@@ -113,10 +113,12 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size table (with the stick
    and nut bags: c116b4cf..., 5f841195..., 351a99db...). Re-pinned again for their Pouch_Bomb, Pouch_Bombchu and
    Pouch_DekuNut copies, every seed: three more packs (before: 12399d7f..., 7fd0bbc7..., fa6b751b...). Re-pinned again for their
-   item table rows (RSDB PouchActorInfo), every seed (before: bf238315..., f84b146d..., 79a472bc...). *>
-const String ZIG_DIGEST_1001 = "1af0399a7d6552c308c0f3cf783a5098e1fe17e22498690e9a845596d5c14d43";
-const String ZIG_DIGEST_1070 = "d30ee3bd53520d7c92c0fc9ae286258a678e08b68d658a720b3ed8b359561395";
-const String ZIG_DIGEST_1073 = "eb256c255ba8d96ce60f712bb673cd9494fd35e4764d709a1696e9ee75e80d86";
+   item table rows (RSDB PouchActorInfo), every seed (before: bf238315..., f84b146d..., 79a472bc...). Re-pinned again
+   for 0.9.2's basic pickups without the item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow
+   and a log line (before: 1af0399a..., d30ee3bd..., eb256c25...). *>
+const String ZIG_DIGEST_1001 = "a88642e6ea5da1c8dedfe2e8222b0069738d732611ed5e7d30e9a1895f77a733";
+const String ZIG_DIGEST_1070 = "34efd178092a90ddb959000267f9554dd847e9bb05e8587dc7155bcb2926a798";
+const String ZIG_DIGEST_1073 = "b6f214b61db842f716112c0b5155c8a747a8873a8a493e77fa50de0ab6876435";
 
 fn void keep_progress_line(void* context, String line) @local
 {

@@ -570,7 +570,7 @@ fn void the_window_starts_from_the_program_folder() @test => @pool()
 
 fn void names_and_texts_match_zig() @test
 {
-	assert(updater::USER_AGENT == "Goggles-of-Truth-Randomizer/0.9.1");
+	assert(updater::USER_AGENT == "Goggles-of-Truth-Randomizer/0.9.2");
 	assert(updater::RELEASES_PAGE == "https://github.com/AbyssDragonModding/Goggles-of-Truth/releases");
 	assert(updater::APP_BUNDLE_NAME == "Goggles of Truth Randomizer.app");
 	assert(updater::update_fault_zig_name(updater::NETWORK_FAILED) == "NetworkFailed");

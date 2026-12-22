@@ -8,7 +8,18 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
-## 0.9.1 - 2026-12-16
+## 0.9.2 - 2026-12-21
+
+Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 seed and keep your saves.
+
+### Changed
+
+- **Basic pickups no longer stop the game.** Picking up a rupee, a Gold Skulltula token, a Piece of Heart, a Heart
+  Container, a recovery heart or ammo (arrows, seeds, bombs, Bombchus, Deku Sticks and Deku Nuts) lying in the world
+  just shows the small count in the corner. Link no longer holds it up with a text box and a jingle. This counts even
+  the first time you get each one. The first Deku Sticks and Deku Nuts still bring their bag, and Gold Skulltulas
+  still count and stay gone. Major items (equipment, items, songs, progressive upgrades) keep their scene, and so do
+  chests, gifts and shops. Rebuild your seed or make a new one to get it. Not tested in-game yet.
 
 Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
 
