@@ -580,15 +580,15 @@ fn void Atoms.collect(&self, Atoms* atoms) @dynamic => atoms.extend_right(*self)
 fn Atoms Atoms.into_atoms(&self) @dynamic => *self;
 
 <*
- Concatenate and return the text contents: the texts of the atoms joined with spaces (allocated with
- `allocator`), else the first image alt text.
+ Concatenate and return the text contents: the texts of the atoms joined with spaces, else the first image alt
+ text. Either way a single allocation from `allocator` that the caller frees with `text.free(allocator)`.
  Rust: `Atoms::text`.
  @return? NO_ATOM_TEXT
 *>
 fn String? Atoms.text(&self, Allocator allocator = tmem)
 {
 	DString s;
-	s.init(allocator);
+	s.init(tmem);
 	bool found = false;
 	foreach (&a : self.as_slice())
 	{
@@ -597,10 +597,10 @@ fn String? Atoms.text(&self, Allocator allocator = tmem)
 		s.append(a.kind.text.text());
 		found = true;
 	}
-	if (found) return s.str_view();
+	if (found) return s.str_view().copy(allocator);
 	foreach (&a : self.as_slice())
 	{
-		if (a.kind.tag == IMAGE && a.kind.image.has_alt_text) return a.kind.image.alt_text_;
+		if (a.kind.tag == IMAGE && a.kind.image.has_alt_text) return a.kind.image.alt_text_.copy(allocator);
 	}
 	return NO_ATOM_TEXT~;
 }
@@ -1289,6 +1289,7 @@ fn AllocatedWidgetAtom SizedWidgetAtom.allocate(&self, Ui* ui)
 {
 	Rect rect = ui.allocate_space(self.container.outer_size);
 	Response response = ui.interact(rect, self.id, self.sense);
+	response.set_intrinsic_size(self.container.intrinsic_size);
 	return { self.container, self.selectable, response };
 }
 

@@ -293,3 +293,22 @@ fn void the_notes_window_switch_is_read_and_written_only_when_hidden() @test => 
 	assert(!overlay_settings::from_text(tmem, text.str_view()).show_notes_window);
 	assert(overlay_settings::from_text(tmem, shown.str_view()).show_notes_window);
 }
+
+fn void the_theme_is_read_and_written_only_when_not_hyrulian() @test => @pool()
+{
+	assert(overlay_settings::DEFAULTS.theme_index == overlay_settings::DEFAULT_THEME_INDEX);
+	assert(overlay_settings::OVERLAY_THEMES[overlay_settings::DEFAULT_THEME_INDEX].value == "hyrulian");
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("theme"));
+	foreach (index, theme : overlay_settings::OVERLAY_THEMES)
+	{
+		OverlaySettings chosen = overlay_settings::DEFAULTS;
+		chosen.theme_index = (uint)index;
+		DString text = chosen.to_text(tmem);
+		assert(overlay_settings::from_text(tmem, text.str_view()).theme_index == (uint)index);
+		if (index != overlay_settings::DEFAULT_THEME_INDEX) assert(text.str_view().contains(string::tformat("theme = \"%s\"\n", theme.value)));
+	}
+	// any case; an unknown look keeps the default
+	assert(overlay_settings::from_text(tmem, "[overlay]\ntheme = \"Raven_Glass_Light\"\n").theme_index == 4);
+	assert(overlay_settings::from_text(tmem, "[overlay]\ntheme = \"zelda\"\n").theme_index == overlay_settings::DEFAULT_THEME_INDEX);
+}

@@ -976,14 +976,17 @@ fn TextEditOutput TextEdit.show_returning_text(&self, Ui* ui, TextBuffer* text_o
 	         .has_cursor_range = has_cursor_range, .cursor_range = cursor_range };
 }
 
-<* `text`, or as many `•` as it has characters when `is_password`. Allocated with `allocator`. *>
+<*
+ `text`, or as many `•` as it has characters when `is_password`. A single allocation from `allocator` that the
+ caller frees with `text.free(allocator)`.
+*>
 fn String mask_if_password(Allocator allocator, bool is_password, String text) @private
 {
 	if (!is_password) return text.copy(allocator);
 	sz n = epaint::char_count(text);
-	DString s = dstring::new_with_capacity(allocator, n * 3 + 1);
+	DString s = dstring::new_with_capacity(tmem, n * 3 + 1);
 	for (sz i = 0; i < n; i++) s.append_char32(epaint::PASSWORD_REPLACEMENT_CHAR);
-	return s.str_view();
+	return s.str_view().copy(allocator);
 }
 
 <*

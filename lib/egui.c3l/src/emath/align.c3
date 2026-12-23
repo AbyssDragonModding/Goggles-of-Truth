@@ -92,15 +92,9 @@ fn Rangef Align.align_size_within_range(self, float size, Rangef range)
 {
 	float min = range.min;
 	float max = range.max;
-	if (max - min == float::inf && size < float::inf)
-	{
-		switch (self)
-		{
-			case MIN: return { min, min + size };
-			case CENTER: return { -size * 0.5f, size * 0.5f };
-			case MAX: return { max - size, max };
-		}
-	}
+	// An infinite size in an infinite range is the whole range (for CENTER too, which would otherwise give
+	// `{ -inf, inf }`, e.g. for `Ui.horizontal_top` in a vertical scroll area).
+	if (max - min == float::inf && size == float::inf) return range;
 	switch (self)
 	{
 		case MIN: return { min, min + size };

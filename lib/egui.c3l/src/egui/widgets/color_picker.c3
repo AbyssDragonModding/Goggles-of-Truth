@@ -71,11 +71,17 @@ fn void show_color_at(Painter* painter, Color32 color, Rect rect)
 fn Response color_button(Ui* ui, Color32 color, bool open)
 {
 	Vec2 size = { ui.style.spacing.interact_size.y * 2.0f, ui.style.spacing.interact_size.y };
+	// Styling framework (null without a stylesheet): `width` / `height`.
+	if (StyleProps* sp = ui.style_props(COLOR_BUTTON, {}, { .open = open })) size = sp.constrain_size(size);
 	Response r = ui.allocate_response(size, SENSE_CLICK);
 	WidgetVisuals v = open ? ui.style.visuals.widgets.open : ui.style.interact(&r);
+	CornerRadius radius = v.corner_radius.at_most(2);
+	v.corner_radius = radius;
+	// Styling framework: border, corner radii and expansion (the swatch keeps its color).
+	if (ui.style_widget(COLOR_BUTTON, &r, &v, {}, { .open = open })) radius = v.corner_radius;
 	Rect rect = r.rect.expand(v.expansion);
 	show_color_at(&ui.painter, color, rect);
-	ui.painter.rect_stroke(rect, v.corner_radius.at_most(2), v.bg_stroke, INSIDE);
+	ui.painter.rect_stroke(rect, radius, v.bg_stroke, INSIDE);
 	return r;
 }
 

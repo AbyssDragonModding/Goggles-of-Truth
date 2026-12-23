@@ -240,7 +240,7 @@ fn Response DatePickerButton.ui(&self, Ui* ui) @dynamic
 	String text = self.selection.strftime(ctx.frame_allocator(), self.format_);
 	if (self.show_icon_) text = string::format(ctx.frame_allocator(), "%s 📆", text);
 	WidgetVisuals visuals = ui.style.visuals.widgets.open;
-	Button button = button::new(text);
+	Button button = button::new(text).style_kind(DATE_PICKER); // styling framework: `date_picker` (also matched by `button`)
 	if (button_state.picker_visible)
 	{
 		button = button.text_color(visuals.text_color()).fill(visuals.weak_bg_fill).stroke(visuals.bg_stroke);

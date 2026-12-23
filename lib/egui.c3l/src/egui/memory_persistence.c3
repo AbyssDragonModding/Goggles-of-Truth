@@ -39,13 +39,16 @@ fn void Memory.save(&self, DString* out)
 	};
 }
 
-<* The persistent state as text (allocated with `allocator`). *>
+<*
+ The persistent state as text, a single allocation from `allocator` that the caller frees with
+ `text.free(allocator)` (never empty or a literal, even when there is nothing to save).
+*>
 fn String Memory.save_to_string(&self, Allocator allocator)
 {
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	self.save(&out);
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* Restore what `save` wrote; unknown or malformed lines are skipped (Rust: `Memory`'s serde Deserialize). *>

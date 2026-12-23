@@ -338,26 +338,27 @@ fn void draw_map_picker(Ui* ui, MapFrame* frame) @local
 fn void draw_map_legend(Ui* ui, void* user) @local
 {
 	float legend_icon = ui.text_style_height(BODY);
-	CInt icon_count = overlay_library::goggles_overlay_map_icon_count();
+	// as many columns of at least this width as fit, sharing out the rest of the width
 	float column_width = BODY_TEXT_POINTS * 8.0f + legend_icon * 2.5f;
-	usz columns = math::max((usz)1, (usz)(ui.available_width() / column_width));
-	grid::new("map_legend").num_columns(columns).min_col_width(column_width).show(ui, fn (Ui* grid_ui, void* user) {
-		usz columns = *(usz*)user;
+	Track[1] columns = { track::auto_fill(track::minmax(track::px(column_width), track::fr(1))) };
+	css_grid::new().id_salt("map_legend").columns(&columns).gap2({ ui.spacing().item_spacing.x, 4.0f }).show(ui, fn (GridUi* grid, void* user) {
 		CInt icon_count = overlay_library::goggles_overlay_map_icon_count();
-		float legend_icon = grid_ui.text_style_height(BODY);
 		for (CInt icon = 0; icon < icon_count; icon++)
 		{
-			grid_ui.@horizontal(; Ui* cell)
-			{
-				Rect rect;
-				cell.allocate_exact_size({ legend_icon * 1.3f, legend_icon }, sense::hover(), &rect);
-				Painter painter = cell.painter;
-				draw_map_icon(&painter, { rect.min.x + legend_icon * 0.5f, rect.min.y + legend_icon * 0.5f }, legend_icon * 0.85f, icon, 1.0f);
-				cell.label(overlay_library::goggles_overlay_map_icon_name(icon).str_view());
-			};
-			if ((usz)icon % columns == columns - 1) grid_ui.end_row();
+			grid.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+				CInt icon = *(CInt*)user;
+				float legend_icon = cell.text_style_height(BODY);
+				cell.@horizontal(; Ui* line)
+				{
+					Rect rect;
+					line.allocate_exact_size({ legend_icon * 1.3f, legend_icon }, sense::hover(), &rect);
+					Painter painter = line.painter;
+					draw_map_icon(&painter, { rect.min.x + legend_icon * 0.5f, rect.min.y + legend_icon * 0.5f }, legend_icon * 0.85f, icon, 1.0f);
+					line.label(overlay_library::goggles_overlay_map_icon_name(icon).str_view());
+				};
+			}, &icon);
 		}
-	}, &columns);
+	});
 	ui.colored_label(muted_color(), "Checks in grottos, graves and rooms the game's map leaves out have no spot yet.");
 	ui.colored_label(muted_color(), "Zoom: mouse wheel or + and -. Move: drag, or the arrow keys (pointer over the map). "
 		"Double-click the picture's empty ground to see the whole map.");

@@ -296,7 +296,10 @@ fn void RangeSlider.range_slider_ui(&self, Ui* ui, Response* response) @private
 	Pos2 low_center = geom.marker_center(geom.position_from_value(low), &rail_rect);
 	Pos2 high_center = geom.marker_center(geom.position_from_value(high), &rail_rect);
 	Rangef span = self.core.orientation == HORIZONTAL ? (Rangef){ low_center.x, high_center.x } : (Rangef){ high_center.y, low_center.y };
-	paint_fill(ui, rail_rect, span, self.core.orientation);
+	// Styling framework (null without a stylesheet): the accent fills the range and colors the handles.
+	WidgetVisuals visuals = ui.style.interact(response);
+	WidgetLook* look = ui.style_widget(RANGE_SLIDER, response, &visuals);
+	paint_fill(ui, rail_rect, span, self.core.orientation, look);
 
 	// The grabbed or focused handle is active; hovering the rail lights up the handle a press there would grab.
 	bool has_dragged;
@@ -320,8 +323,8 @@ fn void RangeSlider.range_slider_ui(&self, Ui* ui, Response* response) @private
 			hovered = nearer_handle(&geom, pos, low, high);
 		}
 	}
-	paint_handle(ui, &geom, low_center, self.handle_visuals(ui, response, &low_response, LOW, has_dragged, dragged, has_hovered, hovered));
-	paint_handle(ui, &geom, high_center, self.handle_visuals(ui, response, &high_response, HIGH, has_dragged, dragged, has_hovered, hovered));
+	paint_handle(ui, &geom, low_center, self.handle_visuals(ui, response, &low_response, LOW, has_dragged, dragged, has_hovered, hovered), look);
+	paint_handle(ui, &geom, high_center, self.handle_visuals(ui, response, &high_response, HIGH, has_dragged, dragged, has_hovered, hovered), look);
 }
 
 <* The value the keyboard or a screen reader asked this handle to take, if either did. *>

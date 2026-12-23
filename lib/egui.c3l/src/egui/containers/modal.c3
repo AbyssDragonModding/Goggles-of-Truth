@@ -57,9 +57,20 @@ fn ModalResponse Modal.show(&self, Context* ctx, UiFn add_contents, void* user =
 		Rect bg_rect = ui.ctx.content_rect();
 		Ui backdrop = ui.new_child(ui_builder::new().sense(SENSE_CLICK_AND_DRAG).max_rect(bg_rect));
 		backdrop.set_min_size(bg_rect.size());
-		ui.painter.rect_filled(bg_rect, corner_radius::ZERO, c.modal.backdrop_color_);
+		// Styling framework (null without a stylesheet): `modal_backdrop` replaces the backdrop color.
+		WidgetVisuals wv = { .bg_fill = c.modal.backdrop_color_, .weak_bg_fill = c.modal.backdrop_color_ };
+		WidgetLook* look = ui.style_look(MODAL_BACKDROP, ui.id.with("__backdrop"), &wv);
+		if (look)
+		{
+			ui.paint_look(look, bg_rect);
+		}
+		else
+		{
+			ui.painter.rect_filled(bg_rect, corner_radius::ZERO, c.modal.backdrop_color_);
+		}
 		c.backdrop_response = backdrop.remember_min_rect();
-		ui.scope_builder(ui_builder::new().sense(SENSE_CLICK_AND_DRAG), fn (Ui* ui, void* data) {
+		// The scope is a `modal` too, so the dialog's frame is themed by `modal` rules (`container_kind_of`).
+		ui.scope_builder(ui_builder::new().sense(SENSE_CLICK_AND_DRAG).ui_stack_info(ui_stack_info::new(MODAL)), fn (Ui* ui, void* data) {
 			ModalCall* c = data;
 			Frame f = c.modal.has_frame ? c.modal.frame_ : frame::popup(&ui.style);
 			f.show(ui, c.add_contents, c.user);

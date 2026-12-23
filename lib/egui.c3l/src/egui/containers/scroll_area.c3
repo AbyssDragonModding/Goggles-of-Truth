@@ -535,9 +535,11 @@ fn ScrollAreaOutput ScrollArea.show_viewport_dyn(&self, Ui* ui, ScrollViewportFn
 		case ALWAYS_VISIBLE: show_bar = direction_enabled;
 		default: break;
 	}
+	Vec2 full_outer_size = outer_size;  // before the auto-shrink below
 	for (int d = 0; d < 2; d++)
 	{
 		if (direction_enabled[d]) outer_size[d] = math::max(outer_size[d], self.min_scrolled_size_[d]);
+		full_outer_size[d] = outer_size[d];
 		// Only on a scrolling axis: on the others the contents get the inner size as their max size, so shrinking to
 		// last frame's contents would keep contents that fill `available_size()` from ever growing (Rust shrinks
 		// non-scrolling axes only at the end, see `final_inner_size`).
@@ -639,7 +641,10 @@ fn ScrollAreaOutput ScrollArea.show_viewport_dyn(&self, Ui* ui, ScrollViewportFn
 		*pending = {};
 	}
 
-	Vec2 content_max = { direction_enabled[0] ? float::inf : inner.width(), direction_enabled[1] ? float::inf : inner.height() };
+	// Tell the contents to *try* to fit in the visible area (unshrunk), as Rust does: they may grow past it on the
+	// scrolling axes. An infinite max rect would put e.g. vertically centered layouts at y = inf.
+	Vec2 full_inner_size = full_outer_size - (outer.size() - inner.size());  // minus the scroll bars
+	Vec2 content_max = { direction_enabled[0] ? full_inner_size.x : inner.width(), direction_enabled[1] ? full_inner_size.y : inner.height() };
 	Rect content_max_rect = rect::from_min_size(inner.min - st.offset, content_max);
 	Ui content = child_ui_with_info(ui, content_max_rect, ui.placer.layout, "scroll", ui_stack_info::new(SCROLL_AREA));
 	content.id = id.with("contents");
@@ -936,7 +941,10 @@ import egui, emath::vec2b;
  `scroll_area::new(true, false)` enables horizontal scrolling. Rust: `ScrollArea::new([horizontal, vertical])`.
 *>
 fn ScrollArea new(bool horizontal, bool vertical)
-	=> { .scroll_ = { horizontal, vertical }, .auto_shrink_ = vec2b::TRUE, .max_size_ = { float::inf, float::inf },
+	// `vec2b::new`, not a `{ horizontal, vertical }` literal: c3c 0.8.7 at -O1 and above drops the second element
+	// of a bool-vector literal with run-time elements nested in an aggregate literal (`both()` scrolled only
+	// horizontally in the optimised examples).
+	=> { .scroll_ = vec2b::new(horizontal, vertical), .auto_shrink_ = vec2b::TRUE, .max_size_ = { float::inf, float::inf },
 	     .min_scrolled_size_ = { 64.0f, 64.0f }, .scroll_source_ = { true, ON_TOUCH, true },
 	     .wheel_scroll_multiplier_ = { 1.0f, 1.0f }, .animated_ = true };
 <* Create a vertical scroll area. Rust: `ScrollArea::vertical`. *>

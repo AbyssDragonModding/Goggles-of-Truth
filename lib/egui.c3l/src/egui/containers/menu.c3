@@ -236,8 +236,20 @@ fn InnerResponse MenuBar.ui(&self, Ui* ui, UiFn add_contents, void* user = null)
 				BarCall* b = data;
 				b.bar.style_.apply(&ui.style);
 				float height = ui.style.spacing.interact_size.y;
+				// Styling framework (null without a stylesheet): `menu_bar`'s height and box, painted behind the bar.
+				StyleProps* sp = ui.style_props(MENU_BAR);
+				sz bg_idx = sp ? ui.painter.add_placeholder() : 0;
+				if (sp) height = sp.constrain_size({ 0, height }).y;
 				ui.set_min_size({ ui.available_width(), height });
 				b.add_contents(ui, b.user);
+				if (sp)
+				{
+					WidgetVisuals wv;
+					if (WidgetLook* look = ui.style_look(MENU_BAR, ui.id, &wv, ui.stack_.classes.as_slice(), {}, ui.stack_.parent))
+					{
+						if (look.has_box()) ui.painter.set(bg_idx, look.to_shape(ui.min_rect(), ui.ctx, ui.frame_mem()));
+					}
+				}
 			}, b);
 	}, &bc);
 	return { user, r.response };

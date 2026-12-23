@@ -168,11 +168,14 @@ macro void @insert_salt(IdSalt salt, #source_debug)
 	$endif
 }
 
-<* `s` as a Rust debug string literal: quoted, with `"` `\` and control characters escaped (allocated with `allocator`). *>
+<*
+ `s` as a Rust debug string literal: quoted, with `"` `\` and control characters escaped. A single allocation
+ from `allocator` that the caller frees with `text.free(allocator)`.
+*>
 fn String debug_str(String s, Allocator allocator = tmem)
 {
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	out.append_char('"');
 	foreach (c : s)
 	{
@@ -187,7 +190,7 @@ fn String debug_str(String s, Allocator allocator = tmem)
 		}
 	}
 	out.append_char('"');
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* How a source value (string, integer, `Id` or `IdSalt`) prints in Rust's `{:?}` (frame allocated). *>

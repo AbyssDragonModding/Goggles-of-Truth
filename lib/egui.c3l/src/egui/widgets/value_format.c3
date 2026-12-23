@@ -208,7 +208,10 @@ fn double? ValueFormat.parse(&self, String text)
 	return default_parser(text);
 }
 
-<* An integer in `radix`, zero padded to `min_width` digits (Rust's `format!("{:0>w$b}")` etc.). *>
+<*
+ An integer in `radix`, zero padded to `min_width` digits (Rust's `format!("{:0>w$b}")` etc.). A single
+ allocation from `allocator` that the caller frees with `text.free(allocator)`.
+*>
 fn String format_radix(Allocator allocator, double n, uint radix, sz min_width, bool twos_complement, bool upper)
 {
 	long v = (long)n;
@@ -222,11 +225,11 @@ fn String format_radix(Allocator allocator, double n, uint radix, sz min_width, 
 		digits[len++] = d < 10 ? (char)('0' + d) : (char)((upper ? 'A' : 'a') + d - 10);
 		u /= radix;
 	} while (u != 0);
-	DString out = dstring::new_with_capacity(allocator, min_width + len + 3);
+	DString out = dstring::new_with_capacity(tmem, min_width + len + 3);
 	if (negative) out.append(MINUS_CHAR_STR);
 	for (sz i = len; i < min_width; i++) out.append('0');
 	for (sz i = len; i > 0; i--) out.append(digits[i - 1]);
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* Parse an integer in `radix` (Rust: `i64::from_str_radix`): an optional sign, then digits only. *>

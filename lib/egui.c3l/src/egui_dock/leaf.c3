@@ -208,7 +208,28 @@ fn Rect DockArea.tab_bar(&self, Ui* ui, State* state, NodePath path, TabViewer t
 	egui_dock::Style* style = self.leaf_style(fade_style);
 	Rect tabbar_outer_rect;
 	Response tabbar_response = ui.allocate_exact_size({ ui.available_width(), style.tab_bar.height }, egui::SENSE_HOVER, &tabbar_outer_rect);
-	ui.painter.rect_filled(tabbar_outer_rect, style.tab_bar.corner_radius, style.tab_bar.bg_fill);
+	// C3 styling framework: a rich `dock_tab_bar` look (a gradient, a shadow, borders) is painted by the framework; its
+	// bottom border is the line under the tabs (`TabBarStyle.hline_color`).
+	WidgetLook* bar_look = null;
+	if (!fade_style && ui.ctx.has_style_sheet())
+	{
+		WidgetVisuals wv = {
+			.bg_fill = style.tab_bar.bg_fill, .weak_bg_fill = style.tab_bar.bg_fill, .corner_radius = style.tab_bar.corner_radius,
+			.fg_stroke = { 1.0f, ui.visuals().text_color() },
+		};
+		bar_look = ui.style_widget(DOCK_TAB_BAR, &tabbar_response, &wv);
+		bar_look.v.border_width[2] = 0.0f;
+		bar_look.v.border_color[2] = bar_look.v.border_color[0];
+		if (!bar_look.is_rich()) bar_look = null;
+	}
+	if (bar_look)
+	{
+		ui.paint_look(bar_look, tabbar_outer_rect);
+	}
+	else
+	{
+		ui.painter.rect_filled(tabbar_outer_rect, style.tab_bar.corner_radius, style.tab_bar.bg_fill);
+	}
 
 	tabbar_outer_rect = tabbar_outer_rect - style.tab_bar.inner_margin;
 
@@ -989,13 +1010,15 @@ fn Response DockArea.tab_title(&self, Ui* ui, TabStyle* tab_style, Id id, Widget
 {
 	egui_dock::Style* style = self.leaf_style(fade);
 	String title = label.text();
-	Galley* galley = label.into_galley(ui, null, float::inf, font_selection::from_style(BUTTON));
-	float x_spacing = 8.0f;
-	float text_width = galley.size().x + 2.0f * x_spacing;
+	// C3 styling framework: the title's font, padding and width (the BUTTON font and 8 left and right without a stylesheet).
+	egui_dock::TabTitleLayout layout = egui_dock::tab_title_layout(ui, active, focused);
+	Galley* galley = label.into_galley(ui, null, float::inf, layout.font);
+	float text_width = galley.size().x + layout.padding[3] + layout.padding[1];
 	float close_button_size = show_close_button ? math::min(egui_dock::style::TAB_CLOSE_BUTTON_SIZE, style.tab_bar.height) : 0.0f;
 
 	// Compute total width of the tab bar.
 	float minimum_width = math::max(tab_style.has_minimum_width ? tab_style.minimum_width : 0.0f, text_width + close_button_size);
+	if (layout.width > 0.0f) minimum_width = layout.width;
 	float tab_width = math::max(preferred_width, minimum_width);
 
 	Rect tab_rect = ui.allocate_space({ tab_width, ui.available_height() });
@@ -1035,28 +1058,58 @@ fn Response DockArea.tab_title(&self, Ui* ui, TabStyle* tab_style, Id id, Widget
 		interaction = &tab_style.inactive;
 	}
 
-	// Draw the full tab first and then the stroke on top to avoid the stroke
-	// mixing with the background color.
-	ui.painter.rect_filled(tab_rect, interaction.corner_radius, interaction.bg_fill);
-	Rect stroke_rect = egui_dock::rect_stroke_box(tab_rect, 1.0f);
-	ui.painter.rect_stroke(stroke_rect, interaction.corner_radius, stroke::new(1.0f, interaction.outline_color), INSIDE);
-	if (!is_being_dragged)
+	// C3 styling framework: the tab's own look in its states (transitions, gradients, shadows, per-side borders) over
+	// the interaction style, which already has the sheet's colors and radii (`Style.apply_style_sheet`). A faded
+	// window keeps the faded style.
+	TabInteractionStyle drawn = *interaction;
+	float outline_width = 1.0f;
+	WidgetLook* look = null;
+	if (layout.props && !layout.props.is_empty() && !fade)
 	{
-		// Make the tab name area connect with the tab ui area.
-		ui.painter.hline(
-			rangef::new(
-				stroke_rect.min.x + math::max((float)interaction.corner_radius.sw, 1.5f),
-				stroke_rect.max.x - math::max((float)interaction.corner_radius.se, 1.5f)),
-			stroke_rect.bottom(),
-			stroke::new(2.0f, interaction.bg_fill));
+		WidgetVisuals wv = {
+			.bg_fill = drawn.bg_fill, .weak_bg_fill = drawn.bg_fill, .bg_stroke = { 1.0f, drawn.outline_color },
+			.corner_radius = drawn.corner_radius, .fg_stroke = { 1.0f, drawn.text_color },
+		};
+		look = ui.style_widget(DOCK_TAB, &response, &wv, {}, { .selected = active, .focused = focused });
+		drawn.bg_fill = wv.bg_fill;
+		drawn.outline_color = wv.bg_stroke.color;
+		drawn.corner_radius = wv.corner_radius;
+		drawn.text_color = wv.fg_stroke.color;
+		outline_width = wv.bg_stroke.width;
+		if (!look.is_rich()) look = null;
+	}
+
+	if (look)
+	{
+		ui.paint_look(look, tab_rect);
+	}
+	else
+	{
+		// Draw the full tab first and then the stroke on top to avoid the stroke
+		// mixing with the background color.
+		ui.painter.rect_filled(tab_rect, drawn.corner_radius, drawn.bg_fill);
+		Rect stroke_rect = egui_dock::rect_stroke_box(tab_rect, 1.0f);
+		ui.painter.rect_stroke(stroke_rect, drawn.corner_radius, stroke::new(outline_width, drawn.outline_color), INSIDE);
+		if (!is_being_dragged)
+		{
+			// Make the tab name area connect with the tab ui area.
+			ui.painter.hline(
+				rangef::new(
+					stroke_rect.min.x + math::max((float)drawn.corner_radius.sw, 1.5f),
+					stroke_rect.max.x - math::max((float)drawn.corner_radius.se, 1.5f)),
+				stroke_rect.bottom(),
+				stroke::new(2.0f, drawn.bg_fill));
+		}
 	}
 
 	Rect text_rect = tab_rect;
 	text_rect.set_width(text_rect.width() - close_button_size);
-	Rect text_area = text_rect.shrink2({ x_spacing, 0.0f });
+	Rect text_area = rect::from_min_max(text_rect.min + (Vec2){ layout.padding[3], layout.padding[0] },
+		text_rect.max - (Vec2){ layout.padding[1], layout.padding[2] });
 	Pos2 text_pos = emath::CENTER_CENTER.pos_in_rect(&text_area) - galley.size() / 2.0f;
 
-	ui.painter.add(shape::from(text_shape::new(text_pos, galley, interaction.text_color)));
+	ui.painter.add(shape::from(text_shape::new(text_pos, galley, drawn.text_color)));
+	if (layout.faux_bold > 0.0f) ui.painter.add(shape::from(text_shape::new(text_pos + (Vec2){ layout.faux_bold, 0.0f }, galley, drawn.text_color)));
 
 	if (show_close_button)
 	{
@@ -1072,7 +1125,7 @@ fn Response DockArea.tab_title(&self, Ui* ui, TabStyle* tab_style, Id id, Widget
 
 		if (close.hovered() || close.has_focus())
 		{
-			CornerRadius corner_radius = interaction.corner_radius;
+			CornerRadius corner_radius = drawn.corner_radius;
 			corner_radius.nw = 0;
 			corner_radius.sw = 0;
 
@@ -1202,7 +1255,28 @@ fn void DockArea.tab_body(&self, Ui* ui, State* state, NodePath path, TabViewer 
 
 		if (tab_viewer.call_clear_background(tab))
 		{
-			ui.painter.rect_filled(body_rect, tabs_style.tab_body.corner_radius, tabs_style.tab_body.bg_fill);
+			// C3 styling framework: a rich `dock_tab_body` look (a gradient, a shadow) is painted by the framework.
+			WidgetLook* body_look = null;
+			if (!fade_style && ui.ctx.has_style_sheet())
+			{
+				WidgetVisuals wv = {
+					.bg_fill = tabs_style.tab_body.bg_fill, .weak_bg_fill = tabs_style.tab_body.bg_fill,
+					.corner_radius = tabs_style.tab_body.corner_radius, .fg_stroke = { 1.0f, ui.visuals().text_color() },
+				};
+				body_look = ui.style_look(DOCK_TAB_BODY, egui_dock::tab_body_id(self.id_, path, tab_viewer.id(tab)), &wv);
+				// The border is `TabBodyStyle.stroke`, painted below.
+				body_look.v.border_width = { 0, 0, 0, 0 };
+				for (int i = 1; i < 4; i++) body_look.v.border_color[i] = body_look.v.border_color[0];
+				if (!body_look.is_rich()) body_look = null;
+			}
+			if (body_look)
+			{
+				ui.paint_look(body_look, body_rect);
+			}
+			else
+			{
+				ui.painter.rect_filled(body_rect, tabs_style.tab_body.corner_radius, tabs_style.tab_body.bg_fill);
+			}
 		}
 
 		// Construct a new ui with the correct tab id.

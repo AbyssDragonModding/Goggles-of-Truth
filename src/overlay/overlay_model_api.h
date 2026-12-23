@@ -1,4 +1,4 @@
-// The in-game overlay's model, as the ImGui view (overlay_view.cpp) sees it. The model is C3
+// The in-game overlay's model, as its view sees it (written for the C++ ImGui view, which the C3 egui view replaced). The model is C3
 // (src/overlay/overlay_model.c3, exported by src/overlay/overlay_library.c3): the same checklist as the window's
 // Checklist tab (core/seedchecklist.c3), read from and saved to checklist.toml in the seed's folder.
 //
@@ -98,6 +98,8 @@ typedef struct GogglesOverlaySettings {
     float window_opacity;
     // the Map window's icons: 1 (the size that fits the map frame) to 6 times that (0.9.0; at the end, offset 32)
     float map_icon_scale;
+    // the overlay's look: an index into overlay_settings::OVERLAY_THEMES (offset 36, in the padding)
+    uint32_t theme_index;
 } GogglesOverlaySettings;
 
 // What the view can send (goggles_overlay_send). `index` is a check, area or tracker entry; `value` an on/off.

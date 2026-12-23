@@ -64,6 +64,25 @@ const float MAX_MAP_ICON_SCALE = 6.0f;
    too much of the map *>
 const float DEFAULT_MAP_ICON_SCALE = 2.0f;
 
+<* One of the overlay's looks: `value` is what overlay_settings.toml keeps (`theme = "raven_dark"`) and the name of its
+   stylesheet in the overlay folder (themes/raven_dark.css, src/overlay/themes), `label` what its Settings window shows. *>
+struct OverlayTheme
+{
+	String value;
+	ZString label;
+}
+
+<* The overlay's looks, in the order its Settings window lists them. Hyrulian (Triforce gold and Hyrule green) is the
+   default; the other four follow the randomizer window's Raven looks of the same names. *>
+const OverlayTheme[*] OVERLAY_THEMES = {
+	{ .value = "hyrulian", .label = "Hyrulian" },
+	{ .value = "raven_dark", .label = "Raven Dark" },
+	{ .value = "raven_light", .label = "Raven Light" },
+	{ .value = "raven_glass_dark", .label = "Raven Glass Dark" },
+	{ .value = "raven_glass_light", .label = "Raven Glass Light" },
+};
+const uint DEFAULT_THEME_INDEX = 0;
+
 struct OverlaySettings
 {
 	<* the Checks window (the checks by area) *>
@@ -89,6 +108,8 @@ struct OverlaySettings
 	bool windows_leave_game;
 	<* the Map window's icons: MIN_MAP_ICON_SCALE to MAX_MAP_ICON_SCALE times the size that fits the map frame *>
 	float map_icon_scale;
+	<* index into `OVERLAY_THEMES`: the overlay's look *>
+	uint theme_index;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -104,6 +125,7 @@ const OverlaySettings DEFAULTS = {
 	.visible_at_start = false,
 	.windows_leave_game = true,
 	.map_icon_scale = DEFAULT_MAP_ICON_SCALE,
+	.theme_index = DEFAULT_THEME_INDEX,
 };
 
 <*
@@ -164,8 +186,26 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	{
 		settings.map_icon_scale = clamp_like_zig((float)scale, MIN_MAP_ICON_SCALE, MAX_MAP_ICON_SCALE);
 	}
+	if (try value = overlay_table.get("theme") && value.kind == STRING)
+	{
+		if (try index = theme_index_of(value.string)) settings.theme_index = (uint)index;
+	}
 	return settings;
 }
+
+<* The index in `OVERLAY_THEMES` of the theme kept as `value` (any case). @return? NOT_FOUND *>
+fn usz? theme_index_of(String value)
+{
+	foreach (index, theme : OVERLAY_THEMES)
+	{
+		if (equal_ignoring_ascii_case(theme.value, value)) return (usz)index;
+	}
+	return NOT_FOUND~;
+}
+
+<* The theme's value in overlay_settings.toml (the default's for an index past the list). *>
+fn String OverlaySettings.theme_value(self)
+	=> OVERLAY_THEMES[self.theme_index < OVERLAY_THEMES.len ? self.theme_index : DEFAULT_THEME_INDEX].value;
 
 <*
  Zig's `std.math.clamp(value, lower, upper)`: `@max(lower, @min(value, upper))`, where @min and @max give the other
@@ -352,6 +392,13 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 		text.append("# the Map window's icons: 1 (fits the map) to 6 times that\nmap_icon_scale = ");
 		append_zig_f32_decimal(&text, self.map_icon_scale, 2);
 		text.append("\n");
+	}
+	// the look, written only when it isn't the default (Hyrulian), for the same reason
+	if (self.theme_index != DEFAULT_THEME_INDEX && self.theme_index < OVERLAY_THEMES.len)
+	{
+		text.append("# the overlay's look:");
+		foreach (index, theme : OVERLAY_THEMES) text.appendf("%s %s", index == 0 ? "" : ",", theme.value);
+		text.appendf("\ntheme = \"%s\"\n", self.theme_value());
 	}
 	return text;
 }

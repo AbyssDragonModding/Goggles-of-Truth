@@ -326,18 +326,21 @@ fn Bstr window_title(Hwnd hwnd)
 	};
 }
 
-<* The toolkit name and version ("egui 0.33"), in `allocator`. Rust: `toolkit_description`. *>
+<*
+ The toolkit name and version ("egui 0.33"): a single allocation from `allocator` that the caller frees with
+ `text.free(allocator)`. Rust: `toolkit_description`.
+*>
 fn String toolkit_description(accesskit_consumer::TreeState* state, Allocator allocator = tmem)
 {
 	DString result;
-	result.init(allocator);
+	result.init(tmem);
 	result.append(state.toolkit_name());
 	if (try version = state.toolkit_version())
 	{
 		result.append(' ');
 		result.append(version);
 	}
-	return result.str_view();
+	return result.str_view().copy(allocator);
 }
 
 <* An LCID for an IETF language tag, or VT_EMPTY if Windows does not know it. Rust: `From<LocaleName> for Variant`. *>

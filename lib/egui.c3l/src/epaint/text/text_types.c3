@@ -852,13 +852,16 @@ fn Rect Glyph.logical_rect(&self) => rect::from_min_size(self.pos - (Vec2){ 0, s
 *>
 fn Rect Glyph.font_rect(&self) => rect::from_min_size(self.pos - (Vec2){ 0, self.font_ascent }, { self.advance_width, self.font_height });
 
-<* The text on this row, excluding the implicit `\n` if any (Rust: `Row::text`). Allocated with `allocator`. *>
+<*
+ The text on this row, excluding the implicit `\n` if any (Rust: `Row::text`). A single allocation from
+ `allocator` (even when empty) that the caller frees with `text.free(allocator)`.
+*>
 fn String Row.text(&self, Allocator allocator)
 {
 	DString s;
-	s.init(allocator, self.glyphs.len() + 1);
+	s.init(tmem, self.glyphs.len() + 1);
 	foreach (&g : self.glyphs) s.append_char32(g.chr);
-	return s.str_view();
+	return s.str_view().copy(allocator);
 }
 
 <* Excludes the implicit `\n` after the row, if any (Rust: `Row::char_count_excluding_newline`). *>

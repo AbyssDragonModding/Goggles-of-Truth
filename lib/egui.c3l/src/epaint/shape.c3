@@ -522,9 +522,17 @@ struct TextShape
 	float angle;
 }
 
-<* The visual bounding rectangle. *>
+<*
+ The visual bounding rectangle.
+
+ A galley without glyphs (e.g. the empty text of a cleared `TextEdit`) has `rect::NOTHING` as mesh bounds, and so
+ does its text shape (deviation: Rust rotates the infinite corners of `NOTHING`, multiplying them by zero into NaN).
+*>
 fn Rect TextShape.visual_bounding_rect(&self)
-	=> self.galley.mesh_bounds.rotate_bb(rot2::from_angle(self.angle)).translate(self.pos);
+{
+	if (self.galley.mesh_bounds.is_negative()) return rect::NOTHING;
+	return self.galley.mesh_bounds.rotate_bb(rot2::from_angle(self.angle)).translate(self.pos);
+}
 
 <* Add this underline to the whole text. *>
 fn TextShape TextShape.with_underline(self, Stroke underline) { self.underline = underline; return self; }

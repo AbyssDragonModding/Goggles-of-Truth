@@ -3,11 +3,14 @@
  the game, with the in-game overlay loaded into it as it is into the game, and a dummy seed switched on. Changes to the
  overlay can be tried in seconds without starting the game.
 
- Run it from the project folder:
+ Build it, then start build\overlay_testbed\overlay_testbed.exe from anywhere (a double-click in Explorer too):
 
      c3c build overlay-debug
      c3c build overlay-testbed
      build\overlay_testbed\overlay_testbed.exe
+
+ It works in the project folder it was built in (it finds it from its own place, two folders up), so every path below
+ is in that project. When it stops on an error, the console stays open until Enter, so the message can be read.
 
  `overlay-debug` is the overlay with Debug / Safe checks (bounds checks and fault traces, as `c3c build`); the testbed
  takes it from build/overlay_debug, else the optimized one from build/overlay (`--overlay <folder>` picks another).
@@ -722,6 +725,68 @@ fn float[4] game_colour(double seconds)
 
 fn int main(String[] args)
 {
+	int exit_code = run_testbed(args);
+	// started by a double-click, the console is the testbed's own and would close with it: keep the error readable
+	if (exit_code != 0 && console_is_own())
+	{
+		io::printn("\nPress Enter to close.");
+		(void)io::treadline();
+	}
+	return exit_code;
+}
+
+extern fn uint win32_get_module_file_name_w(void* module_handle, Char16* buffer, uint size) @cname("GetModuleFileNameW");
+extern fn CInt win32_set_current_directory_w(WString path) @cname("SetCurrentDirectoryW");
+extern fn uint win32_get_console_process_list(uint* process_ids, uint count) @cname("GetConsoleProcessList");
+
+<* No other program shares the console (no command prompt it was typed into): it was started from Explorer. *>
+fn bool console_is_own()
+{
+	uint[2] process_ids;
+	return win32_get_console_process_list(&process_ids, 2) == 1;
+}
+
+<* Is `folder` the project folder (project.json and the overlay's sources)? *>
+fn bool is_project_folder(String folder) => @pool()
+{
+	return file::is_file(string::tformat("%s/project.json", folder)) && file::is_file(string::tformat("%s/%s", folder, LAYER_MANIFEST_SOURCE));
+}
+
+<*
+ Makes the project folder the current folder: the one the testbed was started in when it is the project folder, else
+ the first one above the testbed's own exe (build/overlay_testbed is two folders down). False when there is none.
+*>
+fn bool go_to_project_folder() => @pool()
+{
+	if (is_project_folder(".")) return true;
+	Char16[1024] buffer;
+	uint length = win32_get_module_file_name_w(null, &buffer, buffer.len);
+	if (length == 0 || length >= buffer.len) return false;
+	String? exe_path = string::tfrom_utf16(buffer[:length]);
+	if (catch exe_path) return false;
+	String folder = exe_path.replace(tmem, "\\", "/");
+	while (true)
+	{
+		sz? slash = folder.rindex_of_char('/');
+		if (catch slash) return false;
+		folder = folder[:slash];
+		if (folder.len == 0) return false;
+		if (is_project_folder(folder))
+		{
+			WString? wide_folder = folder.to_temp_wstring();
+			if (catch wide_folder) return false;
+			return win32_set_current_directory_w(wide_folder) != 0;
+		}
+	}
+}
+
+fn int run_testbed(String[] args)
+{
+	if (!go_to_project_folder())
+	{
+		io::eprintfn("Can't find the project folder (with project.json and %s): keep the testbed in build/overlay_testbed of the project it was built in.", LAYER_MANIFEST_SOURCE);
+		return 1;
+	}
 	TestbedOptions? options = read_arguments(args);
 	if (catch options)
 	{

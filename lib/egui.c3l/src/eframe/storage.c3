@@ -157,11 +157,11 @@ fn void escape_to(DString* out, String s) @local
 	}
 }
 
-<* Undo `escape_to` (allocated with `allocator`). *>
+<* Undo `escape_to`: a single allocation from `allocator` that the caller frees with `text.free(allocator)`. *>
 fn String unescape(Allocator allocator, String s) @local
 {
 	DString out;
-	out.init(allocator, s.len);
+	out.init(tmem, s.len);
 	for (sz i = 0; i < s.len; i++)
 	{
 		char c = s[i];
@@ -177,15 +177,19 @@ fn String unescape(Allocator allocator, String s) @local
 		}
 		out.append_char(c);
 	}
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
-<* The storage as text: `key=value` lines, sorted by key (allocated with `allocator`). *>
+<*
+ The storage as text: `key=value` lines, sorted by key. A single allocation from `allocator` that the caller
+ frees with `text.free(allocator)` (never a literal, even when the storage is empty).
+*>
 fn String StorageImpl.to_text(&self, Allocator allocator)
 {
+	if (!self.entries.len()) return "".copy(allocator);
+	// Built in tmem and copied out: a DString's view is not a block `allocator` can free.
 	DString out;
-	out.init(allocator);
-	if (!self.entries.len()) return out.str_view();
+	out.init(tmem);
 	// Scratch copy to sort (not `allocator`: it may be the caller's tmem inside a pool we must not grow).
 	StorageEntry[] sorted = alloc::clone_slice(self.allocator, self.entries.array_view());
 	defer alloc::free(self.allocator, sorted);
@@ -197,7 +201,7 @@ fn String StorageImpl.to_text(&self, Allocator allocator)
 		escape_to(&out, e.value);
 		out.append_char('\n');
 	}
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* Add the `key=value` lines of `text` (the `to_text` format); lines without an unescaped `=` are skipped. *>

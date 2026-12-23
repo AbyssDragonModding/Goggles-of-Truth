@@ -1,0 +1,88 @@
+// The Goggles of Truth overlay's Raven Light theme: the randomizer window's Raven Light look.
+//
+// The overlay writes its themes into the `themes` folder next to goggles_overlay.dll the first time it starts, and
+// reads them from there. Choose one in the overlay's Settings window (F9); it is kept in overlay_settings.toml. Edit a
+// file there while the game runs and the overlay picks the changes up within a second; delete it to get the built-in
+// one back. A file the overlay can't read is reported in overlay_log.txt, and the built-in theme is used.
+//
+// The format is egui's stylesheets (CSS-like): `@visuals` sets egui's colours, and rules such as `button { ... }` style
+// one kind of widget. Colours: #rrggbb, #rrggbbaa or rgba(red, green, blue, alpha 0..1). The overlay's Window opacity
+// setting multiplies the window and panel backgrounds' alpha.
+//
+// The `$overlay-*` variables are the overlay's own text colours (#rrggbb): area headings, done checks, help text,
+// another player's items, and the Archipelago log's errors, hints and server lines.
+@theme "Raven Light";
+@base light;
+
+$overlay-text: #1f1f23;
+$overlay-heading: #8b6300;
+$overlay-done: #1a7f37;
+$overlay-muted: #5f5f68;
+$overlay-other-player: #0b62d6;
+$overlay-error: #cf222e;
+$overlay-hint: #6f42c1;
+$overlay-server: #0f6e68;
+
+@visuals {
+	text-color: #1f1f23;
+	window-fill: #f3f3f5;
+	panel-fill: #f3f3f5;
+	window-stroke: 1 #d0d0d6;
+	window-radius: 6;
+	menu-radius: 6;
+	extreme-bg: #ffffff;
+	faint-bg: rgba(0, 0, 0, 0.03);
+	hyperlink-color: #0b62d6;
+	warn-color: #9a6700;
+	error-color: #cf222e;
+	selection-bg: #bbd4fb;
+	selection-stroke: 1 #2563eb;
+
+	// labels, frames and separators
+	noninteractive-bg-fill: #ffffff;
+	noninteractive-weak-bg-fill: #e9e9ed;
+	noninteractive-bg-stroke: 1 #d0d0d6;
+	noninteractive-fg-stroke: 1 #1f1f23;
+	noninteractive-radius: 4;
+	// buttons and boxes at rest
+	inactive-bg-fill: #e7e7eb;
+	inactive-weak-bg-fill: #e7e7eb;
+	inactive-bg-stroke: 1 #c2c2ca;
+	inactive-fg-stroke: 1 #1f1f23;
+	inactive-radius: 4;
+	// under the pointer
+	hovered-bg-fill: #dbdbe1;
+	hovered-weak-bg-fill: #dbdbe1;
+	hovered-bg-stroke: 1 #8a8a94;
+	hovered-fg-stroke: 1.5 #1f1f23;
+	hovered-radius: 4;
+	// pressed
+	active-bg-fill: #cbcbd3;
+	active-weak-bg-fill: #1d4fc4;
+	active-bg-stroke: 1 #2563eb;
+	active-fg-stroke: 2 #1f1f23;
+	active-radius: 4;
+	// open menus and combo boxes
+	open-bg-fill: #ffffff;
+	open-weak-bg-fill: #ffffff;
+	open-radius: 4;
+}
+
+// the switches (Reachable only)
+toggle { accent-color: #2563eb; }
+
+// scroll bars: the look's handle on its track, the accent colour while dragged
+scroll_bar { background: #dddde2; accent-color: #a9a9b2; }
+scroll_bar:hover { accent-color: #8a8a94; }
+scroll_bar:active { accent-color: #2563eb; }
+
+// The windows' tabs (Checks, Items, Notes, Map): rounded on top, room around the title, a gap between tabs.
+// The open tab is the look's active tab; the open tab of the window last used gets an accent edge.
+dock_tab_bar { background: #e9e9ed; border-bottom: 1 #d0d0d6; padding: 4 4 0 4; gap: 5; }
+dock_tab { background: #e9e9ed; color: #5f5f68; border-radius: 5 5 0 0; padding: 7 18; min-width: 92; transition: 100ms ease-out; }
+dock_tab:hover { background: #dddde3; color: #1f1f23; }
+dock_tab:selected { background: #f3f3f5; color: #1f1f23; border: 1 #d0d0d6; }
+dock_tab:selected:focus { border: 1 #2563eb; }
+// the line between two docked windows: the accent colour while it's under the pointer or dragged
+dock_separator:hover { background: #3b7bf5; }
+dock_separator:active { background: #2563eb; }

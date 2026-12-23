@@ -1,0 +1,94 @@
+// The Goggles of Truth overlay's Hyrulian theme: Triforce gold, Hyrule green and light text.
+//
+// The overlay writes its themes into the `themes` folder next to goggles_overlay.dll the first time it starts, and
+// reads them from there. Choose one in the overlay's Settings window (F9); it is kept in overlay_settings.toml. Edit a
+// file there while the game runs and the overlay picks the changes up within a second; delete it to get the built-in
+// one back. A file the overlay can't read is reported in overlay_log.txt, and the built-in theme is used.
+//
+// The format is egui's stylesheets (CSS-like): `@visuals` sets egui's colours, and rules such as `button { ... }` style
+// one kind of widget. Colours: #rrggbb, #rrggbbaa or rgba(red, green, blue, alpha 0..1). The overlay's Window opacity
+// setting multiplies the window and panel backgrounds' alpha.
+//
+// The `$overlay-*` variables are the overlay's own text colours (#rrggbb): area headings, done checks, help text,
+// another player's items, and the Archipelago log's errors, hints and server lines.
+@theme "Hyrulian";
+@base dark;
+
+$text: #f0eee2;
+$gold: #e8bc48;
+$bright-gold: #fad25c;
+$hyrule-green: #26683a;
+$light-green: #38884c;
+$deep-green: #184226;
+
+$overlay-text: #f0eee2;
+$overlay-heading: #f5cc5c;
+$overlay-done: #80e085;
+$overlay-muted: #b8bfb3;
+$overlay-other-player: #94ccff;
+$overlay-error: #ff857a;
+$overlay-hint: #d1b8ff;
+$overlay-server: #9ed6d1;
+
+@visuals {
+	text-color: $text;
+	window-fill: #0e1410;
+	panel-fill: #0e1410;
+	window-stroke: 1 rgba(232, 188, 72, 0.28);
+	window-radius: 10;
+	menu-radius: 8;
+	extreme-bg: #141c16;
+	faint-bg: rgba(255, 255, 255, 0.035);
+	hyperlink-color: #94ccff;
+	warn-color: #f5cc5c;
+	error-color: #ff857a;
+	selection-bg: rgba(232, 188, 72, 0.35);
+	selection-stroke: 1 $bright-gold;
+
+	// labels, frames and separators
+	noninteractive-bg-fill: rgba(14, 20, 16, 0.94);
+	noninteractive-weak-bg-fill: rgba(20, 28, 22, 0.55);
+	noninteractive-bg-stroke: 1 rgba(232, 188, 72, 0.30);
+	noninteractive-fg-stroke: 1 $text;
+	noninteractive-radius: 6;
+	// buttons and boxes at rest
+	inactive-bg-fill: #1e2a21;
+	inactive-weak-bg-fill: $hyrule-green;
+	inactive-fg-stroke: 1 $text;
+	inactive-radius: 6;
+	// under the pointer
+	hovered-bg-fill: #283e2d;
+	hovered-weak-bg-fill: $light-green;
+	hovered-bg-stroke: 1 rgba(232, 188, 72, 0.65);
+	hovered-fg-stroke: 1.5 $bright-gold;
+	hovered-radius: 6;
+	// pressed
+	active-bg-fill: #304e37;
+	active-weak-bg-fill: #b08c2c;
+	active-bg-stroke: 1 $gold;
+	active-fg-stroke: 2 $bright-gold;
+	active-radius: 6;
+	// open menus and combo boxes
+	open-bg-fill: $deep-green;
+	open-weak-bg-fill: $deep-green;
+	open-radius: 6;
+}
+
+// the switches (Reachable only): a gold knob
+toggle { accent-color: $bright-gold; }
+
+// scroll bars: a gold handle on a dark track, brighter under the pointer and while dragged
+scroll_bar { background: #0a0f0b; accent-color: #c49a34; border: 1 rgba(232, 188, 72, 0.30); }
+scroll_bar:hover { accent-color: $gold; }
+scroll_bar:active { accent-color: $bright-gold; }
+
+// The windows' tabs (Checks, Items, Notes, Map): rounded on top, room around the title, a gap between tabs.
+// The open tab is Hyrule green with gold text; the open tab of the window last used gets a gold edge.
+dock_tab_bar { background: #0e140f; border-bottom: 1 rgba(232, 188, 72, 0.30); padding: 4 4 0 4; gap: 5; }
+dock_tab { background: #1e2a21; color: #c8c4b4; border-radius: 7 7 0 0; padding: 7 18; min-width: 92; transition: 100ms ease-out; }
+dock_tab:hover { background: #283e2d; color: $text; }
+dock_tab:selected { background: $hyrule-green; color: $bright-gold; border: 1 rgba(232, 188, 72, 0.35); }
+dock_tab:selected:focus { border: 1 $gold; }
+// the line between two docked windows: gold while it's under the pointer or dragged
+dock_separator:hover { background: rgba(232, 188, 72, 0.55); }
+dock_separator:active { background: $gold; }

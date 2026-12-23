@@ -87,10 +87,22 @@ fn void Context.free_style_engine(&self)
 fn WidgetLook* Ui.style_widget(&self, WidgetKind kind, Response* response, WidgetVisuals* visuals, ClassName[] classes = {}, StyleStates extra = {})
 {
 	if (!self.ctx || !self.ctx.has_style_sheet()) return null;
+	WidgetLook* look = self.style_look(kind, response.id, visuals, classes, response.style_states().union_(extra));
+	if (look.props.has(CURSOR) && response.hovered()) self.ctx.set_cursor_icon(look.props.cursor);
+	return look;
+}
+
+<*
+ Style something that has no `Response` of its own (a bar, a backdrop, a table cell, a part of a widget) as `kind`
+ in the states `states`: like `style_widget`, but the states are given. `id` keys its transition. `parent` is the
+ Ui its ancestors start at (default: this Ui). Null without a stylesheet; frame allocated.
+*>
+fn WidgetLook* Ui.style_look(&self, WidgetKind kind, Id id, WidgetVisuals* visuals, ClassName[] classes = {}, StyleStates states = {}, UiStack* parent = null)
+{
+	if (!self.ctx || !self.ctx.has_style_sheet()) return null;
 	StyleEngine* engine = self.ctx.style_engine_;
-	StyleStates states = response.style_states().union_(extra);
 	if (!self.enabled) states.disabled = true;
-	StyleQuery q = { .kind = kind, .id = response.id, .classes = classes, .states = states, .parent = self.stack_ };
+	StyleQuery q = { .kind = kind, .id = id, .classes = classes, .states = states, .parent = parent ?: self.stack_ };
 	WidgetLook* look = alloc::new(self.frame_mem(), WidgetLook);
 	look.kind = kind;
 	look.states = states.with_inactive();
@@ -99,10 +111,28 @@ fn WidgetLook* Ui.style_widget(&self, WidgetKind kind, Response* response, Widge
 	target.apply_props(&look.props);
 	float duration = look.props.has(TRANSITION_DURATION) ? look.props.transition_duration : 0.0f;
 	StyleEasing easing = look.props.has(TRANSITION_EASING) ? look.props.transition_easing : { .kind = EASE };
-	look.v = engine.transition(self.ctx, response.id.with("egui::styling").with_int(kind.ordinal), target, duration, easing);
+	look.v = engine.transition(self.ctx, id.with("egui::styling").with_int(kind.ordinal), target, duration, easing);
 	look.write_visuals(visuals);
-	if (look.props.has(CURSOR) && response.hovered()) self.ctx.set_cursor_icon(look.props.cursor);
 	return look;
+}
+
+<*
+ Does the look paint a box: a visible fill, a border or a shadow (after the sheet; e.g. a frameless widget
+ whose rule sets a `background`)?
+*>
+fn bool WidgetLook.has_box(&self)
+{
+	if (self.v.fill.is_visible() || self.v.shadow_count > 0) return true;
+	for (int i = 0; i < 4; i++) if (self.v.border_width[i] > 0 && self.v.border_color[i][3] != 0) return true;
+	if (self.props.has(BACKGROUND_IMAGE) && self.props.background_image.len > 0) return true;
+	return self.v.outline_width > 0 && self.v.outline_color[3] != 0;
+}
+
+<* Paint the whole look (fill, shadows, border, outline, image) over `rect` with the framework's painter, if it has a box. *>
+fn void Ui.paint_look(&self, WidgetLook* look, Rect rect)
+{
+	if (!look || !look.has_box()) return;
+	self.painter.add(look.to_shape(rect, self.ctx, self.frame_mem()));
 }
 
 <*

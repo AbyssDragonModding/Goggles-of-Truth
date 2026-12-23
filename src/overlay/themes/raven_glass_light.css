@@ -1,0 +1,91 @@
+// The Goggles of Truth overlay's Raven Glass Light theme: the randomizer window's Raven Glass Light look.
+//
+// The overlay writes its themes into the `themes` folder next to goggles_overlay.dll the first time it starts, and
+// reads them from there. Choose one in the overlay's Settings window (F9); it is kept in overlay_settings.toml. Edit a
+// file there while the game runs and the overlay picks the changes up within a second; delete it to get the built-in
+// one back. A file the overlay can't read is reported in overlay_log.txt, and the built-in theme is used.
+//
+// The format is egui's stylesheets (CSS-like): `@visuals` sets egui's colours, and rules such as `button { ... }` style
+// one kind of widget. Colours: #rrggbb, #rrggbbaa or rgba(red, green, blue, alpha 0..1). The overlay's Window opacity
+// setting multiplies the window and panel backgrounds' alpha.
+//
+// The `$overlay-*` variables are the overlay's own text colours (#rrggbb): area headings, done checks, help text,
+// another player's items, and the Archipelago log's errors, hints and server lines.
+//
+// A glass look over the game: the windows are see-through like Raven's glass (the game shows through instead of a
+// blurred desktop), so keep Window opacity high if the text gets hard to read.
+@theme "Raven Glass Light";
+@base light;
+
+$overlay-text: #1c1c1e;
+$overlay-heading: #8b6300;
+$overlay-done: #248a3d;
+$overlay-muted: #55555c;
+$overlay-other-player: #0066cc;
+$overlay-error: #d70015;
+$overlay-hint: #6f42c1;
+$overlay-server: #0f6e68;
+
+@visuals {
+	text-color: #1c1c1e;
+	window-fill: rgba(250, 250, 252, 0.80);
+	panel-fill: rgba(250, 250, 252, 0.80);
+	window-stroke: 1 rgba(60, 60, 67, 0.16);
+	window-radius: 14;
+	menu-radius: 14;
+	extreme-bg: rgba(255, 255, 255, 0.60);
+	faint-bg: rgba(60, 60, 67, 0.04);
+	hyperlink-color: #0066cc;
+	warn-color: #b25000;
+	error-color: #d70015;
+	selection-bg: rgba(0, 122, 255, 0.31);
+	selection-stroke: 1 #007aff;
+
+	// labels, frames and separators
+	noninteractive-bg-fill: rgba(255, 255, 255, 0.41);
+	noninteractive-weak-bg-fill: rgba(60, 60, 67, 0.05);
+	noninteractive-bg-stroke: 1 rgba(60, 60, 67, 0.18);
+	noninteractive-fg-stroke: 1 #1c1c1e;
+	noninteractive-radius: 10;
+	// buttons and boxes at rest
+	inactive-bg-fill: rgba(255, 255, 255, 0.47);
+	inactive-weak-bg-fill: rgba(255, 255, 255, 0.47);
+	inactive-bg-stroke: 1 rgba(60, 60, 67, 0.18);
+	inactive-fg-stroke: 1 #1c1c1e;
+	inactive-radius: 10;
+	// under the pointer
+	hovered-bg-fill: rgba(255, 255, 255, 0.65);
+	hovered-weak-bg-fill: rgba(255, 255, 255, 0.65);
+	hovered-bg-stroke: 1 rgba(60, 60, 67, 0.51);
+	hovered-fg-stroke: 1.5 #1c1c1e;
+	hovered-radius: 10;
+	// pressed
+	active-bg-fill: rgba(255, 255, 255, 0.80);
+	active-weak-bg-fill: #0066d6;
+	active-bg-stroke: 1 #007aff;
+	active-fg-stroke: 2 #1c1c1e;
+	active-radius: 10;
+	// open menus and combo boxes
+	open-bg-fill: rgba(250, 250, 250, 0.94);
+	open-weak-bg-fill: rgba(250, 250, 250, 0.94);
+	open-radius: 10;
+}
+
+// the switches (Reachable only)
+toggle { accent-color: #34c759; }
+
+// scroll bars: the look's handle on its track, the accent colour while dragged
+scroll_bar { background: rgba(120, 120, 128, 0.20); accent-color: rgba(60, 60, 67, 0.31); }
+scroll_bar:hover { accent-color: rgba(60, 60, 67, 0.51); }
+scroll_bar:active { accent-color: #007aff; }
+
+// The windows' tabs (Checks, Items, Notes, Map): rounded on top, room around the title, a gap between tabs.
+// The open tab is the look's active tab; the open tab of the window last used gets an accent edge.
+dock_tab_bar { background: rgba(60, 60, 67, 0.05); border-bottom: 1 rgba(60, 60, 67, 0.18); padding: 4 4 0 4; gap: 5; }
+dock_tab { background: rgba(60, 60, 67, 0.05); color: #55555c; border-radius: 10 10 0 0; padding: 7 18; min-width: 92; transition: 100ms ease-out; }
+dock_tab:hover { background: rgba(60, 60, 67, 0.10); color: #1c1c1e; }
+dock_tab:selected { background: rgba(255, 255, 255, 0.84); color: #1c1c1e; border: 1 rgba(60, 60, 67, 0.18); }
+dock_tab:selected:focus { border: 1 #007aff; }
+// the line between two docked windows: the accent colour while it's under the pointer or dragged
+dock_separator:hover { background: #2e90ff; }
+dock_separator:active { background: #007aff; }

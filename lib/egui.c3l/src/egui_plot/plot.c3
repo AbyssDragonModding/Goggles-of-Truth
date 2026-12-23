@@ -483,6 +483,21 @@ fn PlotMemory Plot.load_or_init_memory(&self, Ui* ui, Id plot_id, Rect plot_rect
 fn void Plot.paint_background(&self, Ui* ui, Rect plot_rect)
 {
 	if (!self.show_background_) return;
+	// Styling framework (null without a stylesheet): `plot`'s background, border and corner radii.
+	WidgetVisuals wv = {
+		.bg_fill = ui.style.visuals.extreme_bg_color, .weak_bg_fill = ui.style.visuals.extreme_bg_color,
+		.bg_stroke = ui.style.visuals.widgets.noninteractive.bg_stroke, .corner_radius = corner_radius::same(2),
+		.fg_stroke = { 1.0f, ui.style.visuals.text_color() },
+	};
+	if (WidgetLook* look = ui.style_look(PLOT, ui.id.with("egui_plot::background"), &wv))
+	{
+		if (!look.props.is_empty())
+		{
+			Painter p = ui.painter.with_clip_rect(plot_rect);
+			if (look.has_box()) p.add(look.to_shape(plot_rect, ui.ctx, ui.frame_mem()));
+			return;
+		}
+	}
 	ui.painter.with_clip_rect(plot_rect).add(shape::rect(plot_rect, corner_radius::same(2), ui.style.visuals.extreme_bg_color,
 		ui.style.visuals.widgets.noninteractive.bg_stroke, INSIDE));
 }
@@ -881,6 +896,11 @@ fn void Plot.paint_grid_direction(&self, Ui* ui, List{GridLine}* out, Axis axis,
 		}
 	}
 	Color32 base_color = self.has_grid_color ? self.grid_color_ : ui.style.visuals.text_color();
+	// Styling framework (null without a stylesheet): `plot_grid`'s color, unless set in code.
+	if (!self.has_grid_color)
+	{
+		if (StyleProps* sp = ui.style_props(PLOT_GRID)) if (sp.has(COLOR)) base_color = sp.color;
+	}
 	foreach (step : steps)
 	{
 		double value_main = step.value;

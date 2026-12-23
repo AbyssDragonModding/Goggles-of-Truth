@@ -98,6 +98,14 @@ fn void StyleEngine.set_sheet(&self, StyleSheet* sheet)
 	self.sheet_generation = sheet ? sheet.generation : 0;
 }
 
+<* Is this Ui a `MenuBar` (matched by `menu_bar`, and by `menu` as before)? *>
+fn bool UiStack.is_menu_bar(&self)
+{
+	if (!self.info.has_kind || self.info.kind != MENU) return false;
+	if (try config = self.tags().get_downcast(menu_config::MENU_CONFIG_TAG, MenuConfig)) return config.bar;
+	return false;
+}
+
 <* Hash of a class list, independent of order. *>
 fn ulong classes_hash(ClassName[] classes) @private
 {
@@ -131,13 +139,14 @@ fn StyleProps StyleEngine.resolve(&self, StyleQuery* q)
 		bool is_scope = s.info.tags.contains(STYLE_SCOPE_TAG);
 		StyleNode node = {
 			.kind = s.info.has_kind ? s.info.kind.widget_kind() : WidgetKind.UI,
+			.menu_bar = s.is_menu_bar(),
 			.is_ui = true,
 			.id = s.scope_id,
 			.classes = s.classes.as_slice(),
 			.scope = is_scope,
 		};
 		anc[n++] = node;
-		ulong sig = (ulong)node.kind.ordinal * 0x9E3779B97F4A7C15UL ^ classes_hash(node.classes) ^ (is_scope ? 0x5555UL : 0UL);
+		ulong sig = (ulong)node.kind.ordinal * 0x9E3779B97F4A7C15UL ^ classes_hash(node.classes) ^ (is_scope ? 0x5555UL : 0UL) ^ (node.menu_bar ? 0xA0A0UL : 0UL);
 		if (sheet.uses_ids) sig ^= (ulong)node.id * 31;
 		key = key.with_int(sig);
 		if (is_scope)
@@ -152,7 +161,7 @@ fn StyleProps StyleEngine.resolve(&self, StyleQuery* q)
 	}
 	self.cache_misses++;
 	StyleProps out;
-	ulong inherited = inherited_prop_mask();
+	StylePropBits inherited = inherited_prop_mask();
 	// Inherited properties, from the outermost Ui inwards. `acc` holds the scope classes above level i.
 	ClassName[STYLE_MAX_SCOPE_CLASSES] acc;
 	usz an = 0;

@@ -19,6 +19,7 @@ module goggles::overlay::overlay_view @feat(GOGGLES_OVERLAY_LAYER);
 import goggles::overlay::overlay_library;
 import goggles::overlay::overlay_platform;
 import goggles::overlay::egui_painter;
+import goggles::platform::overlay_settings;
 import egui, epaint, emath, ecolor;
 alias Settings = overlay_library::Settings;
 alias Area = overlay_library::Area;
@@ -33,6 +34,7 @@ import std::core::mem::allocators;
 import std::io;
 import std::math @norecurse;
 import std::time;
+import std::hash::fnv64a;
 import std::sort;
 
 <* What the layer paints for one frame (frame allocated: valid until the layer's @pool ends) *>
@@ -94,19 +96,16 @@ struct IconTexture
 }
 List{IconTexture} icon_textures @local;
 
-// Triforce gold, Hyrule green and the light text of the theme (overlay_theme.css); every text colour here keeps a
-// contrast of 7:1 or more on the windows' near-black background
-macro Color32 rgb_of_floats(float red, float green, float blue)
-	=> color32::from_rgb((char)(red * 255.0f + 0.5f), (char)(green * 255.0f + 0.5f), (char)(blue * 255.0f + 0.5f));
-macro Color32 heading_color() => rgb_of_floats(0.96f, 0.80f, 0.36f);
-macro Color32 done_color() => rgb_of_floats(0.50f, 0.88f, 0.52f);
-macro Color32 muted_color() => rgb_of_floats(0.72f, 0.75f, 0.70f);
+// the overlay's own text colours, from the theme (its `$overlay-*` variables, `use_overlay_theme`)
+macro Color32 heading_color() => overlay_colors.heading;
+macro Color32 done_color() => overlay_colors.done;
+macro Color32 muted_color() => overlay_colors.muted;
 // another player's item in an Archipelago seed, and the log's colours
-macro Color32 other_player_color() => rgb_of_floats(0.58f, 0.80f, 1.00f);
-macro Color32 error_color() => rgb_of_floats(1.00f, 0.52f, 0.48f);
-macro Color32 hint_color() => rgb_of_floats(0.82f, 0.72f, 1.00f);
-macro Color32 server_color() => rgb_of_floats(0.62f, 0.84f, 0.82f);
-macro Color32 text_color() => color32::from_rgb(240, 238, 226);
+macro Color32 other_player_color() => overlay_colors.other_player;
+macro Color32 error_color() => overlay_colors.error;
+macro Color32 hint_color() => overlay_colors.hint;
+macro Color32 server_color() => overlay_colors.server;
+macro Color32 text_color() => overlay_colors.text;
 
 <* RGBA from 0..255 values and an alpha of 0..1 (the palette reads easier that way) *>
 fn Color32 rgba(int red, int green, int blue, float alpha = 1.0f)
@@ -183,7 +182,7 @@ fn String hotkey_name(usz hotkey_index) @local => overlay_library::goggles_overl
 
 <*
  The overlay's sizes: text that grows with the game window (BODY_TEXT_POINTS), roomier padding than egui's own, and
- solid scroll bars. The colours are the theme's (overlay_theme.css, `use_overlay_theme`): egui's stylesheets set
+ solid scroll bars. The colours are the theme's (themes/*.css, `use_overlay_theme`): egui's stylesheets set
  colours, not sizes.
 *>
 fn void apply_overlay_layout(Style* style, void* user) @local
@@ -203,80 +202,224 @@ fn void apply_overlay_layout(Style* style, void* user) @local
 	// ones are thin and hidden until the pointer is on them
 	spacing.scroll = scroll_style::solid();
 	spacing.scroll.bar_width = 12.0f;
+	// always shown at full strength: egui's solid style hides them (opacity 0) until the pointer is over the list, and
+	// even then shows them at 40-60%, so in the game there seemed to be none
+	spacing.scroll.dormant_background_opacity = 1.0f;
+	spacing.scroll.dormant_handle_opacity = 1.0f;
+	spacing.scroll.active_background_opacity = 1.0f;
+	spacing.scroll.active_handle_opacity = 1.0f;
+	spacing.scroll.interact_background_opacity = 1.0f;
+	spacing.scroll.interact_handle_opacity = 1.0f;
 	spacing.slider_width = 160.0f;
 }
 
 // ------------------------------------------------------------------------------------------------- the theme
 
-<* The Zelda theme as shipped: written into the overlay folder when it has no overlay_theme.css, and used when that
-   file can't be read. *>
-const String DEFAULT_THEME_TEXT @local = $embed("overlay_theme.css");
-const String THEME_FILE_NAME @local = "overlay_theme.css";
+<* A theme as shipped (src/overlay/themes): its file in the overlay folder's `themes` folder, and its text, written
+   there when the file is missing and used when the file can't be read. In overlay_settings::OVERLAY_THEMES' order. *>
+struct ShippedTheme @local
+{
+	String file_name;
+	String text;
+}
+
+const ShippedTheme[*] SHIPPED_THEMES @local = {
+	{ "hyrulian.css", $embed("themes/hyrulian.css") },
+	{ "raven_dark.css", $embed("themes/raven_dark.css") },
+	{ "raven_light.css", $embed("themes/raven_light.css") },
+	{ "raven_glass_dark.css", $embed("themes/raven_glass_dark.css") },
+	{ "raven_glass_light.css", $embed("themes/raven_glass_light.css") },
+};
+$assert SHIPPED_THEMES.len == overlay_settings::OVERLAY_THEMES.len;
+const String THEMES_FOLDER_NAME @local = "themes";
+
+<*
+ The overlay's one theme file before there were several: overlay_theme.css in the overlay folder. One that is still a
+ version shipped before (these fnv64a hashes, with LF and CRLF line ends) is removed; an edited one becomes
+ themes/hyrulian.css when there is none yet, so the edits are kept.
+*>
+const String EARLIER_THEME_FILE_NAME @local = "overlay_theme.css";
+const ulong[*] EARLIER_THEME_FILE_HASHES @local = {
+	0x49ef15b084985824, 0x82b96d0ddffbeee1, // dev-egui c4d313e: no scroll bar or tab rules
+	0x8b1b8ebe5c8ca0cf, 0xae89e1dc81391555, // the first scroll bar and tab rules (faint scroll bars)
+	0x02bb0e2a878e05a9, 0x146c69503fa7d699, // solid scroll bars, tab sizes as $dock-tab-* variables
+	0x6da7b3cfec22deff, 0xe15e211b6e8ec6e8, // the dock_tab rules
+};
 
 ThemeLibrary overlay_themes @local;
 bool overlay_themes_made @local;
-<* the last reload of the theme file failed (logged once until it reads again) *>
+<* the index (overlay_settings::OVERLAY_THEMES) of the theme on egui's context, -1 before the first *>
+long applied_theme_index @local = -1;
+<* the last reload of a theme file failed (logged once until one reads again) *>
 bool theme_error_logged @local;
-<* the theme's window and panel backgrounds, unmultiplied: the Window opacity setting changes only their alpha *>
+<* the theme's window and panel backgrounds, unmultiplied: the Window opacity setting scales only their alpha *>
 char[<4>] theme_window_fill @local;
 char[<4>] theme_panel_fill @local;
 
-<* The theme file, written from the built-in one when the overlay folder has none, else the built-in theme. *>
+<*
+ The overlay's own text colours (headings, done checks...): the theme's `$overlay-*` variables, these when it has
+ none. Every text colour keeps a contrast of 7:1 or more on its theme's background.
+*>
+struct OverlayColors @local
+{
+	Color32 text;
+	Color32 heading;
+	Color32 done;
+	Color32 muted;
+	Color32 other_player;
+	Color32 error;
+	Color32 hint;
+	Color32 server;
+}
+OverlayColors overlay_colors @local = {
+	.text = { 240, 238, 226, 255 },
+	.heading = { 245, 204, 92, 255 },
+	.done = { 128, 224, 133, 255 },
+	.muted = { 184, 191, 179, 255 },
+	.other_player = { 148, 204, 255, 255 },
+	.error = { 255, 133, 122, 255 },
+	.hint = { 209, 184, 255, 255 },
+	.server = { 158, 214, 209, 255 },
+};
+
+<* The shipped themes, each from its file in the overlay folder (written from the built-in text when missing), else
+   the built-in text. Always one entry per theme, in OVERLAY_THEMES' order. *>
 fn void load_overlay_themes() @local
 {
 	overlay_themes.init(mem);
 	overlay_themes_made = true;
 	String folder = overlay_platform::overlay_folder().str_view();
-	if (folder.len > 0)
+	@pool()
 	{
-		@pool()
+		String themes_folder = folder.len > 0 ? string::tformat("%s/%s", folder, THEMES_FOLDER_NAME) : "";
+		if (themes_folder.len > 0)
 		{
-			String path = string::tformat("%s/%s", folder, THEME_FILE_NAME);
-			if (!file::exists(path))
+			(void)path::mkdir(themes_folder, recursive: true);
+			move_earlier_theme_file(folder, themes_folder);
+		}
+		foreach (index, shipped : SHIPPED_THEMES)
+		{
+			String label = overlay_settings::OVERLAY_THEMES[index].label.str_view();
+			if (themes_folder.len > 0)
 			{
-				if (catch file::save(path, DEFAULT_THEME_TEXT)) log_view_line(string::tformat("couldn't write %s: the built-in theme is used", path));
+				String theme_path = string::tformat("%s/%s", themes_folder, shipped.file_name);
+				if (!file::exists(theme_path))
+				{
+					if (catch file::save(theme_path, shipped.text)) log_view_line(string::tformat("couldn't write %s: the built-in %s theme is used", theme_path, label));
+				}
+				StyleParseError error;
+				if (try overlay_themes.add_file(theme_path, &error)) continue;
+				if (file::exists(theme_path))
+				{
+					log_view_line(string::tformat("%s/%s: %s (the built-in %s theme is used)", THEMES_FOLDER_NAME, shipped.file_name, error, label));
+				}
 			}
 			StyleParseError error;
-			if (try overlay_themes.add_file(path, &error)) return;
-			if (file::exists(path))
+			if (catch overlay_themes.add_text(shipped.text, label, &error))
 			{
-				log_view_line(string::tformat("%s: %s (the built-in theme is used)", THEME_FILE_NAME, error));
-				theme_error_logged = true;
+				// shouldn't happen (each shipped theme is checked to parse before it ships); an empty theme keeps the
+				// indices in step with OVERLAY_THEMES
+				log_view_line(string::tformat("the built-in %s theme: %s", label, error));
+				(void)overlay_themes.add_text("", label);
 			}
-		};
-	}
-	StyleParseError error;
-	if (catch overlay_themes.add_text(DEFAULT_THEME_TEXT, "Zelda", &error))
-	{
-		log_view_line(string::tformat("the built-in theme: %s", error));
-	}
+		}
+	};
 }
 
-<* Puts the theme on egui's context (its colours, and its stylesheet for each widget). *>
-fn void use_overlay_theme() @local
+<* overlay_theme.css (one theme file, before there were several): removed when it was never edited, else it becomes
+   themes/hyrulian.css when that isn't there yet. *>
+fn void move_earlier_theme_file(String folder, String themes_folder) @local
+{
+	String earlier_path = string::tformat("%s/%s", folder, EARLIER_THEME_FILE_NAME);
+	char[]? earlier_text = file::load_temp(earlier_path);
+	if (catch earlier_text) return;
+	ulong text_hash = fnv64a::hash(earlier_text);
+	bool never_edited = false;
+	foreach (earlier : EARLIER_THEME_FILE_HASHES) if (earlier == text_hash) never_edited = true;
+	String hyrulian_path = string::tformat("%s/%s", themes_folder, SHIPPED_THEMES[0].file_name);
+	if (!never_edited)
+	{
+		if (file::exists(hyrulian_path))
+		{
+			log_view_line("overlay_theme.css isn't read any more: the themes are in the themes folder");
+			return;
+		}
+		if (catch file::save(hyrulian_path, earlier_text)) return;
+		log_view_line("your overlay_theme.css is themes/hyrulian.css now");
+	}
+	(void)file::delete(earlier_path);
+}
+
+<* Puts the theme the settings name on egui's context (its colours, its stylesheet for each widget, and the
+   overlay's own text colours). *>
+fn void use_overlay_theme(uint theme_index) @local
 {
 	if (!overlay_themes_made) load_overlay_themes();
-	if (overlay_themes.len() > 0) overlay_themes.select(&egui_context, 0);
+	if (theme_index >= overlay_themes.len()) theme_index = overlay_settings::DEFAULT_THEME_INDEX;
+	overlay_themes.select(&egui_context, theme_index);
+	applied_theme_index = theme_index;
 	theme_window_fill = egui::unpremultiply(egui_context.style.visuals.window_fill);
 	theme_panel_fill = egui::unpremultiply(egui_context.style.visuals.panel_fill);
+	StyleSheet* sheet = overlay_themes.get(theme_index);
+	overlay_colors = {
+		.text = theme_color(sheet, "overlay-text", { 240, 238, 226, 255 }),
+		.heading = theme_color(sheet, "overlay-heading", { 245, 204, 92, 255 }),
+		.done = theme_color(sheet, "overlay-done", { 128, 224, 133, 255 }),
+		.muted = theme_color(sheet, "overlay-muted", { 184, 191, 179, 255 }),
+		.other_player = theme_color(sheet, "overlay-other-player", { 148, 204, 255, 255 }),
+		.error = theme_color(sheet, "overlay-error", { 255, 133, 122, 255 }),
+		.hint = theme_color(sheet, "overlay-hint", { 209, 184, 255, 255 }),
+		.server = theme_color(sheet, "overlay-server", { 158, 214, 209, 255 }),
+	};
 }
 
-<* Each frame: the theme file again when it changed (a file that can't be read keeps the theme it had). *>
-fn void reload_overlay_theme_when_changed() @local
+<* The colour (#rrggbb) of the theme's variable `name`, `fallback` when it has none or another form. *>
+fn Color32 theme_color(StyleSheet* sheet, String name, Color32 fallback) @local
+{
+	String? value = sheet.get_var(name);
+	if (catch value) return fallback;
+	String hex = value.trim();
+	if (hex.len != 7 || hex[0] != '#') return fallback;
+	char[3] channels;
+	for (int channel = 0; channel < 3; channel++)
+	{
+		int? high = hex_digit(hex[1 + channel * 2]);
+		int? low = hex_digit(hex[2 + channel * 2]);
+		if (catch high, low) return fallback;
+		channels[channel] = (char)(high * 16 + low);
+	}
+	return color32::from_rgb(channels[0], channels[1], channels[2]);
+}
+
+fn int? hex_digit(char c) @local
+{
+	switch
+	{
+		case c >= '0' && c <= '9': return c - '0';
+		case c >= 'a' && c <= 'f': return c - 'a' + 10;
+		case c >= 'A' && c <= 'F': return c - 'A' + 10;
+		default: return NOT_FOUND~;
+	}
+}
+
+<* Each frame: the theme the settings name (when they changed it), and a theme file again when it changed (a file that
+   can't be read keeps the theme it had). *>
+fn void update_overlay_theme(uint theme_index) @local
 {
 	if (!overlay_themes_made) return;
+	if (applied_theme_index != (long)theme_index) use_overlay_theme(theme_index);
 	if (overlay_themes.poll_reload(&egui_context))
 	{
-		use_overlay_theme();
+		use_overlay_theme(theme_index);
 		theme_error_logged = false;
-		log_view_line("overlay_theme.css changed: the overlay uses it now");
+		log_view_line("a theme file changed: the overlay uses it now");
 	}
 	else if (overlay_themes.has_error && !theme_error_logged)
 	{
 		theme_error_logged = true;
 		@pool()
 		{
-			log_view_line(string::tformat("%s: %s (the theme it had is kept)", THEME_FILE_NAME, overlay_themes.last_error));
+			log_view_line(string::tformat("a theme file: %s (the theme it had is kept)", overlay_themes.last_error));
 		};
 	}
 }
@@ -284,9 +427,12 @@ fn void reload_overlay_theme_when_changed() @local
 <* The Window opacity setting on the theme's window and panel backgrounds. *>
 fn void apply_window_opacity(Style* style, void* user) @local
 {
-	char alpha = (char)(math::clamp(*(float*)user, 0.0f, 1.0f) * 255.0f + 0.5f);
-	style.visuals.window_fill = color32::from_rgba_unmultiplied(theme_window_fill[0], theme_window_fill[1], theme_window_fill[2], alpha);
-	style.visuals.panel_fill = color32::from_rgba_unmultiplied(theme_panel_fill[0], theme_panel_fill[1], theme_panel_fill[2], alpha);
+	// the setting multiplies the theme's own alpha (a glass theme's windows are see-through already)
+	float opacity = math::clamp(*(float*)user, 0.0f, 1.0f);
+	char window_alpha = (char)(theme_window_fill[3] * opacity + 0.5f);
+	char panel_alpha = (char)(theme_panel_fill[3] * opacity + 0.5f);
+	style.visuals.window_fill = color32::from_rgba_unmultiplied(theme_window_fill[0], theme_window_fill[1], theme_window_fill[2], window_alpha);
+	style.visuals.panel_fill = color32::from_rgba_unmultiplied(theme_panel_fill[0], theme_panel_fill[1], theme_panel_fill[2], panel_alpha);
 }
 
 <* The system's UI font (Segoe UI, with Segoe UI Symbol for ✓ ▸ ▾ →), before egui's own fonts as fallbacks. *>
@@ -311,7 +457,7 @@ fn void make_context() @local
 	egui_context.init(mem);
 	use_system_fonts();
 	egui_context.global_style_mut(&apply_overlay_layout);
-	use_overlay_theme();
+	use_overlay_theme(frame_settings.theme_index);
 	if (layout_file_path.len > 0)
 	{
 		@pool()
@@ -418,26 +564,61 @@ struct HotkeyChoice
 	bool changed;
 }
 
-fn bool hotkey_combo(Ui* ui, String label, usz* hotkey_index, usz other_key_index) @local
+<*
+ How wide a picker in the Settings form's right column is: the column's width, at least `minimum` (and `minimum` while
+ the column has no finite width yet, as when the form is first measured). The sliders fill it with `fill_width`
+ (rail and value box together exactly the column's width): sizing the rail as the column less a guessed value box
+ made each slider a little wider than the column, and the resizable window grew every frame.
+*>
+fn float form_control_width(Ui* cell, float minimum) @local
+{
+	float room = cell.available_width();
+	return math::is_finite(room) ? math::max(minimum, room) : minimum;
+}
+
+fn bool hotkey_combo(Ui* ui, String id_salt, usz* hotkey_index, usz other_key_index) @local
 {
 	HotkeyChoice choice = { hotkey_index, other_key_index, false };
-	ui.@horizontal(; Ui* row)
-	{
-		combo_box::from_id_salt(label).selected_text(hotkey_name(*hotkey_index)).width(160.0f).show_ui(row, fn (Ui* list, void* user) {
-			HotkeyChoice* choice = user;
-			for (usz candidate = 0; candidate < overlay_library::goggles_overlay_hotkey_count(); candidate++)
+	combo_box::from_id_salt(id_salt).selected_text(hotkey_name(*hotkey_index)).width(form_control_width(ui, 160.0f)).show_ui(ui, fn (Ui* list, void* user) {
+		HotkeyChoice* choice = user;
+		for (usz candidate = 0; candidate < overlay_library::goggles_overlay_hotkey_count(); candidate++)
+		{
+			if (candidate == choice.other_key_index) continue;
+			if (list.selectable_label(candidate == *choice.hotkey_index, hotkey_name(candidate)).clicked())
 			{
-				if (candidate == choice.other_key_index) continue;
-				if (list.selectable_label(candidate == *choice.hotkey_index, hotkey_name(candidate)).clicked())
+				*choice.hotkey_index = candidate;
+				choice.changed = true;
+			}
+		}
+	}, &choice);
+	return choice.changed;
+}
+
+<* The Settings window's theme picker: the overlay's looks (overlay_settings::OVERLAY_THEMES). True when one was
+   chosen. *>
+fn bool theme_combo(Ui* ui, uint* theme_index) @local
+{
+	ThemeChoice choice = { theme_index, false };
+	uint shown_index = *theme_index < overlay_settings::OVERLAY_THEMES.len ? *theme_index : overlay_settings::DEFAULT_THEME_INDEX;
+	combo_box::from_id_salt("Theme").selected_text(overlay_settings::OVERLAY_THEMES[shown_index].label.str_view()).width(form_control_width(ui, 160.0f))
+		.show_ui(ui, fn (Ui* list, void* user) {
+			ThemeChoice* choice = user;
+			foreach (index, theme : overlay_settings::OVERLAY_THEMES)
+			{
+				if (list.selectable_label(*choice.theme_index == (uint)index, theme.label.str_view()).clicked())
 				{
-					*choice.hotkey_index = candidate;
+					*choice.theme_index = (uint)index;
 					choice.changed = true;
 				}
 			}
 		}, &choice);
-		row.label(label);
-	};
 	return choice.changed;
+}
+
+struct ThemeChoice @local
+{
+	uint* theme_index;
+	bool changed;
 }
 
 // ------------------------------------------------------------------------------------------------- the windows
@@ -530,6 +711,11 @@ fn void draw_control_bar(Context* ctx) @local
 				if (row.checkbox(&frame_settings.show_checks_window, "Checks").changed()) frame_settings_changed = true;
 				if (row.checkbox(&frame_settings.show_items_window, "Items").changed()) frame_settings_changed = true;
 				if (row.checkbox(&frame_settings.show_notes_window, "Notes").changed()) frame_settings_changed = true;
+				if (row.checkbox(&frame_settings.show_map_window, "Map")
+					.on_hover_text("The game's maps with an icon on each check for its original item, and a checkmark once it's done.").changed())
+				{
+					frame_settings_changed = true;
+				}
 				if (row.button("Settings").clicked()) settings_window_open = !settings_window_open;
 				if (row.button("Reload").on_hover_text("Read the seed's spoiler log and checklist.toml again.").clicked())
 				{
@@ -639,18 +825,22 @@ fn void draw_checks_contents(Ui* ui, void* user) @local
 		row.colored_label(done_count == check_count ? done_color() : text_color(), string::tformat("  %d / %d checks done", done_count, check_count))
 			.on_hover_text(string::tformat("This seed has %d checks; %d are left.", check_count, check_count - done_count));
 	};
-	// laid out from the right in a row one line high: the buttons first, then the filter box takes exactly the width
-	// left. (Sized from a guessed button width, a box wider than the room left pushed the window wider every frame;
-	// laid out from the right without the row, the buttons sat in the middle of the window and took the list's room.)
-	ui.@horizontal(; Ui* line)
-	{
-		line.with_layout(layout::right_to_left(CENTER), fn (Ui* row, void* user) {
-			if (row.small_button("Expand All").clicked()) overlay_library::goggles_overlay_send(overlay_library::MESSAGE_EXPAND_ALL, 0, false);
-			if (row.small_button("Collapse All").clicked()) overlay_library::goggles_overlay_send(overlay_library::MESSAGE_COLLAPSE_ALL, 0, false);
+	// a flex row: the filter box grows into the width the two buttons leave (at least 80 points), the buttons keep
+	// their size
+	flex::row().id_salt("checks_filter_row").gap(ui.spacing().item_spacing.x).align_items(CENTER).show(ui, fn (FlexUi* row, void* user) {
+		row.add_ui(flex_item::grow(1).min_width(80.0f), fn (Ui* cell, void* user) {
 			text_edit::singleline(&area_filter).hint_text("Filter areas (part of a name, such as Kokiri or Temple)")
-				.desired_width(math::max(80.0f, row.available_width())).show(row);
+				.desired_width(cell.available_width()).show(cell);
 		});
-	};
+		if (row.add(flex_item::none(), &&button::new("Collapse All").small()).clicked())
+		{
+			overlay_library::goggles_overlay_send(overlay_library::MESSAGE_COLLAPSE_ALL, 0, false);
+		}
+		if (row.add(flex_item::none(), &&button::new("Expand All").small()).clicked())
+		{
+			overlay_library::goggles_overlay_send(overlay_library::MESSAGE_EXPAND_ALL, 0, false);
+		}
+	});
 	ui.colored_label(muted_color(), string::tformat("Double-click a check when done, a heading to collapse it. %s: the bar and Settings.",
 		hotkey_name(frame_settings.menu_hotkey_index)));
 
@@ -724,7 +914,8 @@ fn void draw_tracker_button(Ui* ui, usz entry_index, TrackerEntry* entry, float 
 	{
 		// no icon file (the game wasn't scanned in the randomizer): the name in a box, filled once found
 		String label = entry.label.str_view();
-		Color32 fill = entry.level > 0 ? rgb_of_floats(0.26f, 0.55f, 0.30f) : rgba(30, 42, 33);
+		// the theme's colours: its selection colour once found, its resting button colour before
+		Color32 fill = entry.level > 0 ? ui.visuals().selection.bg_fill : ui.visuals().widgets.inactive.bg_fill;
 		response = ui.add(&&button::new(label[:math::min(label.len, (sz)3)]).fill(fill).min_size(size));
 		rect = response.rect;
 	}
@@ -749,7 +940,31 @@ fn void draw_tracker_button(Ui* ui, usz entry_index, TrackerEntry* entry, float 
 	};
 }
 
-<* The entries of one tracker section, wrapped onto as many lines as the window needs. *>
+<* The entries of one tracker section in even columns: as many icon-wide columns as the window has room for (they
+   follow the window's width as it is resized). `id_salt` keeps each section's measured sizes apart. *>
+fn void draw_tracker_button_grid(Ui* ui, TrackerList* list, String id_salt) @local
+{
+	Track[1] columns = { track::auto_fill(track::px(list.icon_size)) };
+	css_grid::new().id_salt(id_salt).columns(&columns).gap2(ui.spacing().item_spacing).show(ui, fn (GridUi* grid, void* user) {
+		TrackerList* list = user;
+		foreach (entry_index : list.shown)
+		{
+			TrackerCell cell = { list, entry_index };
+			grid.add_ui(grid_item::new(), fn (Ui* cell_ui, void* user) {
+				TrackerCell* cell = user;
+				draw_tracker_button(cell_ui, cell.entry_index, &cell.list.entries[cell.entry_index], cell.list.icon_size);
+			}, &cell);
+		}
+	}, list);
+}
+
+struct TrackerCell @local
+{
+	TrackerList* list;
+	usz entry_index;
+}
+
+<* The entries of one dungeon's row (in the Maps, Compasses and Keys table), wrapped onto as many lines as it needs. *>
 fn void draw_wrapped_tracker_buttons(Ui* ui, TrackerList* list) @local
 {
 	ui.horizontal_wrapped(fn (Ui* row, void* user) {
@@ -840,7 +1055,7 @@ fn void draw_items_contents(Ui* ui, void* user) @local
 					TrackerList list = { .entries = section.entries, .icon_size = section.icon_size };
 					list.shown.init(tmem);
 					foreach (usz entry_index, &entry : section.entries) if (entry.group == section.group) list.shown.push(entry_index);
-					draw_wrapped_tracker_buttons(body, &list);
+					draw_tracker_button_grid(body, &list, section.title);
 				}, section);
 			}
 		}, sections.ptr);
@@ -959,49 +1174,94 @@ fn void draw_settings_window(Context* ctx) @local
 		.open(&settings_window_open)
 		.default_pos(in_game_window(window_points_width * 0.5f, window_points_height * 0.3f))
 		.pivot(emath::CENTER_TOP)
-		.auto_sized()
+		// resizable: the controls column takes the width the window gives it, and the form scrolls when the window
+		// is shorter than it (egui keeps the size the player chose with the window layout)
+		.resizable(true)
+		.vscroll(true)
+		.default_width(BODY_TEXT_POINTS * 30.0f)
+		// tall enough for the whole form when it first opens (it scrolls only when made shorter)
+		.default_height(BODY_TEXT_POINTS * 27.0f)
+		.min_width(BODY_TEXT_POINTS * 20.0f)
+		.min_height(BODY_TEXT_POINTS * 6.0f)
 		.show(ctx, fn (Ui* ui, void* user) {
-			Settings* settings = &frame_settings;
-			if (ui.checkbox(&settings.show_checks_window, "Show the Checks window").changed()) frame_settings_changed = true;
-			if (ui.checkbox(&settings.show_items_window, "Show the Items window").changed()) frame_settings_changed = true;
-			if (ui.checkbox(&settings.show_notes_window, "Show the Notes window").changed()) frame_settings_changed = true;
-			if (ui.checkbox(&settings.show_map_window, "Show the Map window")
-				.on_hover_text("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
-				"Not every check has a spot yet. Shows and hides with Checks, Items and Notes (their key, and when the game starts).").changed())
-			{
-				frame_settings_changed = true;
-			}
-			if (ui.checkbox(&settings.visible_at_start, "Show Checks, Items, Notes and Map when the game starts").changed()) frame_settings_changed = true;
-			if (hotkey_combo(ui, "Checks, Items, Notes and Map key", &settings.hotkey_index, settings.menu_hotkey_index)) frame_settings_changed = true;
-			if (hotkey_combo(ui, "Bar and Settings key", &settings.menu_hotkey_index, settings.hotkey_index)) frame_settings_changed = true;
-			if (ui.add(&&slider::new(&settings.icon_size, 16.0f, 96.0f).fixed_decimals(0).suffix(" px").text("Icon size"))
-				.on_hover_text("The Items window's icons.").changed())
-			{
-				frame_settings_changed = true;
-			}
-			if (ui.add(&&slider::new(&settings.map_icon_scale, 1.0f, 6.0f).fixed_decimals(1).suffix("x").text("Map icon size"))
-				.on_hover_text("The Map window's check icons: 1x fits the map, larger reads more easily over the game.").changed())
-			{
-				frame_settings_changed = true;
-			}
-			float opacity_percent = settings.window_opacity * 100.0f;
-			if (ui.add(&&slider::new(&opacity_percent, 20.0f, 100.0f).fixed_decimals(0).suffix("%").text("Window opacity"))
-				.on_hover_text("How solid the windows' backgrounds are: lower lets more of the game show through.").changed())
-			{
-				settings.window_opacity = opacity_percent / 100.0f;
-				frame_settings_changed = true;
-			}
-			bool own_windows_supported = overlay_platform::supports_own_windows();
-			String own_windows_help = own_windows_supported
-				? "A window dragged past the game window's edge becomes a window of its own on the desktop."
-				: "Not with the egui overlay yet: the windows stay inside the game window.";
-			if (ui.add_enabled(own_windows_supported, &&checkbox::new(&settings.windows_leave_game, "Windows can leave the game window"))
-				.on_hover_text(own_windows_help).on_disabled_hover_text(own_windows_help).changed())
-			{
-				frame_settings_changed = true;
-			}
+			// a two-column form: the names on the left, their controls lined up on the right; the switches span both
+			Track[2] columns = { track::auto(), track::fr(1) };
+			css_grid::new().id_salt("settings_form").columns(&columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
+				.show(ui, &draw_settings_form);
 			ui.colored_label(muted_color(), "Saved in overlay_settings.toml in the randomizer's folder.");
 		});
+}
+
+<* One name in the Settings form's left column. *>
+fn Response form_label(GridUi* form, String text) @local => form.add(grid_item::new().justify_self(START), &&label::new(text));
+
+<* One switch across both columns of the Settings form; true when it was flipped. *>
+fn bool form_checkbox(GridUi* form, bool* value, String text) @local
+	=> form.add(grid_item::new().span_columns(2).justify_self(START), &&checkbox::new(value, text)).changed();
+
+fn void draw_settings_form(GridUi* form, void* user) @local
+{
+	Settings* settings = &frame_settings;
+	form_label(form, "Theme").on_hover_text("The overlay's look. Each is a file in the themes folder next to goggles_overlay.dll, "
+		"which you can edit while the game runs.");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		if (theme_combo(cell, &frame_settings.theme_index)) frame_settings_changed = true;
+	});
+	form_label(form, "Checks, Items, Notes and Map key");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		if (hotkey_combo(cell, "trackers_key", &frame_settings.hotkey_index, frame_settings.menu_hotkey_index)) frame_settings_changed = true;
+	});
+	form_label(form, "Bar and Settings key");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		if (hotkey_combo(cell, "menu_key", &frame_settings.menu_hotkey_index, frame_settings.hotkey_index)) frame_settings_changed = true;
+	});
+	form_label(form, "Icon size").on_hover_text("The Items window's icons.");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		if (cell.add(&&slider::new(&frame_settings.icon_size, 16.0f, 96.0f).fixed_decimals(0).suffix(" px").fill_width())
+			.on_hover_text("The Items window's icons.").changed())
+		{
+			frame_settings_changed = true;
+		}
+	});
+	form_label(form, "Map icon size").on_hover_text("The Map window's check icons: 1x fits the map, larger reads more easily over the game.");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		if (cell.add(&&slider::new(&frame_settings.map_icon_scale, 1.0f, 6.0f).fixed_decimals(1).suffix("x").fill_width())
+			.on_hover_text("The Map window's check icons: 1x fits the map, larger reads more easily over the game.").changed())
+		{
+			frame_settings_changed = true;
+		}
+	});
+	form_label(form, "Window opacity").on_hover_text("How solid the windows' backgrounds are: lower lets more of the game show through.");
+	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
+		float opacity_percent = frame_settings.window_opacity * 100.0f;
+		if (cell.add(&&slider::new(&opacity_percent, 20.0f, 100.0f).fixed_decimals(0).suffix("%").fill_width())
+			.on_hover_text("How solid the windows' backgrounds are: lower lets more of the game show through.").changed())
+		{
+			frame_settings.window_opacity = opacity_percent / 100.0f;
+			frame_settings_changed = true;
+		}
+	});
+	if (form_checkbox(form, &settings.show_checks_window, "Show the Checks window")) frame_settings_changed = true;
+	if (form_checkbox(form, &settings.show_items_window, "Show the Items window")) frame_settings_changed = true;
+	if (form_checkbox(form, &settings.show_notes_window, "Show the Notes window")) frame_settings_changed = true;
+	if (form.add(grid_item::new().span_columns(2).justify_self(START), &&checkbox::new(&settings.show_map_window, "Show the Map window"))
+		.on_hover_text("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
+		"Not every check has a spot yet. Shows and hides with Checks, Items and Notes (their key, and when the game starts).").changed())
+	{
+		frame_settings_changed = true;
+	}
+	if (form_checkbox(form, &settings.visible_at_start, "Show Checks, Items, Notes and Map when the game starts")) frame_settings_changed = true;
+	form.add_ui(grid_item::new().span_columns(2), fn (Ui* cell, void* user) {
+		bool own_windows_supported = overlay_platform::supports_own_windows();
+		String own_windows_help = own_windows_supported
+			? "A window dragged past the game window's edge becomes a window of its own on the desktop."
+			: "Not with the egui overlay yet: the windows stay inside the game window.";
+		if (cell.add_enabled(own_windows_supported, &&checkbox::new(&frame_settings.windows_leave_game, "Windows can leave the game window"))
+			.on_hover_text(own_windows_help).on_disabled_hover_text(own_windows_help).changed())
+		{
+			frame_settings_changed = true;
+		}
+	});
 }
 
 <* The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds. It takes no
@@ -1184,7 +1444,7 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	overlay_library::goggles_overlay_view_begin();
 	overlay_library::goggles_overlay_settings(&frame_settings);
 	frame_settings_changed = false;
-	reload_overlay_theme_when_changed();
+	update_overlay_theme(frame_settings.theme_index);
 	FullOutput output = egui_context.run(&raw, &draw_windows, null, tmem);
 	if (frame_settings_changed) overlay_library::goggles_overlay_set_settings(&frame_settings);
 	overlay_library::goggles_overlay_view_end();

@@ -1,4 +1,4 @@
-// The in-game overlay's model and update (AGENTS.md's ELM pattern; the view is the C++ overlay_view.cpp, in ImGui).
+// The in-game overlay's model and update (AGENTS.md's ELM pattern; the view is the egui overlay_view.c3).
 // From the Zig src/overlay/OverlayModel.zig (row 124).
 //
 // It is the window's Checklist tab, running inside the game: the same checklist (core/seedchecklist) of the seed
@@ -385,6 +385,7 @@ fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 	if (changed.hotkey_index >= overlay_settings::HOTKEY_NAMES.len) changed.hotkey_index = overlay_settings::DEFAULT_HOTKEY_INDEX;
 	if (changed.menu_hotkey_index >= overlay_settings::HOTKEY_NAMES.len) changed.menu_hotkey_index = overlay_settings::DEFAULT_MENU_HOTKEY_INDEX;
 	changed.window_opacity = clamp_like_zig(settings.window_opacity, overlay_settings::MIN_WINDOW_OPACITY, overlay_settings::MAX_WINDOW_OPACITY);
+	if (changed.theme_index >= overlay_settings::OVERLAY_THEMES.len) changed.theme_index = overlay_settings::DEFAULT_THEME_INDEX;
 	changed.map_icon_scale = clamp_like_zig(settings.map_icon_scale, overlay_settings::MIN_MAP_ICON_SCALE, overlay_settings::MAX_MAP_ICON_SCALE);
 	if (settings_equal(changed, self.settings)) return;
 	if (changed.hotkey_index != self.settings.hotkey_index)
@@ -403,7 +404,8 @@ fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 		&& a.show_notes_window == b.show_notes_window && a.show_map_window == b.show_map_window
 		&& a.hotkey_index == b.hotkey_index && a.menu_hotkey_index == b.menu_hotkey_index && a.icon_size == b.icon_size
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
-		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale;
+		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale
+		&& a.theme_index == b.theme_index;
 }
 
 <*

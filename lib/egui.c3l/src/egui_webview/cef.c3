@@ -538,12 +538,13 @@ struct CefMenuItem
 
 <*
  `label` without the `&` that marks its access key; `&&` stands for a literal `&` (crate-private in Rust:
- `menu_label`). Allocated with `allocator`.
+ `menu_label`). A single allocation from `allocator` (even when empty) that the caller frees with
+ `text.free(allocator)`.
 *>
 fn String cef_menu_label(Allocator allocator, String label)
 {
 	DString text;
-	text.init(allocator, label.len);
+	text.init(tmem, label.len);
 	for (usz i = 0; i < label.len; i++)
 	{
 		char c = label[i];
@@ -556,7 +557,7 @@ fn String cef_menu_label(Allocator allocator, String label)
 			text.append_char(c);
 		}
 	}
-	return text.str_view();
+	return text.str_view().copy(allocator);
 }
 
 <*

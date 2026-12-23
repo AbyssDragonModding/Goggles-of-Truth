@@ -74,7 +74,164 @@ enum WidgetKind : char (String css)
 	MODAL { "modal" },
 	<* A `ScrollArea` (only as an ancestor). *>
 	SCROLL_AREA { "scroll_area" },
+
+	// Sub-kinds (see `WidgetKind.base_kind`): a selector naming the base kind also matches them, and a selector
+	// naming the sub-kind is a little more specific than one naming the base kind.
+
+	<*
+	 `image_button`: a `Button` showing an image (`button::image`, `button::image_and_text`); also matched by `button`.
+	 Same properties as `button`.
+	*>
+	IMAGE_BUTTON { "image_button" },
+	<*
+	 `menu_item`: a `Button` inside a menu or popup menu (menu entries, sub-menu buttons); also matched by `button`.
+	 Same properties as `button`. Like egui, menu items have no frame until hovered: `menu_item:hover` sets the
+	 highlight, `menu_item { color: ... }` the text.
+	*>
+	MENU_ITEM { "menu_item" },
+	<*
+	 `menu_bar`: the `MenuBar`. `background`, `border`, the corner radii and `box-shadow` paint behind the bar;
+	 `height` / `min-height` set its height. As an ancestor the bar is matched by `menu_bar` and, as before, by
+	 `menu` (`menu_bar button` styles the bar's buttons); `menu` rules do not paint the bar itself.
+	*>
+	MENU_BAR { "menu_bar" },
+	<*
+	 `window_title`: a `Window`'s title bar. `background`, `border`, the corner radii and `box-shadow` paint the bar
+	 (from the top of the window to the line under the title); `color` is the title text, `font-size` /
+	 `font-family` its font; `border-bottom-color` / `border-bottom-width` the line under the title. States: `:hover`
+	 (the pointer is over the bar), `:active` (being dragged).
+	*>
+	WINDOW_TITLE { "window_title" },
+	<*
+	 `window_button`: the close (`.close`) and collapse (`.collapse`) buttons of a `Window`'s title bar. `color` and
+	 `stroke-width` draw the icon; `background`, `border` and the corner radii paint a box behind it; `expansion`
+	 grows it. States: `:hover`, `:active`, `:focus`, `:open` (a collapse button whose window is open).
+	*>
+	WINDOW_BUTTON { "window_button" },
+	<*
+	 `resize_grip`: the grip in a resizable `Window`'s bottom-right corner. `color` and `stroke-width` draw its
+	 three lines; `background`, `border` and the corner radii paint a box behind it. States: `:hover`, `:active`.
+	*>
+	RESIZE_GRIP { "resize_grip" },
+	<*
+	 `modal_backdrop`: what a `Modal` paints over the rest of the UI. `background` (a color or a gradient) replaces
+	 the backdrop color; `opacity` fades it.
+	*>
+	MODAL_BACKDROP { "modal_backdrop" },
+	<*
+	 `spinner`: the `Spinner`. `color` is the arc (unless the spinner's color was set in code), `stroke-width` its
+	 width (3 by default), `width` / `height` its size (unless set in code); `background`, `border` and the corner
+	 radii paint a box behind it.
+	*>
+	SPINNER { "spinner" },
+	<*
+	 `color_button`: the button of a color edit (`ui.color_edit_button_*`, `color_picker::color_button`). The
+	 swatch keeps its color; `border` (egui: the widget stroke), the corner radii (egui: at most 2), `expansion`
+	 and `width` / `height` (the size) apply. States: `:hover`, `:active`, `:focus`, `:open` (the picker is open).
+	*>
+	COLOR_BUTTON { "color_button" },
+	<*
+	 `range_slider`: the `RangeSlider` (also matched by `slider`). `accent-color` fills the range and colors both
+	 handles; a rich look (a gradient, a shadow, ...) paints the handles.
+	*>
+	RANGE_SLIDER { "range_slider" },
+	<*
+	 `image`: an `Image` widget. `background` (egui: `ImageOptions.bg_fill`) and the corner radii (egui:
+	 `ImageOptions.corner_radius`) apply, `border` is painted over the image and `opacity` fades it.
+	*>
+	IMAGE { "image" },
+	<*
+	 `table_row`: a body cell of an `egui_extras` table, matched once per cell. `background` replaces egui's
+	 stripe, hover and selection fills (`.striped` is on the striped rows, `:hover` on the hovered row,
+	 `:selected` on selected rows); `color` is the text color of the cell.
+	*>
+	TABLE_ROW { "table_row" },
+	<* `table_header`: a header cell of an `egui_extras` table. `background` replaces the header fill; `color` is the text color. *>
+	TABLE_HEADER { "table_header" },
+	<* `date_picker`: the button of an `egui_extras` `DatePickerButton` (also matched by `button`). Same properties as `button`. *>
+	DATE_PICKER { "date_picker" },
+	<*
+	 `plot`: the background of an `egui_plot` `Plot`. `background` (egui: the extreme background color), `border`
+	 (egui: the noninteractive stroke) and the corner radii (egui: 2) apply.
+	*>
+	PLOT { "plot" },
+	<* `plot_grid`: the grid lines of a `Plot`: `color` (egui: the text color, or `Plot.grid_color`), faded by line strength as before. *>
+	PLOT_GRID { "plot_grid" },
+	<* `plot_axis`: the axes of a `Plot`: `color` is the axis label and tick label color (unless set in code), `font-size` the tick labels'. *>
+	PLOT_AXIS { "plot_axis" },
+
+	// egui_dock (a C3 extension of egui_dock; see `egui_dock::DockArea`). With no matching rules, egui_dock looks and
+	// lays out exactly as its `egui_dock::Style` says; the rules are laid over that `Style`.
+
+	<*
+	 `dock_tab`: a tab title in an egui_dock tab bar. The open tab of a leaf is `:selected`, the open tab of the
+	 focused leaf is `:selected:focus` (egui_dock's "focused" tab); `:hover`, `:active` (pressed or dragged) and
+	 `:focus` (keyboard focus) work as for other widgets.
+	 - `background` (colors and gradients; egui_dock: `TabInteractionStyle.bg_fill`), `color` (the title;
+	   `text_color`), `border-color` (`outline_color`) and `border-width` (1), `box-shadow`, `outline`, `opacity`;
+	 - the corner radii, per corner (`corner_radius`; e.g. `border-radius: 8 8 0 0` for top-rounded tabs);
+	 - `padding` on all four sides: left and right replace the fixed 8 around the title, top and bottom add to the
+	   tab bar's automatic height;
+	 - `min-width` (`TabStyle.minimum_width`), `width` (a fixed width), `min-height` / `height` (the tab's height
+	   for the automatic tab bar height);
+	 - `margin-left` + `margin-right`: the spacing between two tabs (`TabStyle.spacing`);
+	 - `font-size`, `font-family` and `font-weight` of the title.
+	*>
+	DOCK_TAB { "dock_tab" },
+	<*
+	 `dock_tab_bar`: the tab bar of an egui_dock leaf. `background` (`TabBarStyle.bg_fill`, gradients too), the
+	 corner radii (`corner_radius`), `border-bottom-color` (`hline_color`, the line under the tabs), `padding`
+	 (`inner_margin`), `height` (`height`), `gap` (the spacing between tabs, like `dock_tab`'s margins), `box-shadow`.
+	 Without a `height`, a sheet that changes the tab's font size, vertical padding or height makes the bar as high
+	 as the tallest tab title (text height plus padding) plus the bar's own vertical padding.
+	*>
+	DOCK_TAB_BAR { "dock_tab_bar" },
+	<*
+	 `dock_tab_body`: the body of an egui_dock leaf (`TabBodyStyle`): `background` (`bg_fill`), `border`
+	 (`stroke`), the corner radii (`corner_radius`) and `padding` (`inner_margin`).
+	*>
+	DOCK_TAB_BODY { "dock_tab_body" },
+	<*
+	 `dock_separator`: the line between two egui_dock nodes (`SeparatorStyle`): `background` is `color_idle`,
+	 `:hover` `color_hovered`, `:active` `color_dragged`; `width` is its `width`.
+	*>
+	DOCK_SEPARATOR { "dock_separator" },
+	<*
+	 `dock_overlay`: the drop overlay while a tab is dragged (`OverlayStyle`): `background` is the drop highlight
+	 (`selection_color`), `color` the drop-target buttons (`button_color`), `border` their border
+	 (`button_border_stroke`), `outline-width` the width of an outlined selection (`selection_stroke_width`).
+	 `dock_overlay:hover` sets the highlight of the leaf under the pointer (`hovered_leaf_highlight`: `background`,
+	 `border`, the corner radii, `expansion`).
+	*>
+	DOCK_OVERLAY { "dock_overlay" },
+	<*
+	 `dock_button`: the buttons of an egui_dock tab bar, told apart by class: `.close` (a tab's close button),
+	 `.add`, `.close_all`, `.collapse`, `.minimize` (a window's minimize button) and `.show_tab_bar` (the triangle
+	 of a hidden tab bar) (`ButtonsStyle`). `color` is the icon (`*_color`), `:hover` `color` the hovered icon
+	 (`*_active_color`), `:hover` `background` the hovered box (`*_bg_fill`), `border-left-color` the line beside the
+	 button (`*_border_color`), `:disabled` `color` a disabled close-all icon.
+	*>
+	DOCK_BUTTON { "dock_button" },
 }
+
+<*
+ The kind a sub-kind refines (`menu_item`, `image_button` and `date_picker` are buttons, `range_slider` a
+ slider), or the kind itself.
+*>
+fn WidgetKind WidgetKind.base_kind(self)
+{
+	switch (self)
+	{
+		case IMAGE_BUTTON:
+		case MENU_ITEM:
+		case DATE_PICKER: return BUTTON;
+		case RANGE_SLIDER: return SLIDER;
+		default: return self;
+	}
+}
+
+<* Is it a sub-kind (see `base_kind`)? *>
+fn bool WidgetKind.is_sub_kind(self) => self.base_kind() != self;
 
 <* The widget kind a `Ui` of this `UiKind` is matched as (containers; everything else is `UI`). *>
 fn WidgetKind UiKind.widget_kind(self)
@@ -99,11 +256,15 @@ fn WidgetKind UiKind.widget_kind(self)
 	}
 }
 
-<* Does a selector naming `self` match something of kind `actual`? (`*` matches all, `panel` also the central panel.) *>
+<*
+ Does a selector naming `self` match something of kind `actual`? (`*` matches all, `panel` also the central panel,
+ a base kind its sub-kinds: `button` matches `menu_item`.)
+*>
 fn bool WidgetKind.matches(self, WidgetKind actual)
 {
 	if (self == ANY || self == actual) return true;
 	if (self == PANEL && actual == CENTRAL_PANEL) return true;
+	if (actual.is_sub_kind() && actual.base_kind() == self) return true;
 	return false;
 }
 
@@ -616,7 +777,11 @@ enum StyleProp : char (String css, bool inherited)
 	OUTLINE_OFFSET { "outline-offset", false },
 	TRANSITION_DURATION { "transition-duration", false },
 	TRANSITION_EASING { "transition-timing-function", false },
+	GAP { "gap", false },
 }
+
+<* One bit per `StyleProp`. *>
+alias StylePropBits = ulong;
 
 <* The longhand property named `name`. @return? STYLE_UNKNOWN_PROPERTY *>
 fn StyleProp? style_prop_from_css(String name)
@@ -626,14 +791,14 @@ fn StyleProp? style_prop_from_css(String name)
 }
 
 <* The bit of `p` in `StyleProps.set`. *>
-fn ulong prop_bit(StyleProp p) @inline => 1UL << p.ordinal;
+fn StylePropBits prop_bit(StyleProp p) @inline => (StylePropBits)1 << p.ordinal;
 <* The property `i` places after `first` (the next box side or corner). *>
 fn StyleProp prop_offset(StyleProp first, int i) @inline => StyleProp::from_ordinal(first.ordinal + i);
 
 <* The bits of all inherited properties. *>
-fn ulong inherited_prop_mask()
+fn StylePropBits inherited_prop_mask()
 {
-	ulong m;
+	StylePropBits m;
 	foreach (p : StyleProp::values) if (p.inherited) m |= prop_bit(p);
 	return m;
 }
@@ -645,7 +810,7 @@ fn ulong inherited_prop_mask()
 *>
 struct StyleProps
 {
-	ulong set;                       // one bit per `StyleProp` (see `has`)
+	StylePropBits set;               // one bit per `StyleProp` (see `has`)
 	StyleFill background;
 	float[<4>] border_width;         // top right bottom left
 	Color32[4] border_color;         // top right bottom left
@@ -679,6 +844,7 @@ struct StyleProps
 	float outline_offset;
 	float transition_duration;       // seconds
 	StyleEasing transition_easing;
+	float gap;                       // space between the children of a container (egui_dock: between tabs)
 }
 
 <* Does this set have a value for `p`? *>
@@ -747,13 +913,14 @@ fn void StyleProps.copy_prop(&self, StyleProps* src, StyleProp p)
 		case OUTLINE_OFFSET: self.outline_offset = src.outline_offset;
 		case TRANSITION_DURATION: self.transition_duration = src.transition_duration;
 		case TRANSITION_EASING: self.transition_easing = src.transition_easing;
+		case GAP: self.gap = src.gap;
 	}
 }
 
 <* Lay the values of `src` over this set (only those in `mask`, e.g. `inherited_prop_mask()`): the cascade step. *>
-fn void StyleProps.apply(&self, StyleProps* src, ulong mask = ulong::max)
+fn void StyleProps.apply(&self, StyleProps* src, StylePropBits mask = StylePropBits::max)
 {
-	ulong bits = src.set & mask;
+	StylePropBits bits = src.set & mask;
 	if (bits == 0) return;
 	foreach (p : StyleProp::values)
 	{

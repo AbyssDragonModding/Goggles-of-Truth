@@ -20,6 +20,34 @@ import std::io, std::io::file, std::os::process, std::collections::list;
 const String RELEASE_PROGRAM_FOLDER = "build/release";
 const String OVERLAY_BUILD_SCRIPT = "scripts/build_overlay.c3";
 
+<*
+ The release folder's program files from an earlier build, removed before building so the folder only holds this
+ build's (build_overlay.c3 clears the `overlay` folder). The libraries are copied in again when the program first
+ starts (src/platform/runtime_libraries.c3). What the program keeps there is never removed: its settings, mods folder,
+ cache, logs and the last game scan.
+*>
+const String[*] EARLIER_BUILD_FILE_NAMES = {
+	"goggles_of_truth_rando.exe", "goggles_of_truth_rando.pdb", "goggles_of_truth_rando",
+	"goggles_launcher.exe", "goggles_launcher.pdb", "goggles_launcher",
+	"raven.dll", "libraven.so", "libraven.dylib", "APCpp.dll", "goggles_archipelago.dll", "libAPCpp.so", "libgoggles_archipelago.so",
+};
+
+<* False when a file can't be removed (the randomizer is still running from the folder). *>
+fn bool clear_earlier_release_files()
+{
+	foreach (name : EARLIER_BUILD_FILE_NAMES)
+	{
+		String file_path = string::tformat("%s/%s", RELEASE_PROGRAM_FOLDER, name);
+		if (!file::is_file(file_path)) continue;
+		if (catch file::delete(file_path))
+		{
+			io::eprintfn("Can't remove %s: close the randomizer (and the game, if it runs the overlay) and build again.", file_path);
+			return false;
+		}
+	}
+	return true;
+}
+
 <* Runs one command with this console's output, and says whether it ended with exit code 0. *>
 fn bool run_command_and_report(String[] command_line)
 {
@@ -40,6 +68,7 @@ fn int main(String[] args)
 		io::eprintfn("Can't find %s. Run this from the project folder (the one with project.json).", OVERLAY_BUILD_SCRIPT);
 		return 1;
 	}
+	if (!clear_earlier_release_files()) return 1;
 	List{String} release_command;
 	release_command.tinit();
 	release_command.push_all({ "c3c", "build", "release" });

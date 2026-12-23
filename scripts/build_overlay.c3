@@ -93,6 +93,30 @@ fn int build_linux_overlay(String[] program_folders)
 	return 0;
 }
 
+<*
+ Removes what earlier builds left (build/overlay and each program folder's `overlay` folder), so the folders hold only
+ this build's files and an old file can't be installed by mistake. False when something can't be removed: a game or
+ the testbed still has the overlay loaded from there.
+*>
+fn bool clear_old_overlay_files(String[] program_folders)
+{
+	List{String} folders;
+	folders.tinit();
+	folders.push(BUILT_OVERLAY_FOLDER);
+	foreach (program_folder : program_folders) folders.push(string::tformat("%s/overlay", program_folder));
+	foreach (folder : folders)
+	{
+		if (!file::is_dir(folder)) continue;
+		io::printfn("Removing the earlier build in %s", folder);
+		if (catch path::rmtree(path::tnew(folder)!!))
+		{
+			io::eprintfn("Can't remove everything in %s: close what still uses it (the randomizer or the testbed) and build again.", folder);
+			return false;
+		}
+	}
+	return true;
+}
+
 fn int main(String[] args)
 {
 	if (!file::is_file(LAYER_MANIFEST_SOURCE))
@@ -102,6 +126,7 @@ fn int main(String[] args)
 	}
 	// args[0] is the script's own program; folders after `--` replace build/debug and build/release.
 	String[] program_folders = args.len > 1 ? args[1..] : DEFAULT_PROGRAM_FOLDERS;
+	if (!clear_old_overlay_files(program_folders)) return 1;
 	$switch:
 		$case env::LINUX: return build_linux_overlay(program_folders);
 		$case env::WIN32: return build_windows_overlay(program_folders);

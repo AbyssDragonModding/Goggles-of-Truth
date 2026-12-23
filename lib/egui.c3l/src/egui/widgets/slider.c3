@@ -209,6 +209,10 @@ struct Slider (Widget)
 	SliderCore core;  // rail, numbers and label
 	bool has_trailing_fill;  // is `trailing_fill_` set; else `Visuals.slider_trailing_fill`
 	bool trailing_fill_;
+	// C3 extension: the size of the whole widget (rail, value box and text) along the rail; see `Slider.fill_width`.
+	bool fill_available;     // take all the space available along the rail
+	float total_length;      // > 0: take exactly this much
+	float min_rail_length_;  // the rail never gets shorter than this (0: `Spacing.interact_size.x`)
 }
 
 <*
@@ -416,6 +420,29 @@ fn Slider Slider.update_while_editing(self, bool update) { self.core.drag_value.
 <* Length of the rail (not in Rust, where it is `Spacing.slider_width`). *>
 fn Slider Slider.width(self, float width) { self.core.width = width; return self; }
 
+<*
+ C3 extension (not in Rust egui): make the whole widget (the rail, the value box and the text) exactly as long as
+ the space available along the rail (`Ui.available_width` for a horizontal slider, `available_height` for a
+ vertical one), e.g. to fill a table cell or a `CssGrid` `fr` column.
+
+ The value box and the text are laid out first, at their real size (font, prefix, suffix, decimals), and the rail
+ gets what is left, so the widget is never longer than the space it is given, unless that is less than the text
+ plus `min_rail_length`. Overrides `width` and `Spacing.slider_width`.
+*>
+fn Slider Slider.fill_width(self) { self.fill_available = true; self.total_length = 0; return self; }
+
+<*
+ C3 extension (not in Rust egui): make the whole widget (the rail, the value box and the text) `width` long along
+ the rail; the rail gets what the value box and the text leave. See `fill_width`.
+*>
+fn Slider Slider.desired_width(self, float width) { self.total_length = width; self.fill_available = false; return self; }
+
+<*
+ C3 extension: the shortest the rail may get with `fill_width` / `desired_width` when the space is tight.
+ Default: `Spacing.interact_size.x`.
+*>
+fn Slider Slider.min_rail_length(self, float length) { self.min_rail_length_ = length; return self; }
+
 fn double Slider.get_value(&self) @private => self.core.existing(self.get_set_value.get());
 fn void Slider.set_value(&self, double value) @private => self.get_set_value.set(self.core.rounded(value));
 
@@ -440,9 +467,12 @@ fn void Slider.slider_ui(&self, Ui* ui, Response* response) @private
 	double value = self.get_value();
 	Rect rail_rect = paint_rail(ui, &geom);
 	Pos2 center = geom.marker_center(geom.position_from_value(value), &rail_rect);
-	bool trailing_fill = self.has_trailing_fill ? self.trailing_fill_ : ui.style.visuals.slider_trailing_fill;
 	WidgetVisuals visuals = ui.style.interact(response);
 	WidgetLook* look = ui.style_widget(SLIDER, response, &visuals); // styling framework (null without a stylesheet)
+	bool trailing_fill = self.has_trailing_fill ? self.trailing_fill_ : ui.style.visuals.slider_trailing_fill;
+	// Styling framework: like CSS `accent-color` on a range input, an accent fills the rail up to the handle
+	// (unless `trailing_fill` was set on this slider) and colors the handle.
+	if (!self.has_trailing_fill && look && look.props.has(ACCENT_COLOR)) trailing_fill = true;
 	if (trailing_fill)
 	{
 		// The fill runs from the start of the rail to the handle.
@@ -463,6 +493,7 @@ fn Response Slider.value_ui(&self, Ui* ui, SliderGeometry* geom) @private
 
 fn Response Slider.add_contents(&self, Ui* ui) @private
 {
+	if (self.fill_available || self.total_length > 0) return self.add_contents_filled(ui);
 	double old_value = self.get_value();
 	if (self.core.clamping == ALWAYS) self.set_value(old_value);
 
@@ -513,6 +544,92 @@ fn Response Slider.add_contents(&self, Ui* ui) @private
 	}
 	// Deviation: the response rect stays the rail (Rust unions the value and the label into it), so that
 	// `response.rect` locates the part that is dragged.
+	response.rect = slider_rect;
+	return response;
+}
+
+<*
+ `add_contents` for `fill_width` / `desired_width` (C3 extension): the value box and the text are laid out first,
+ from the far end of the space (a right-to-left / bottom-up child Ui), then the rail fills the rest from the start.
+*>
+fn Response Slider.add_contents_filled(&self, Ui* ui) @private
+{
+	double old_value = self.get_value();
+	if (self.core.clamping == ALWAYS) self.set_value(old_value);
+
+	bool horizontal = self.core.orientation == HORIZONTAL;
+	Vec2 spacing = ui.style.spacing.item_spacing;
+	float gap = horizontal ? spacing.x : spacing.y;
+	float total = self.total_length > 0 ? self.total_length : (horizontal ? ui.available_width() : ui.available_height());
+	if (!math::is_finite(total)) total = ui.style.spacing.slider_width;   // unbounded (e.g. a scroll axis): egui's default
+	float min_rail = self.min_rail_length_ > 0 ? self.min_rail_length_ : ui.style.spacing.interact_size.x;
+	Vec2 rail_size = self.core.desired_size(ui);   // the thickness across the rail
+
+	// 1. The value box and the text, from the far end.
+	Rect avail = ui.available_rect_before_wrap();
+	Rect tail_rect = horizontal
+		? rect::from_min_size(avail.min, { total, rail_size.y })
+		: rect::from_min_size(avail.min, { rail_size.x, total });
+	Ui tail = ui.new_child_at(tail_rect, horizontal ? layout::right_to_left(CENTER) : layout::bottom_up(CENTER), "slider_tail");
+	Id value_id = ID_NULL;
+	Id label_id = ID_NULL;
+	Response value_response;
+	if (!self.core.text.is_empty())
+	{
+		label_id = tail.add(&&label::from_rich(self.core.text).wrap(false)).id;
+	}
+	if (self.core.drag_value.show)
+	{
+		// The drag speed depends on the rail length: use the longest the rail can be (it is fixed below).
+		float rail_guess = math::max(total - (horizontal ? tail.min_rect().width() : tail.min_rect().height()) - gap
+			- (horizontal ? ui.style.spacing.interact_size.x : ui.style.spacing.interact_size.y), min_rail);
+		Rect guess = horizontal ? rect::from_min_size(avail.min, { rail_guess, rail_size.y }) : rect::from_min_size(avail.min, { rail_size.x, rail_guess });
+		SliderGeometry guess_geom = self.core.geometry(guess, ui);
+		value_response = self.value_ui(&tail, &guess_geom);
+		value_id = value_response.id;
+	}
+	Rect tail_used = tail.min_rect();
+	float tail_len = horizontal ? tail_used.width() : tail_used.height();
+	bool has_tail = !value_id.is_null() || !label_id.is_null();
+
+	// 2. The rail fills the rest.
+	float rail_len = math::max(total - tail_len - (has_tail ? gap : 0), min_rail);
+	Response response = ui.allocate_response(horizontal ? (Vec2){ rail_len, rail_size.y } : (Vec2){ rail_size.x, rail_len }, SENSE_DRAG);
+	self.slider_ui(ui, &response);
+	if (self.get_value() != old_value) response.mark_changed();
+	response.widget_info_of(widget_info::slider(ui.is_enabled(), self.get_value(), self.core.text.text()));
+	declare_accesskit_slider(ui, response.id, self.get_value(), self.core.range, self.core.editable_range(), self.core.has_step, self.core.step);
+	if (has_tail) ui.advance_cursor_after_rect(tail_used);   // the tail is already placed; make room for it
+
+	Rect slider_rect = response.rect;
+	Response slider_response = response;
+	if (!value_id.is_null())
+	{
+		if (value_response.gained_focus() || value_response.has_focus() || value_response.lost_focus())
+		{
+			response = value_response.union_(response);
+		}
+		else
+		{
+			response = response.union_(value_response);
+		}
+	}
+	if (!label_id.is_null())
+	{
+		slider_response.labelled_by(label_id);
+		if (!value_id.is_null()) ((Response){ .ctx = ui.ctx, .id = value_id }).labelled_by(label_id);
+	}
+	else if (!value_id.is_null())
+	{
+		if (response.id == value_id)
+		{
+			slider_response.labelled_by(value_id);
+		}
+		else
+		{
+			((Response){ .ctx = ui.ctx, .id = value_id }).labelled_by(slider_response.id);
+		}
+	}
 	response.rect = slider_rect;
 	return response;
 }

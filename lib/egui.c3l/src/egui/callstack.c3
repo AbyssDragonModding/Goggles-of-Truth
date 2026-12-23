@@ -22,7 +22,8 @@ fn String clean_symbol_name(String s)
 <*
  Shorten a path to a source file from a call stack: everything before the crate directory that holds the last
  `src` directory is stripped, e.g. `/rustc/.../library/core/src/ops/function.rs` becomes
- `core/src/ops/function.rs`. Paths without a `src` directory are returned as is.
+ `core/src/ops/function.rs`. Paths without a `src` directory are returned as is. The result is a single
+ allocation from `allocator` that the caller frees with `path.free(allocator)`.
  Rust: `callstack::shorten_source_file_path`.
 *>
 fn String shorten_source_file_path(String path, Allocator allocator = tmem)
@@ -36,13 +37,13 @@ fn String shorten_source_file_path(String path, Allocator allocator = tmem)
 	// Before `src` comes the name of the crate - let's include that:
 	sz first_index = src_idx > 0 ? src_idx - 1 : 0;
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	foreach (i, c : components.array_view()[first_index..])
 	{
 		if (i) out.append_char('/');
 		out.append(c);
 	}
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 struct Frame @private
@@ -72,14 +73,17 @@ fn String frame_crate(String name, String file) @private
 	return "";
 }
 
-<* Rust's `"crate::path"` naming: C3 symbols may use `.` between module parts; make them `::`. *>
+<*
+ Rust's `"crate::path"` naming: C3 symbols may use `.` between module parts; make them `::`. A single
+ allocation from `allocator` that the caller frees with `name.free(allocator)`.
+*>
 fn String rust_style_name(Allocator allocator, String name) @private
 {
 	if (name.contains("::")) return name.copy(allocator);
 	DString s;
-	s.init(allocator);
+	s.init(tmem);
 	foreach (c : name) c == '.' ? s.append("::") : s.append_char(c);
-	return s.str_view();
+	return s.str_view().copy(allocator);
 }
 
 fn void pad(DString* out, usz n) @private
@@ -110,6 +114,7 @@ fn bool in_crate(String name, String crate) @private
 <*
  Capture a callstack, skipping the frames that are not interesting. In particular: skips everything before
  `egui::Context::run`, and all frames in the egui crates (and `std`). Main is on top (chronological order).
+ The result is a single allocation from `allocator` that the caller frees with `text.free(allocator)`.
  Rust: `egui::callstack::capture`.
 *>
 fn String capture(Allocator allocator = tmem) @noinline
@@ -179,8 +184,10 @@ fn String capture(Allocator allocator = tmem) @noinline
 		}
 		usz widest_depth = string::tformat("%d", deepest_depth).len;
 
+		// Built in the pool's tmem and copied out before the pool ends: a DString's view is not a block
+		// `allocator` can free.
 		DString out;
-		out.init(allocator);
+		out.init(tmem);
 		if (kept.len())
 		{
 			usz last_depth = kept[0].depth;
@@ -200,6 +207,6 @@ fn String capture(Allocator allocator = tmem) @noinline
 				last_depth = f.depth;
 			}
 		}
-		return out.str_view();
+		return out.str_view().copy(allocator);
 	};
 }

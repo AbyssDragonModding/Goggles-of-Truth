@@ -1,6 +1,6 @@
 // The overlay's Map window (in development, off by default: OverlaySettings.show_map_window): the game's area and
 // dungeon maps with an icon on each check's spot for its original item, and a checkmark beside it once the check is
-// done. Part of the overlay's model (AGENTS.md's ELM: the view, overlay_view.cpp, reads it and sends messages; only
+// done. Part of the overlay's model (AGENTS.md's ELM: the view, overlay_view_map.c3, reads it and sends messages; only
 // `update_map` changes it).
 //
 // - The maps and spots are game/map_check_positions' table (generated from the game, see game/map_layout); the

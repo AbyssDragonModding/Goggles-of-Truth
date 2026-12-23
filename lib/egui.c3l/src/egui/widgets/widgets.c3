@@ -513,6 +513,24 @@ macro Button Button.right_text(self, ...)
 	return self;
 }
 
+<*
+ Styling framework: the kind the button is styled as: the one set with `Button.style_kind`, else `selectable`
+ for a selectable button, `menu_item` in a menu, `image_button` with an image, else `button` (only looked up when
+ a stylesheet is installed).
+*>
+fn WidgetKind Button.resolved_style_kind(&self, Ui* ui)
+{
+	if (self.style_kind_ != ANY) return self.style_kind_;
+	if (self.has_selected) return SELECTABLE;
+	if (!ui.ctx.has_style_sheet()) return BUTTON;
+	if (egui::is_in_menu(ui)) return MENU_ITEM;
+	foreach (a : self.layout.container.atoms.as_slice())
+	{
+		if (a.kind.tag == IMAGE) return IMAGE_BUTTON;
+	}
+	return BUTTON;
+}
+
 <* The style with the button's fill, stroke and corner radius overrides. *>
 fn AtomLayoutStyle Button.override_style(&self, AtomLayoutStyle style) @private
 {
@@ -541,7 +559,7 @@ fn WidgetAtomResponse Button.atom_ui(&self, Ui* ui)
 	StyleArgs args = { self.classes_.as_slice(), INACTIVE, ui.stack(), &ui.style, ui.ctx };
 	AtomLayoutStyle style = self.override_style(ui.ctx.get_widget_style(ButtonStyle, &args).atom_layout);
 	// Styling framework (null without a stylesheet): padding, sizes, alignment and fonts before layout.
-	WidgetKind style_kind = self.style_kind_ != ANY ? self.style_kind_ : self.has_selected ? WidgetKind.SELECTABLE : WidgetKind.BUTTON;
+	WidgetKind style_kind = self.resolved_style_kind(ui);
 	StyleStates style_extra = { .selected = self.has_selected && self.selected_ };
 	if (StyleProps* sp = ui.style_props(style_kind, self.classes_.as_slice(), style_extra))
 	{
@@ -1077,11 +1095,21 @@ fn Spinner Spinner.size(self, float s) { self.size_ = s; return self; }
 fn Spinner Spinner.color(self, Color32 c) { self.has_color = true; self.color_ = c; return self; }
 
 <* Paint the spinner in the given rectangle (without allocating) and request a repaint. Rust: `Spinner::paint_at`. *>
-fn void Spinner.paint_at(&self, Ui* ui, Rect rect)
+fn void Spinner.paint_at(&self, Ui* ui, Rect rect) => self.paint_look_at(ui, rect, null);
+
+<* `paint_at` with the styling framework's look (null: none): its box behind, its `color` and `stroke-width` for the arc. *>
+fn void Spinner.paint_look_at(&self, Ui* ui, Rect rect, WidgetLook* look)
 {
 	if (!ui.is_rect_visible(rect)) return;
 	ui.ctx.request_repaint();
 	Color32 color = self.has_color ? self.color_ : ui.style.visuals.strong_text_color();
+	float width = 3.0f;
+	if (look)
+	{
+		ui.paint_look(look, rect);
+		if (!self.has_color && look.props.has(COLOR)) color = look.text_color();
+		if (look.props.has(STROKE_WIDTH)) width = look.v.stroke_width;
+	}
 	float radius = math::min(rect.height(), rect.width()) * 0.5f - 2.0f;
 	int n_points = math::clamp((int)math::round(radius), 8, 128);
 	double time = ui.ctx.input().time;
@@ -1093,18 +1121,25 @@ fn void Spinner.paint_at(&self, Ui* ui, Rect rect)
 		double angle = start_angle + (end_angle - start_angle) * (double)i / (double)n_points;
 		pts[i] = rect.center() + (Vec2){ (float)math::cos(angle), (float)math::sin(angle) } * radius;
 	}
-	ui.painter.line(pts[:n_points], { 3.0f, color });
+	ui.painter.line(pts[:n_points], { width, color });
 }
 
 <* Allocate space and paint the spinner. *>
 fn Response Spinner.ui(&self, Ui* ui) @dynamic
 {
 	float size = self.size_ > 0 ? self.size_ : ui.style.spacing.interact_size.y;
+	Vec2 size2 = vec2::splat(size);
+	// Styling framework (null without a stylesheet): `width` / `height` unless the size was set in code.
+	if (self.size_ <= 0)
+	{
+		if (StyleProps* sp = ui.style_props(SPINNER)) size2 = sp.constrain_size(size2);
+	}
 	Rect rect;
-	Response response = ui.allocate_exact_size(vec2::splat(size), SENSE_HOVER, &rect);
+	Response response = ui.allocate_exact_size(size2, SENSE_HOVER, &rect);
 	response.widget_info_of(widget_info::new(PROGRESS_INDICATOR));
 	if (AccessKitNode* node = ui.ctx.accesskit_node_builder(response.id)) node.set_busy();
-	self.paint_at(ui, rect);
+	WidgetVisuals wv = { .fg_stroke = { 3.0f, self.has_color ? self.color_ : ui.style.visuals.strong_text_color() } };
+	self.paint_look_at(ui, rect, ui.style_widget(SPINNER, &response, &wv));
 	return response;
 }
 

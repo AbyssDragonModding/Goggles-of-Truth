@@ -1,7 +1,8 @@
 # goggles::overlay::overlay_library (row 125): src/overlay/overlay_library.zig -> src/overlay/overlay_library.c3
 
-The overlay library's C3 part: the C functions of `overlay_model_api.h` (Zig: src/overlay/overlay_model_api.h, which the
-C++ view `overlay_view.cpp` and Vulkan layer `vulkan_layer.cpp` call), over one `OverlayModel` (docs/api/overlay_model.md).
+The overlay library's model part: the C functions of `overlay_model_api.h` (Zig: src/overlay/overlay_model_api.h, which
+the C++ view and Vulkan layer called; now the C3 egui view and layer call them), over one `OverlayModel`
+(docs/api/overlay_model.md).
 
 ## Building it
 
@@ -15,8 +16,8 @@ In Zig, `build.zig` (`addGameOverlay`) linked this file, the model, the C++ Vulk
 files and Dear ImGui into one library: `goggles_overlay.dll` (Windows, always x86_64) or `libgoggles_overlay.so` (Linux).
 "Install to game" copies that library.
 
-The C++ half (vulkan_layer.cpp, overlay_view.cpp, platform/*, vendor/imgui, vendor/Vulkan-Headers) isn't in this repo
-yet. So the C3 target builds the C3 half alone, under a name of its own:
+The C++ half (vulkan_layer.cpp, overlay_view.cpp, platform/*, vendor/imgui, vendor/Vulkan-Headers) was removed once the
+C3 egui overlay replaced it. The model can still be built alone, under a name of its own:
 
 - `c3c build overlay-model` writes `build/overlay/goggles_overlay_model.dll` (and `goggles_overlay_model.lib`, sent
   there with `/IMPLIB`). The target is Windows x64, O3, no debug info and no Raven. Its sources are the engine's folders

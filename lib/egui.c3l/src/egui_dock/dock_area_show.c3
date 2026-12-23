@@ -27,6 +27,8 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 		self.has_style = true;
 		self.style_ = egui_dock::style::from_egui(&ui.style);
 	}
+	// C3 styling framework: the stylesheet's dock rules over the style (nothing without a stylesheet).
+	self.style_.apply_style_sheet(ui);
 	if (!self.has_window_bounds)
 	{
 		self.has_window_bounds = true;

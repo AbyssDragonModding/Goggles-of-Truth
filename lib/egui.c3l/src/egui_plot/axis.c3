@@ -101,6 +101,8 @@ fn Response AxisWidget.ui(&self, Ui* ui, Axis axis, float* thickness_out)
 	if (self.hints.label_.len == 0) return response;
 
 	Color32 color = ui.style.visuals.text_color();
+	// Styling framework (null without a stylesheet): `plot_axis`'s color.
+	if (StyleProps* sp = ui.style_props(PLOT_AXIS)) if (sp.has(COLOR)) color = sp.color;
 	Galley* galley = ui.painter.layout_no_wrap(self.hints.label_, ui.style.text_style_font(BODY), color);
 	Vec2 size = galley.size();
 	Pos2 text_pos;
@@ -126,6 +128,10 @@ fn float AxisWidget.add_tick_labels(&self, Ui* ui, Axis axis)
 {
 	const float SIDE_MARGIN = 4.0f;   // margin on both sides of the text on the Y axis
 	FontId font_id = self.hints.has_tick_label_font ? self.hints.tick_label_font_ : ui.style.text_style_font(BODY);
+	// Styling framework (null without a stylesheet): `plot_axis`'s color and font size, unless set in code.
+	StyleProps* sp = ui.style_props(PLOT_AXIS);
+	if (sp && sp.has(FONT_SIZE) && !self.hints.has_tick_label_font) font_id.size = sp.font_size;
+	bool styled_color = sp && sp.has(COLOR);
 	Rangef label_spacing = self.hints.label_spacing_;
 	float thickness = 0.0f;
 	PlotTransform* transform = &self.transform;
@@ -138,7 +144,8 @@ fn float AxisWidget.add_tick_labels(&self, Ui* ui, Axis axis)
 		// Fade in labels as they get further apart.
 		float strength = emath::remap_clamp(spacing_in_points, label_spacing, { 0.0f, 1.0f });
 		Color32 text_color = self.hints.has_tick_label_color ? self.hints.tick_label_color_.gamma_multiply(math::sqrt(strength))
-		                                                     : color_from_strength(ui, strength);
+		                   : styled_color ? sp.color.gamma_multiply(math::sqrt(strength))
+		                                  : color_from_strength(ui, strength);
 		Galley* galley = ui.painter.layout_no_wrap(text, font_id, text_color);
 		Vec2 galley_size = galley.size();
 		if (axis == Y) galley_size.x += 2.0f * SIDE_MARGIN;

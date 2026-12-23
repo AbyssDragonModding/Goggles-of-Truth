@@ -443,7 +443,26 @@ fn Response Image.ui(&self, Ui* ui) @dynamic
 	}
 	if (ui.is_rect_visible(rect))
 	{
-		paint_texture_load_result(ui, err ? null : &texture, rect, null, &self.image_options_, self.alt_text_);
+		ImageOptions options = self.image_options_;
+		// Styling framework (null without a stylesheet): background, corner radii, border and opacity.
+		WidgetVisuals wv = { .bg_fill = options.bg_fill, .weak_bg_fill = options.bg_fill, .corner_radius = options.corner_radius, .fg_stroke = { 1.0f, color32::WHITE } };
+		WidgetLook* look = ui.style_widget(IMAGE, &response, &wv);
+		if (look)
+		{
+			options.corner_radius = wv.corner_radius;
+			options.bg_fill = wv.bg_fill;
+			if (look.v.opacity < 1.0f) options.tint = options.tint.gamma_multiply(math::max(look.v.opacity, 0.0f));
+			if (look.is_rich())
+			{
+				ui.paint_styled(look, rect);
+				options.bg_fill = color32::TRANSPARENT;
+			}
+		}
+		paint_texture_load_result(ui, err ? null : &texture, rect, null, &options, self.alt_text_);
+		if (look && !look.is_rich() && wv.bg_stroke.width > 0 && wv.bg_stroke.color[3] != 0)
+		{
+			ui.painter.rect_stroke(rect, wv.corner_radius, wv.bg_stroke, INSIDE);
+		}
 	}
 	return texture_load_result_response(&self.source, err, response);
 }

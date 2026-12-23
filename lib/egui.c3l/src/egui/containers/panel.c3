@@ -505,7 +505,6 @@ fn void Panel.collapsed_resize_handle(&self, Ui* ui, bool* is_expanded) @private
 struct PanelContentsCall @private
 {
 	PanelSide side;
-	float panel_axis_min;
 	UiFn add_contents;
 	void* user;
 }
@@ -576,22 +575,25 @@ fn InnerResponse Panel.show_inside_dyn(&self, Ui* parent_ui, bool* is_expanded, 
 	panel_ui.expand_to_include_rect(shifted_outer_rect);
 	panel_ui.set_clip_rect(visible_outer_rect.intersect(parent_ui.clip_rect()));
 
-	// The contents fill the panel's chosen size (they may grow it, up to the maximum).
-	float panel_axis_min = math::max(outer_size - f.total_margin().sum()[axis], 0.0f);
-	PanelContentsCall call = { side, panel_axis_min, add_contents, user };
+	// The contents fill the panel's chosen size (they may grow it, up to the maximum). Rust takes the size minus the
+	// frame's margins; here it is the contents' max rect, which `Frame.begin` made from the frame as the stylesheet
+	// styled it (a `panel` rule's padding, margin or border), so the panel keeps its size instead of growing by the
+	// styled margins every frame. Without a stylesheet the two are the same.
+	PanelContentsCall call = { side, add_contents, user };
 	InnerResponse inner_response = f.show(&panel_ui, fn (Ui* content_ui, void* data) {
 		PanelContentsCall* c = data;
 		content_ui.id = content_ui.id.with("contents");
 		float cross_axis_size = content_ui.max_rect().size_along(c.side.cross_axis());
+		float panel_axis_min = math::max(content_ui.max_rect().size_along(c.side.axis()), 0.0f);
 		if (c.side.axis() == 0)
 		{
 			content_ui.set_min_height(cross_axis_size);
-			content_ui.set_min_width(c.panel_axis_min);
+			content_ui.set_min_width(panel_axis_min);
 		}
 		else
 		{
 			content_ui.set_min_width(cross_axis_size);
-			content_ui.set_min_height(c.panel_axis_min);
+			content_ui.set_min_height(panel_axis_min);
 		}
 		c.add_contents(content_ui, c.user);
 	}, &call);

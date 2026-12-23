@@ -57,9 +57,13 @@ struct StyleNode
 	Id id;
 	ClassName[] classes;     // its own classes
 	bool scope;              // a style-class scope (`Ui.@with_class`): its classes apply to everything inside
+	bool menu_bar;           // a `MenuBar`'s Ui (kind MENU): also matched by `menu_bar`
 }
 
-<* CSS specificity: 10000 per id, 100 per class or state, 1 per kind. *>
+<*
+ CSS specificity: 10000 per id, 100 per class or state, 1 per kind (2 per sub-kind such as `menu_item`, so it
+ beats its base kind `button`).
+*>
 fn uint StyleSelector.specificity(&self)
 {
 	uint s;
@@ -67,7 +71,7 @@ fn uint StyleSelector.specificity(&self)
 	{
 		if (c.has_id) s += 10000;
 		s += 100 * ((uint)c.class_count + (uint)c.states.count());
-		if (c.kind != ANY) s += 1;
+		if (c.kind != ANY) s += c.kind.is_sub_kind() ? 2 : 1;
 	}
 	return s;
 }
@@ -82,7 +86,7 @@ fn bool StyleCompound.matches(&self, StyleNode* node, ClassName[] extra_classes,
 	{
 		if (!node.is_ui) return false;
 	}
-	else if (!self.kind.matches(node.kind))
+	else if (!self.kind.matches(node.kind) && !(self.kind == MENU_BAR && node.menu_bar))
 	{
 		return false;
 	}

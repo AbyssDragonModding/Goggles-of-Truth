@@ -75,13 +75,13 @@ fn sz PreeditBuffer.move_caret(&self, CInt direction, CInt position)
 	return self.caret;
 }
 
-<* The text as UTF-8, allocated with `allocator`. *>
+<* The text as UTF-8: a single allocation from `allocator` (even when empty) that the caller frees with `text.free(allocator)`. *>
 fn String PreeditBuffer.to_utf8(&self, Allocator allocator)
 {
 	DString s;
-	s.init(allocator);
+	s.init(tmem);
 	foreach (c : self.chars) s.append_char32(c);
-	return s.str_view();
+	return s.str_view().copy(allocator);
 }
 
 <* The byte offset of the caret in `to_utf8`. *>

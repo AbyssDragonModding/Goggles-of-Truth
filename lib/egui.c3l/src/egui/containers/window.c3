@@ -496,7 +496,13 @@ fn void Window.show_frame(&self, Ui* ui, UiFn add_contents, void* user, bool tit
 	if (self.title_bar_)
 	{
 		TextWrapMode extend = EXTEND;
-		title_galley = widget_text::from_str(self.title_).into_galley(cu, &extend, float::inf, font_selection::from_style(HEADING));
+		FontSelection title_font = font_selection::from_style(HEADING);
+		// Styling framework (null without a stylesheet): the title's font.
+		if (StyleProps* sp = cu.style_props(WINDOW_TITLE))
+		{
+			if (sp.has_font()) title_font = font_selection::from_font_id(sp.font_or(cu.style.text_style_font(HEADING)));
+		}
+		title_galley = widget_text::from_str(self.title_).into_galley(cu, &extend, float::inf, title_font);
 		float h = math::max(title_galley.size().y, spacing.interact_size.y);
 		// The title is centered: reserve the wider side's buttons on both sides.
 		float left = self.collapsible_ ? spacing.icon_width + spacing.item_spacing.x : 0.0f;
@@ -534,16 +540,29 @@ fn void Window.show_frame(&self, Ui* ui, UiFn add_contents, void* user, bool tit
 	if (self.title_bar_)
 	{
 		title_rect = title_rect.with_max_x(content_rect.max.x);
-		if (self.has_title_frame)
+		// The title bar's own background, from the top of the window frame to the separator line.
+		Frame tf = self.has_title_frame ? self.title_frame_ : (Frame){};
+		float bottom = collapsed ? frame_rect.max.y : title_rect.max.y + spacing.item_spacing.y * 0.5f;
+		Rect bar = frame_rect.with_max_y(bottom).shrink(wf.stroke_.width);
+		// Styling framework: with a stylesheet the bar is painted once its look is known (`window_title`).
+		bool styled = ctx.has_style_sheet();
+		sz bar_idx = styled ? ui.painter.add_placeholder() : 0;
+		if (self.has_title_frame && !styled) ui.painter.rect(bar, tf.corner_radius_, tf.fill_, tf.stroke_, INSIDE);
+		WidgetLook* title_look = self.title_bar_ui(cu, ws, title_rect, title_galley, collapsed, title_drag, &tf);
+		if (title_look)
 		{
-			// The title bar's own background, from the top of the window frame to the separator line.
-			Frame tf = self.title_frame_;
-			float bottom = collapsed ? frame_rect.max.y : title_rect.max.y + spacing.item_spacing.y * 0.5f;
-			Rect bar = frame_rect.with_max_y(bottom).shrink(wf.stroke_.width);
-			ui.painter.rect(bar, tf.corner_radius_, tf.fill_, tf.stroke_, INSIDE);
+			if (!title_look.props.is_empty() && title_look.has_box())
+			{
+				ui.painter.set(bar_idx, title_look.to_shape(bar, ctx, ui.frame_mem()));
+			}
+			else if (self.has_title_frame)
+			{
+				ui.painter.set(bar_idx, shape::rect(bar, tf.corner_radius_, tf.fill_, tf.stroke_, INSIDE));
+			}
 		}
-		self.title_bar_ui(cu, ws, title_rect, title_galley, collapsed, title_drag);
-		if (!collapsed)
+		// The line under the title (a `window_title` border-bottom is painted by the bar's look instead).
+		bool look_line = title_look && (title_look.props.has(BORDER_BOTTOM_WIDTH) || title_look.props.has(BORDER_BOTTOM_COLOR));
+		if (!collapsed && !look_line)
 		{
 			float y = title_rect.max.y + spacing.item_spacing.y * 0.5f;
 			Painter p = cu.painter;
@@ -581,6 +600,13 @@ fn void Window.show_frame(&self, Ui* ui, UiFn add_contents, void* user, bool tit
 		}
 		Stroke st = ui.style.visuals.widgets.style(&r).fg_stroke;
 		st.width = 1.0f;
+		// Styling framework (null without a stylesheet): `resize_grip`'s lines and box.
+		WidgetVisuals gv = { .fg_stroke = st };
+		if (WidgetLook* look = cu.style_widget(RESIZE_GRIP, &r, &gv))
+		{
+			cu.paint_look(look, grip);
+			st = gv.fg_stroke;
+		}
 		for (int i = 1; i <= 3; i++)
 		{
 			float d = corner * (float)i / 3.0f;
@@ -692,7 +718,7 @@ fn void Window.edge_resize_ui(&self, Ui* ui, WindowState* ws, Resize* rs, Rect f
  Internal: show the window title bar: paint it and handle collapse/close. The close button is just an `X`
  painted with the foreground stroke. Rust: `title_ui` and `close_button` (private).
 *>
-fn void Window.title_bar_ui(&self, Ui* ui, WindowState* ws, Rect title_rect, Galley* title_galley, bool collapsed, bool title_drag) @private
+fn WidgetLook* Window.title_bar_ui(&self, Ui* ui, WindowState* ws, Rect title_rect, Galley* title_galley, bool collapsed, bool title_drag, Frame* title_frame) @private
 {
 	Spacing* spacing = &ui.style.spacing;
 	float x = title_rect.min.x;
@@ -704,16 +730,30 @@ fn void Window.title_bar_ui(&self, Ui* ui, WindowState* ws, Rect title_rect, Gal
 		resp.widget_info_of(widget_info::labeled(BUTTON, ui.is_enabled(), ws.collapsed ? "Show" : "Hide"));
 		if (resp.clicked()) ws.collapsed = !ws.collapsed;
 		float openness = ui.ctx.animate_bool(self.id_.with("__collapse_anim"), !ws.collapsed);
-		paint_collapse_icon(&ui.painter, r, openness, ui.style.interact(&resp).fg_stroke.color);
+		Color32 icon_color = ui.style.interact(&resp).fg_stroke.color;
+		// Styling framework (null without a stylesheet): `window_button.collapse`.
+		WidgetVisuals bv = window_button_visuals(ui, &resp);
+		if (WidgetLook* look = ui.style_widget(WINDOW_BUTTON, &resp, &bv, (ClassName[]){ "collapse" }, { .open = !ws.collapsed }))
+		{
+			ui.paint_look(look, r.expand(bv.expansion));
+			icon_color = bv.fg_stroke.color;
+		}
+		paint_collapse_icon(&ui.painter, r, openness, icon_color);
 		x += icon + spacing.item_spacing.x;
 	}
 	// Centered like Rust's title bar, but never under the collapse button.
 	float text_x = math::max(x, title_rect.center().x - title_galley.size().x * 0.5f);
 	Pos2 text_pos = { text_x, title_rect.center().y - title_galley.size().y * 0.5f };
-	ui.painter.galley(text_pos, title_galley, ui.style.visuals.text_color());
 
 	// Double-click the title to collapse.
 	Response bar = ui.interact(title_rect, self.id_.with("__title"), title_drag ? SENSE_CLICK_AND_DRAG : SENSE_CLICK);
+	// Styling framework (null without a stylesheet): `window_title`, over the title frame (the caller paints its box).
+	WidgetVisuals tv = {
+		.bg_fill = title_frame.fill_, .weak_bg_fill = title_frame.fill_, .bg_stroke = title_frame.stroke_,
+		.corner_radius = title_frame.corner_radius_, .fg_stroke = { 1.0f, ui.style.visuals.text_color() },
+	};
+	WidgetLook* title_look = ui.style_widget(WINDOW_TITLE, &bar, &tv);
+	ui.painter.galley(text_pos, title_galley, tv.fg_stroke.color);
 	if (self.collapsible_ && bar.double_clicked()) ws.collapsed = !ws.collapsed;
 	// Move the window by its title bar (applied by `Window.show` next frame, before the area is laid out).
 	if (title_drag && bar.dragged())
@@ -729,6 +769,14 @@ fn void Window.title_bar_ui(&self, Ui* ui, WindowState* ws, Rect title_rect, Gal
 		Response close = ui.interact(r, self.id_.with("__close"), SENSE_CLICK);
 		close.widget_info_of(widget_info::labeled(BUTTON, ui.is_enabled(), "Close window"));
 		WidgetVisuals v = ui.style.interact(&close);
+		// Styling framework (null without a stylesheet): `window_button.close`.
+		WidgetVisuals bv = window_button_visuals(ui, &close);
+		if (WidgetLook* look = ui.style_widget(WINDOW_BUTTON, &close, &bv, (ClassName[]){ "close" }))
+		{
+			ui.paint_look(look, r.expand(bv.expansion));
+			v.fg_stroke = bv.fg_stroke;
+			v.expansion = bv.expansion;
+		}
 		Rect cross = r.shrink(2.0f).expand(v.expansion);
 		Stroke s = v.fg_stroke;
 		ui.painter.line_segment(cross.left_top(), cross.right_bottom(), s);
@@ -753,6 +801,14 @@ fn void Window.title_bar_ui(&self, Ui* ui, WindowState* ws, Rect title_rect, Gal
 			ui.ctx.request_repaint();   // the title bar width depends on it
 		}
 	}
+	return title_look;
+}
+
+<* The base of a title-bar button's look: egui paints only its icon (no box), with the interaction's stroke. *>
+fn WidgetVisuals window_button_visuals(Ui* ui, Response* response) @private
+{
+	WidgetVisuals v = ui.style.interact(response);
+	return { .fg_stroke = v.fg_stroke, .corner_radius = v.corner_radius, .expansion = v.expansion };
 }
 
 <*

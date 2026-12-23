@@ -195,12 +195,15 @@ fn webgpu::Adapter? request_adapter(webgpu::Instance instance, webgpu::PowerPref
 	return adapter;
 }
 
-<* "(none)", one summary, or `{summary}, {summary}`. *>
+<*
+ "(none)", one summary, or `{summary}, {summary}`. A single allocation from `allocator` that the caller frees
+ with `text.free(allocator)`.
+*>
 fn String describe_adapters(Allocator allocator, webgpu::Adapter[] adapters)
 {
 	if (!adapters.len) return string::format(allocator, "(none)");
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	foreach (i, a : adapters)
 	{
 		webgpu::AdapterProperties info;
@@ -219,7 +222,7 @@ fn String describe_adapters(Allocator allocator, webgpu::Adapter[] adapters)
 			}
 		};
 	}
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <*
@@ -256,11 +259,14 @@ fn webgpu::TextureFormat? depth_format_from_bits(char depth_buffer, char stencil
 	}
 }
 
-<* A human-readable summary about an adapter (egui_wgpu::adapter_info_summary). *>
+<*
+ A human-readable summary about an adapter (egui_wgpu::adapter_info_summary). A single allocation from
+ `allocator` that the caller frees with `text.free(allocator)`.
+*>
 fn String adapter_info_summary(Allocator allocator, webgpu::AdapterProperties* info)
 {
 	DString s;
-	s.init(allocator);
+	s.init(tmem);
 	s.appendf("backend: %s, device_type: %s", info.backendType, info.adapterType);
 	if (info.name && info.name[0]) s.appendf(", name: \"%s\"", info.name);
 	// wgpu-native reports wgpu's `driver` as vendorName and `driver_info` as driverDescription.
@@ -268,7 +274,7 @@ fn String adapter_info_summary(Allocator allocator, webgpu::AdapterProperties* i
 	if (info.driverDescription && info.driverDescription[0]) s.appendf(", driver_info: \"%s\"", info.driverDescription);
 	if (info.vendorID) s.appendf(", vendor: %s (0x%04X)", parse_vendor_id(info.vendorID), info.vendorID);
 	if (info.deviceID) s.appendf(", device: 0x%02X", info.deviceID);
-	return s.str_view();
+	return s.str_view().copy(allocator);
 }
 
 <* Tries to parse the adapter's (PCI) vendor ID to a human-readable string, or "Unknown" (egui_wgpu::parse_vendor_id). *>

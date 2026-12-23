@@ -710,13 +710,16 @@ fn void TextRange.write_text(&self, DString* out)
 	}, out);
 }
 
-<* The range's text (allocated with `allocator`). Rust: `Range::text`. *>
+<*
+ The range's text: a single allocation from `allocator` (even when empty) that the caller frees with
+ `text.free(allocator)`. Rust: `Range::text`.
+*>
 fn String TextRange.text(&self, Allocator allocator = tmem)
 {
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	self.write_text(&out);
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* The per-character metrics of a run (normalized in password inputs). Rust: `text::CharacterMetrics`. *>

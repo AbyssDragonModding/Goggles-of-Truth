@@ -90,6 +90,8 @@ struct StripLayoutFlags
 	bool is_table_cell;  // is `table_cell` set (styled with the `TableStyle`)
 	TableCellPosition table_cell;
 	bool sizing_pass;    // measure the size of this cell accurately (invisible)
+	bool has_text_color; // C3 styling framework: the cell's text color (`table_row` / `table_header` `color`)
+	Color32 text_color;
 }
 
 <*
@@ -172,6 +174,22 @@ fn Rect StripLayout.add(&self, StripLayoutFlags flags, CellSize width, CellSize 
 
 	CornerRadius corner_radius;
 	Color32 column_color;
+	// Styling framework (null without a stylesheet): `table_header` / `table_row` replace the cell fills.
+	StyleProps* cell_props = null;
+	WidgetKind cell_kind = TABLE_ROW;
+	ClassName[] cell_classes = flags.striped ? (ClassName[]){ "striped" } : (ClassName[]){};
+	StyleStates cell_states = { .hovered = flags.hovered && self.sense.interactive(), .selected = flags.selected };
+	if (flags.is_table_cell && self.table_style && !flags.sizing_pass)
+	{
+		if (flags.table_cell.row.header) cell_kind = TABLE_HEADER;
+		cell_props = self.ui.style_props(cell_kind, cell_classes, cell_states);
+	}
+	bool styled_bg = cell_props && cell_props.has(BACKGROUND);
+	if (cell_props && cell_props.has(COLOR))
+	{
+		flags.has_text_color = true;
+		flags.text_color = cell_props.color;
+	}
 	if (flags.is_table_cell && self.table_style)
 	{
 		TableCellPosition cell = flags.table_cell;
@@ -187,18 +205,27 @@ fn Rect StripLayout.add(&self, StripLayoutFlags flags, CellSize width, CellSize 
 		if (cell.row.top && cell.last_col) corner_radius.ne = r.ne;
 		if (cell.row.bottom && cell.first_col) corner_radius.sw = r.sw;
 		if (cell.row.bottom && cell.last_col) corner_radius.se = r.se;
-		if (cell.row.header) self.ui.painter.rect_filled(fill_rect, corner_radius, ts.header_fill);
+		if (cell.row.header && !styled_bg) self.ui.painter.rect_filled(fill_rect, corner_radius, ts.header_fill);
 		column_color = ts.column_stroke.color;
 	}
 
-	if (flags.striped) self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_stripe_fill());
-	if (flags.selected)
+	if (styled_bg)
 	{
-		self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_selected_row_fill());
+		WidgetVisuals wv = { .corner_radius = corner_radius, .fg_stroke = { 1.0f, visuals.text_color() } };
+		WidgetLook* look = self.ui.style_look(cell_kind, self.ui.id.with_int(child_ui_id_salt).with("cell"), &wv, cell_classes, cell_states);
+		self.ui.paint_look(look, fill_rect);
 	}
-	else if (flags.hovered && self.sense.interactive())
+	else
 	{
-		self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_hovered_row_fill());
+		if (flags.striped) self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_stripe_fill());
+		if (flags.selected)
+		{
+			self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_selected_row_fill());
+		}
+		else if (flags.hovered && self.sense.interactive())
+		{
+			self.ui.painter.rect_filled(fill_rect, corner_radius, visuals.table_hovered_row_fill());
+		}
 	}
 
 	Stroke stroke = { gap_left, column_color };
@@ -307,6 +334,11 @@ fn Ui StripLayout.cell(&self, StripLayoutFlags flags, Rect outer_rect, Rect inne
 	{
 		child.style.visuals.has_override_text_color = true;
 		child.style.visuals.override_text_color = child.style.visuals.selection.stroke.color;
+	}
+	if (flags.has_text_color)
+	{
+		child.style.visuals.has_override_text_color = true;
+		child.style.visuals.override_text_color = flags.text_color;
 	}
 	add_cell_contents(&child, user);
 	ui.close_menu_requested |= child.close_menu_requested;

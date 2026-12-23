@@ -1204,6 +1204,7 @@ fn void? StyleValueReader.property(&self, String name, usz name_at, StyleProps* 
 		case OUTLINE_OFFSET: p.outline_offset = self.number()!;
 		case TRANSITION_DURATION: p.transition_duration = self.time()!;
 		case TRANSITION_EASING: p.transition_easing = self.easing()!;
+		case GAP: p.gap = self.number()!;
 	}
 	p.set |= prop_bit(prop);
 }
@@ -1496,6 +1497,7 @@ fn void write_props(DString* out, StyleProps* p) @private
 					}
 					out.append(")");
 				}
+			case GAP: write_num(out, p.gap);
 		}
 		out.append(";\n");
 	}

@@ -281,24 +281,105 @@ ui.add(&&image::from_source(egui::@include_image("../assets/icon.png")));
   `egui::global_theme_preference_switch`, the ☀ / 🌙 theme toggle. `custom_frame`'s `.collapsible(true)` is also an
   addition.
 
+## Flex and CSS Grid layouts
+
+`Flex` (`src/egui/containers/flex.c3`) and `CssGrid` (`src/egui/containers/css_grid.c3`) are C3 additions: layout
+containers modelled on CSS Flexbox and CSS Grid, with a builder API like `ScrollArea` or `Grid`. Rust egui has no such
+containers; the design follows the egui_flex crate (by lucasmerlin) and the CSS specs. They are widgets, not stylesheet
+properties.
+
+```c3
+// A toolbar: buttons on the left, one pushed to the right by a growing spacer.
+flex::row().gap(8).align_items(CENTER).show(ui, fn (FlexUi* f, void* user) {
+	f.add(flex_item::new(), &&button::new("New"));
+	f.add(flex_item::new(), &&button::new("Open"));
+	f.add_ui(flex_item::grow(1), fn (Ui* ui, void* user) {});   // takes the free space
+	f.add(flex_item::new(), &&button::new("Settings"));
+});
+
+// A responsive card grid: as many columns of at least 200 points as fit.
+css_grid::new().columns({ track::auto_fill(track::minmax(track::px(200), track::fr(1))) }).gap(8).show(ui, fn (GridUi* g, void* user) {
+	g.add(grid_item::new().span_columns(2), &&button::new("Wide"));
+	for (int i = 0; i < 6; i++) g.add_ui(grid_item::new(), fn (Ui* ui, void* user) { ui.label("Card"); });
+});
+```
+
+- **Flex** (`flex::row()`, `flex::column()`, `flex::row_wrap()`, `flex::new(direction)`): `direction` (row,
+  row-reverse, column, column-reverse), `wrap` (nowrap, wrap, wrap-reverse), `justify` (start, end, center,
+  space-between, space-around, space-evenly), `align_items` (stretch, start, end, center, baseline), `align_content`,
+  `gap` / `gap2`, fixed `width` / `height` / `size` and `max_size`. Each child gets a `FlexItem`
+  (`flex_item::new()`, `flex_item::grow(n)`, `flex_item::none()`): `grow`, `shrink`, `basis` (auto, points, percent),
+  `align_self`, `order` and min / max sizes. The CSS algorithm is complete: base sizes, line breaking, grow and shrink
+  with min / max freezing, cross sizes, `align-content`, `justify-content`, alignment, then the reverse directions.
+- **CssGrid** (`css_grid::new()`; `egui::Grid` and its helper `GridLayout` already exist): `columns` / `rows` track
+  templates of `track::px`, `track::fr`, `track::auto`, `track::percent`, `track::minmax`, `track::repeat`,
+  `track::auto_fill` and `track::auto_fit`; named `areas` (CSS `grid-template-areas`); `auto_columns` / `auto_rows`
+  for implicit tracks; `auto_flow` (row or column) and `dense`; `gap`, `column_gap`, `row_gap`; `justify_items`,
+  `align_items`, `justify_content`, `align_content`. Each child gets a `GridItem` (`grid_item::new()`,
+  `grid_item::at(col, row)`, `grid_item::area(name)`): `column(start, span)`, `row(start, span)`, `span_columns`,
+  `span_rows`, `justify_self`, `align_self`. Track indices are 0-based.
+- **Children**: `add(item, widget)` adds a widget whose text doesn't wrap; where growing or stretching makes its item
+  rect bigger, the widget fills it (like `add_sized`), so a growing button gets wider. `add_ui(item, fn, user)` gives a top-down child `Ui` whose max rect is the item rect.
+  `add_flex(item, flex, fn, user)` nests a Flex. `show` returns an `InnerResponse` with the container's response.
+- **Measuring**: egui is immediate mode, so a container doesn't know its children's sizes before adding them. Like
+  egui_flex, each container keeps the item settings and measured sizes of the previous pass in egui memory, keyed by
+  its id (`id_salt`, else the parent's next auto id). It lays out from them, measures again while adding, and requests
+  a discard pass when anything changed, so changes show without jitter. New children are measured invisibly first,
+  with no room: widgets added with `add` keep that natural size as their minimum (CSS `min-width: auto`), and a widget
+  that fills whatever it gets (a `TextEdit` with `desired_width(inf)`, a `Separator`) measures as its smallest size, so
+  `flex_item::grow(1)` makes it fill the line and shrink with it. The discard pass needs `Options.max_passes > 1` (the
+  default); with 1, new children appear one frame later, already in place. `add_ui` content has no
+  automatic minimum (CSS `min-width: 0`), because its `Ui` may hold widgets that fill whatever width they get; give it
+  `FlexItem.min_size` or a `minmax` track to keep it from shrinking.
+- **Sizing**: both containers are as wide as the available width (CSS block level) and as high as their content,
+  unless a fixed size is set. In a sizing pass or with an infinite width they size to their content, so they work in
+  auto-sized windows and scroll areas.
+
+The `compute_layout` methods are the pure algorithms (items, measured sizes and available space in, rects out); the
+tests check them with exact rects. The widget gallery's "Flex & Grid" page has a live playground, a holy-grail
+layout made with named areas, and a responsive card grid.
+
 ## Styling framework
 
 `src/egui/styling/` is a C3 addition: CSS-like stylesheets for egui widgets, on top of egui's `Visuals`. It is
 opt-in. Until a stylesheet is installed, egui paints exactly as before (the kittest snapshots prove it).
 
-- **Selectors**: by widget kind (`button`, `selectable`, `checkbox`, `radio`, `toggle`, `label`, `hyperlink`, `slider`,
-  `drag_value`, `text_edit`, `combo_box`, `collapsing`, `progress_bar`, `separator`, `scroll_bar`, `frame`, `window`,
-  `panel`, `central_panel`, `menu`, `popup`, `tooltip`, `modal`, `ui`, `*`), by class (`.primary`), by id (`#Settings`)
-  and by state (`:hover`, `:active` / `:pressed`, `:focus`, `:disabled`, `:selected` / `:checked`, `:open`,
-  `:inactive`). Selectors combine with descendant (`.toolbar button`) and child (`window > .bar > button`)
-  combinators.
+- **Selectors**: by widget kind (see the table below, or `*`), by class (`.primary`), by id (`#Settings`) and by
+  state (`:hover`, `:active` / `:pressed`, `:focus`, `:disabled`, `:selected` / `:checked`, `:open`, `:inactive`).
+  Selectors combine with descendant (`.toolbar button`) and child (`window > .bar > button`) combinators. In kind
+  names `-` and `_` are the same (`dock-tab` is `dock_tab`). A sub-kind (`menu_item`, `image_button`, `date_picker`,
+  `range_slider`) is also matched by its base kind (`button`, `slider`) and beats it on specificity.
+- **Kinds**: every widget and container has one.
+
+  | kind | what it is | notes |
+  | :--- | :--- | :--- |
+  | `button`, `selectable`, `checkbox`, `radio`, `toggle`, `label`, `hyperlink`, `slider`, `drag_value`, `text_edit`, `combo_box`, `collapsing`, `progress_bar` | the widgets of the same name | |
+  | `image_button` | a `Button` with an image | also `button` |
+  | `menu_item` | a button inside a menu | also `button`; frameless until hovered, like egui |
+  | `menu`, `popup`, `tooltip`, `modal` | the frames of menus, popups, tooltips and modal dialogs | |
+  | `menu_bar` | a `MenuBar` (its background, its `height` / `min-height`) | the bar also matches `menu` as an ancestor, so `menu_bar button` works |
+  | `modal_backdrop` | the dimmed area behind a modal | `background` (gradients too) |
+  | `window`, `panel`, `central_panel`, `frame`, `ui` | containers | |
+  | `window_title` | a window's title bar | `background`, `border` (a `border-bottom` replaces the line under the title), `color` (the title), `font-*` |
+  | `window_button` | a window's `.close` / `.collapse` buttons (`:open` when expanded) | `color` (the icon), `background`, `border`, `border-radius` |
+  | `resize_grip` | a window's resize corner | `color`, `stroke-width`, a box |
+  | `separator`, `scroll_bar` | separators, scroll bars | |
+  | `spinner` | `Spinner` | `color`, `stroke-width`, `width` / `height`, a box behind it |
+  | `color_button` | the swatch of a colour edit button (`:open` while its picker is) | size, `border`, `border-radius` |
+  | `range_slider` | `RangeSlider` | also `slider`; `accent-color`, the rail and handles |
+  | `image` | `Image` | `background`, `border`, `border-radius` (rounds the image), `opacity` |
+  | `table_header`, `table_row` | egui_extras table cells (`.striped` on striped rows; `:hover`, `:selected`) | `background`, `color` |
+  | `date_picker` | egui_extras `DatePickerButton` | also `button` |
+  | `plot`, `plot_grid`, `plot_axis` | egui_plot: the background and frame, the grid lines, the axis labels and ticks | `background` / `border`; `color`; `color`, `font-size` |
+  | `dock_tab`, `dock_tab_bar`, `dock_tab_body`, `dock_separator`, `dock_overlay`, `dock_button` | egui_dock, see below | |
+
 - **Cascade**: rules apply by specificity, then by source order. `color`, `font-*`, `letter-spacing`, `text-align`,
   `accent-color` and `cursor` are inherited through the Ui tree. Resolved styles are cached per widget context.
 - **Properties**:
   - `background`: a colour, `linear-gradient(...)` or `radial-gradient(...)`;
   - `border` and its per-side widths and colours; `border-radius` per corner;
   - `box-shadow`: several shadows, including `inset`;
-  - `padding`, `margin`, `width` / `height` with their min and max;
+  - `padding`, `margin`, `width` / `height` with their min and max, `gap`;
   - `color`, `accent-color`, `font-size`, `font-family`, `font-weight` (bold is emulated), `letter-spacing`,
     `text-align`;
   - `opacity`, `outline` (the focus ring), `cursor`;
@@ -333,6 +414,36 @@ and `ui.paint_styled(look, rect)` paints what egui's own shapes can't draw (grad
 images, outlines). Containers use `ui.style_container(kind, &frame)`. Your own widgets can call the same hooks.
 `examples/styling_vulkan` shows all of it.
 
+### egui_dock
+
+With a stylesheet installed, `DockArea` lays the `dock_*` rules over its `egui_dock::Style` (`Style.apply_style_sheet`):
+the `Style` is the base and each property a rule sets overrides one field. With no sheet, or no `dock_*` rules, the
+dock looks and lays out exactly as its `Style` says. Gradients, shadows, per-side borders and transitions are painted
+by the framework.
+
+| selector | properties |
+| :--- | :--- |
+| `dock_tab` (inactive), `:hover`, `:selected` (the open tab), `:selected:focus` (the open tab of the focused leaf), `:focus` | `background` (gradients too), `color`, `border`, `border-radius` per corner, `box-shadow`, `padding` (all four sides; default `0 8`), `min-width`, `width`, `min-height` / `height`, `margin-left` + `margin-right` (the spacing between tabs), `font-size`, `font-family`, `font-weight`, `transition` |
+| `dock_tab_bar` | `background`, `border-radius`, `border-bottom` (the line under the tabs), `padding`, `height` (without it, the bar follows the tab font), `gap` (between tabs) |
+| `dock_tab_body` | `background`, `border`, `border-radius`, `padding` |
+| `dock_separator` (`:hover`, `:active` while dragged) | `background`, `width` |
+| `dock_overlay` (`:hover` for the highlighted leaf) | `background` (the drop area), `color` and `border` (the drop buttons), `outline-width`; `:hover` `background`, `border`, `border-radius`, `expansion` |
+| `dock_button.close` / `.add` / `.close_all` / `.collapse` / `.minimize` / `.show_tab_bar` | `color`, `:hover` `color` and `background`, `border-color`; `.close_all:disabled` `color` |
+
+```css
+dock_tab_bar { background: linear-gradient(to bottom, #efe7dc, #e8ded1); border-bottom: 1 #d9c9b6; }
+dock_tab { background: #ebe2d6; color: #7c6a58; border-radius: 8 8 0 0; padding: 5 14; transition: 120ms ease-out; }
+dock_tab:hover { background: #f3e8da; color: #4a3b2f; }
+dock_tab:selected { background: #fbf8f3; color: #9a3412; border-color: #d9c9b6; font-weight: bold; }
+dock_tab:selected:focus { color: #c2410c; border-color: #c2410c; }
+dock_tab_body { background: #fbf8f3; border: 1 #d9c9b6; }
+dock_separator:hover { background: #f59e0b; }
+dock_overlay { background: rgba(194, 65, 12, 0.3); color: #fbf8f3; border: 1 #c2410c; }
+dock_button.close:hover { color: #9a3412; background: #f3e8da; }
+```
+
+`examples/dock_vulkan` uses this theme.
+
 ## Examples
 
 Every folder in `examples/` is a standalone application: its own `project.json`, all of its app code in
@@ -360,6 +471,7 @@ c3c vendor-fetch vulkan glfw opengl sdl3 webgpu
 | `examples/counter_wgpu` | counter app | WebGPU (wgpu-native) | native | webgpu |
 | `examples/counter_web` | counter app | WebGPU, WebGL2 fallback | browser canvas | none |
 | `examples/widgets_vulkan` | the common egui widgets (label, text edit, button, checkbox, radio, combo box, slider, drag value, progress bar, color picker, collapsing header, hyperlink) | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
+| `examples/widget_gallery_vulkan` | a gallery of every ported widget and container, by category (basic, text, values, selection, colour, images, layout, containers, menus and popups, tooltips, plots, tables and egui_extras, theme, painting, misc, docking with egui_dock, a node graph with egui_graph, Flex & Grid layouts), with every `Window` variant at once; two complete themes (Midnight and Paper, `themes/*.css`) styling every widget kind, read at run time from `themes/` next to the exe, in the project folder or in the working directory (else an embedded copy), with a picker, "Reload from file", a file watch and parse errors shown with line and column (`EGUI_GALLERY_THEME=0/1/2` picks one at start); its `src/demo*.c3` is also driven by the gallery stress test | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/styling_vulkan` | the styling framework: built-in themes switched from the title bar, classed buttons, a gradient card with shadows, hover and press transitions, focus rings | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/dock_vulkan` | egui_dock: tabs you drag to split, group or float, with the layout saved on exit and restored on start | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/graph_vulkan` | egui_graph: the crate's demo, nodes with widgets you drag and wire, select and delete, with a panel for layout, flow, edge shape, snapping and alignment | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
@@ -369,7 +481,7 @@ c3c vendor-fetch vulkan glfw opengl sdl3 webgpu
 Build and run any native example from its folder with plain `c3c build` / `c3c run`:
 
 ```powershell
-cd examples/counter_vulkan       # or counter_glow_glfw, counter_glow_sdl3, counter_gfx_vulkan, counter_gfx_glow, counter_wgpu, widgets_vulkan, styling_vulkan, dock_vulkan, graph_vulkan, webview_vulkan
+cd examples/counter_vulkan       # or counter_glow_glfw, counter_glow_sdl3, counter_gfx_vulkan, counter_gfx_glow, counter_wgpu, widgets_vulkan, widget_gallery_vulkan, styling_vulkan, dock_vulkan, graph_vulkan, webview_vulkan
 c3c run
 
 cd ../multiple_viewports
@@ -422,7 +534,7 @@ and window backends are compiled in; pick one with `--renderer` and `--backend`.
   profile with `export VULKAN_SDK=/usr`. The variable only has to be set: `libvulkan.so` comes from the linker's
   default path (`/usr/lib/<arch>`).
 
-Only the Vulkan examples (`counter_vulkan`, `widgets_vulkan`, `styling_vulkan`, `dock_vulkan`, `graph_vulkan`, `webview_vulkan`, `multiple_viewports`) need this. The OpenGL and WebGPU examples build with plain `c3c build` on every OS. On Linux
+Only the Vulkan examples (`counter_vulkan`, `widgets_vulkan`, `widget_gallery_vulkan`, `styling_vulkan`, `dock_vulkan`, `graph_vulkan`, `webview_vulkan`, `multiple_viewports`) need this. The OpenGL and WebGPU examples build with plain `c3c build` on every OS. On Linux
 the OpenGL ones need `libgl-dev`.
 
 ### Using egui_vulkan from a Vulkan layer
@@ -466,17 +578,29 @@ Run from the `egui.c3l` folder, in PowerShell or a POSIX shell. Keep the quotes:
 The number after each heading is the test count. On Windows add `-L <Vulkan SDK>\Lib` to the Vulkan command.
 
 ```sh
-# Core, including the Rust unit tests of emath, ecolor and epaint, and allocator ownership (232)
+# Core, including the Rust unit tests of emath, ecolor and epaint, and allocator ownership (234)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' tests/emath_test.c3 tests/ecolor_test.c3 tests/epaint_test.c3 tests/epaint_core_test.c3 tests/epaint_text_test.c3 tests/ttf_test.c3
 
 # AccessKit: the accesskit and accesskit_consumer ports (with text ranges and subtrees), their Rust unit tests and the rmp_serde msgpack encoding (560)
 c3c compile-test 'src/accesskit/**' tests/accesskit_test.c3 tests/accesskit_consumer_test.c3 tests/accesskit_node_properties_test.c3 tests/accesskit_consumer_text_test.c3
 
-# egui, egui_plot and egui_extras, headless, including widget gallery, images, the title-bar theme switch, the egui API suites and the Rust unit tests of egui and egui_extras, and the viewport logic (deferred/immediate viewports, embedding, child removal), allocator ownership, the trailing-block Ui macros, the toggle switch (506)
+# egui, egui_plot and egui_extras, headless, including widget gallery, images, the title-bar theme switch, the egui API suites and the Rust unit tests of egui and egui_extras, and the viewport logic (deferred/immediate viewports, embedding, child removal), allocator ownership, the trailing-block Ui macros, the toggle switch, fill-width sliders (514)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' tests/egui_test.c3 tests/egui_gallery_test.c3 tests/egui_image_test.c3 tests/egui_window_theme_test.c3 tests/egui_plot_test.c3 tests/egui_extras_test.c3 tests/egui_core_api_test.c3 tests/egui_data_api_test.c3 tests/egui_widgets_api_test.c3 tests/egui_edit_api_test.c3 tests/egui_ui_api_test.c3 tests/egui_containers_api_test.c3 tests/egui_containers_misc_api_test.c3 tests/egui_containers_scroll_api_test.c3 tests/egui_containers_window_api_test.c3 tests/egui_rust_core_test.c3 tests/egui_rust_text_test.c3 tests/egui_rust_widgets_test.c3 tests/egui_extras_rust_test.c3 tests/egui_interaction_api_test.c3 tests/egui_selection_api_test.c3 tests/egui_misc_api_test.c3 tests/egui_focus_tooltip_api_test.c3 tests/egui_viewport_test.c3 tests/egui_ui_macros_test.c3
 
-# the styling framework (src/egui/styling): the stylesheet parser and writer, errors with line and column, selectors and specificity, cascading and inheritance, states, transitions and easing, gradient math, built-in themes and hot reload (22)
-c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_styling_test.c3
+# Flex (CSS Flexbox) layout container: every justify / align mode, grow and shrink with min / max freezing, basis, wrapping and align-content, reverse directions, order, gaps, NaN-free output, 10000 items, and the Ui side: discard-pass measuring, buttons filling their slots, scroll areas, nesting in a CssGrid, auto-sized windows (58)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_flex_test.c3
+
+# CssGrid (CSS Grid) layout container: px / fr / auto / minmax / percent / repeat / auto-fill / auto-fit tracks, spans, explicit and auto placement (sparse and dense, by row and column), implicit tracks, named areas, item and content alignment, NaN-free output, 5000 items, and the Ui side: measuring, scroll areas, a responsive card grid (34)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_grid_layout_test.c3
+
+# Flex and CssGrid inside egui_dock tabs: a toolbar whose text edit grows between two buttons, an auto-fill icon grid, an auto-fill legend in a floating window and a two-column settings form, re-laid out when a split moves or the window resizes, kept when a tab is hidden and shown again, and settling without discard passes (9)
+c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/egui_dock/**' tests/egui_flex_dock_test.c3
+
+# the styling framework (src/egui/styling): the stylesheet parser and writer, errors with line and column, selectors and specificity, cascading and inheritance, states, transitions and easing, gradient math, built-in themes and hot reload, a rule changing the painted result for every widget kind (menus, windows, popups, modals, spinners, colour buttons, images, tables, date pickers, plots...), and a styled side panel keeping its width (29)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' tests/egui_styling_test.c3
+
+# egui_dock and the styling framework: the dock_* rules mapped onto egui_dock::Style, painted tabs, bars and bodies, padding / min-width / gap / font-size layout, gradients, and an unchanged dock without dock rules (6)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_styling_test.c3
 
 # egui_dock: the data model (DockState, Tree, surfaces, windows), Rust's unit tests and doc examples, Style / TabViewer defaults, the text save / load round trip with malformed-text faults, the central node, and moving a whole leaf (`DockState.move_leaf`) (40)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_test.c3
@@ -564,6 +688,17 @@ c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 
 
 # the styling framework with egui_kittest: styled sizes and colours, classes and class scopes, hover and press transitions, gradients, theme switching, default rendering unchanged by an installed sheet (6)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' tests/egui_kittest_styling_test.c3
+
+# the widget gallery stress test: the demo of examples/widget_gallery_vulkan (src/demo*.c3) driven headless by egui_kittest,
+# every category at 1280x800 and 320x240 at 1 and 2 pixels per point, a fixed-seed interaction fuzz per category through
+# the AccessKit tree (clicks, right clicks, hovers, focus and typing, drags, AccessKit increment / decrement / set value,
+# then random pointer, wheel, key and text events), every Window variant dragged, resized and closed, the Docking page's
+# tabs dragged to split, group and float and its window docked back, every node of the Node graph page clicked and
+# dragged and an edge drawn, both theme files parsed and every page run under each, a broken theme file keeping the
+# previous theme, dark / light and the themes switched and reloaded mid-run, panel edges and sliders dragged; after each
+# frame no NaN in the shapes, the tessellated meshes (indices in range, finite positions and UVs) or the AccessKit
+# bounds, and no leaks; the Flex & Grid page under every playground setting and resized from 1280 to 320 points wide and back (30, about a minute and a half)
+c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' 'src/egui_dock/**' 'src/egui_graph/**' 'src/egui_kittest/**' examples/widget_gallery_vulkan/src/demo.c3 examples/widget_gallery_vulkan/src/demo_themes.c3 examples/widget_gallery_vulkan/src/demo_dock.c3 examples/widget_gallery_vulkan/src/demo_graph.c3 examples/widget_gallery_vulkan/src/demo_layout.c3 tests/egui_widget_gallery_stress_test.c3
 
 # egui_kittest with the wgpu test renderer (headless wgpu-native readback; each test returns early without a wgpu adapter) (3)
 c3c compile-test -D EGUI_KITTEST -D EGUI_WGPU --libdir vendor --lib webgpu 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/raw_window_handle/**' 'src/egui_wgpu/**' tests/egui_kittest_wgpu_test.c3

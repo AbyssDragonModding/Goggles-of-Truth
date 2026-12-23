@@ -298,13 +298,23 @@ fn void paint_handle(Ui* ui, SliderGeometry* geom, Pos2 center, WidgetVisuals* v
 		ui.paint_styled(look, r);
 		return;
 	}
+	Color32 fill = visuals.bg_fill;
+	Stroke stroke = visuals.fg_stroke;
+	if (look && look.props.has(ACCENT_COLOR))
+	{
+		// Styling framework: an accented handle (CSS `accent-color`), lighter while hovered or dragged, with a thin
+		// white ring so it stands out from the filled rail.
+		Color32 accent = look.accent_color();
+		fill = visuals.expansion > 0 ? accent.lerp_to_gamma(ecolor::color32::WHITE, 0.15f) : accent;
+		stroke = { 1.5f, ecolor::color32::WHITE };
+	}
 	if (geom.handle_shape.kind == CIRCLE)
 	{
-		ui.painter.circle(center, radius + visuals.expansion, visuals.bg_fill, visuals.fg_stroke);
+		ui.painter.circle(center, radius + visuals.expansion, fill, stroke);
 		return;
 	}
 	Rect rect = geom.handle_rect(center).expand(visuals.expansion);
-	ui.painter.rect(rect, visuals.corner_radius, visuals.bg_fill, visuals.fg_stroke, INSIDE);
+	ui.painter.rect(rect, visuals.corner_radius, fill, stroke, INSIDE);
 }
 
 // ----------------------------------------------------------------------------

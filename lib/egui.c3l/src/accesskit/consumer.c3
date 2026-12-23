@@ -1648,12 +1648,16 @@ fn bool NodeRef.has_label(&self)
 	return false;
 }
 
-<* The label, own or from `labelled_by` nodes joined by spaces. Rust: `NodeRef::label`. *>
+<*
+ The label, own or from `labelled_by` nodes joined by spaces: a single allocation from `allocator` that the
+ caller frees with `label.free(allocator)`. Rust: `NodeRef::label`.
+*>
 fn String? NodeRef.label(&self, Allocator allocator = tmem)
 {
 	if (try label = self.data().label()) return label.copy(allocator);
+	// Built in tmem and copied out: a DString's view is not a block `allocator` can free.
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	bool wrote_one = false;
 	@pool()
 	{
@@ -1668,12 +1672,8 @@ fn String? NodeRef.label(&self, Allocator allocator = tmem)
 			}
 		}
 	};
-	if (!wrote_one)
-	{
-		out.free();
-		return NO_NODE~;
-	}
-	return out.str_view();
+	if (!wrote_one) return NO_NODE~;
+	return out.str_view().copy(allocator);
 }
 
 <* Rust: `NodeRef::description`. *>
@@ -1755,11 +1755,14 @@ fn bool NodeRef.text_runs_need_masking(&self)
 	return false;
 }
 
-<* The text of the whole document (Rust: `NodeRef::document_range().text()`). *>
+<*
+ The text of the whole document: a single allocation from `allocator` (even when empty) that the caller frees
+ with `text.free(allocator)`. Rust: `NodeRef::document_range().text()`.
+*>
 fn String NodeRef.document_text(&self, Allocator allocator = tmem)
 {
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	bool masked = self.text_runs_need_masking();
 	@pool()
 	{
@@ -1775,10 +1778,13 @@ fn String NodeRef.document_text(&self, Allocator allocator = tmem)
 			}
 		}
 	};
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
-<* The value, own (masked for passwords) or the document text of single-line text nodes. Rust: `NodeRef::value`. *>
+<*
+ The value, own (masked for passwords) or the document text of single-line text nodes: a single allocation
+ from `allocator` that the caller frees with `value.free(allocator)`. Rust: `NodeRef::value`.
+*>
 fn String? NodeRef.value(&self, Allocator allocator = tmem)
 {
 	if (try value = self.data().value())
@@ -1810,9 +1816,9 @@ fn String NodeRef.password_value(&self, Allocator allocator, String value) @priv
 		character_count = chars.len;
 	}
 	DString out;
-	out.init(allocator);
+	out.init(tmem);
 	for (usz i = 0; i < character_count; i++) out.append(PASSWORD_MASKING_CHARACTER);
-	return out.str_view();
+	return out.str_view().copy(allocator);
 }
 
 <* Rust: `NodeRef::has_value`. *>
