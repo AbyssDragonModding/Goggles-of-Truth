@@ -60,6 +60,9 @@ struct Check
 	bool done;
 	<* marked done by Track save (not by hand): unmarked again when the save goes back (rewind_to_game_save) *>
 	bool marked_by_save;
+	<* a new save of this seed already owns its item (Skip Child Zelda's three, Rauru's with an adult start), so every
+	   save shows it done (find_checks_owned_at_start) *>
+	bool owned_at_start;
 	<* an Archipelago seed's check holding another player's item: that player's name and the item (`item_name` is the
 	   stand-in the seed holds); both "" for this player's own items (seedchecklist_archipelago.c3) *>
 	String owner_name;
@@ -737,6 +740,7 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	checklist.unlisted_item_names = alloc::new_array(arena, String, (usz)unlisted_item_names.len());
 	foreach (usz i, item_name : unlisted_item_names) checklist.unlisted_item_names[i] = item_name;
 	checklist.count_tracker_maximums();
+	checklist.find_checks_owned_at_start();
 	return checklist;
 }
 
@@ -924,6 +928,9 @@ fn bool SeedChecklist.save_shows(&self, GameSave* save, Check check, CheckObject
 	{
 		if (try known = check_object_keys.get(check.location_name)) object_keys = known;
 	}
+	// why the check itself: the save has no flag for some of these (Skip Child Zelda never sets Malon's "talked to at the
+	// castle" flag, which is what shows her egg given), though a new game owns their items from the start
+	if (check.owned_at_start) return true;
 	return save_shows_check_done(save, check.location_name, object_keys) || self.save_owns_pot_item_there_is_one_of(save, check);
 }
 
@@ -1000,13 +1007,7 @@ fn usz SeedChecklist.apply_game_save(&self, GameSave* save, CheckObjectKeys* che
 	usz newly_done = 0;
 	foreach (usz check_index, check : self.checks)
 	{
-		if (check.done) continue;
-		ulong[] object_keys;
-		if (check_object_keys)
-		{
-			if (try known = check_object_keys.get(check.location_name)) object_keys = known;
-		}
-		if (!save_shows_check_done(save, check.location_name, object_keys) && !self.save_owns_pot_item_there_is_one_of(save, check)) continue;
+		if (check.done || !self.save_shows(save, check, check_object_keys)) continue;
 		self.toggle_check(check_index);
 		self.checks[check_index].marked_by_save = true;
 		newly_done++;

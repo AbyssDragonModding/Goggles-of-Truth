@@ -8,6 +8,24 @@ the same placement version put items in the same places, so you can rebuild an o
 keep your saves. When a version changes where items go, it gets a new placement version.
 
 
+## Unreleased
+
+### Changed
+
+- **A new in-game overlay.** The overlay's windows were rebuilt from scratch. Its windows can be dragged into tabs
+  beside each other or docked together, the Checks and Items lists scroll, and the Map and Notes fill their window
+  when you make it bigger. Install the overlay again to get it.
+- **Overlay themes.** The overlay's Settings window has a Theme picker: Hyrulian (the green look it had, with larger
+  window tabs), Raven Dark, Raven Light, Raven Glass Dark and Raven Glass Light. Your choice is saved with the other
+  overlay settings. The themes are files in the overlay's `themes` folder, so you can edit their colors.
+- **The overlay's Settings window can be resized**, and its pickers and sliders widen with it.
+- **A Map checkbox on the overlay's bar** shows or hides the Map window, like Checks, Items and Notes.
+
+### Fixed
+
+- **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
+  save already has its item. The same goes for Rauru's check when you start as an adult.
+
 ## 0.9.2 - 2026-12-21
 
 Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 seed and keep your saves.

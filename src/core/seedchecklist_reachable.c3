@@ -170,6 +170,37 @@ const TrackerLogicItem[*] TRACKER_LOGIC_ITEMS = {
 const String RUTOS_LETTER_NAME @local = "Ruto's Letter";
 
 <*
+ Marks the checks whose items a new save of this seed already owns (`Check.owned_at_start`), as the generator hands
+ them over (fill.Plan's start_locs): with Skip Child Zelda, Zelda's Letter, Malon's egg and Impa's song
+ (fill::START_LOCATIONS); with an adult start, Rauru's (fill::RAURU_LOCATION; Starting Age Random drawn from the seed's
+ random key). Nothing for a spoiler.json without settings.
+*>
+fn void SeedChecklist.find_checks_owned_at_start(&self) => @pool()
+{
+	if (self.seed_settings.len == 0) return;
+	List{String} warnings;
+	warnings.init(tmem);
+	Settings seed_settings = usersettings::apply_overrides(tmem, settings::defaults(), self.seed_settings, &warnings, "");
+	bool skips_child_zelda = seed_settings.flag(SKIP_CHILD_ZELDA);
+	bool starts_adult = self.seed_key.len > 0
+		? fill::starts_as_adult(&seed_settings, self.seed_key)
+		: seed_settings.is(STARTING_AGE, "adult");
+	const String EVENT_PREFIX = "event:";
+	foreach (&check : self.checks)
+	{
+		if (skips_child_zelda)
+		{
+			foreach (location_id : fill::START_LOCATIONS)
+			{
+				String name = location_id.starts_with(EVENT_PREFIX) ? location_id[EVENT_PREFIX.len..] : location_id;
+				if (name == check.location_name) check.owned_at_start = true;
+			}
+		}
+		if (starts_adult && check.location_name == fill::RAURU_LOCATION) check.owned_at_start = true;
+	}
+}
+
+<*
  The seed's logic options, as the generator had them (generator.c3, fill.Plan): its settings, its Starting Age (Random
  drawn from the seed's random key), Boss Keys as items of their own, and the dungeons whose small keys are a key ring
  (the seed holds that ring: the tracker knows, `tracker_is_key_ring`). Logic: None, or no settings in spoiler.json:

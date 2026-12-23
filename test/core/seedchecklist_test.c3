@@ -501,6 +501,46 @@ fn void track_save_a_pot_holding_an_item_there_is_one_of_is_done_once_the_item_i
 	foreach (check : checklist.checks) assert(check.done == (check.location_name == "Market Child Pot 3"));
 }
 
+<* A spoiler.json with the checks a new save can own and one it can't, and `settings_members` as its settings. *>
+fn String start_checks_spoiler(String settings_members) @local => string::tformat(`{"seed": "START", "settings": {%s}, "locations": {
+  "HC Zeldas Letter": "Blue Rupee",
+  "HC Malon Egg": "Red Rupee",
+  "Song from Impa": "Piece of Heart",
+  "Rauru (Light Medallion)": "Farore's Wind",
+  "KF Midos Top Left Chest": "Progressive Hookshot"
+}}`, settings_members);
+
+<*
+ Skip Child Zelda: a new save already owns the items of Zelda's, Malon's and Impa's checks, and with an adult start
+ Rauru's, but the save has no flag for Malon's (her "talked to at the castle" flag is never set): Track save marks all
+ of them done from the first save on, and only with those settings.
+*>
+fn void track_save_marks_the_checks_a_new_save_already_owns() @test => @pool()
+{
+	String[*] start_checks = { "HC Zeldas Letter", "HC Malon Egg", "Song from Impa", "Rauru (Light Medallion)" };
+	GameSave save = gamesave::parse(tmem, gamesave::test_save_bytes(tmem))!!;
+
+	SeedChecklist skipped = seedchecklist::from_spoiler_text(mem, start_checks_spoiler(`"skip_child_zelda": true, "starting_age": "adult"`), "", null)!!;
+	defer skipped.free();
+	assert(skipped.apply_game_save(&save, null) == start_checks.len);
+	foreach (check : skipped.checks) assert(check.done == (check.location_name != "KF Midos Top Left Chest"), "%s", check.location_name);
+	// a check a new save owns never makes the save look like an earlier point of the run
+	assert(!skipped.follow_game_save(&save, null).went_back);
+
+	SeedChecklist child_only = seedchecklist::from_spoiler_text(mem, start_checks_spoiler(`"skip_child_zelda": true, "starting_age": "child"`), "", null)!!;
+	defer child_only.free();
+	assert(child_only.apply_game_save(&save, null) == 3);
+	foreach (check : child_only.checks)
+	{
+		bool skip_zelda_check = check.location_name != "KF Midos Top Left Chest" && check.location_name != "Rauru (Light Medallion)";
+		assert(check.done == skip_zelda_check, "%s", check.location_name);
+	}
+
+	SeedChecklist vanilla = seedchecklist::from_spoiler_text(mem, start_checks_spoiler(`"skip_child_zelda": false`), "", null)!!;
+	defer vanilla.free();
+	assert(vanilla.apply_game_save(&save, null) == 0);
+}
+
 fn void pot_check_names() @test
 {
 	assert(seedchecklist::is_pot_location_name("Market Child Pot 3"));
@@ -652,7 +692,8 @@ fn void checklist_toml_written_by_the_window_and_the_overlay_at_the_same_moment_
 // a game save with chests, gifts, dig spots, removed objects and IsGet flags applied twice and without a scan, every
 // item's tracker entry, and every tracker button's text, icon and corner count at this seed's levels; then JSON edge
 // cases, pot names, name order, chest flag names and item names. The harness's output matched Zig's byte for byte on
-// all 75 baseline seeds (docs/BASELINE.md); the pins below are the Zig program's output length and FNV-1a.
+// all 75 baseline seeds (docs/BASELINE.md); the pins below are the Zig program's output length and FNV-1a (one
+// changed since, where it says why).
 
 const String BASELINE_FOLDER @local = "C:/Users/Brenn/Documents/0. Programming/C3/seed-baseline/zig";
 
@@ -665,7 +706,9 @@ struct ParityPin @local
 
 const ParityPin[5] PARITY_PINS @local = {
 	{ "seed_1001", 654375, 0x864e52c1c516c4e6 },
-	{ "seed_1025", 654385, 0x68bd00762d610888 },
+	// Zig's was 654385, 0x68bd00762d610888: this seed starts adult (Random), and since 0.9.2 Track save marks Rauru's
+	// check done from the first save, as a new save already owns its item (Check.owned_at_start); Zig never did
+	{ "seed_1025", 654383, 0x40a883868642f43e },
 	{ "seed_1040", 646303, 0xcd188d9c68a589cb },
 	{ "seed_1042", 650498, 0xc39f98701c38d52b },
 	{ "seed_1075", 646294, 0x6f11f7331c6696e9 },
