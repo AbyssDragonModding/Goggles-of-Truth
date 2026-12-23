@@ -119,6 +119,30 @@ fn Rect first_time_window_rect(OverlayTab tab) @local
 	}
 }
 
+<* The windows the Hide window headers setting takes the tab bar from (not Archipelago: it has no setting of its own). *>
+fn bool header_can_hide(OverlayTab tab) @local => tab != ARCHIPELAGO;
+
+<*
+ The Hide window headers setting on each leaf of the dock: a leaf hides its tab bar when it holds just one tab, one
+ of the four. Why only one: a hidden tab bar shows only its leaf's active tab, so Checks and Items tabbed together
+ would leave one of them out of reach; such a leaf keeps its bar. Set every frame, so a leaf that gains or loses a
+ tab follows at once, and the layout file's own `tab_bar_hidden` never matters.
+*>
+fn void match_tab_bars_to_settings(Settings* settings) @local
+{
+	foreach (&surface : tracker_dock.surfaces)
+	{
+		Tree{OverlayTab}*? tree = surface.node_tree_mut();
+		if (catch tree) continue;
+		foreach (&node : tree.iter())
+		{
+			if (!node.is_leaf() || node.is_central()) continue;
+			bool hidden = settings.hide_window_headers && node.tabs_count() == 1 && header_can_hide(*node.leaf_.tab_at((TabIndex)0));
+			node.set_tab_bar_hidden(hidden);
+		}
+	}
+}
+
 <* The saved layout, or an empty dock (no saved file, or one that can't be read). *>
 fn void make_tracker_dock() @local
 {
@@ -169,9 +193,12 @@ fn void show_tracker_dock(Context* ctx, Settings* settings, bool* settings_chang
 {
 	if (!tracker_dock_made) make_tracker_dock();
 	match_tabs_to_settings(settings);
+	match_tab_bars_to_settings(settings);
 
 	TrackerTabs viewer = { settings, settings_changed, map_wants_keyboard };
 	egui_dock::Style style = egui_dock::style::from_egui(&ctx.style);
+	// a hidden tab bar comes back only with the setting: no "show the tab bar" corner button
+	style.buttons.show_tab_bar_size = 0.0f;
 	Rect game_window = rect::from_min_size({ 0, 0 }, { window_points_width, window_points_height });
 	dock_area::new{OverlayTab}(&tracker_dock)
 		.id(id::new("tracker_dock"))
@@ -182,6 +209,10 @@ fn void show_tracker_dock(Context* ctx, Settings* settings, bool* settings_chang
 		.window_drag_docks(true)
 		.show_add_buttons(false)
 		.show_window_collapse_buttons(true)
+		.hidable_tab_bars(true)
+		// a tab's right-click menu: off while headers are hidden, where it would only offer to show a tab bar the
+		// setting hides again
+		.tab_context_menus(!settings.hide_window_headers)
 		.show(ctx, &viewer);
 }
 

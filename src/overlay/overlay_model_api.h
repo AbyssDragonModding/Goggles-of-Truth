@@ -89,6 +89,8 @@ typedef struct GogglesOverlaySettings {
     bool show_notes_window;
     // the Map window (in development, off by default; also in the padding)
     bool show_map_window;
+    // the Checks, Items, Notes and Map windows without their tab bar (also in the padding, offset 6)
+    bool hide_window_headers;
     // shows and hides the Checks, Items and Notes windows (index of goggles_overlay_hotkey_name)
     size_t hotkey_index;
     // shows and hides the Goggles of Truth bar and the Settings window

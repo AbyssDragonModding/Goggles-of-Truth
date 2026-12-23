@@ -82,6 +82,8 @@ struct Settings
 	bool show_notes_window;
 	<* the Map window (in development; also in the padding: offset 5) *>
 	bool show_map_window;
+	<* the Checks, Items, Notes and Map windows without their tab bar (also in the padding: offset 6) *>
+	bool hide_window_headers;
 	usz hotkey_index;
 	usz menu_hotkey_index;
 	float icon_size;
@@ -94,7 +96,7 @@ struct Settings
 
 // the view reads these as overlay_model_api.h lays them out (the C++ view, now gone, read them through that header).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36; TrackerEntry.group 28,
+// member offsets (Settings.hide_window_headers 6, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36; TrackerEntry.group 28,
 // dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
 $assert usz::size != 8 || (Settings::size == 40 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
@@ -388,6 +390,7 @@ fn Settings settings_of(OverlayModel* model)
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
 		.show_map_window = settings.show_map_window,
+		.hide_window_headers = settings.hide_window_headers,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -407,6 +410,7 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
 		.show_map_window = settings.show_map_window,
+		.hide_window_headers = settings.hide_window_headers,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,

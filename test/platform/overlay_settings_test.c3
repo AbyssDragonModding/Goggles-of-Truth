@@ -59,6 +59,30 @@ fn bool is_fault(fault actual, String refusal_name) @local
 	}
 }
 
+<*
+ The Hide window headers switch: off by default and then not written (old files, and files without it, read as
+ before), written once on, read back, and a value that isn't true or false keeps the default.
+*>
+fn void the_hide_window_headers_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.hide_window_headers);
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("hide_window_headers"));
+	assert(!overlay_settings::from_text(tmem, default_text.str_view()).hide_window_headers);
+	OverlaySettings hidden = overlay_settings::DEFAULTS;
+	hidden.hide_window_headers = true;
+	DString hidden_text = hidden.to_text(tmem);
+	assert(hidden_text.str_view().contains("hide_window_headers = true\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, hidden_text.str_view());
+	assert(read_back.hide_window_headers);
+	// the other settings are untouched by it
+	read_back.hide_window_headers = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = true\n").hide_window_headers);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = false\n").hide_window_headers);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = \"yes\"\n").hide_window_headers);
+}
+
 // ---------------------------------------------------------------------------------------------------- Zig's tests
 
 fn void overlay_settings_are_read_back_as_they_were_written() @test

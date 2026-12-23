@@ -42,6 +42,8 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		assert(offset_in(&settings, &settings.windows_leave_game) == 3);
 		// 0.9.0's Notes window switch sits in the padding: the size and the offsets around it stay
 		assert(offset_in(&settings, &settings.show_notes_window) == 4);
+		// the Hide window headers switch sits in the padding too
+		assert(offset_in(&settings, &settings.hide_window_headers) == 6);
 		overlay_library::TrackerEntry entry;
 		// since 0.9.0 the texts are zero-terminated pointers (ZString, const char*): 8 bytes each
 		assert(overlay_library::TrackerEntry::size == 56);
@@ -103,6 +105,9 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test => @poo
 	from_view.show_notes_window = true;
 	assert(overlay_library::overlay_settings_from(&from_view).show_notes_window);
 	assert(back.menu_hotkey_index == 4 && back.icon_size == 50 && back.window_opacity == 0.5f);
+	assert(!back.hide_window_headers);
+	from_view.hide_window_headers = true;
+	assert(overlay_library::overlay_settings_from(&from_view).hide_window_headers);
 }
 
 fn String text_string(ZString text) @local => text.str_view();

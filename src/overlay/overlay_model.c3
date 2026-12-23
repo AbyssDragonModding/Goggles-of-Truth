@@ -405,7 +405,7 @@ fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 		&& a.hotkey_index == b.hotkey_index && a.menu_hotkey_index == b.menu_hotkey_index && a.icon_size == b.icon_size
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
 		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale
-		&& a.theme_index == b.theme_index;
+		&& a.theme_index == b.theme_index && a.hide_window_headers == b.hide_window_headers;
 }
 
 <*

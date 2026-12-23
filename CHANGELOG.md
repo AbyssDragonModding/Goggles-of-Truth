@@ -20,6 +20,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
   overlay settings. The themes are files in the overlay's `themes` folder, so you can edit their colors.
 - **The overlay's Settings window can be resized**, and its pickers and sliders widen with it.
 - **A Map checkbox on the overlay's bar** shows or hides the Map window, like Checks, Items and Notes.
+- **Hide window headers.** A new overlay setting removes the name strip at the top of the Checks, Items, Notes and
+  Map windows, so less of the game is covered. Windows tabbed together keep theirs so you can still switch tabs.
+  Drag a floating window anywhere to move it, or pull a docked one out by its thin top edge. It's off by default.
+  Not tested in-game yet.
+- **The overlay's Settings window uses on/off switches** instead of checkboxes.
 
 ### Fixed
 

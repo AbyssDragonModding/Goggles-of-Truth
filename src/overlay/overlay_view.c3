@@ -1195,9 +1195,21 @@ fn void draw_settings_window(Context* ctx) @local
 <* One name in the Settings form's left column. *>
 fn Response form_label(GridUi* form, String text) @local => form.add(grid_item::new().justify_self(START), &&label::new(text));
 
-<* One switch across both columns of the Settings form; true when it was flipped. *>
-fn bool form_checkbox(GridUi* form, bool* value, String text) @local
-	=> form.add(grid_item::new().span_columns(2).justify_self(START), &&checkbox::new(value, text)).changed();
+<*
+ One on/off setting of the Settings form: its name on the left, a toggle switch lined up with the other controls on the
+ right, both with `help` when hovered ("" for none). True when it was flipped.
+*>
+fn bool form_switch(GridUi* form, bool* value, String text, String help = "") @local
+{
+	Response name = form_label(form, text);
+	Response switch_response = form.add(grid_item::new().justify_self(START), &&egui::toggle(value));
+	if (help.len > 0)
+	{
+		name.on_hover_text(help);
+		switch_response.on_hover_text(help);
+	}
+	return switch_response.changed();
+}
 
 fn void draw_settings_form(GridUi* form, void* user) @local
 {
@@ -1241,27 +1253,39 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 			frame_settings_changed = true;
 		}
 	});
-	if (form_checkbox(form, &settings.show_checks_window, "Show the Checks window")) frame_settings_changed = true;
-	if (form_checkbox(form, &settings.show_items_window, "Show the Items window")) frame_settings_changed = true;
-	if (form_checkbox(form, &settings.show_notes_window, "Show the Notes window")) frame_settings_changed = true;
-	if (form.add(grid_item::new().span_columns(2).justify_self(START), &&checkbox::new(&settings.show_map_window, "Show the Map window"))
-		.on_hover_text("The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
-		"Not every check has a spot yet. Shows and hides with Checks, Items and Notes (their key, and when the game starts).").changed())
+	if (form_switch(form, &settings.show_checks_window, "Checks window")) frame_settings_changed = true;
+	if (form_switch(form, &settings.show_items_window, "Items window")) frame_settings_changed = true;
+	if (form_switch(form, &settings.show_notes_window, "Notes window")) frame_settings_changed = true;
+	if (form_switch(form, &settings.show_map_window, "Map window",
+		"The game's maps with an icon on each check for its original item, and a checkmark once it's done.\n"
+		"Not every check has a spot yet. Shows and hides with Checks, Items and Notes (their key, and when the game starts)."))
 	{
 		frame_settings_changed = true;
 	}
-	if (form_checkbox(form, &settings.visible_at_start, "Show Checks, Items, Notes and Map when the game starts")) frame_settings_changed = true;
-	form.add_ui(grid_item::new().span_columns(2), fn (Ui* cell, void* user) {
-		bool own_windows_supported = overlay_platform::supports_own_windows();
-		String own_windows_help = own_windows_supported
-			? "A window dragged past the game window's edge becomes a window of its own on the desktop."
-			: "Not with the egui overlay yet: the windows stay inside the game window.";
-		if (cell.add_enabled(own_windows_supported, &&checkbox::new(&frame_settings.windows_leave_game, "Windows can leave the game window"))
-			.on_hover_text(own_windows_help).on_disabled_hover_text(own_windows_help).changed())
+	if (form_switch(form, &settings.visible_at_start, "Show at game start", "Checks, Items, Notes and Map show when the game starts."))
+	{
+		frame_settings_changed = true;
+	}
+	if (form_switch(form, &settings.hide_window_headers, "Hide window headers",
+		"The Checks, Items, Notes and Map windows lose the strip with their name at the top, so only what they show "
+		"covers the game. Windows tabbed together keep theirs, to switch between them. Move a floating window by dragging it "
+		"anywhere but a button; pull a docked one out by the thin edge at its top."))
+	{
+		frame_settings_changed = true;
+	}
+	bool own_windows_supported = overlay_platform::supports_own_windows();
+	String own_windows_help = own_windows_supported
+		? "A window dragged past the game window's edge becomes a window of its own on the desktop."
+		: "Not with the egui overlay yet: the windows stay inside the game window.";
+	form_label(form, "Windows can leave the game").on_hover_text(own_windows_help);
+	form.add_ui(grid_item::new().justify_self(START), fn (Ui* cell, void* user) {
+		String help = *(String*)user;
+		if (cell.add_enabled(overlay_platform::supports_own_windows(), &&egui::toggle(&frame_settings.windows_leave_game))
+			.on_hover_text(help).on_disabled_hover_text(help).changed())
 		{
 			frame_settings_changed = true;
 		}
-	});
+	}, &own_windows_help);
 }
 
 <* The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds. It takes no

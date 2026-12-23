@@ -116,6 +116,11 @@ fn void settings_from_the_view_are_kept_in_range_and_logged() @test => @pool()
 	model.settings_unsaved = false;
 	model.change_settings(wanted);
 	assert(!model.settings_unsaved);
+	// the Hide window headers switch alone is a change to save
+	wanted.hide_window_headers = true;
+	model.change_settings(wanted);
+	assert(model.settings_unsaved && model.settings.hide_window_headers);
+	model.settings_unsaved = false;
 	// a new show/hide key is logged
 	wanted.hotkey_index = 1;
 	model.change_settings(wanted);

@@ -110,6 +110,9 @@ struct OverlaySettings
 	float map_icon_scale;
 	<* index into `OVERLAY_THEMES`: the overlay's look *>
 	uint theme_index;
+	<* the Checks, Items, Notes and Map windows draw without their tab bar (the title strip at their top), so only
+	   what they show covers the game; the Settings and Archipelago windows always keep theirs *>
+	bool hide_window_headers;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -126,6 +129,7 @@ const OverlaySettings DEFAULTS = {
 	.windows_leave_game = true,
 	.map_icon_scale = DEFAULT_MAP_ICON_SCALE,
 	.theme_index = DEFAULT_THEME_INDEX,
+	.hide_window_headers = false,
 };
 
 <*
@@ -164,6 +168,10 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	if (try value = overlay_table.get("windows_leave_game") && value.kind == BOOL)
 	{
 		settings.windows_leave_game = value.boolean;
+	}
+	if (try value = overlay_table.get("hide_window_headers") && value.kind == BOOL)
+	{
+		settings.hide_window_headers = value.boolean;
 	}
 	if (try value = overlay_table.get("hotkey") && value.kind == STRING)
 	{
@@ -377,6 +385,8 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	if (!self.show_notes_window) text.append("show_notes_window = false\n");
 	// the same for the Map window (in development), written only when it is on
 	if (self.show_map_window) text.append("# the Map window\nshow_map_window = true\n");
+	// written only when on, as show_map_window: a file with the default reads (and is written) as before
+	if (self.hide_window_headers) text.append("# the Checks, Items, Notes and Map windows have no tab bar\nhide_window_headers = true\n");
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
 	text.appendf("# a window dragged past the game window's edge becomes a window of its own (Windows only)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");
