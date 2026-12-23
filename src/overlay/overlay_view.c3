@@ -690,6 +690,29 @@ fn void draw_archipelago_connection(Ui* ui, ArchipelagoClientView* client) @loca
 	}
 }
 
+<*
+ A toggle switch with its name after it, for a row of the bar: clicking either flips `*value`. The switch's response
+ comes back, marked changed when the name was clicked; `help` ("" for none) shows over both, enabled or not.
+*>
+fn Response labeled_switch(Ui* row, bool* value, String text, bool enabled = true, String help = "") @local
+{
+	Response switch_response = row.add_enabled(enabled, &&egui::toggle(value));
+	Response name = row.add_enabled(enabled, &&label::new(text).sense(egui::SENSE_CLICK));
+	if (name.clicked())
+	{
+		*value = !*value;
+		switch_response.mark_changed();
+	}
+	if (help.len > 0)
+	{
+		switch_response.on_hover_text(help).on_disabled_hover_text(help);
+		name.on_hover_text(help).on_disabled_hover_text(help);
+	}
+	// a little room before the next switch, so each name reads as its own switch's
+	row.add_space(6.0f);
+	return switch_response;
+}
+
 fn void draw_control_bar(Context* ctx) @local
 {
 	window::new("Goggles of Truth")
@@ -703,16 +726,16 @@ fn void draw_control_bar(Context* ctx) @local
 			if (save_status.len > 0) ui.colored_label(muted_color(), save_status);
 			ui.horizontal_wrapped(fn (Ui* row, void* user) {
 				bool track_save = overlay_library::goggles_overlay_track_save();
-				Response track = row.add_enabled(overlay_library::goggles_overlay_has_checklist(), &&checkbox::new(&track_save, "Track save"));
 				String track_help = "Follow the game's own save: each time the game saves, the checks it shows done are marked\n"
 					"and the tracker shows what you own. Nothing you marked is ever unmarked.";
-				track.on_hover_text(track_help).on_disabled_hover_text(track_help);
-				if (track.changed()) overlay_library::goggles_overlay_send(overlay_library::MESSAGE_SET_TRACK_SAVE, 0, track_save);
-				if (row.checkbox(&frame_settings.show_checks_window, "Checks").changed()) frame_settings_changed = true;
-				if (row.checkbox(&frame_settings.show_items_window, "Items").changed()) frame_settings_changed = true;
-				if (row.checkbox(&frame_settings.show_notes_window, "Notes").changed()) frame_settings_changed = true;
-				if (row.checkbox(&frame_settings.show_map_window, "Map")
-					.on_hover_text("The game's maps with an icon on each check for its original item, and a checkmark once it's done.").changed())
+				if (labeled_switch(row, &track_save, "Track save", overlay_library::goggles_overlay_has_checklist(), track_help).changed())
+				{
+					overlay_library::goggles_overlay_send(overlay_library::MESSAGE_SET_TRACK_SAVE, 0, track_save);
+				}
+				if (labeled_switch(row, &frame_settings.show_checks_window, "Checks").changed()) frame_settings_changed = true;
+				if (labeled_switch(row, &frame_settings.show_items_window, "Items").changed()) frame_settings_changed = true;
+				if (labeled_switch(row, &frame_settings.show_notes_window, "Notes").changed()) frame_settings_changed = true;
+				if (labeled_switch(row, &frame_settings.show_map_window, "Map", help: "The game's maps with an icon on each check for its original item, and a checkmark once it's done.").changed())
 				{
 					frame_settings_changed = true;
 				}
