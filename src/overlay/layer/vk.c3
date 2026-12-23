@@ -43,6 +43,10 @@ alias VkFormat = CInt;
 
 const VkResult SUCCESS = 0;
 const VkResult NOT_READY = 1;
+const VkResult TIMEOUT = 2;
+const VkResult SUBOPTIMAL_KHR = 1000001003;
+const VkResult ERROR_OUT_OF_DATE_KHR = -1000001004;
+const VkResult ERROR_SURFACE_LOST_KHR = -1000000000;
 const VkResult ERROR_INITIALIZATION_FAILED = -3;
 const VkResult ERROR_DEVICE_LOST = -4;
 const VkResult ERROR_EXTENSION_NOT_PRESENT = -7;
@@ -114,6 +118,7 @@ const CInt IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL = 7;
 const CInt IMAGE_LAYOUT_PRESENT_SRC_KHR = 1000001002;
 
 const CInt ATTACHMENT_LOAD_OP_LOAD = 0;
+const CInt ATTACHMENT_LOAD_OP_CLEAR = 1;
 const CInt ATTACHMENT_LOAD_OP_DONT_CARE = 2;
 const CInt ATTACHMENT_STORE_OP_STORE = 0;
 const CInt ATTACHMENT_STORE_OP_DONT_CARE = 1;
@@ -759,6 +764,44 @@ struct VkBufferImageCopy
 	VkExtent3D image_extent;
 }
 
+// A surface's abilities (vulkan_core.h, VK_KHR_surface): what the overlay's own windows are made with
+struct VkSurfaceCapabilitiesKHR
+{
+	uint min_image_count;
+	uint max_image_count;
+	VkExtent2D current_extent;
+	VkExtent2D min_image_extent;
+	VkExtent2D max_image_extent;
+	uint max_image_array_layers;
+	VkFlags supported_transforms;
+	VkFlags current_transform;
+	VkFlags supported_composite_alpha;
+	VkFlags supported_usage_flags;
+}
+
+struct VkSurfaceFormatKHR
+{
+	VkFormat format;
+	CInt color_space;
+}
+
+<* VkClearValue as a color (the union's float member; 16 bytes like the union) *>
+struct VkClearColorValue
+{
+	float[4] float32;
+}
+
+const CInt PRESENT_MODE_IMMEDIATE_KHR = 0;
+const CInt PRESENT_MODE_MAILBOX_KHR = 1;
+const CInt PRESENT_MODE_FIFO_KHR = 2;
+const VkFlags SURFACE_TRANSFORM_IDENTITY_BIT_KHR = 0x1;
+const VkFlags COMPOSITE_ALPHA_OPAQUE_BIT_KHR = 0x1;
+const VkFlags COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR = 0x2;
+const VkFlags COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR = 0x4;
+const VkFlags COMPOSITE_ALPHA_INHERIT_BIT_KHR = 0x8;
+const VkFormat FORMAT_B8G8R8A8_UNORM = 44;
+const uint EXTENT_FROM_SWAPCHAIN = uint::max;
+
 // Surfaces (vulkan_win32.h, vulkan_xlib.h, vulkan_xcb.h, vulkan_wayland.h): what the surface hooks read
 struct VkWin32SurfaceCreateInfoKHR
 {
@@ -935,7 +978,12 @@ alias PfnCmdBindDescriptorSets = fn void(VkCommandBuffer buffer, CInt bind_point
 alias PfnCmdDrawIndexed = fn void(VkCommandBuffer buffer, uint index_count, uint instance_count, uint first_index, int vertex_offset, uint first_instance);
 alias PfnCmdPipelineBarrier = fn void(VkCommandBuffer buffer, VkFlags src_stages, VkFlags dst_stages, VkFlags dependency_flags, uint memory_barrier_count, void* memory_barriers, uint buffer_barrier_count, void* buffer_barriers, uint image_barrier_count, VkImageMemoryBarrier* image_barriers);
 alias PfnCmdCopyBufferToImage = fn void(VkCommandBuffer buffer, VkBuffer source, VkImage destination, CInt layout, uint region_count, VkBufferImageCopy* regions);
+alias PfnAcquireNextImageKHR = fn VkResult(VkDevice device, VkSwapchainKHR swapchain, ulong timeout, VkSemaphore semaphore, VkFence fence, uint* image_index);
 // surfaces
+alias PfnGetPhysicalDeviceSurfaceSupportKHR = fn VkResult(VkPhysicalDevice device, uint queue_family, VkSurfaceKHR surface, VkBool32* supported);
+alias PfnGetPhysicalDeviceSurfaceCapabilitiesKHR = fn VkResult(VkPhysicalDevice device, VkSurfaceKHR surface, VkSurfaceCapabilitiesKHR* capabilities);
+alias PfnGetPhysicalDeviceSurfaceFormatsKHR = fn VkResult(VkPhysicalDevice device, VkSurfaceKHR surface, uint* count, VkSurfaceFormatKHR* formats);
+alias PfnGetPhysicalDeviceSurfacePresentModesKHR = fn VkResult(VkPhysicalDevice device, VkSurfaceKHR surface, uint* count, CInt* modes);
 alias PfnCreateWin32SurfaceKHR = fn VkResult(VkInstance instance, VkWin32SurfaceCreateInfoKHR* info, void* allocator, VkSurfaceKHR* surface);
 alias PfnCreateXlibSurfaceKHR = fn VkResult(VkInstance instance, VkXlibSurfaceCreateInfoKHR* info, void* allocator, VkSurfaceKHR* surface);
 alias PfnCreateXcbSurfaceKHR = fn VkResult(VkInstance instance, VkXcbSurfaceCreateInfoKHR* info, void* allocator, VkSurfaceKHR* surface);

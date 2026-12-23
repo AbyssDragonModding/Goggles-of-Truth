@@ -35,66 +35,69 @@ struct Win32TrackMouseEvent
 	uint hover_time;
 }
 
-extern fn iptr win32_set_window_long_ptr_w(void* window, CInt index, iptr value) @cname("SetWindowLongPtrW") @local;
-extern fn iptr win32_call_window_proc_w(Win32WindowProcedure procedure, void* window, uint message, uptr w_param, iptr l_param) @cname("CallWindowProcW") @local;
-extern fn CInt win32_is_window(void* window) @cname("IsWindow") @local;
-extern fn CInt win32_is_child(void* parent, void* window) @cname("IsChild") @local;
-extern fn void* win32_get_foreground_window() @cname("GetForegroundWindow") @local;
-extern fn uint win32_get_window_thread_process_id(void* window, uint* process_id) @cname("GetWindowThreadProcessId") @local;
-extern fn uint win32_get_current_process_id() @cname("GetCurrentProcessId") @local;
-extern fn short win32_get_async_key_state(CInt virtual_key) @cname("GetAsyncKeyState") @local;
-extern fn short win32_get_key_state(CInt virtual_key) @cname("GetKeyState") @local;
-extern fn CInt win32_get_client_rect(void* window, Win32Rect* rect) @cname("GetClientRect") @local;
-extern fn CInt win32_get_cursor_pos(Win32Point* point) @cname("GetCursorPos") @local;
-extern fn CInt win32_screen_to_client(void* window, Win32Point* point) @cname("ScreenToClient") @local;
-extern fn void* win32_set_cursor(void* cursor) @cname("SetCursor") @local;
-extern fn CInt win32_track_mouse_event(Win32TrackMouseEvent* event) @cname("TrackMouseEvent") @local;
-extern fn uint win32_get_windows_directory_w(Char16* buffer, uint size) @cname("GetWindowsDirectoryW") @local;
-extern fn uint win32_get_file_attributes_w(Char16* path) @cname("GetFileAttributesW") @local;
-extern fn CInt win32_get_module_handle_ex_w(uint flags, void* address, void** module_handle) @cname("GetModuleHandleExW") @local;
-extern fn uint win32_get_module_file_name_w(void* module_handle, Char16* buffer, uint size) @cname("GetModuleFileNameW") @local;
+extern fn iptr win32_set_window_long_ptr_w(void* window, CInt index, iptr value) @cname("SetWindowLongPtrW") @private;
+extern fn iptr win32_call_window_proc_w(Win32WindowProcedure procedure, void* window, uint message, uptr w_param, iptr l_param) @cname("CallWindowProcW") @private;
+extern fn CInt win32_is_window(void* window) @cname("IsWindow") @private;
+extern fn CInt win32_is_child(void* parent, void* window) @cname("IsChild") @private;
+extern fn void* win32_get_foreground_window() @cname("GetForegroundWindow") @private;
+extern fn uint win32_get_window_thread_process_id(void* window, uint* process_id) @cname("GetWindowThreadProcessId") @private;
+extern fn uint win32_get_current_process_id() @cname("GetCurrentProcessId") @private;
+extern fn short win32_get_async_key_state(CInt virtual_key) @cname("GetAsyncKeyState") @private;
+extern fn short win32_get_key_state(CInt virtual_key) @cname("GetKeyState") @private;
+extern fn CInt win32_get_client_rect(void* window, Win32Rect* rect) @cname("GetClientRect") @private;
+extern fn CInt win32_get_cursor_pos(Win32Point* point) @cname("GetCursorPos") @private;
+extern fn CInt win32_screen_to_client(void* window, Win32Point* point) @cname("ScreenToClient") @private;
+extern fn void* win32_set_cursor(void* cursor) @cname("SetCursor") @private;
+extern fn CInt win32_track_mouse_event(Win32TrackMouseEvent* event) @cname("TrackMouseEvent") @private;
+extern fn void* win32_set_capture(void* window) @cname("SetCapture") @private;
+extern fn CInt win32_release_capture() @cname("ReleaseCapture") @private;
+extern fn void* win32_get_capture() @cname("GetCapture") @private;
+extern fn uint win32_get_windows_directory_w(Char16* buffer, uint size) @cname("GetWindowsDirectoryW") @private;
+extern fn uint win32_get_file_attributes_w(Char16* path) @cname("GetFileAttributesW") @private;
+extern fn CInt win32_get_module_handle_ex_w(uint flags, void* address, void** module_handle) @cname("GetModuleHandleExW") @private;
+extern fn uint win32_get_module_file_name_w(void* module_handle, Char16* buffer, uint size) @cname("GetModuleFileNameW") @private;
 
-const CInt GWLP_WNDPROC @local = -4;
-const uint INVALID_FILE_ATTRIBUTES @local = uint::max;
-const uint GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT @local = 0x2;
-const uint GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS @local = 0x4;
-const uint TME_LEAVE @local = 0x2;
+const CInt GWLP_WNDPROC @private = -4;
+const uint INVALID_FILE_ATTRIBUTES @private = uint::max;
+const uint GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT @private = 0x2;
+const uint GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS @private = 0x4;
+const uint TME_LEAVE @private = 0x2;
 
-const uint WM_SETFOCUS @local = 0x0007;
-const uint WM_KILLFOCUS @local = 0x0008;
-const uint WM_SETCURSOR @local = 0x0020;
-const uint WM_KEYDOWN @local = 0x0100;
-const uint WM_KEYUP @local = 0x0101;
-const uint WM_CHAR @local = 0x0102;
-const uint WM_SYSKEYDOWN @local = 0x0104;
-const uint WM_SYSKEYUP @local = 0x0105;
-const uint WM_SYSCHAR @local = 0x0106;
-const uint WM_KEYLAST @local = 0x0109;
-const uint WM_MOUSEMOVE @local = 0x0200;
-const uint WM_LBUTTONDOWN @local = 0x0201;
-const uint WM_LBUTTONUP @local = 0x0202;
-const uint WM_LBUTTONDBLCLK @local = 0x0203;
-const uint WM_RBUTTONDOWN @local = 0x0204;
-const uint WM_RBUTTONUP @local = 0x0205;
-const uint WM_RBUTTONDBLCLK @local = 0x0206;
-const uint WM_MBUTTONDOWN @local = 0x0207;
-const uint WM_MBUTTONUP @local = 0x0208;
-const uint WM_MBUTTONDBLCLK @local = 0x0209;
-const uint WM_MOUSEWHEEL @local = 0x020A;
-const uint WM_XBUTTONDOWN @local = 0x020B;
-const uint WM_XBUTTONUP @local = 0x020C;
-const uint WM_XBUTTONDBLCLK @local = 0x020D;
-const uint WM_MOUSEHWHEEL @local = 0x020E;
-const uint WM_MOUSEHOVER @local = 0x02A1;
-const uint WM_MOUSELEAVE @local = 0x02A3;
-const ushort HTCLIENT @local = 1;
+const uint WM_SETFOCUS @private = 0x0007;
+const uint WM_KILLFOCUS @private = 0x0008;
+const uint WM_SETCURSOR @private = 0x0020;
+const uint WM_KEYDOWN @private = 0x0100;
+const uint WM_KEYUP @private = 0x0101;
+const uint WM_CHAR @private = 0x0102;
+const uint WM_SYSKEYDOWN @private = 0x0104;
+const uint WM_SYSKEYUP @private = 0x0105;
+const uint WM_SYSCHAR @private = 0x0106;
+const uint WM_KEYLAST @private = 0x0109;
+const uint WM_MOUSEMOVE @private = 0x0200;
+const uint WM_LBUTTONDOWN @private = 0x0201;
+const uint WM_LBUTTONUP @private = 0x0202;
+const uint WM_LBUTTONDBLCLK @private = 0x0203;
+const uint WM_RBUTTONDOWN @private = 0x0204;
+const uint WM_RBUTTONUP @private = 0x0205;
+const uint WM_RBUTTONDBLCLK @private = 0x0206;
+const uint WM_MBUTTONDOWN @private = 0x0207;
+const uint WM_MBUTTONUP @private = 0x0208;
+const uint WM_MBUTTONDBLCLK @private = 0x0209;
+const uint WM_MOUSEWHEEL @private = 0x020A;
+const uint WM_XBUTTONDOWN @private = 0x020B;
+const uint WM_XBUTTONUP @private = 0x020C;
+const uint WM_XBUTTONDBLCLK @private = 0x020D;
+const uint WM_MOUSEHWHEEL @private = 0x020E;
+const uint WM_MOUSEHOVER @private = 0x02A1;
+const uint WM_MOUSELEAVE @private = 0x02A3;
+const ushort HTCLIENT @private = 1;
 const float WHEEL_DELTA @local = 120.0f;
 
 const CInt VK_SHIFT @local = 0x10;
 const CInt VK_CONTROL @local = 0x11;
 const CInt VK_MENU @local = 0x12;
 
-void* attached_window @local;
+void* attached_window @private;
 Win32WindowProcedure game_window_procedure @local;
 bool tracking_mouse_leave @local;
 <* where the pointer was last told to egui (window pixels), to tell moves the messages didn't *>
@@ -122,17 +125,43 @@ fn bool is_overlay_hotkey(uptr virtual_key) @local
 	return false;
 }
 
-fn bool is_mouse_message(uint message) @local
+fn bool is_mouse_message(uint message) @private
 {
 	return (message >= WM_MOUSEMOVE && message <= WM_MOUSEHWHEEL) || message == WM_MOUSEHOVER || message == WM_MOUSELEAVE;
 }
 
-fn bool is_keyboard_message(uint message) @local
+fn bool is_button_down_message(uint message) @private
+{
+	switch (message)
+	{
+		case WM_LBUTTONDOWN:
+		case WM_LBUTTONDBLCLK:
+		case WM_RBUTTONDOWN:
+		case WM_RBUTTONDBLCLK:
+		case WM_MBUTTONDOWN:
+		case WM_MBUTTONDBLCLK:
+		case WM_XBUTTONDOWN:
+		case WM_XBUTTONDBLCLK:
+			return true;
+		default:
+			return false;
+	}
+}
+
+fn bool is_button_up_message(uint message) @private
+{
+	return message == WM_LBUTTONUP || message == WM_RBUTTONUP || message == WM_MBUTTONUP || message == WM_XBUTTONUP;
+}
+
+<* Is a mouse button still down, by a mouse message's key flags (MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1/2)? *>
+fn bool any_mouse_button_down(uptr w_param) @private => (w_param & (0x1 | 0x2 | 0x10 | 0x20 | 0x40)) != 0;
+
+fn bool is_keyboard_message(uint message) @private
 {
 	return message >= WM_KEYDOWN && message <= WM_KEYLAST;
 }
 
-fn Modifiers current_modifiers() @local
+fn Modifiers current_modifiers() @private
 {
 	Modifiers modifiers;
 	modifiers.shift = win32_get_key_state(VK_SHIFT) < 0;
@@ -143,7 +172,7 @@ fn Modifiers current_modifiers() @local
 }
 
 <* egui's key for a Windows virtual-key code; false for a key egui has no name for. *>
-fn bool key_of_virtual_key(uptr virtual_key, Key* key) @local
+fn bool key_of_virtual_key(uptr virtual_key, Key* key) @private
 {
 	switch
 	{
@@ -195,24 +224,34 @@ macro float pointer_y_of(iptr l_param) => (float)(short)((l_param >> 16) & 0xFFF
 <* A high surrogate of WM_CHAR waiting for its low one *>
 ushort pending_high_surrogate @local;
 
-<* Turns one of the game window's messages into the overlay's InputEvents (only while the overlay shows). *>
-fn void take_message(void* window, uint message, uptr w_param, iptr l_param) @local
+<*
+ Turns a window message into the overlay's InputEvents: the game window's (only while the overlay shows), or one of
+ the overlay's own windows' (`from_game_window` false: their pointer positions come in already turned into desktop
+ pixels, and they track their own leaving).
+*>
+fn void take_message(void* window, uint message, uptr w_param, iptr l_param, bool from_game_window = true) @private
 {
 	Modifiers modifiers = current_modifiers();
 	switch (message)
 	{
 		case WM_MOUSEMOVE:
-			if (!tracking_mouse_leave)
+			if (from_game_window)
 			{
-				Win32TrackMouseEvent track = { .size = Win32TrackMouseEvent::size, .flags = TME_LEAVE, .window = window };
-				tracking_mouse_leave = win32_track_mouse_event(&track) != 0;
+				if (!tracking_mouse_leave)
+				{
+					Win32TrackMouseEvent track = { .size = Win32TrackMouseEvent::size, .flags = TME_LEAVE, .window = window };
+					tracking_mouse_leave = win32_track_mouse_event(&track) != 0;
+				}
+				last_pointer_x = (int)pointer_x_of(l_param);
+				last_pointer_y = (int)pointer_y_of(l_param);
 			}
-			last_pointer_x = (int)pointer_x_of(l_param);
-			last_pointer_y = (int)pointer_y_of(l_param);
 			push_pointer_moved(pointer_x_of(l_param), pointer_y_of(l_param));
 		case WM_MOUSELEAVE:
-			tracking_mouse_leave = false;
-			last_pointer_x = int::min;
+			if (from_game_window)
+			{
+				tracking_mouse_leave = false;
+				last_pointer_x = int::min;
+			}
 			push_event({ .kind = POINTER_GONE });
 		case WM_LBUTTONDOWN:
 		case WM_LBUTTONDBLCLK:
@@ -281,6 +320,10 @@ fn iptr overlay_window_procedure(void* window, uint message, uptr w_param, iptr 
 		take_message(window, message, w_param, l_param);
 		unlock();
 		if (is_mouse_message(message) && wants_pointer()) keep_from_game = true;
+		// A press egui takes holds the mouse for the game window until it is let go, so a window dragged past the
+		// game window's edge keeps following the pointer (it becomes a window of its own there).
+		if (keep_from_game && is_button_down_message(message)) win32_set_capture(window);
+		if (is_button_up_message(message) && win32_get_capture() == window && !any_mouse_button_down(w_param)) win32_release_capture();
 		if (is_keyboard_message(message) && wants_keyboard()) keep_from_game = true;
 		// the overlay draws its own pointer over the game (as ImGui did): no system one over the picture
 		if (message == WM_SETCURSOR && (ushort)(l_param & 0xFFFF) == HTCLIENT)
@@ -330,9 +373,11 @@ fn ZString overlay_folder()
 }
 
 <* The game window's procedure hands every message over as it arrives; here only the pointer is read, for games
-   whose window gets no mouse moves. *>
+   whose window gets no mouse moves. The overlay's own windows belong to this (the render) thread: their messages are
+   taken here (win32_own_windows.c3). *>
 fn void poll_events(void* native_window)
 {
+	pump_own_windows();
 	if (!native_window || win32_get_foreground_window() != native_window) return;
 	Win32Point point;
 	if (!win32_get_cursor_pos(&point) || !win32_screen_to_client(native_window, &point)) return;
@@ -345,8 +390,9 @@ fn void poll_events(void* native_window)
 	push_pointer_moved((float)point.x, (float)point.y);
 }
 
-<* Windows of their own (an overlay window dragged past the game window's edge) are not made yet by the egui overlay. *>
-fn bool supports_own_windows() => false;
+<* Windows of their own: an overlay window dragged past the game window's edge becomes a window on the desktop
+   (win32_own_windows.c3). *>
+fn bool supports_own_windows() => true;
 
 <* The overlay draws its own pointer while it shows (the game may hide the system's; WM_SETCURSOR hides it here). *>
 fn bool draws_own_pointer() => is_overlay_shown();

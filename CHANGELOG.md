@@ -22,9 +22,15 @@ keep your saves. When a version changes where items go, it gets a new placement 
 - **A Map switch on the overlay's bar** shows or hides the Map window, like Checks, Items and Notes.
 - **Hide window headers.** A new overlay setting removes the name strip at the top of the Checks, Items, Notes and
   Map windows, so less of the game is covered. Windows tabbed together keep theirs so you can still switch tabs.
-  Drag a floating window anywhere to move it, or pull a docked one out by its thin top edge. It's off by default.
+  While it's on, the windows are locked in place so a click can't pull one out or drag it by accident. You can
+  still resize them. Turn the setting off to move, dock or undock them again. It's off by default. Not tested
+  in-game yet.
+- **The overlay's bar, Settings window and Archipelago log use on/off switches** instead of checkboxes. Not tested
+  in-game yet.
+- **Overlay windows can leave the game window (Windows only).** With "Windows can leave the game" on in the
+  overlay's Settings, you can drag the Checks, Items, Notes or Map window past the edge of the game, and it becomes
+  a window of its own on your desktop, for example on a second monitor. It comes back where you left it next time.
   Not tested in-game yet.
-- **The overlay's bar and Settings window use on/off switches** instead of checkboxes.
 
 ### Fixed
 

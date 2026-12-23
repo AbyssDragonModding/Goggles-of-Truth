@@ -11,14 +11,16 @@
  window, so the painter draws `pixels_per_point` = ui_scale x picture / window.
 
  Ported from overlay_view.cpp (Dear ImGui). The tracker windows are egui_dock tabs (overlay_view_dock.c3): they tab
- and split into each other and dock to the game's edges. What ImGui had and this has not yet: windows of their own
- on the desktop.
+ and split into each other and dock to the game's edges. With "Windows can leave the game" (Windows only so far) a
+ tracker window dragged past the game window's edge becomes a desktop window of its own: an egui viewport, whose pass
+ runs inside the game window's (`render_own_window`) and which the layer draws into a swapchain of its own.
 *>
 module goggles::overlay::overlay_view @feat(GOGGLES_OVERLAY_LAYER);
 
 import goggles::overlay::overlay_library;
 import goggles::overlay::overlay_platform;
 import goggles::overlay::egui_painter;
+import goggles::overlay::vulkan_layer;
 import goggles::platform::overlay_settings;
 import egui, epaint, emath, ecolor;
 alias Settings = overlay_library::Settings;
@@ -691,7 +693,7 @@ fn void draw_archipelago_connection(Ui* ui, ArchipelagoClientView* client) @loca
 }
 
 <*
- A toggle switch with its name after it, for a row of the bar: clicking either flips `*value`. The switch's response
+ A toggle switch with its name after it, for a row (the bar, the Archipelago tab): clicking either flips `*value`. The switch's response
  comes back, marked changed when the name was clicked; `help` ("" for none) shows over both, enabled or not.
 *>
 fn Response labeled_switch(Ui* row, bool* value, String text, bool enabled = true, String help = "") @local
@@ -1162,13 +1164,13 @@ fn void draw_archipelago_tab(Ui* ui) @private
 {
 	usz line_count = overlay_library::goggles_overlay_archipelago_line_count();
 	ui.horizontal_wrapped(fn (Ui* row, void* user) {
-		row.checkbox(&archipelago_shows_items, "Items")
-			.on_hover_text("Items you found and were sent (gold: yours from others, blue: yours for others), and hints.");
-		row.add_enabled(archipelago_shows_items, &&checkbox::new(&archipelago_shows_other_players_items, "Others' items"))
-			.on_hover_text("Items other players found for each other.").on_disabled_hover_text("Items other players found for each other.");
-		row.checkbox(&archipelago_shows_chat, "Chat");
-		row.checkbox(&archipelago_shows_server, "Server")
-			.on_hover_text("Players joining and leaving, the connection, and what the randomizer did. Errors always show.");
+		labeled_switch(row, &archipelago_shows_items, "Items",
+			help: "Items you found and were sent (gold: yours from others, blue: yours for others), and hints.");
+		labeled_switch(row, &archipelago_shows_other_players_items, "Others' items", archipelago_shows_items,
+			"Items other players found for each other.");
+		labeled_switch(row, &archipelago_shows_chat, "Chat");
+		labeled_switch(row, &archipelago_shows_server, "Server",
+			help: "Players joining and leaving, the connection, and what the randomizer did. Errors always show.");
 	});
 	// new lines scroll to the newest one, unless the player scrolled up to read older ones (egui's stick to
 	// the bottom)
@@ -1291,15 +1293,15 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 	}
 	if (form_switch(form, &settings.hide_window_headers, "Hide window headers",
 		"The Checks, Items, Notes and Map windows lose the strip with their name at the top, so only what they show "
-		"covers the game. Windows tabbed together keep theirs, to switch between them. Move a floating window by dragging it "
-		"anywhere but a button; pull a docked one out by the thin edge at its top."))
+		"covers the game. Windows tabbed together keep theirs, to switch between them. While this is on the windows "
+		"are locked where they are (they can still be resized): turn it off to move, dock or undock them."))
 	{
 		frame_settings_changed = true;
 	}
 	bool own_windows_supported = overlay_platform::supports_own_windows();
 	String own_windows_help = own_windows_supported
 		? "A window dragged past the game window's edge becomes a window of its own on the desktop."
-		: "Not with the egui overlay yet: the windows stay inside the game window.";
+		: "Not on this system yet: the windows stay inside the game window.";
 	form_label(form, "Windows can leave the game").on_hover_text(own_windows_help);
 	form.add_ui(grid_item::new().justify_self(START), fn (Ui* cell, void* user) {
 		String help = *(String*)user;
@@ -1309,6 +1311,98 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 			frame_settings_changed = true;
 		}
 	}, &own_windows_help);
+}
+
+// ------------------------------------------------------------------------------------------------- windows of their own
+
+<* the time of the game window's frame (the passes of the windows of their own share it) *>
+double frame_time @local;
+<* the game window's wheel notches this frame: a window of its own's pass sets its own and gives these back *>
+float root_wheel_notches_saved @local;
+
+<*
+ Memory for the passes of the windows of their own. egui keeps a window's input (made with the pass's allocator) and
+ the dock reads it again in the next frame's game-window pass, so it must outlive the frame: two arenas take turns,
+ and each is emptied only when its turn comes again, a frame after its last use.
+*>
+DynamicArenaAllocator[2] own_window_arenas @local;
+bool own_window_arenas_ready @local;
+int own_window_arena_turn @local;
+
+<* The arena of this frame's window passes, emptied (its memory is from two frames ago). *>
+fn Allocator take_own_window_arena() @local
+{
+	if (!own_window_arenas_ready)
+	{
+		foreach (&arena : own_window_arenas) arena.init(mem, 256 * 1024);
+		own_window_arenas_ready = true;
+	}
+	own_window_arena_turn = 1 - own_window_arena_turn;
+	DynamicArenaAllocator* arena = &own_window_arenas[own_window_arena_turn];
+	arena.reset();
+	return arena;
+}
+<* This frame's arena for the window passes (take_own_window_arena picks it before the game window's pass). *>
+fn Allocator own_window_arena() @local => &own_window_arenas[own_window_arena_turn];
+
+<* May tracker windows leave the game window this frame (the setting, where the system can make windows)? *>
+fn bool own_windows_wanted() @local => frame_settings.windows_leave_game && overlay_platform::supports_own_windows();
+
+<*
+ egui's immediate viewport renderer: a tracker window shown in a desktop window of its own (egui_dock's
+ `windows_leave_bounds`). Places the window where egui wants it (desktop points: pixels / ui_scale, as in the game
+ window), runs the viewport's pass with that window's input, nested in the game window's pass, and hands the
+ meshes to the layer, which draws and presents them in that window.
+*>
+fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user) @local
+{
+	ulong id = (ulong)viewport.ids.this;
+	ViewportBuilder* builder = &viewport.builder;
+	Pos2 position = builder.has_position ? builder.position : { 0.0f, 0.0f };
+	Vec2 size = builder.has_inner_size ? builder.inner_size : { 320.0f, 240.0f };
+	int x = (int)math::round(position.x * ui_scale);
+	int y = (int)math::round(position.y * ui_scale);
+	int width = (int)math::max(math::round(size.x * ui_scale), 1.0f);
+	int height = (int)math::max(math::round(size.y * ui_scale), 1.0f);
+	String title = builder.has_title ? builder.title : "Goggles of Truth";
+	void* window = overlay_platform::place_own_window(id, x, y, width, height, title);
+	// where it really is (the system may have kept it elsewhere)
+	if (window) (void)overlay_platform::own_window_client_rect(id, &x, &y, &width, &height);
+
+	RawInput raw;
+	raw.init(tmem);
+	raw.viewport_id = viewport.ids.this;
+	Vec2 size_points = { width / ui_scale, height / ui_scale };
+	raw.screen_rect = rect::from_min_size({ 0.0f, 0.0f }, size_points);
+	raw.viewport.has_inner_rect = true;
+	raw.viewport.inner_rect = rect::from_min_size({ x / ui_scale, y / ui_scale }, size_points);
+	raw.viewport.has_outer_rect = true;
+	raw.viewport.outer_rect = raw.viewport.inner_rect;
+	raw.viewport.focused = overlay_platform::own_window_focused(id);
+	raw.focused = raw.viewport.focused;
+	raw.pixels_per_point = 1.0f;
+	raw.max_texture_side = egui_painter::MAX_TEXTURE_SIDE;
+	raw.time = frame_time;
+	if (overlay_platform::take_own_window_close_request(id))
+	{
+		ViewportEvent[] close = alloc::new_array(tmem, ViewportEvent, 1);
+		close[0] = CLOSE;
+		raw.viewport.events = close;
+	}
+	List{InputEvent} events;
+	events.init(tmem);
+	overlay_platform::take_own_window_events(id, &events);
+	// the map in this window zooms with this window's wheel; the game window's notches come back after
+	add_input_events(&raw, &events, (float)x, (float)y);
+	defer wheel_notches_this_frame = root_wheel_notches_saved;
+
+	// the pass's memory must last into the next frame (see own_window_arenas); what is drawn is copied before then
+	FullOutput output = ctx.run_ui(&raw, viewport.viewport_ui_cb, viewport.user, own_window_arena());
+	ClippedPrimitiveList primitives = ctx.tessellate(output.shapes.array_view(), 1.0f);
+	// the window's own background: where egui paints nothing (the frame's rounded corners)
+	Color32 fill = ctx.style.visuals.window_fill;
+	float[4] clear_color = { fill.r / 255.0f, fill.g / 255.0f, fill.b / 255.0f, fill.a / 255.0f };
+	vulkan_layer::paint_own_window(id, window, width, height, ui_scale, clear_color, &output.textures_delta, primitives.array_view());
 }
 
 <* The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds. It takes no
@@ -1421,16 +1515,26 @@ fn bool prepare(void* native_window)
 	return visible;
 }
 
-<* The platform's events as egui's, in points. *>
-fn void add_input_events(RawInput* raw) @local
+<*
+ The platform's events as egui's, in points: the game window's (`events` null), or a window of the overlay's own,
+ whose pointer positions are desktop pixels and whose client area starts at `origin_x`, `origin_y` on the desktop.
+*>
+fn void add_input_events(RawInput* raw, List{InputEvent}* own_window_events = null, float origin_x = 0.0f, float origin_y = 0.0f) @local
 {
 	List{InputEvent} events;
 	events.init(tmem);
-	overlay_platform::take_events(&events);
+	if (own_window_events)
+	{
+		foreach (event : *own_window_events) events.push(event);
+	}
+	else
+	{
+		overlay_platform::take_events(&events);
+	}
 	wheel_notches_this_frame = 0.0f;
 	foreach (event : events)
 	{
-		Pos2 position = { event.x / ui_scale, event.y / ui_scale };
+		Pos2 position = { (event.x - origin_x) / ui_scale, (event.y - origin_y) / ui_scale };
 		switch (event.kind)
 		{
 			case POINTER_MOVED: raw.events.push(event::pointer_moved(position));
@@ -1479,19 +1583,40 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	window_points_height = window_height / ui_scale;
 	double now = (double)start_clock.to_now() / 1_000_000_000.0;
 
+	frame_time = now;
+
 	RawInput raw;
 	raw.init(tmem);
+	raw.viewport_id = viewport_id::ROOT;
 	raw.screen_rect = rect::from_min_size({ 0, 0 }, { window_points_width, window_points_height });
+	// where the game window is on the desktop: windows of their own are placed and moved from it
+	int origin_x;
+	int origin_y;
+	if (overlay_platform::window_client_origin(native_window, &origin_x, &origin_y))
+	{
+		raw.viewport.has_inner_rect = true;
+		raw.viewport.inner_rect = raw.screen_rect.translate({ origin_x / ui_scale, origin_y / ui_scale });
+		raw.viewport.has_outer_rect = true;
+		raw.viewport.outer_rect = raw.viewport.inner_rect;
+	}
 	raw.pixels_per_point = 1.0f;
 	raw.max_texture_side = egui_painter::MAX_TEXTURE_SIDE;
 	raw.time = now;
 	raw.focused = true;
+	raw.viewport.focused = true;
 	add_input_events(&raw);
+	float root_wheel_notches = wheel_notches_this_frame;
 
 	overlay_library::goggles_overlay_view_begin();
 	overlay_library::goggles_overlay_settings(&frame_settings);
 	frame_settings_changed = false;
 	update_overlay_theme(frame_settings.theme_index);
+	// windows of their own: egui shows a viewport through render_own_window, else inside the game window
+	bool own_windows = own_windows_wanted();
+	egui_context.set_embed_viewports(!own_windows);
+	egui_context.set_immediate_viewport_renderer(own_windows ? &render_own_window : null);
+	(void)take_own_window_arena(); // every frame, so a window's memory lasts until egui has forgotten it
+	root_wheel_notches_saved = root_wheel_notches;
 	FullOutput output = egui_context.run(&raw, &draw_windows, null, tmem);
 	if (frame_settings_changed) overlay_library::goggles_overlay_set_settings(&frame_settings);
 	overlay_library::goggles_overlay_view_end();

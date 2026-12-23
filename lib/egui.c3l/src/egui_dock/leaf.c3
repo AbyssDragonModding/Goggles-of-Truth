@@ -100,7 +100,7 @@ fn void DockArea.show_leaf(&self, Ui* ui, State* state, NodePath path, TabViewer
 
 	// The tab viewer may have changed the dock: look the leaf up again.
 	LeafNode* leaf = self.dock_state.node_at(path).get_leaf()!!; // "This node must be a leaf here"
-	for (sz tab_index = 0; tab_index < leaf.tabs.len(); tab_index++)
+	for (sz tab_index = 0; tab_index < leaf.tabs_.len(); tab_index++)
 	{
 		if (tab_viewer.call_force_close(leaf.tab_at((TabIndex)tab_index)))
 		{
@@ -116,10 +116,10 @@ fn void DockArea.show_leaf(&self, Ui* ui, State* state, NodePath path, TabViewer
 fn void DockArea.central_leaf(&self, Ui* ui, State* state, NodePath path)
 {
 	LeafNode* leaf = &self.dock_state.node_at(path).leaf_;
-	leaf.viewport = leaf.rect;
+	leaf.viewport = leaf.rect_;
 	// As in `tab_body`: `rect.contains` rather than a response, as the dragged tab covers the responses.
-	if (!state.has_last_hover_pos || !state.has_drag_start || !leaf.rect.contains(state.last_hover_pos)) return;
-	HoverData hover_data = { .rect = leaf.rect, .dst = tree_component::node(path) };
+	if (!state.has_last_hover_pos || !state.has_drag_start || !leaf.rect_.contains(state.last_hover_pos)) return;
+	HoverData hover_data = { .rect = leaf.rect_, .dst = tree_component::node(path) };
 	ui.ctx.data().insert_temp(self.id_.with("hover_data"), hover_data);
 }
 
@@ -269,7 +269,7 @@ fn Rect DockArea.tab_bar(&self, Ui* ui, State* state, NodePath path, TabViewer t
 		tabs_ui.set_clip_rect(clip_rect);
 
 		// Desired size for tabs in "expanded" mode (0: none).
-		float prefered_width = style.tab_bar.fill_tab_bar ? available_width / (float)leaf.tabs.len() : 0.0f;
+		float prefered_width = style.tab_bar.fill_tab_bar ? available_width / (float)leaf.tabs_.len() : 0.0f;
 
 		tab_hovered = self.tabs(&tabs_ui, state, path, tab_viewer, tabbar_outer_rect, prefered_width, fade_style);
 
@@ -298,7 +298,7 @@ fn Rect DockArea.tab_bar(&self, Ui* ui, State* state, NodePath path, TabViewer t
 			// Current leaf contains non-closable tabs.
 			bool disabled = false;
 			leaf = self.dock_state.leaf_mut(path)!!; // "This node must be a leaf"
-			for (sz i = 0; i < leaf.tabs.len(); i++)
+			for (sz i = 0; i < leaf.tabs_.len(); i++)
 			{
 				if (!tab_viewer.call_is_closeable(leaf.tab_at((TabIndex)i))) disabled = true;
 			}
@@ -310,7 +310,7 @@ fn Rect DockArea.tab_bar(&self, Ui* ui, State* state, NodePath path, TabViewer t
 				foreach (&n : self.dock_state.tree_at(path.surface).iter_mut())
 				{
 					if (n.kind != LEAF) continue;
-					for (sz i = 0; i < n.leaf_.tabs.len(); i++)
+					for (sz i = 0; i < n.leaf_.tabs_.len(); i++)
 					{
 						if (!tab_viewer.call_is_closeable(n.leaf_.tab_at((TabIndex)i))) close_window_disabled = true;
 					}
@@ -1224,7 +1224,7 @@ fn void DockArea.tab_body(&self, Ui* ui, State* state, NodePath path, TabViewer 
 	(void)ui.allocate_exact_size(ui.available_size_before_wrap(), egui::SENSE_HOVER, &body_rect);
 
 	LeafNode* leaf = self.dock_state.leaf_mut(path)!!; // "This node must be a leaf"
-	if (!collapsed && (sz)leaf.active < leaf.tabs.len())
+	if (!collapsed && (sz)leaf.active < leaf.tabs_.len())
 	{
 		Tab* tab = leaf.tab_at(leaf.active);
 		if (!leaf.viewport.eq(body_rect))

@@ -209,10 +209,10 @@ fn void apply_separator_delta(SplitNode* split, SeparatorAxis axis, Vec2 delta, 
 	switch (axis)
 	{
 		case X:
-			range = split.rect.width();
+			range = split.rect_.width();
 			d = delta.x;
 		case Y:
-			range = split.rect.height();
+			range = split.rect_.height();
 			d = delta.y;
 	}
 
@@ -250,7 +250,7 @@ fn SeparatorHandle? DockArea.show_separator(&self, Ui* ui, NodePath path, egui_d
 	SeparatorAxis sep_axis = horizontal ? X : Y;
 
 	SplitNode* split = &node.split_;
-	Rect rect = split.rect;
+	Rect rect = split.rect_;
 	Rect separator = rect;
 
 	Response response = ui.allocate_rect(interact_rect, sense::CLICK_AND_DRAG)
@@ -350,7 +350,7 @@ fn Rect? DockArea.separator_interact_rect(&self, NodePath path, egui_dock::Style
 
 	egui_dock::Style* style = fade_style ?: &self.style_;
 	usz dim = node.kind == HORIZONTAL ? 0 : 1;
-	Rect separator = node.split_.rect;
+	Rect separator = node.split_.rect_;
 	float midpoint = separator.min[dim] + separator.size()[dim] * node.split_.fraction;
 	separator.min[dim] = midpoint - style.separator.width * 0.5f;
 	separator.max[dim] = midpoint + style.separator.width * 0.5f;

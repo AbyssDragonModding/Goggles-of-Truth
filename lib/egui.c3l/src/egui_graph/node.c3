@@ -138,8 +138,15 @@ fn bool NodeResponse.selected(&self) => self.selected_;
 *>
 fn bool NodeResponse.removed(&self) => self.removed_;
 
-<* The inner value returned by the node's content (Rust: `NodeResponse::inner` / `inner_mut`). *>
+<* The inner value returned by the node's content (Rust: `NodeResponse::inner`). *>
 fn void* NodeResponse.inner(&self) => self.response_.inner;
+
+<*
+ Mutable access to the inner value returned by the node's content (Rust: `NodeResponse::inner_mut`). The inner value
+ is the `void*` the content closure filled in, so this is a pointer to it: assign through it to replace the value
+ that `inner()` and `into_inner()` return.
+*>
+fn void** NodeResponse.inner_mut(&self) => &self.response_.inner;
 
 <* Produce the inner `InnerResponse` (Rust: `NodeResponse::into_inner`). *>
 fn InnerResponse NodeResponse.into_inner(&self) => self.response_;

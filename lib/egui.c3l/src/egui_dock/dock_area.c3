@@ -67,6 +67,19 @@ struct DockArea
 	 `DockArea.window_drag_docks`.
 	*>
 	bool window_drag_docks_;
+	<* C3 extension (not in Rust): can floating windows be moved? See `DockArea.windows_movable`. *>
+	bool windows_movable_;
+	<*
+	 C3 extension (not in Rust): floating windows dragged out of the root viewport become native viewports. See
+	 `DockArea.windows_leave_bounds`.
+	*>
+	bool windows_leave_bounds_;
+	<* Set by `show_inside`: `windows_leave_bounds_` and the Context can show native immediate viewports. *>
+	bool native_on;
+	<* Set by `show_inside`: the viewport the dock is shown in (the root viewport of `windows_leave_bounds`). *>
+	ViewportId home_viewport;
+	<* Set by `show_inside`: where that viewport's content starts on the desktop, in points (zero if unknown). *>
+	Pos2 root_origin;
 
 	<* Tabs, nodes and windows to remove at the end of `show` (frame allocated). *>
 	List{TabRemoval} to_remove;
@@ -348,6 +361,54 @@ fn DockArea DockArea.window_drag_docks(self, bool window_drag_docks)
 	return self;
 }
 
+<*
+ C3 extension (not in egui_dock): can the floating windows be moved by dragging them? When `false`, every floating
+ window surface is an `egui::Window` with `movable(false)`: it stays where it is (it can still be resized if
+ resizable). Together with `draggable_tabs(false)` and `window_drag_docks(false)` this locks the whole layout.
+ By default it's `true`.
+*>
+fn DockArea DockArea.windows_movable(self, bool windows_movable)
+{
+	self.windows_movable_ = windows_movable;
+	return self;
+}
+
+<*
+ C3 extension (not in egui_dock): Dear ImGui-style multi-viewport floating windows.
+
+ It takes effect when the Context can show native immediate viewports: an immediate viewport renderer is set
+ (`Context.set_immediate_viewport_renderer`) and `Context.embed_viewports()` is `false`. Otherwise (and when
+ `false`) the floating windows stay `egui::Window`s constrained to `window_bounds`, as in egui_dock.
+
+ When on:
+ - the floating windows are not constrained to `window_bounds`. A window that is moved so that it extends past the
+   bounds (or a new window that starts outside them, e.g. a tab dropped outside the root viewport) leaves the root
+   viewport: from the next frame on it is shown with `Context.show_viewport_immediate` in a viewport of its own
+   (`WindowState.viewport_id()`, stable for the life of the window), created undecorated
+   (`with_decorations(false)`, `with_transparent(true)`) at the window's desktop position and outer size
+   (`WindowState.desktop_rect()`), and drawn filling that viewport: the window frame (without its shadow) and the
+   window's leaves, as in the `egui::Window`. A move that leaves the root carries on: the root viewport's pointer keeps
+   moving the native window until the button is released;
+ - a native window is moved by dragging it (where an embedded window would move) and resized from its edges and
+   corners; both send `ViewportCommand.OuterPosition` / `InnerSize` to its viewport (minimizing it sends the new
+   height). Closing its OS window (`ViewportInfo.close_requested`) closes the window like its close button;
+ - a native window released fully inside the root viewport (`window_bounds`) is embedded again as an
+   `egui::Window` at the matching position and size;
+ - dragging a native window (with `window_drag_docks`) or one of its tabs over the root viewport shows the drop
+   targets of the root viewport's surfaces and docks there: pointer positions are moved between viewports with
+   their `ViewportInfo.inner_rect` (`outer_rect` if there is none; a native window without either is taken to be
+   where it was asked to be). A tab dropped outside the root viewport becomes a new window there, which goes native.
+ - the native windows are no drop targets themselves (nothing docks into them, and their tabs are not reordered by
+   dragging), and the dock's other windows are only shown in the root viewport.
+ `DockState.to_text` saves whether a window is native and its desktop rect.
+ By default it's `false`.
+*>
+fn DockArea DockArea.windows_leave_bounds(self, bool windows_leave_bounds)
+{
+	self.windows_leave_bounds_ = windows_leave_bounds;
+	return self;
+}
+
 <* Is the overlay mode on (`pointer_pass_through`, or `central_pass_through` which implies it)? *>
 fn bool DockArea.passes_pointer_through(&self) => self.pointer_pass_through_ || self.central_pass_through_;
 
@@ -383,5 +444,6 @@ fn DockArea{Tab} new(DockState{Tab}* tree)
 		.secondary_button_on_modifier_ = true,
 		.secondary_button_context_menu_ = true,
 		.window_drag_docks_ = true,   // C3 extension, on by default like Dear ImGui
+		.windows_movable_ = true,     // C3 extension
 	};
 }

@@ -69,7 +69,7 @@ On the web the same app runs from a `WebHandle` holding an `eframe::WebRunner`, 
 | `egui` | `egui` | the full public API (see `docs/api_coverage.md`), including the AccessKit tree (`Context.enable_accesskit`, `PlatformOutput.accesskit_update`): `Context`, `Ui`/`UiBuilder`, `Response`, every widget (atoms, `RichText`, sliders, `RangeSlider`, `DragValue`, `TextEdit`, color pickers), containers (`Popup`, `Tooltip`, `Modal`, menus, `Window`, `Resize`, `Scene`, `ScrollArea`, panels, `Sides`, `Grid`), style and themes, input, drag and drop, plugins, image loading |
 | `egui_extras` | `egui_extras` | tables, strips, date picker, syntax highlighting, image loaders (PNG, JPEG, WebP, GIF, SVG, BMP, TGA, file://, http://), SVG glyphs |
 | `egui_plot` | `egui_plot` | plots: every item type, legends, axis hints, formatters, linked axes, box zoom |
-| `egui_dock` | `egui_dock` | docking (egui_dock 0.23.0, MIT): `DockState{Tab}` with surfaces, floating windows, the binary `Tree` of split / leaf nodes and every tab operation, the `DockArea` widget (tab bars, close / add / collapse buttons, context menus, separators, dragging tabs between leaves and into / out of floating windows), `Style`, `Translations`, the `TabViewer{Tab}` interface, saving / loading the layout as text (`to_text` / `dock_state::from_text`), and an overlay mode (`DockArea.pointer_pass_through`) where empty dock space is transparent and leaves the pointer to the game, with an optional pass-through central node (`DockState.enable_central_node`, `DockArea.central_pass_through`) that stays transparent with tabs docked around it |
+| `egui_dock` | `egui_dock` | docking (egui_dock 0.23.0, MIT): `DockState{Tab}` with surfaces, floating windows, the binary `Tree` of split / leaf nodes and every tab operation, the `DockArea` widget (tab bars, close / add / collapse buttons, context menus, separators, dragging tabs between leaves and into / out of floating windows), `Style`, `Translations`, the `TabViewer{Tab}` interface, saving / loading the layout as text (`to_text` / `dock_state::from_text`), and an overlay mode (`DockArea.pointer_pass_through`) where empty dock space is transparent and leaves the pointer to the game, with an optional pass-through central node (`DockState.enable_central_node`, `DockArea.central_pass_through`) that stays transparent with tabs docked around it, and Dear ImGui-style multi-viewport floating windows that leave the root window as native viewports (`DockArea.windows_leave_bounds`) |
 | `egui_graph` | `egui_graph` | node graphs (egui_graph 0.19.1, MIT): the `Graph` widget on a pannable, zoomable `Scene` (dot grid, auto-pan, snapping, snap-align with guides, selection rectangle, immutable mode), `Node` (framed nodes with input / output sockets, per-node flow, culling, socket layouts in rows, columns and grids), `Edge` (bezier, flow and step shapes, waypoints, selection and deletion) and in-progress edges, `View` and the graph memory, `align_nodes`, and the layered (Sugiyama) auto-layout with socket-aware ordering and edge routing (`layout`, `layout_routed`, `route_edges`) |
 | `egui_webview` | `egui_webview` | web pages in egui (egui_webview 0.3.0, MIT OR Apache-2.0): the `WebView` widget and its `WebViews` registry, `WebViewInstance`, page events and status, the egui-styled page style, trust levels, `window.ipc` messages, the built-in error page; native engines: WebView2 on Windows (no SDK needed), WKWebView on macOS (type-checked only), WebKitGTK on Linux (loaded at run time); CEF (Chromium 158, loaded at run time, rendered off screen into an egui texture, with its download and install UI) on every native platform, chosen with `EGUI_WEBVIEW_BACKEND=cef` or `webview_instance::new_cef`. The web `<iframe>` backend is not ported |
 | `eframe` | `eframe` | `App`, `AppCreator`/`CreationContext`, `NativeOptions` (with egui's `ViewportBuilder`), `run_native`/`create_native`/`run_ui_native`, `Frame`, `Storage` (persistence), `WebRunner`/`WebOptions` and the `web` helpers, icon PNGs, custom window frame |
@@ -444,6 +444,17 @@ dock_button.close:hover { color: #9a3412; background: #f3e8da; }
 
 `examples/dock_vulkan` uses this theme.
 
+Multi-viewport floating windows (a C3 extension, like Dear ImGui's): with `DockArea.windows_leave_bounds(true)` and a
+Context that shows immediate viewports natively (an immediate viewport renderer and `embed_viewports()` false, as
+eframe sets up where the renderer and window backend allow several windows), a floating window dragged past the
+dock's `window_bounds` becomes an undecorated OS window of its own (`Context.show_viewport_immediate`, one stable
+`ViewportId` per window: `WindowState.viewport_id()`). It is moved and resized like the egui window
+(`ViewportCommand.OuterPosition` / `InnerSize`), embedded again when dropped back fully inside the root viewport, and
+docked by dragging it (or one of its tabs) over the dock, with pointer positions moved between viewports through their
+`ViewportInfo.inner_rect`. A tab dropped outside the root viewport becomes a new native window. `DockState.to_text`
+keeps whether a window is native and its desktop rect. Native windows are no drop targets themselves.
+`examples/dock_vulkan` has it as a checkbox on its Info tab (or `--windows-leave-bounds`).
+
 ## Examples
 
 Every folder in `examples/` is a standalone application: its own `project.json`, all of its app code in
@@ -602,16 +613,19 @@ c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/*
 # egui_dock and the styling framework: the dock_* rules mapped onto egui_dock::Style, painted tabs, bars and bodies, padding / min-width / gap / font-size layout, gradients, and an unchanged dock without dock rules (6)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_styling_test.c3
 
-# egui_dock: the data model (DockState, Tree, surfaces, windows), Rust's unit tests and doc examples, Style / TabViewer defaults, the text save / load round trip with malformed-text faults, the central node, and moving a whole leaf (`DockState.move_leaf`) (40)
+# egui_dock: the data model (DockState, Tree, surfaces, windows), Rust's unit tests and doc examples, Style / TabViewer defaults, the text save / load round trip with malformed-text faults, the central node, and moving a whole leaf (`DockState.move_leaf`) (42)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_test.c3
 
 # egui_dock: the dock-area internals: utils, AllowedSplits, drop-destination resolution, separators, State, drops on the central node, docking a floating window by dragging it (40)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_dnd_test.c3
 
-# egui_dock: the DockArea UI with egui_kittest: split layouts, clicking and closing tabs, floating windows (close, minimize), undocking and docking back by dragging, save / load / show, the overlay mode's pointer pass-through and the pass-through central node, and the tab bar (titles, close button and middle-click, context menu Close / Eject, tab-bar scrolling, the add button), docking floating windows by dragging them (`DockArea.window_drag_docks`) and a window's tab body following the window's size (27)
+# egui_dock: the DockArea UI with egui_kittest: split layouts, clicking and closing tabs, floating windows (close, minimize), undocking and docking back by dragging, save / load / show, the overlay mode's pointer pass-through and the pass-through central node, and the tab bar (titles, close button and middle-click, context menu Close / Eject, tab-bar scrolling, the add button), docking floating windows by dragging them (`DockArea.window_drag_docks`) and a window's tab body following the window's size, and floating windows that stay put with `DockArea.windows_movable(false)` (28)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/egui_dock/**' tests/egui_dock_ui_test.c3 tests/egui_dock_leaf_test.c3
 
-# egui_graph: bezier paths, the paint helpers, NodeId, edge shapes, socket spacing and the lib.rs view, dot-grid, snap, align and auto-pan math, with Rust's unit tests (53)
+# egui_dock: floating windows that leave the root viewport as native immediate viewports (`DockArea.windows_leave_bounds`), with a fake immediate viewport renderer and a simulated desktop: going native past the bounds, moving and resizing (OuterPosition / InnerSize), embedding again, docking a native window or its tab onto the main dock, tearing a tab off outside the root, the text round trip, and nothing changing without the option (9)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_viewport_test.c3
+
+# egui_graph: bezier paths, the paint helpers, NodeId, edge shapes, socket spacing and the lib.rs view, dot-grid, snap, align and auto-pan math, with Rust's unit tests (54)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_graph/**' tests/egui_graph_test.c3
 
 # egui_graph: the layered auto-layout (cycle breaking, layering, crossing minimisation, placement, edge routing) with Rust's layout tests (53)
@@ -683,7 +697,7 @@ c3c compile-test tests/egui_web_test.c3 'src/emath/**' 'src/ecolor/**' 'src/epai
 # System font fallback (4; -D EGUI_SYSTEM_FONT_TESTS adds Rust's five #[ignore]d tests, which need CJK and Thai system fonts: 9)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_system_font_provider/**' tests/egui_system_font_provider_test.c3
 
-# egui_kittest: the headless test harness and the Rust kittest tests of egui_kittest, egui and egui_extras, with CPU-rendered snapshots in tests/snapshots (set UPDATE_SNAPSHOTS=1 to rewrite them, KITTEST_RECORD=1 to record each harness as an animated PNG), and the hit-test tests of egui_tests (185)
+# egui_kittest: the headless test harness and the Rust kittest tests of egui_kittest, egui and egui_extras, with CPU-rendered snapshots in tests/snapshots (set UPDATE_SNAPSHOTS=1 to rewrite them, KITTEST_RECORD=1 to record each harness as an animated PNG), and the hit-test tests of egui_tests (186)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' tests/egui_kittest_test.c3 tests/egui_kittest_accesskit_test.c3 tests/egui_kittest_egui_test.c3 tests/egui_kittest_snapshot_test.c3 tests/egui_kittest_features_test.c3
 
 # the styling framework with egui_kittest: styled sizes and colours, classes and class scopes, hover and press transitions, gradients, theme switching, default rendering unchanged by an installed sheet (6)

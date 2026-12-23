@@ -320,6 +320,15 @@ fn void poll_events(void* native_window)
    later phase of the egui port. Under X11 and XWayland there were none. *>
 fn bool supports_own_windows() => false;
 
+// The own-window functions Windows has (win32_own_windows.c3): none are made on Linux yet.
+fn void* place_own_window(ulong viewport_id, int x, int y, int width, int height, String title) => null;
+fn void take_own_window_events(ulong viewport_id, List{InputEvent}* into) {}
+fn bool take_own_window_close_request(ulong viewport_id) => false;
+fn bool own_window_client_rect(ulong viewport_id, int* x, int* y, int* width, int* height) => false;
+fn bool own_window_focused(ulong viewport_id) => false;
+fn void destroy_own_window(ulong viewport_id) {}
+fn bool window_client_origin(void* native_window, int* x, int* y) => false;
+
 <* The game's own (system) pointer shows over the game window on Linux: ImGui drew its own only over a window of the
    overlay's own (none yet, see supports_own_windows). *>
 fn bool draws_own_pointer() => false;

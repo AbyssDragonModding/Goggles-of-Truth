@@ -134,8 +134,8 @@ bool logged_overlay_queue_used @local;
 VkResult last_logged_failure @local;
 
 <* The painter draws for one device at a time (egui's textures live on it): the one the overlay last drew for *>
-Painter painter @local;
-DeviceDispatch* painter_device @local;
+Painter painter @private;
+DeviceDispatch* painter_device @private;
 
 fn void start_layer() @init @local
 {
@@ -176,7 +176,7 @@ fn SwapchainState* swapchain_state_of(VkSwapchainKHR swapchain) @local
 }
 
 <* A line in the overlay's log (cut short past 511 bytes). *>
-macro void log_line(String format, args...) @local
+macro void log_line(String format, args...) @private
 {
 	char[512] line;
 	char[]? text = io::bprintf(line[:511], format, ...args);
@@ -329,14 +329,14 @@ fn bool create_frames(SwapchainState* state, uint queue_family) @local
 	return true;
 }
 
-fn bool create_signaled_fence(DeviceDispatch* device, VkFence* fence) @local
+fn bool create_signaled_fence(DeviceDispatch* device, VkFence* fence) @private
 {
 	VkFlagsCreateInfo info = { .s_type = vk::STRUCTURE_TYPE_FENCE_CREATE_INFO, .flags = vk::FENCE_CREATE_SIGNALED_BIT };
 	return device.functions.vkCreateFence(device.device, &info, null, fence) == vk::SUCCESS;
 }
 
 <* A failure of the painter (each kind once: it may fail every frame). *>
-fn void log_painter_failure(fault failure) @local
+fn void log_painter_failure(fault failure) @private
 {
 	static fault last_logged;
 	if (failure == last_logged) return;
@@ -354,6 +354,7 @@ fn bool ensure_painter(DeviceDispatch* device) @local
 	if (painter_device)
 	{
 		painter_device.functions.vkDeviceWaitIdle(painter_device.device);
+		destroy_own_windows_of(painter_device);
 		painter.destroy();
 		painter_device = null;
 	}
@@ -388,7 +389,7 @@ fn ulong oldest_unfinished_serial(DeviceDispatch* device) @local
 			if (device.functions.vkGetFenceStatus(device.device, frame.finished_fence) != vk::SUCCESS) oldest = frame.serial;
 		}
 	}
-	return oldest;
+	return oldest_unfinished_own_window_serial(device, oldest);
 }
 
 <* Draws the overlay into the image being presented. True when a submit was made that signals `*finished`. *>
@@ -432,7 +433,12 @@ fn bool draw_overlay(SwapchainState* state, VkQueue queue, uint image_index, VkP
 	}
 	if (image_index >= state.images.len()) return false;
 
-	if (!overlay_view::prepare(state.native_window)) return false;
+	if (!overlay_view::prepare(state.native_window))
+	{
+		// hidden: the overlay's own windows on the desktop go too
+		end_own_window_frame();
+		return false;
+	}
 	if (!ensure_render_pass(device, state.format)) return false;
 	if (state.frames_queue_family != queue_family || state.frames.len() != state.images.len())
 	{
@@ -450,7 +456,12 @@ fn bool draw_overlay(SwapchainState* state, VkQueue queue, uint image_index, VkP
 	@pool()
 	{
 		PaintJob job;
-		if (!overlay_view::build_frame(state.native_window, state.extent.width, state.extent.height, &job)) return false;
+		// the overlay's own windows draw during the view's frame, on this frame's device and queue (own_window_frames.c3)
+		own_window_frame_context = { device, draw_queue, queue_family, !present_queue_draws && device.overlay_queue_is_games };
+		bool built = overlay_view::build_frame(state.native_window, state.extent.width, state.extent.height, &job);
+		own_window_frame_context = {};
+		end_own_window_frame();
+		if (!built) return false;
 
 		functions.vkWaitForFences(device.device, 1, &frame.finished_fence, 1, ulong::max);
 		ulong serial = ++device.last_serial;
@@ -771,6 +782,7 @@ fn void hooked_destroy_device(VkDevice device, void* allocator) @local
 	DeviceDispatch* dispatch = device_of(device);
 	if (!dispatch) return;
 	overlay_platform::lock();
+	destroy_own_windows_of(dispatch);
 	if (painter_device == dispatch)
 	{
 		dispatch.functions.vkDeviceWaitIdle(device);

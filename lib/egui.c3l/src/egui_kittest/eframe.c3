@@ -56,7 +56,7 @@ fn Harness* HarnessBuilder.build_eframe(self, eframe::AppCreator build, void* us
 	if (&h.renderer.setup_eframe) h.renderer.setup_eframe(&cc, &kind.frame);
 	$if $feat(EGUI_WGPU):
 		// Rust: `WgpuTestRenderer::setup_eframe`.
-		if (h.renderer.type == WgpuTestRenderer.typeid) cc.wgpu_render_state = ((WgpuTestRenderer*)h.renderer.ptr).wgpu_render_state();
+		if (h.renderer.type == WgpuTestRenderer::typeid) cc.wgpu_render_state = ((WgpuTestRenderer*)h.renderer.ptr).wgpu_render_state();
 	$endif
 	eframe::App? app = build(&cc, user);
 	if (catch err = app) abort("egui_kittest: the eframe app could not be created: %s", err);

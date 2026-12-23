@@ -27,6 +27,9 @@
    `expanded_height`, `next_position` (`x,y`) and `next_size` (`w,h`) or `none`.
  - One `node` line per non-empty node of the surface above, with its `NodeIndex` (empty nodes are left out):
    `leaf` (followed by exactly `tabs` `tab` lines), `horizontal` or `vertical` (a split, with its `fraction`).
+ - C3 extension: a window shown in a native viewport of its own (see `DockArea.windows_leave_bounds`) adds
+   `native=1 desktop=min.x,min.y,max.x,max.y`, its outer rect in desktop points. Only native windows have the fields,
+   so other layouts are written as before and older readers load the window embedded, at its `rect`.
  - C3 extension: the central node (see `Tree.enable_central_node`) is a `leaf` line with `tabs=0` and the extra
    field `central=1`, e.g. `node 2 leaf active=0 scroll=0 collapsed=0 tab_bar_hidden=0 tabs=0 central=1`. The field
    is only written for the central node, so a layout without one is written exactly as before; older readers ignore
@@ -161,6 +164,12 @@ fn String DockState.to_text(&self, Allocator allocator, TabWriteFn write_tab = n
 			if (ws.has_next_position && !pos_from_rect) { out.appendf("%.9g,%.9g", ws.next_position_.x, ws.next_position_.y); } else { out.append("none"); }
 			out.append(" next_size=");
 			if (ws.has_next_size && !size_from_rect) { out.appendf("%.9g,%.9g", ws.next_size_.x, ws.next_size_.y); } else { out.append("none"); }
+			// C3 extension (`DockArea.windows_leave_bounds`), only written for a native window.
+			if (ws.native && ws.has_desktop_rect)
+			{
+				out.appendf(" native=1 desktop=%.9g,%.9g,%.9g,%.9g", ws.desktop_rect_.min.x, ws.desktop_rect_.min.y,
+					ws.desktop_rect_.max.x, ws.desktop_rect_.max.y);
+			}
 		}
 		out.append("\n");
 		foreach (index, &node : tree.nodes)
@@ -177,11 +186,11 @@ fn String DockState.to_text(&self, Allocator allocator, TabWriteFn write_tab = n
 				case LEAF:
 					LeafNode* leaf = &node.leaf_;
 					out.appendf("node %d leaf active=%d scroll=%.9g collapsed=%d tab_bar_hidden=%d tabs=%d", index,
-						(sz)leaf.active, leaf.scroll, leaf.collapsed ? 1 : 0, leaf.tab_bar_hidden ? 1 : 0, leaf.tabs.len());
+						(sz)leaf.active, leaf.scroll, leaf.collapsed ? 1 : 0, leaf.tab_bar_hidden ? 1 : 0, leaf.tabs_.len());
 					// C3 extension, only written for the central node (older readers ignore unknown keys).
 					if (leaf.central) out.append(" central=1");
 					out.append("\n");
-					foreach (&tab : leaf.tabs)
+					foreach (&tab : leaf.tabs_)
 					{
 						tab_text.clear();
 						if (write_tab)
@@ -415,7 +424,7 @@ fn DockState? from_text(Allocator allocator, String text, TabReadFn read_tab = n
 					tab = read_default_tab(allocator, scratch.str_view())!;
 				$endif
 			}
-			leaf.tabs.push(tab);
+			leaf.tabs_.push(tab);
 			tabs_left--;
 			continue;
 		}
@@ -565,8 +574,19 @@ fn WindowState? read_window_state(DockTextLine* words) @private
 		float[4] p = parse_floats(ns, 2)!;
 		ws.set_size({ p[0], p[1] });
 	}
-	// Reopen the window where it was, even if egui's window memory was not persisted.
-	if (ws.has_screen_rect)
+	// C3 extension: a native window (`DockArea.windows_leave_bounds`) and its rect on the desktop.
+	String? native = words.field("native");
+	if (try native)
+	{
+		if (parse_bool(native)!)
+		{
+			float[4] r = parse_floats(words.field("desktop")!, 4)!;
+			ws.set_native({ { r[0], r[1] }, { r[2], r[3] } });
+		}
+	}
+	// Reopen the window where it was, even if egui's window memory was not persisted (a native window reopens at its
+	// desktop rect).
+	if (ws.has_screen_rect && !ws.native)
 	{
 		if (!ws.has_next_position) ws.set_position(ws.screen_rect.min);
 		if (!ws.has_next_size) ws.set_size(ws.screen_rect.size());

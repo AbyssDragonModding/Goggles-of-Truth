@@ -63,7 +63,7 @@ fn ActiveTab? Tree.find_active(&self)
 	foreach (&node : self.nodes)
 	{
 		if (node.kind != LEAF) continue;
-		if ((sz)node.leaf_.active < node.leaf_.tabs.len()) return { node.leaf_.viewport, &node.leaf_.tabs[(sz)node.leaf_.active] };
+		if ((sz)node.leaf_.active < node.leaf_.tabs_.len()) return { node.leaf_.viewport, &node.leaf_.tabs_[(sz)node.leaf_.active] };
 	}
 	return egui_dock::NOT_FOUND~;
 }
@@ -97,7 +97,7 @@ fn sz Tree.num_tabs(&self)
 	sz count = 0;
 	foreach (&node : self.nodes)
 	{
-		if (node.kind == LEAF) count += node.leaf_.tabs.len();
+		if (node.kind == LEAF) count += node.leaf_.tabs_.len();
 	}
 	return count;
 }
@@ -420,8 +420,8 @@ fn void Tree.push_to_first_leaf(&self, Tab tab)
 		switch (node.kind)
 		{
 			case LEAF:
-				node.leaf_.active = (TabIndex)node.leaf_.tabs.len();
-				node.leaf_.tabs.push(tab);
+				node.leaf_.active = (TabIndex)node.leaf_.tabs_.len();
+				node.leaf_.tabs_.push(tab);
 				self.has_focused_node = true;
 				self.focused_node = (NodeIndex)index;
 				return;
@@ -663,7 +663,7 @@ fn NodeTabIndex? Tree.find_tab_from(&self, TabPredicate predicate, void* user = 
 	foreach (node_index, &node : self.nodes)
 	{
 		if (node.kind != LEAF) continue;
-		foreach (tab_index, &tab : node.leaf_.tabs)
+		foreach (tab_index, &tab : node.leaf_.tabs_)
 		{
 			if (predicate(tab, user)) return { (NodeIndex)node_index, (TabIndex)tab_index };
 		}
@@ -682,7 +682,7 @@ fn NodeTabIndex? Tree.find_tab(&self, Tab needle_tab) @if(types::is_equatable_ty
 	foreach (node_index, &node : self.nodes)
 	{
 		if (node.kind != LEAF) continue;
-		foreach (tab_index, &tab : node.leaf_.tabs)
+		foreach (tab_index, &tab : node.leaf_.tabs_)
 		{
 			if (equals(*tab, needle_tab)) return { (NodeIndex)node_index, (TabIndex)tab_index };
 		}
@@ -806,9 +806,9 @@ fn Tab*? TabIter.next(&self)
 	while (self.node_idx < self.tree.nodes.len())
 	{
 		Node* node = &self.tree.nodes[self.node_idx];
-		if (node.kind == LEAF && self.tab_idx < node.leaf_.tabs.len())
+		if (node.kind == LEAF && self.tab_idx < node.leaf_.tabs_.len())
 		{
-			return &node.leaf_.tabs[self.tab_idx++];
+			return &node.leaf_.tabs_[self.tab_idx++];
 		}
 		self.node_idx++;
 		self.tab_idx = 0;

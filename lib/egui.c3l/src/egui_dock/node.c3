@@ -62,12 +62,12 @@ struct ActiveTab
 <* The inner data of a `Node` of kind `LEAF`, which contains tabs and can be collapsed. *>
 struct LeafNode
 {
-	<* The full rectangle - tab bar plus tab body. *>
-	Rect rect;
+	<* The full rectangle - tab bar plus tab body (Rust: the private field `rect`; read it with `rect()`). *>
+	Rect rect_;
 	<* The tab body rectangle. *>
 	Rect viewport;
-	<* All the tabs in this node. *>
-	List{Tab} tabs;
+	<* All the tabs in this node (Rust: the private field `tabs`; read them with `tabs()`). *>
+	List{Tab} tabs_;
 	<* The opened tab. *>
 	TabIndex active;
 	<* Scroll amount of the tab bar. *>
@@ -96,27 +96,27 @@ fn void? LeafNode.set_active_tab(&self, TabIndex active_tab)
 }
 
 <* Set the area this `LeafNode` occupies on screen. *>
-fn void LeafNode.set_rect(&self, Rect new_rect) => self.rect = new_rect;
+fn void LeafNode.set_rect(&self, Rect new_rect) => self.rect_ = new_rect;
 
 <* Get the length of tab list in this `LeafNode`. *>
-fn sz LeafNode.len(&self) @operator(len) => self.tabs.len();
+fn sz LeafNode.len(&self) @operator(len) => self.tabs_.len();
 
 <* Returns `true` when the `LeafNode` contains no tabs. *>
-fn bool LeafNode.is_empty(&self) => self.tabs.len() == 0;
+fn bool LeafNode.is_empty(&self) => self.tabs_.len() == 0;
 
-<* Get a `Rect` representing the area this `LeafNode` occupies on screen (Rust: `rect()`). *>
-fn Rect LeafNode.get_rect(&self) => self.rect;
+<* Get a `Rect` representing the area this `LeafNode` occupies on screen. *>
+fn Rect LeafNode.rect(&self) => self.rect_;
 
-<* Get access to the tabs of this `LeafNode` (Rust: `tabs()`). *>
-fn Tab[] LeafNode.get_tabs(&self) => self.tabs.array_view();
+<* Get access to the tabs of this `LeafNode`. *>
+fn Tab[] LeafNode.tabs(&self) => self.tabs_.array_view();
 
-<* Get mutable access to the tabs of this `LeafNode` (the same as `get_tabs`: C3 has no `const`). *>
-fn Tab[] LeafNode.tabs_mut(&self) => self.tabs.array_view();
+<* Get mutable access to the tabs of this `LeafNode` (the same as `tabs`: C3 has no `const`). *>
+fn Tab[] LeafNode.tabs_mut(&self) => self.tabs_.array_view();
 
 <* The tab at `index` (Rust: `Index<TabIndex>` / `IndexMut<TabIndex>`). *>
 fn Tab* LeafNode.tab_at(&self, TabIndex index) @operator(&[])
 {
-	return &self.tabs[(sz)index];
+	return &self.tabs_[(sz)index];
 }
 
 <*
@@ -126,8 +126,8 @@ fn Tab* LeafNode.tab_at(&self, TabIndex index) @operator(&[])
 *>
 fn void LeafNode.append_tab(&self, Tab tab)
 {
-	self.active = (TabIndex)self.tabs.len();
-	self.tabs.push(tab);
+	self.active = (TabIndex)self.tabs_.len();
+	self.tabs_.push(tab);
 }
 
 <*
@@ -135,11 +135,11 @@ fn void LeafNode.append_tab(&self, Tab tab)
 
  This will also focus the added tab.
 
- @require (sz)tab_index <= self.tabs.len() : "tab_index exceeds the leaf's tab list length"
+ @require (sz)tab_index <= self.tabs_.len() : "tab_index exceeds the leaf's tab list length"
 *>
 fn void LeafNode.insert_tab(&self, TabIndex tab_index, Tab tab)
 {
-	self.tabs.insert_at((sz)tab_index, tab);
+	self.tabs_.insert_at((sz)tab_index, tab);
 	self.active = tab_index;
 }
 
@@ -151,10 +151,10 @@ fn void LeafNode.insert_tab(&self, TabIndex tab_index, Tab tab)
 *>
 fn Tab? LeafNode.remove_tab(&self, TabIndex tab_index)
 {
-	if ((sz)tab_index >= self.tabs.len()) return egui_dock::INVALID_TAB~;
+	if ((sz)tab_index >= self.tabs_.len()) return egui_dock::INVALID_TAB~;
 	if (tab_index <= self.active && self.active > 0) self.active = self.active - 1;
-	Tab tab = self.tabs[(sz)tab_index];
-	self.tabs.remove_at((sz)tab_index);
+	Tab tab = self.tabs_[(sz)tab_index];
+	self.tabs_.remove_at((sz)tab_index);
 	return tab;
 }
 
@@ -162,12 +162,12 @@ fn Tab? LeafNode.remove_tab(&self, TabIndex tab_index)
 fn void LeafNode.retain_tabs(&self, TabPredicate predicate, void* user = null)
 {
 	sz w = 0;
-	for (sz r = 0; r < self.tabs.len(); r++)
+	for (sz r = 0; r < self.tabs_.len(); r++)
 	{
-		Tab* tab = &self.tabs[r];
+		Tab* tab = &self.tabs_[r];
 		if (predicate(tab, user))
 		{
-			if (w != r) self.tabs[w] = *tab;
+			if (w != r) self.tabs_[w] = *tab;
 			w++;
 		}
 		else
@@ -175,7 +175,7 @@ fn void LeafNode.retain_tabs(&self, TabPredicate predicate, void* user = null)
 			free_tab(tab);
 		}
 	}
-	while (self.tabs.len() > w) (void)self.tabs.pop();
+	while (self.tabs_.len() > w) (void)self.tabs_.pop();
 }
 
 <*
@@ -185,16 +185,16 @@ fn void LeafNode.retain_tabs(&self, TabPredicate predicate, void* user = null)
 *>
 fn ActiveTab? LeafNode.active_focused(&self)
 {
-	if ((sz)self.active >= self.tabs.len()) return egui_dock::NOT_FOUND~;
-	return { self.viewport, &self.tabs[(sz)self.active] };
+	if ((sz)self.active >= self.tabs_.len()) return egui_dock::NOT_FOUND~;
+	return { self.viewport, &self.tabs_[(sz)self.active] };
 }
 
 <* Free the tabs (see `free_tab`) and the tab list. *>
 fn void LeafNode.free(&self)
 {
-	foreach (&tab : self.tabs) free_tab(tab);
-	self.tabs.free();
-	self.tabs = {};
+	foreach (&tab : self.tabs_) free_tab(tab);
+	self.tabs_.free();
+	self.tabs_ = {};
 }
 
 // ----------------------------------------------------------------------------
@@ -248,9 +248,9 @@ fn Rect? Node.rect(&self)
 	switch (self.kind)
 	{
 		case EMPTY: return egui_dock::NOT_FOUND~;
-		case LEAF: return self.leaf_.get_rect();
+		case LEAF: return self.leaf_.rect();
 		case VERTICAL:
-		case HORIZONTAL: return self.split_.get_rect();
+		case HORIZONTAL: return self.split_.rect();
 	}
 }
 
@@ -318,7 +318,7 @@ fn Node Node.split(&self, Split split, float fraction)
 fn Tab[]? Node.tabs(&self)
 {
 	if (self.kind != LEAF) return egui_dock::NON_LEAF_NODE~;
-	return self.leaf_.tabs.array_view();
+	return self.leaf_.tabs_.array_view();
 }
 
 <* Provides the tabs inside this node (the same as `tabs`: C3 has no `const`). *>
@@ -330,7 +330,7 @@ fn Tab[]? Node.tabs_mut(&self) => self.tabs();
  If this node is not a `LEAF`, then the returned slice will be empty. The slice index is the `TabIndex`
  (Rust: `iter_tabs_indexed`).
 *>
-fn Tab[] Node.iter_tabs(&self) => self.kind == LEAF ? self.leaf_.tabs.array_view() : {};
+fn Tab[] Node.iter_tabs(&self) => self.kind == LEAF ? self.leaf_.tabs_.array_view() : {};
 
 <* Rust: `iter_tabs_mut` (the same as `iter_tabs`). *>
 fn Tab[] Node.iter_tabs_mut(&self) => self.iter_tabs();
@@ -394,7 +394,7 @@ fn void Node.set_collapsed_leaf_count(&self, int count) => self.split_.collapsed
  Adds a `tab` to the node.
 
  @require self.kind == LEAF : "node was not a leaf!"
- @require (sz)index <= self.leaf_.tabs.len() : "index > tabs_count()"
+ @require (sz)index <= self.leaf_.tabs_.len() : "index > tabs_count()"
 *>
 fn void Node.insert_tab(&self, TabIndex index, Tab tab) => self.leaf_.insert_tab(index, tab);
 
@@ -410,7 +410,7 @@ fn Tab? Node.remove_tab(&self, TabIndex tab_index)
 }
 
 <* Gets the number of tabs in the node. *>
-fn sz Node.tabs_count(&self) => self.kind == LEAF ? self.leaf_.tabs.len() : 0;
+fn sz Node.tabs_count(&self) => self.kind == LEAF ? self.leaf_.tabs_.len() : 0;
 
 <*
  Returns a new `Node` while mapping and filtering the tabs (`function` fails for the tabs to drop).
@@ -424,15 +424,15 @@ fn Node Node.filter_map_tabs(&self, Allocator allocator, TabFilterMapFn function
 	{
 		case LEAF:
 			Node out = { .kind = LEAF, .leaf_ = self.leaf_ };
-			out.leaf_.tabs = {};
-			out.leaf_.tabs.init(allocator, math::max(self.leaf_.tabs.len(), (sz)1));
-			foreach (&tab : self.leaf_.tabs)
+			out.leaf_.tabs_ = {};
+			out.leaf_.tabs_.init(allocator, math::max(self.leaf_.tabs_.len(), (sz)1));
+			foreach (&tab : self.leaf_.tabs_)
 			{
-				if (try mapped = function(tab, user)) out.leaf_.tabs.push(mapped);
+				if (try mapped = function(tab, user)) out.leaf_.tabs_.push(mapped);
 			}
-			if (out.leaf_.tabs.len() == 0 && !out.leaf_.central)
+			if (out.leaf_.tabs_.len() == 0 && !out.leaf_.central)
 			{
-				out.leaf_.tabs.free();
+				out.leaf_.tabs_.free();
 				return {};
 			}
 			return out;
@@ -469,7 +469,7 @@ fn void Node.retain_tabs(&self, TabPredicate predicate, void* user = null)
 {
 	if (self.kind != LEAF) return;
 	self.leaf_.retain_tabs(predicate, user);
-	if (self.leaf_.tabs.len() == 0 && !self.leaf_.central)
+	if (self.leaf_.tabs_.len() == 0 && !self.leaf_.central)
 	{
 		self.leaf_.free();
 		*self = {};
@@ -530,9 +530,9 @@ import egui_dock, egui_dock::dock_state, emath, std::collections::list, std::mat
 *>
 fn LeafNode{Tab} new(Allocator allocator, Tab[] tabs)
 {
-	LeafNode{Tab} leaf = { .rect = rect::NOTHING, .viewport = rect::NOTHING };
-	leaf.tabs.init(allocator, math::max(tabs.len, (sz)4));
-	leaf.tabs.push_all(tabs);
+	LeafNode{Tab} leaf = { .rect_ = rect::NOTHING, .viewport = rect::NOTHING };
+	leaf.tabs_.init(allocator, math::max(tabs.len, (sz)4));
+	leaf.tabs_.push_all(tabs);
 	return leaf;
 }
 

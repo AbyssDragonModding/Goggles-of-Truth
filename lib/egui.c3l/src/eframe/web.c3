@@ -415,7 +415,7 @@ macro WebRunner.app_mut(&self, $Type)
 	if (!self.running) return result;
 	// Rust: `app.as_any_mut()?.downcast_mut::<ConcreteApp>()`; without `as_any_mut`, the interface's own type.
 	any a = eframe::app_as_any(self.app);
-	if (a.ptr && a.type == $Type.typeid) result = ($Type*)a.ptr;
+	if (a.ptr && a.type == $Type::typeid) result = ($Type*)a.ptr;
 	return result;
 }
 

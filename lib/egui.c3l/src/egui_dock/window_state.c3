@@ -3,7 +3,7 @@
  (egui_dock/src/dock_state/window_state.rs).
 *>
 module egui_dock;
-import egui, emath;
+import egui, emath, std::math @norecurse;
 
 <*
  The state of a `Surface` of kind `WINDOW`.
@@ -18,8 +18,8 @@ struct WindowState
 	<* The `Rect` that this window was last taking up (`has_screen_rect`). *>
 	bool has_screen_rect;
 	Rect screen_rect;
-	<* Was this window dragged in the last frame? *>
-	bool dragged;
+	<* Was this window dragged in the last frame? (Rust: the private field `dragged`; read it with `dragged()`.) *>
+	bool dragged_;
 	<* The next position this window should be set to next frame (`has_next_position`). *>
 	bool has_next_position;
 	Pos2 next_position_;
@@ -33,6 +33,144 @@ struct WindowState
 	bool new;
 	<* True if the window is minimized. *>
 	bool minimized;
+
+	<*
+	 C3 extension (`DockArea.windows_leave_bounds`): the window has left the root viewport and is shown in a native
+	 viewport (an OS window) of its own. Read it with `is_native()`; saved by `DockState.to_text`.
+	*>
+	bool native;
+	<*
+	 C3 extension: the window's outer rect in desktop points (the root viewport's content starts at its
+	 `ViewportInfo.inner_rect.min`), while it is native (`has_desktop_rect`). Read it with `desktop_rect()`.
+	*>
+	bool has_desktop_rect;
+	Rect desktop_rect_;
+	<*
+	 C3 extension: the id of the window's native viewport (`has_viewport_id`), assigned the first time it leaves the
+	 root viewport and kept for the life of the window, so it does not change with the window's `SurfaceIndex`.
+	 Read it with `viewport_id()`.
+	*>
+	bool has_viewport_id;
+	ViewportId viewport_id_;
+	<* C3 extension: the rect last given to the native viewport (`has_native_shown`), to send only what changed. *>
+	bool has_native_shown;
+	Rect native_shown;
+	<* C3 extension: the move or resize of the native window in progress, if any. *>
+	NativeGrab native_grab;
+}
+
+<* What a `NativeGrab` does (C3 extension, `DockArea.windows_leave_bounds`). *>
+enum NativeGrabKind : char
+{
+	NONE,
+	MOVE,
+	RESIZE,
+}
+
+<*
+ A move or resize of a native window in progress (C3 extension, `DockArea.windows_leave_bounds`). It follows the
+ pointer of the viewport `driver`, the one that holds the mouse button: the root viewport for a drag that started
+ while the window was still embedded, else the window's own viewport. Positions are in desktop points.
+*>
+struct NativeGrab
+{
+	NativeGrabKind kind;
+	ViewportId driver;
+	<* `MOVE`: the grabbed point of the window (pointer minus window min). *>
+	Vec2 offset;
+	<* `RESIZE`: the pointer and the window rect when the resize started. *>
+	Pos2 start_pointer;
+	Rect start_rect;
+	<* `RESIZE`: which edges follow the pointer. *>
+	bool west;
+	bool east;
+	bool north;
+	bool south;
+}
+
+<*
+ C3 extension (`DockArea.windows_leave_bounds`): is this window shown in a native viewport of its own, outside the
+ root viewport?
+*>
+fn bool WindowState.is_native(&self) => self.native;
+
+<*
+ C3 extension: the window's outer rect in desktop points while it is native (see `DockArea.windows_leave_bounds`).
+ @return? NOT_FOUND : "the window is not native"
+*>
+fn Rect? WindowState.desktop_rect(&self)
+{
+	if (!self.native || !self.has_desktop_rect) return NOT_FOUND~;
+	return self.desktop_rect_;
+}
+
+<*
+ C3 extension: the id of the window's native viewport (see `DockArea.windows_leave_bounds`).
+ @return? NOT_FOUND : "the window has never been native"
+*>
+fn ViewportId? WindowState.viewport_id(&self)
+{
+	if (!self.has_viewport_id) return NOT_FOUND~;
+	return self.viewport_id_;
+}
+
+<* C3 extension: the smallest outer size a native window is resized to (`DockArea.windows_leave_bounds`). *>
+const Vec2 NATIVE_WINDOW_MIN_SIZE = { 64, 48 };
+
+<*
+ C3 extension (`DockArea.windows_leave_bounds`): move or resize the native window with the pointer of `input`, the
+ input of the grab's driver viewport, whose content starts at `origin` on the desktop. The grab ends when the
+ primary button is up. Only a pass in which the pointer moved counts: after the OS window moved, the pointer's last
+ position in its own points is stale until the next pointer event.
+*>
+fn void WindowState.drive_native_grab(&self, InputState* input, Pos2 origin)
+{
+	NativeGrab* g = &self.native_grab;
+	if (g.kind == NONE) return;
+	if (!input.pointer.primary_down())
+	{
+		*g = {};
+		return;
+	}
+	if (input.pointer.delta.x == 0 && input.pointer.delta.y == 0) return;
+	Pos2? hover = input.pointer.hover_pos();
+	if (catch hover) return;
+	Pos2 pointer = origin + hover;
+	switch (g.kind)
+	{
+		case NONE:
+			break;
+		case MOVE:
+			self.desktop_rect_ = rect::from_min_size(pointer - g.offset, self.desktop_rect_.size());
+		case RESIZE:
+			Vec2 d = pointer - g.start_pointer;
+			Rect r = g.start_rect;
+			Vec2 min_size = NATIVE_WINDOW_MIN_SIZE;
+			if (g.west) r.min.x = math::min(r.min.x + d.x, r.max.x - min_size.x);
+			if (g.east) r.max.x = math::max(r.max.x + d.x, r.min.x + min_size.x);
+			if (g.north) r.min.y = math::min(r.min.y + d.y, r.max.y - min_size.y);
+			if (g.south) r.max.y = math::max(r.max.y + d.y, r.min.y + min_size.y);
+			self.desktop_rect_ = r;
+	}
+}
+
+<*
+ C3 extension: show the window in a native viewport at `desktop_rect` (its outer rect, in desktop points) from the
+ next frame on, when the `DockArea` has `windows_leave_bounds(true)` and native viewports are available (else it
+ is embedded again at the matching position). A window fully inside the root viewport is embedded again. A pending
+ `set_position` / `set_size` is dropped (set after this, they move / resize the native window, in the root viewport's
+ points).
+*>
+fn WindowState* WindowState.set_native(&self, Rect desktop_rect)
+{
+	self.has_next_position = false;
+	self.has_next_size = false;
+	self.native = true;
+	self.has_desktop_rect = true;
+	self.desktop_rect_ = desktop_rect;
+	self.has_native_shown = false;
+	self.native_grab = {};
+	return self;
 }
 
 <* Set the position for this window in screen coordinates. *>
@@ -58,7 +196,7 @@ fn WindowState* WindowState.set_size(&self, Vec2 size)
 fn Rect WindowState.rect(&self) => self.has_screen_rect ? self.screen_rect : rect::NOTHING;
 
 <* Returns if this window is currently being dragged or not. *>
-fn bool WindowState.get_dragged(&self) => self.dragged;
+fn bool WindowState.dragged(&self) => self.dragged_;
 
 <* Set the height of this window when it is expanded (Rust: `pub(crate)`). *>
 fn WindowState* WindowState.set_expanded_height(&self, float height)
@@ -110,10 +248,12 @@ fn bool WindowState.is_minimized(&self) => self.minimized;
  position / size applied once (Rust: `pub(crate) create_window`; its `'static` means the `open` field is always
  `None`).
 *>
-fn egui::Window WindowState.create_window(&self, Id id, Rect bounds, float frame_height)
+fn egui::Window WindowState.create_window(&self, Id id, Rect bounds, float frame_height, bool constrain = true)
 {
 	bool new = self.new;
-	egui::Window window_constructor = egui::window::new("").id(id).constrain_to(bounds).title_bar(false);
+	egui::Window window_constructor = egui::window::new("").id(id).title_bar(false);
+	// C3: `constrain = false` (`DockArea.windows_leave_bounds`) lets the window be dragged past `bounds`.
+	window_constructor = constrain ? window_constructor.constrain_to(bounds) : window_constructor.constrain(false);
 	if (try position = self.next_position()) window_constructor = window_constructor.current_pos(position);
 	if (try size = self.next_size()) window_constructor = window_constructor.fixed_size(size);
 	// Reset the height of the window if it is now expanded

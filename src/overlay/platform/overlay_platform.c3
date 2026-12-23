@@ -68,6 +68,9 @@ struct InputEvent
 
 RecursiveMutex view_lock @local;
 List{InputEvent} pending_events @local;
+<* While set, push_event adds to this list instead (a window of the overlay's own takes its messages into its own
+   list, on the render thread) *>
+List{InputEvent}* redirected_events @private;
 <* The view's last frame: the overlay shows, and egui wants the pointer (it is over an overlay window) or the
    keyboard (a text box is being typed in). Read on the input thread with every message. *>
 Atomic{bool} overlay_shown @local;
@@ -100,9 +103,10 @@ fn void push_event(InputEvent event)
 {
 	lock();
 	defer unlock();
+	List{InputEvent}* events = redirected_events ? redirected_events : &pending_events;
 	// a frame that never comes (the overlay hidden for a long while) must not keep every mouse move
-	if (pending_events.len() >= 4096) pending_events.clear();
-	pending_events.push(event);
+	if (events.len() >= 4096) events.clear();
+	events.push(event);
 }
 
 <* Moves the events since the last frame into `into`. *>

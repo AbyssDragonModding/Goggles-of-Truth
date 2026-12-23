@@ -47,6 +47,7 @@ struct DeviceFunctions
 	PfnDestroySwapchainKHR vkDestroySwapchainKHR;
 	PfnGetSwapchainImagesKHR vkGetSwapchainImagesKHR;
 	PfnQueuePresentKHR vkQueuePresentKHR;
+	PfnAcquireNextImageKHR vkAcquireNextImageKHR;
 	PfnQueueSubmit vkQueueSubmit;
 	PfnQueueSubmit2 vkQueueSubmit2;
 	PfnQueueSubmit2 vkQueueSubmit2KHR;
@@ -750,12 +751,14 @@ fn bool scissor_of(Rect clip, float pixels_per_point, uint width, uint height, V
 <*
  Records the draws of `primitives` into `command_buffer`, inside the render pass, for a `width` x `height` picture.
  The meshes go into `buffers` (the swapchain image's, whose last frame has finished). Paint callbacks and clears are
- never made by the overlay's view, and are skipped.
+ never made by the overlay's view, and are skipped. `pipeline` is the painter's own unless another is given (one made
+ with `create_pipeline` for a render pass of another format: the overlay's windows of their own).
  @return? NO_SUITABLE_MEMORY, VULKAN_CALL_FAILED
 *>
 fn void? Painter.paint(&self, VkCommandBuffer command_buffer, MeshBuffers* buffers, uint width, uint height, float pixels_per_point,
-	ClippedPrimitive[] primitives)
+	ClippedPrimitive[] primitives, VkPipeline pipeline = 0)
 {
+	if (!pipeline) pipeline = self.pipeline;
 	DeviceFunctions* functions = self.functions;
 	if (width == 0 || height == 0 || pixels_per_point <= 0.0f) return;
 	sz vertex_count;
@@ -785,7 +788,7 @@ fn void? Painter.paint(&self, VkCommandBuffer command_buffer, MeshBuffers* buffe
 		index_offset += mesh_indices;
 	}
 
-	functions.vkCmdBindPipeline(command_buffer, vk::PIPELINE_BIND_POINT_GRAPHICS, self.pipeline);
+	functions.vkCmdBindPipeline(command_buffer, vk::PIPELINE_BIND_POINT_GRAPHICS, pipeline);
 	VkViewport viewport = { 0, 0, (float)width, (float)height, 0.0f, 1.0f };
 	functions.vkCmdSetViewport(command_buffer, 0, 1, &viewport);
 	float[2] screen_size_points = { width / pixels_per_point, height / pixels_per_point };

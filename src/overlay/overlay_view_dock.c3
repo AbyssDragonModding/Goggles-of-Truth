@@ -143,6 +143,14 @@ fn void match_tab_bars_to_settings(Settings* settings) @local
 	}
 }
 
+<*
+ While the Hide window headers setting is on, the layout is locked: no tab or window undocks, docks or moves, so a
+ window without its header can't be pulled out or dragged by accident when clicking inside it. Resizing stays (the
+ split lines between docked windows, a floating window's edges): it changes only how much each window shows. The
+ whole dock locks, the Archipelago log too, so a locked layout stays the way the player left it.
+*>
+fn bool layout_locked(Settings* settings) @local => settings.hide_window_headers;
+
 <* The saved layout, or an empty dock (no saved file, or one that can't be read). *>
 fn void make_tracker_dock() @local
 {
@@ -200,13 +208,19 @@ fn void show_tracker_dock(Context* ctx, Settings* settings, bool* settings_chang
 	// a hidden tab bar comes back only with the setting: no "show the tab bar" corner button
 	style.buttons.show_tab_bar_size = 0.0f;
 	Rect game_window = rect::from_min_size({ 0, 0 }, { window_points_width, window_points_height });
+	bool locked = layout_locked(settings);
 	dock_area::new{OverlayTab}(&tracker_dock)
 		.id(id::new("tracker_dock"))
 		.style(style)
 		.window_bounds(game_window)
 		.central_pass_through(true)
-		// as ImGui: moving a window by its tab bar or frame docks it where it is dropped
-		.window_drag_docks(true)
+		// as ImGui: moving a window by its tab bar or frame docks it where it is dropped (unless locked)
+		.window_drag_docks(!locked)
+		.draggable_tabs(!locked)
+		.windows_movable(!locked)
+		// Windows can leave the game: a window dragged past the game window's edge becomes a desktop window of its
+		// own (only while the view renders egui's viewports: overlay_view's render_own_window)
+		.windows_leave_bounds(settings.windows_leave_game)
 		.show_add_buttons(false)
 		.show_window_collapse_buttons(true)
 		.hidable_tab_bars(true)

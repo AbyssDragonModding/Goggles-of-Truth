@@ -32,13 +32,70 @@ import egui, epaint, emath, ecolor, egui_kittest::config, egui_kittest::recordin
 const String RECORD_ENV_VAR = "KITTEST_RECORD";
 
 <*
- What went wrong when saving a recording (Rust: `RecordingError`).
+ What went wrong when saving a recording (Rust: the variants of `RecordingError`). The data of the variant is in a
+ `RecordingError`, filled in by `Harness.finish_recording` / `RecordingPlugin.finish`.
 
  RECORDING_NOT_RECORDING: no recording was running.
  RECORDING_NO_FRAMES: the recording did not capture a single frame.
  RECORDING_IO: failed to create or write the output file or directory.
 *>
 excuse RECORDING_NOT_RECORDING, RECORDING_NO_FRAMES, RECORDING_IO;
+
+<*
+ Errors that can occur when saving a recording (Rust: `RecordingError`).
+
+ `kind` is the fault (zero when there is no error): `RECORDING_NOT_RECORDING` (`NotRecording`), `RECORDING_NO_FRAMES`
+ (`NoFrames`) or `RECORDING_IO` (`Io { path, err }`, with `path` and `err` set). Rust's `Ffmpeg { message }` has no
+ counterpart: this port encodes the recording itself and never runs `ffmpeg`.
+
+ `path` is allocated with `allocator` (zero, as in `RecordingError error;`: `mem`): release with `free()`.
+ Printable with `%s` (Rust: `Display for RecordingError`).
+*>
+struct RecordingError (Printable)
+{
+	fault kind;
+	<* `RECORDING_IO`: the file or directory we failed to write. *>
+	String path;
+	<* `RECORDING_IO`: the underlying error (an io fault). *>
+	fault err;
+	<* The allocator of `path` (zero: `mem`); kept by `free`. *>
+	Allocator allocator;
+}
+
+<* Release `path` and reset to "no error" (keeping the allocator). *>
+fn void RecordingError.free(&self)
+{
+	Allocator allocator = self.allocator;
+	if (self.path.ptr) self.path.free(allocator ?: mem);
+	*self = { .allocator = allocator };
+}
+
+<* Is this an error (Rust: `Result::is_err`)? *>
+fn bool RecordingError.is_err(&self) @inline => (bool)self.kind;
+
+<* The message of the error (Rust: `Display for RecordingError`). *>
+fn sz? RecordingError.to_format(&self, Formatter* f) @dynamic
+{
+	switch (self.kind)
+	{
+		case RECORDING_NOT_RECORDING: return f.print("No recording is running");
+		case RECORDING_NO_FRAMES: return f.print("The recording contains no frames");
+		case RECORDING_IO: return f.printf("Failed to write %s: %s", self.path, self.err);
+		default:
+			if (!self.kind) return f.print("Ok");
+			return f.printf("%s", self.kind);
+	}
+}
+
+<* Fill `error` (when not null) with a fault and, for `RECORDING_IO`, the path and the io fault. *>
+fn void set_recording_error(RecordingError* error, fault kind, String path = "", fault err = {}) @private
+{
+	if (!error) return;
+	error.free();
+	error.kind = kind;
+	error.err = err;
+	if (path.len) error.path = path.copy(error.allocator ?: mem);
+}
 
 <* How a recording is written (C3 only: Rust always writes an MP4 through `ffmpeg`). *>
 enum RecordingFormat
@@ -100,6 +157,9 @@ struct RecordingPlugin (Plugin)
 	bool active;
 	<* The first error, kept until `finish`. *>
 	fault error;
+	<* With `error == RECORDING_IO`: the path that could not be written (owned, `allocator`) and the io fault. *>
+	String error_path;
+	fault error_err;
 	<* How many frames were written. *>
 	usz frame_count;
 	<* The size of the first frame, and the even canvas every frame is fit into (Rust: `Mp4Stream`). *>
@@ -119,22 +179,40 @@ fn bool RecordingPlugin.is_active(&self) @inline => self.active;
 <* The path of frame `n` (1-based), allocated with tmem. *>
 fn String RecordingPlugin.frame_path(&self, usz n) @private => string::tformat("%s/frame_%05d.png", self.dir, n);
 
+<* Remember a failed write of `path` for `finish` and return `RECORDING_IO`. *>
+fn fault RecordingPlugin.io_error(&self, String path, fault err) @private
+{
+	if (self.error_path.ptr) self.error_path.free(self.allocator);
+	self.error_path = path.copy(self.allocator);
+	self.error_err = err;
+	return RECORDING_IO;
+}
+
 <*
  Finish writing the captured frames and return the path of the animated PNG (with `PNG_FRAMES`: the directory of the
  frames), allocated with `allocator`. Rust: `RecordingPlugin::finish` (which returns the MP4 path).
+ @param error : "If not null, receives the details of a failure (free with `RecordingError.free`)"
  @return? RECORDING_NO_FRAMES, RECORDING_IO
 *>
-fn String? RecordingPlugin.finish(&self, Allocator allocator)
+fn String? RecordingPlugin.finish(&self, Allocator allocator, RecordingError* error = null)
 {
 	self.active = false;
 	if (self.error)
 	{
 		fault err = self.error;
+		set_recording_error(error, err, self.error_path, self.error_err);
 		self.error = {};
+		self.error_err = {};
+		if (self.error_path.ptr) self.error_path.free(self.allocator);
+		self.error_path = {};
 		self.cancel();
 		return err~;
 	}
-	if (!self.frame_count) return RECORDING_NO_FRAMES~;
+	if (!self.frame_count)
+	{
+		set_recording_error(error, RECORDING_NO_FRAMES);
+		return RECORDING_NO_FRAMES~;
+	}
 	// Every frame is shown for one frame time, the last one for about a second more (Rust: `hold`).
 	usz hold = (usz)math::round(math::clamp(self.options.frame_rate, 1.0f, MAX_FRAME_RATE));
 	if (self.options.format == APNG)
@@ -144,7 +222,11 @@ fn String? RecordingPlugin.finish(&self, Allocator allocator)
 		self.apng.free();
 		self.last_frame.free();
 		self.frame_count = 0;
-		if (err) return RECORDING_IO~;
+		if (err)
+		{
+			set_recording_error(error, RECORDING_IO, self.file, err);
+			return RECORDING_IO~;
+		}
 		return self.file.copy(allocator);
 	}
 	@pool()
@@ -160,7 +242,12 @@ fn String? RecordingPlugin.finish(&self, Allocator allocator)
 		}
 		// The concat demuxer needs the last file twice for its duration to count.
 		list.appendf("file 'frame_%05d.png'\n", self.frame_count);
-		if (catch file::save(string::tformat("%s/frames.ffconcat", self.dir), list.str_view())) return RECORDING_IO~;
+		String list_path = string::tformat("%s/frames.ffconcat", self.dir);
+		if (catch err = file::save(list_path, list.str_view()))
+		{
+			set_recording_error(error, RECORDING_IO, list_path, err);
+			return RECORDING_IO~;
+		}
 	};
 	self.last_frame.free();
 	self.frame_count = 0;
@@ -201,10 +288,11 @@ fn void? RecordingPlugin.push_png_frame(&self, RgbaImage image) @private
 	{
 		// The frame directory, or the directory of the animated PNG (Rust: `create_parent_dir`).
 		String dir = self.options.format == PNG_FRAMES ? self.dir : parent_dir(self.file);
-		if (dir.len && @catch(path::mkdir(dir, recursive: true)) && !path::is_dir(path::tnew(dir)!!))
+		fault mkdir_err = dir.len ? @catch(path::mkdir(dir, recursive: true)) : {};
+		if (mkdir_err && !path::is_dir(path::tnew(dir)!!))
 		{
 			image.free();
-			return RECORDING_IO~;
+			return self.io_error(dir, mkdir_err)~;
 		}
 		self.source_size = { image.width, image.height };
 		self.canvas_size = { round_up_to_even(image.width), round_up_to_even(image.height) };
@@ -233,10 +321,11 @@ fn void? RecordingPlugin.push_png_frame(&self, RgbaImage image) @private
 	{
 		@pool()
 		{
-			if (catch frame.save(self.frame_path(self.frame_count + 1)))
+			String frame_file = self.frame_path(self.frame_count + 1);
+			if (catch err = frame.save(frame_file))
 			{
 				frame.free();
-				return RECORDING_IO~;
+				return self.io_error(frame_file, err)~;
 			}
 		};
 	}
@@ -291,10 +380,11 @@ fn void RecordingPlugin.save_automatically(&self) @private
 	bool open = self.options.open;
 	@pool()
 	{
-		String? saved = self.finish(tmem);
+		RecordingError error = { .allocator = tmem };
+		String? saved = self.finish(tmem, &error);
 		if (catch err = saved)
 		{
-			if (err != RECORDING_NO_FRAMES) io::eprintfn("warning: egui_kittest: failed to save the recording: %s", err);
+			if (err != RECORDING_NO_FRAMES) io::eprintfn("warning: egui_kittest: failed to save the recording: %s", &error);
 			return;
 		}
 		io::eprintfn("warning: egui_kittest: saved a recording to %s", saved);
@@ -316,6 +406,7 @@ fn void RecordingPlugin.free(&self)
 	if (self.options.path.ptr) self.options.path.free(self.allocator);
 	if (self.dir.ptr) self.dir.free(self.allocator);
 	if (self.file.ptr) self.file.free(self.allocator);
+	if (self.error_path.ptr) self.error_path.free(self.allocator);
 	*self = {};
 }
 
@@ -490,15 +581,21 @@ fn void Harness.start_recording(&self, RecordingOptions options) => install_reco
 <*
  Stop the recording and write it to disk, returning the path that was written (the animated PNG, or with
  `PNG_FRAMES` the directory of the frames; allocated with `allocator`).
- Rust: `Harness::finish_recording`.
+ Rust: `Harness::finish_recording`, whose `Err(RecordingError)` is the fault plus the details in `error`.
+ @param error : "If not null, receives the details of a failure (free with `RecordingError.free`)"
  @return? RECORDING_NOT_RECORDING, RECORDING_NO_FRAMES, RECORDING_IO
 *>
-fn String? Harness.finish_recording(&self, Allocator allocator = mem)
+fn String? Harness.finish_recording(&self, RecordingError* error = null, Allocator allocator = mem)
 {
 	RecordingPlugin*? plugin = self.ctx.plugin_opt(RecordingPlugin);
-	if (catch plugin) return RECORDING_NOT_RECORDING~;
-	if (!plugin.is_active()) return RECORDING_NOT_RECORDING~;
-	return plugin.finish(allocator);
+	bool recording = false;
+	if (try plugin) recording = plugin.is_active();
+	if (!recording)
+	{
+		set_recording_error(error, RECORDING_NOT_RECORDING);
+		return RECORDING_NOT_RECORDING~;
+	}
+	return plugin!!.finish(allocator, error);
 }
 
 <* Is the harness recording? Rust: `Harness::is_recording`. *>

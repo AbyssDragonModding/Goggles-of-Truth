@@ -111,6 +111,32 @@ excuse INVALID_DOCK_TEXT;
 <* `dock_state::from_text`: the text was written by a newer, unknown version of the format. *>
 excuse UNSUPPORTED_DOCK_TEXT_VERSION;
 
+<*
+ Dock access errors (Rust: `egui_dock::Error`).
+
+ Rust's variants carry no data, so the C3 error is the fault itself: `INVALID_SURFACE` (`Error::InvalidSurface`),
+ `EMPTY_SURFACE` (`EmptySurface`), `INVALID_NODE` (`InvalidNode`), `NON_LEAF_NODE` (`NonLeafNode`) and
+ `INVALID_TAB` (`InvalidTab`). The other faults of this module are C3 additions. Rust's `Result<T>` alias is a `T?`.
+*>
+alias Error = fault;
+
+<*
+ The message of a dock access error (Rust: `Display for Error`, from `thiserror`), or `NOT_FOUND` for a fault that is
+ not one of the five `Error` variants.
+*>
+fn String? error_to_string(Error err)
+{
+	switch (err)
+	{
+		case INVALID_SURFACE: return "Invalid surface that does not exist in the dock";
+		case EMPTY_SURFACE: return "Surface has no nodes";
+		case INVALID_NODE: return "Invalid node that does not exist in the surface";
+		case NON_LEAF_NODE: return "The node exists but is not a leaf";
+		case INVALID_TAB: return "Invalid tab that does not exist in the node";
+		default: return NOT_FOUND~;
+	}
+}
+
 // ----------------------------------------------------------------------------
 // SurfaceIndex (dock_state/surface_index.rs)
 
@@ -304,8 +330,8 @@ fn bool TabDestination.is_window(&self) => self.kind == WINDOW;
 <* The inner data of a `Node` of kind `HORIZONTAL` / `VERTICAL`, which splits into two further nodes. *>
 struct SplitNode
 {
-	<* The rectangle in which all children of this node are drawn. *>
-	Rect rect;
+	<* The rectangle in which all children of this node are drawn (Rust: the private field `rect`; read it with `rect()`). *>
+	Rect rect_;
 	<* The fraction taken by the top child of this node. *>
 	float fraction;
 	<* Whether all subnodes are collapsed. *>
@@ -315,10 +341,10 @@ struct SplitNode
 }
 
 <* Set the Area which this `SplitNode` occupies. *>
-fn void SplitNode.set_rect(&self, Rect new_rect) => self.rect = new_rect;
+fn void SplitNode.set_rect(&self, Rect new_rect) => self.rect_ = new_rect;
 
 <* Get the Area which this `SplitNode` occupies. *>
-fn Rect SplitNode.get_rect(&self) => self.rect;
+fn Rect SplitNode.rect(&self) => self.rect_;
 
 // ----------------------------------------------------------------------------
 // OnCloseResponse (widgets/tab_viewer.rs)

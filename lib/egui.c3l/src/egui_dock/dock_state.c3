@@ -316,13 +316,13 @@ fn SurfaceIndex DockState.detach_tab(&self, TabPath src, Rect window_rect)
 fn void DockState.move_leaf(&self, NodePath src, TabDestination dst)
 {
 	LeafNode* leaf = &self.node_at(src).leaf_;
-	sz count = leaf.tabs.len();
+	sz count = leaf.tabs_.len();
 	if (count == 0 || leaf.central) return;
 	TabIndex active = (sz)leaf.active < count ? leaf.active : 0;
 	switch (dst.kind)
 	{
 		case WINDOW:
-			SurfaceIndex surface = self.add_window(leaf.tabs.array_view());
+			SurfaceIndex surface = self.add_window(leaf.tabs_.array_view());
 			self.tree_at(surface).node_at(node_index::root()).leaf_.active = active;
 			WindowState* state = self.get_window_state_mut(surface)!!;
 			state.set_position(dst.window_rect.min);
@@ -352,15 +352,15 @@ fn void DockState.move_leaf(&self, NodePath src, TabDestination dst)
 						Split s = dst.insert.split;
 						fraction = s == LEFT || s == ABOVE ? egui_dock::CENTRAL_SPLIT_FRACTION : 1.0f - egui_dock::CENTRAL_SPLIT_FRACTION;
 					}
-					Node new = node::leaf_with{Tab}(tree.allocator ?: self.allocator, leaf.tabs.array_view());
+					Node new = node::leaf_with{Tab}(tree.allocator ?: self.allocator, leaf.tabs_.array_view());
 					new.leaf_.active = active;
 					tree.split(to.node, dst.insert.split, fraction, new);
 				case INSERT:
 				case APPEND:
 					LeafNode* into = &target.leaf_;
-					sz at = into.tabs.len();
+					sz at = into.tabs_.len();
 					if (dst.insert.kind == INSERT) at = math::min(at, (sz)dst.insert.index);
-					foreach (i, tab : leaf.tabs) into.tabs.insert_at(at + i, tab);
+					foreach (i, tab : leaf.tabs_) into.tabs_.insert_at(at + i, tab);
 					into.active = (TabIndex)(at + (sz)active);
 			}
 		case EMPTY_SURFACE:
@@ -368,11 +368,11 @@ fn void DockState.move_leaf(&self, NodePath src, TabDestination dst)
 			assert(tree.is_empty());
 			Allocator allocator = tree.allocator ?: self.allocator;
 			tree.free();
-			*tree = tree::new{Tab}(allocator, leaf.tabs.array_view());
+			*tree = tree::new{Tab}(allocator, leaf.tabs_.array_view());
 			tree.node_at(node_index::root()).leaf_.active = active;
 	}
 	// The tabs moved: empty the source leaf without freeing them (the node list may have grown: look it up again).
-	self.node_at(src).leaf_.tabs.clear();
+	self.node_at(src).leaf_.tabs_.clear();
 	self.clean_up_after_move({ src.surface, src.node, 0 });
 }
 

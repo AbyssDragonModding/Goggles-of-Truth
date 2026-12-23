@@ -37,16 +37,32 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 
 	State state = egui_dock::state::load(ctx, self.id_);
 
+	// C3 extension (`windows_leave_bounds`): the pointer may be in a native window's viewport; it is followed in the
+	// root viewport's coordinates (`pointer_offset` converts from the viewport `pointer_input` belongs to).
+	self.native_on = self.native_windows_available(ctx);
+	self.home_viewport = ctx.viewport_id();
+	self.root_origin = egui_dock::viewport_origin(ctx, self.home_viewport, pos2::ZERO);
+	InputState* pointer_input = ctx.input();
+	Vec2 pointer_offset = vec2::ZERO;
+	if (self.native_on) self.pointer_source(ctx, &pointer_input, &pointer_offset);
+	bool primary_released = pointer_input.pointer.primary_released();
+
 	// Delay hover position one frame. On touch screens hover_pos() is None when any_released()
-	if (!ctx.input().pointer.any_released())
+	if (!pointer_input.pointer.any_released())
 	{
-		Pos2? hover = ctx.input().pointer.hover_pos();
+		Pos2? hover = pointer_input.pointer.hover_pos();
 		state.has_last_hover_pos = @ok(hover);
-		if (try hover) state.last_hover_pos = hover;
+		if (try hover) state.last_hover_pos = hover + pointer_offset;
 	}
 
 	DragData? drag_data = ctx.data().remove_temp(self.id_.with("drag_data"), DragData);
 	HoverData? hover_data = ctx.data().remove_temp(self.id_.with("hover_data"), HoverData);
+	// C3 extension (`windows_leave_bounds`): a drag in a native window's viewport is seen released a frame late (its
+	// pass runs after this point), when its pass stores no drag data any more: keep this frame's for that frame.
+	if (try drag = drag_data)
+	{
+		if (pointer_input != ctx.input() && pointer_input.pointer.any_down()) ctx.data().insert_temp(self.id_.with("drag_data"), drag);
+	}
 
 	if (try source = drag_data)
 	{
@@ -54,7 +70,7 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 		{
 			state.set_drag_and_drop(source, hover, ctx, &self.style_);
 			TabDestination? tab_dst = self.show_drag_drop_overlay(ui, &state, tab_viewer);
-			if (ctx.input().pointer.primary_released())
+			if (primary_released)
 			{
 				if (try destination = tab_dst)
 				{
@@ -74,16 +90,21 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 						{
 							if (try leaf = self.dock_state.leaf_mut(src.node_path()))
 							{
-								if (leaf.tabs.len() < src_tab_count && leaf.tab_bar_hidden) leaf.tab_bar_hidden = false;
+								if (leaf.tabs_.len() < src_tab_count && leaf.tab_bar_hidden) leaf.tab_bar_hidden = false;
 							}
 						}
 					}
 				}
 			}
 		}
+		else if (self.native_on && primary_released)
+		{
+			// C3 extension (`windows_leave_bounds`): a tab dropped outside the root viewport becomes a window there.
+			self.tear_off_tab(&state, source, tab_viewer);
+		}
 	}
 
-	if (ctx.input().pointer.primary_released()) state.reset_drag();
+	if (primary_released) state.reset_drag();
 
 	SurfaceIndex? fade_surface = self.hovered_window_surface(&state, self.style_.overlay.feel.fade_hold_time, ctx);
 	egui_dock::Style fade_style;
@@ -117,7 +138,7 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 				}
 				LeafNode*? leaf = self.dock_state.leaf_mut(path.node_path());
 				if (catch leaf) break;
-				if ((sz)path.tab >= leaf.tabs.len()) break;
+				if ((sz)path.tab >= leaf.tabs_.len()) break;
 				switch (tab_viewer.call_on_close(leaf.tab_at(path.tab)))
 				{
 					case CLOSE:
@@ -419,7 +440,7 @@ fn void DockArea.compute_rect_sizes(&self, Ui* ui, NodePath path, Rect max_rect)
 
 	if ((left_collapsed || right_collapsed) && node.is_vertical())
 	{
-		Rect rect = node.split_.rect;
+		Rect rect = node.split_.rect_;
 		assert(!rect.any_nan() && rect.is_finite());
 		rect = egui_dock::expand_to_pixel(rect, pixels_per_point);
 
@@ -447,7 +468,7 @@ fn void DockArea.compute_rect_sizes(&self, Ui* ui, NodePath path, Rect max_rect)
 
 	// Rust: `duplicate!` over Horizontal (x / width / left_of / right_of) and Vertical (y / height / above / below).
 	bool horizontal = node.is_horizontal();
-	Rect rect = node.split_.rect;
+	Rect rect = node.split_.rect_;
 	assert(!rect.any_nan() && rect.is_finite());
 	rect = egui_dock::expand_to_pixel(rect, pixels_per_point);
 
@@ -630,7 +651,7 @@ fn void DockArea.show_root_surface_around_central(&self, Ui* ui, TabViewer tab_v
 			self.show_leaf(ui, state, path, tab_viewer);
 			continue;
 		}
-		Rect rect = node.leaf_.rect;
+		Rect rect = node.leaf_.rect_;
 		if (rect.width() <= 0.0f || rect.height() <= 0.0f) continue;
 		CentralAreaCall call = { .area = self, .viewer = tab_viewer, .state = state, .path = path, .rect = rect };
 		self.show_claim_area(ui, self.id_.with("central_mode_leaf").with_int((ulong)i), rect, false, fn (Ui* aui, void* user) {
@@ -736,10 +757,7 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 
 	float frame_height = frame.total_margin().sum().y;
 
-	// Construct egui window
 	egui_dock::WindowState* window_state = self.dock_state.get_window_state_mut(surf_index)!!;
-	egui::Window window = window_state.create_window(id, bounds, frame_height);
-
 	Tree* tree = self.tree_at(surf_index);
 
 	// Get galley of currently selected node as a window title
@@ -777,16 +795,55 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 	float tab_bar_height = self.style_.tab_bar.height;
 	float separator_width = self.style_.separator.width;
 	bool minimized = window_state.is_minimized();
+	bool has_fixed_height = true;
+	float fixed_height;
 	if (minimized)
 	{
-		float height = tab_bar_height + frame_height;
-		window = window.resizable((bool[2]){ true, false }).max_height(height).min_height(height);
+		fixed_height = tab_bar_height + frame_height;
 	}
 	else if (tree.is_collapsed())
 	{
 		float leaf_count = (float)tree.get_collapsed_leaf_count();
-		float height = leaf_count * tab_bar_height + math::max(leaf_count - 1.0f, 0.0f) * separator_width + frame_height;
-		window = window.resizable((bool[2]){ true, false }).max_height(height).min_height(height);
+		fixed_height = leaf_count * tab_bar_height + math::max(leaf_count - 1.0f, 0.0f) * separator_width + frame_height;
+	}
+	else
+	{
+		has_fixed_height = false;
+	}
+
+	// C3 extension (`windows_leave_bounds`): a window outside the root viewport is shown in a native viewport.
+	if (self.native_on && window_state.native)
+	{
+		NativeWindowCall native = {
+			.area = self,
+			.viewer = tab_viewer,
+			.state = state,
+			.surf_index = surf_index,
+			.fade_factor = fade_factor,
+			.fade_style = fade_style,
+			.minimized = minimized,
+			.title = title,
+			.tab_count = tab_count,
+			.frame = frame,
+			.has_fixed_height = has_fixed_height,
+			.fixed_height = fixed_height,
+		};
+		if (self.show_native_window_surface(ui, &native)) return;
+		// Back inside the root viewport: embedded again, below.
+	}
+	else if (window_state.native)
+	{
+		// Native viewports are not available (any more): embed it at the matching position.
+		self.embed_native_window(window_state);
+	}
+	bool first_shown = !window_state.has_screen_rect;
+
+	// Construct egui window
+	egui::Window window = window_state.create_window(id, bounds, frame_height, constrain: !self.native_on);
+	if (!self.windows_movable_) window = window.movable(false);   // C3 extension: `DockArea.windows_movable`
+	if (has_fixed_height)
+	{
+		window = window.resizable((bool[2]){ true, false }).max_height(fixed_height).min_height(fixed_height);
 	}
 
 	WindowCall call = {
@@ -814,7 +871,7 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 		}
 	}, &call);
 
-	// C3: fill in the window rect and drag flag, which `WindowState.rect()` / `get_dragged()` report (Rust declares
+	// C3: fill in the window rect and drag flag, which `WindowState.rect()` / `dragged()` report (Rust declares
 	// these fields but never sets them).
 	if (try response)
 	{
@@ -822,11 +879,16 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 		{
 			ws.has_screen_rect = true;
 			ws.screen_rect = response.response.rect;
-			ws.dragged = response.response.dragged();
+			ws.dragged_ = response.response.dragged();
 		}
 		if (self.window_drag_docks_ && response.response.dragged() && ui.input().pointer.is_decidedly_dragging())
 		{
 			self.window_drag(ui, state, surf_index);
+		}
+		// C3 extension (`windows_leave_bounds`): moved past the bounds (or new outside them): native from now on.
+		if (self.native_on && !bounds.contains_rect(response.response.rect) && (response.response.dragged() || first_shown))
+		{
+			self.make_window_native(ui.ctx, surf_index, response.response.rect, response.response.dragged());
 		}
 	}
 
@@ -884,6 +946,12 @@ fn void DockArea.window_drag(&self, Ui* ui, State* state, SurfaceIndex surf_inde
 		state.has_window_drag = true;
 		state.window_drag_leaf = { surf_index, grabbed };
 	}
+	self.store_window_drag_data(ctx, state);
+}
+
+<* Store the `DragData` of the window drag in progress (`State.window_drag_leaf`) for the next frame's overlay. *>
+fn void DockArea.store_window_drag_data(&self, Context* ctx, State* state)
+{
 	NodePath leaf = state.window_drag_leaf;
 	Node*? node = self.dock_state.node(leaf);
 	if (catch node) return;
