@@ -328,14 +328,18 @@ fn void make_context() @local
 *>
 fn void remake_context() @local
 {
-	String memory_text = egui_context.memory().save_to_string(mem);
-	defer free(memory_text);
-	foreach (&icon : icon_textures) free_owned_text(&icon.name);
-	icon_textures.clear();
-	overlay_view::forget_map_texture();
-	egui_context.free();
-	make_context();
-	egui_context.memory().load(memory_text);
+	// why scratch memory: save_to_string returns a view into a DString (or "" when nothing is saved), which `free`
+	// can't release; the scratch memory goes when the @pool ends
+	@pool()
+	{
+		String memory_text = egui_context.memory().save_to_string(tmem);
+		foreach (&icon : icon_textures) free_owned_text(&icon.name);
+		icon_textures.clear();
+		overlay_view::forget_map_texture();
+		egui_context.free();
+		make_context();
+		egui_context.memory().load(memory_text);
+	};
 }
 
 <* The painter forgot every texture (it moved to another device): the next frame starts egui anew. *>
