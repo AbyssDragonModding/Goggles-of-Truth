@@ -706,9 +706,9 @@ library next to them, and the unit tests):
 c3c compile-run --output-dir build scripts/build_all.c3
 ```
 
-The in-game overlay (Windows x64, for Longshot and Triforce) is half C++: its Vulkan layer and view use Dear ImGui
-(`vendor/imgui`) and the Vulkan headers (`vendor/Vulkan-Headers`). c3c compiles only C, so the overlay has its own
-script, which needs [LLVM](https://releases.llvm.org) (`clang++` and `llvm-lib`) and Visual Studio's C++ tools:
+The in-game overlay (Windows x64 and Linux x64, for Longshot and Triforce) is all C3: its Vulkan layer, its view drawn
+with egui (`lib/egui.c3l`, a C3 port of egui) and its input. c3c builds it alone, with its own script (it also builds
+the Windows loader and copies the layer's manifest):
 
 ```bash
 c3c compile-run --output-dir build scripts/build_overlay.c3
@@ -716,9 +716,10 @@ c3c compile-run --output-dir build scripts/build_overlay.c3
 
 It builds `winmm.dll`, `goggles_overlay.dll` and `goggles_overlay_layer.json` into `build/overlay`, and copies them
 into an `overlay` folder next to the programs in `build/debug` and `build/release`, where **Install to game** looks for
-them. The overlay needs the Visual C++ runtime, which almost every Windows PC has. `build_all.c3` runs this script too.
+them (on Linux: `libgoggles_overlay.so`). The Windows overlay needs the Visual C++ runtime, which almost every Windows PC
+has. `build_all.c3` runs this script too.
 
-`c3c build release` doesn't build the overlay (c3c 0.8.6 can't run build steps of a target on Windows), so a
+`c3c build release` doesn't build the overlay (c3c 0.8.7 can't run build steps of a target on Windows), so a
 release build with an old `build/release/overlay` installs that old overlay. To build the release program and its
 overlay in one go:
 
@@ -749,8 +750,9 @@ The C3 version has no GitHub Actions workflow yet.
 | `src/platform` | Longshot, emulator folders and per-seed saves, updates from GitHub (`updater.c3`), administrator rights for the launcher (`elevation.c3`) |
 | `src/ui` | The window: `main.xml`, `widgets.xml` and one XML file per tab in `pages` (every widget, the setting rows too: `pagecheck.c3` tests them against the setting table), and `app.c3` |
 | `src/cli.c3`, `src/main.c3`, `src/launcher_window.c3` | The three programs: command-line tool, window, launcher (its splash screen is `src/ui/launcher_splash.xml`; `launcher_flow.c3` holds its steps, `launcher.c3` is the console version for the ARM command-line builds) |
-| `src/overlay` | The in-game overlay: its model in C3, its Vulkan layer and view in C++ (`vulkan_layer.cpp`, `overlay_view.cpp`), the input for each system (`platform`), and the Windows loader (`platform/windows/winmm_proxy.c3`) |
-| `vendor` | Raven (GUI) in `vendor/raven.c3l`, zstd 1.5.7, Dear ImGui 1.93.0 docking and the Vulkan headers 1.4.357 |
+| `src/overlay` | The in-game overlay, all C3: its model, its Vulkan layer and egui painter (`layer`), its view (`overlay_view.c3`, `overlay_view_map.c3`), the input for each system (`platform`), and the Windows loader (`platform/windows/winmm_proxy.c3`) |
+| `lib` | egui (`lib/egui.c3l`), the C3 port of the egui GUI library the in-game overlay draws with (its core only: `emath`, `ecolor`, `epaint`, `accesskit`, `egui`) |
+| `vendor` | Raven (GUI) in `vendor/raven.c3l` and zstd 1.5.7 |
 | `test` | The unit tests (`c3c test`), one folder per `src` folder |
 
 Coding rules for this repository are in [AGENTS.md](AGENTS.md). In short: plain, explicit code that's easy to edit by

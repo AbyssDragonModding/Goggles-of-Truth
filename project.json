@@ -1,5 +1,5 @@
 {
-  // Language version of C3 (compiler 0.8.6).
+  // Language version of C3 (compiler 0.8.7).
   "langrev": "1",
   // Warnings used for all targets.
   "warnings": [ "no-unused" ],
@@ -219,10 +219,10 @@
       "opt": "O3",
       "debug-info": "none",
     },
-    // goggles_overlay_model, the overlay library's C3 part (src/overlay/overlay_model.c3 + overlay_library.c3; the Zig
-    // build's overlayModelModule, which Zig linked into goggles_overlay.dll with the C++ Vulkan layer, view and Dear
+    // goggles_overlay_model, the overlay library's model alone (src/overlay/overlay_model.c3 + overlay_library.c3; the Zig
+    // build's overlayModelModule, which Zig linked into goggles_overlay.dll with the Vulkan layer, view and Dear
     // ImGui). A DLL / shared library exporting the goggles_overlay_* functions of overlay_model_api.h. It is not the
-    // goggles_overlay.dll "Install to game" copies (that is the `overlay` target below, with the C++ half): a layer
+    // goggles_overlay.dll "Install to game" copies (that is the `overlay` target below, with the layer and view): a layer
     // without the vk* entry points would stop the game's Vulkan from starting. The engine's folders as `cli` (seedchecklist needs the
     // generator) without Raven; the GOGGLES_OVERLAY_LIBRARY feature turns on the exported part. `c3c build
     // overlay-model`; optimized like the release, as it runs in the game. Windows x64 only for now, as Zig's Windows overlay
@@ -247,12 +247,11 @@
       "debug-info": "none",
     },
     // goggles_overlay.dll, the in-game checklist overlay that "Install to game" copies (src/platform/overlayinstall.c3;
-    // the Zig build's addGameOverlay): the C3 model of overlay-model (feature GOGGLES_OVERLAY_LIBRARY) linked with the
-    // overlay's C++ half (the Vulkan layer, the view, the Windows input and Dear ImGui), which
-    // scripts/build_overlay.c3 compiles with clang++ into build/overlay_cpp/goggles_overlay_cpp.lib first: c3c 0.8.6
-    // compiles only C files. So build it with that script, which also runs this target and puts the layer's manifest
-    // next to the DLL:  c3c compile-run --output-dir build scripts/build_overlay.c3
-    // The libraries are the Windows ones the input and ImGui's Win32 backend use. Windows x64 only for now.
+    // the Zig build's addGameOverlay): the C3 model of overlay-model (feature GOGGLES_OVERLAY_LIBRARY) with the Vulkan
+    // layer, the egui view and the Windows input (feature GOGGLES_OVERLAY_LAYER), all C3. Build it with
+    // scripts/build_overlay.c3, which also builds `winmm` and puts the layer's manifest next to the DLL:
+    //     c3c compile-run --output-dir build scripts/build_overlay.c3
+    // `c3c build overlay` alone builds the DLL. Windows x64 only (the games are x64 programs).
     "overlay": {
       "type": "dynamic-lib",
       "name": "goggles_overlay",
@@ -261,26 +260,75 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/platform/overlay_platform.c3",
+        "src/overlay/platform/windows/win32_input.c3",
+        "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
+        "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
       // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
       "dependency-search-paths": [ "vendor" ],
       "dependencies-override": [ "archipelago" ],
-      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO" ],
-      "linked-libraries": [ "user32", "gdi32", "imm32", "dwmapi" ],
-      // the C++ half, then the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
-      "link-args": [ "build/overlay_cpp/goggles_overlay_cpp.lib", "/IMPLIB:build/overlay/goggles_overlay.lib" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_OVERLAY_LAYER", "GOGGLES_ARCHIPELAGO" ],
+      "linked-libraries": [ "user32", "gdi32" ],
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay/goggles_overlay.lib" ],
       "opt": "O3",
       "debug-info": "none",
     },
-    // libgoggles_overlay.so, the Linux twin of `overlay` (the Zig build's Linux addGameOverlay): the same C3 model
-    // linked with the overlay's C++ half for Linux (the Vulkan layer, the view, the X11 and Wayland input, Dear ImGui),
-    // which scripts/build_overlay.c3 compiles with g++ (or clang++) into build/overlay_cpp/libgoggles_overlay_cpp.a
-    // first; run that script, not this target. Install to game copies it to ~/.local/share/goggles_overlay.
+    // Debugging only, never released: `overlay` with Debug / Safe checks (bounds checks and fault traces), for the overlay
+    // testbed below (it takes build/overlay_debug before build/overlay). Keep its sources the same as `overlay`'s.
+    "overlay-debug": {
+      "type": "dynamic-lib",
+      "name": "goggles_overlay",
+      "output": "build/overlay_debug",
+      "target": "windows-x64",
+      "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
+        "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
+        "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/platform/overlay_platform.c3",
+        "src/overlay/platform/windows/win32_input.c3",
+        "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
+        "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
+      // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
+      // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
+      "dependency-search-paths": [ "vendor" ],
+      "dependencies-override": [ "archipelago" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_OVERLAY_LAYER", "GOGGLES_ARCHIPELAGO" ],
+      "linked-libraries": [ "user32", "gdi32" ],
+      // the import library next to the DLL (the linker writes it into the folder c3c runs in otherwise)
+      "link-args": [ "/IMPLIB:build/overlay_debug/goggles_overlay.lib" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    // Debugging only, never released (no build script builds it): the overlay testbed (tools/overlay_testbed), a plain
+    // Vulkan window standing in for the game, with the overlay loaded and a dummy seed switched on. Windows x64.
+    // `c3c build overlay-debug`, `c3c build overlay-testbed`, then build/overlay_testbed/overlay_testbed.exe from here.
+    "overlay-testbed": {
+      "type": "executable",
+      "name": "overlay_testbed",
+      "output": "build/overlay_testbed",
+      "target": "windows-x64",
+      "sources-override": [ "src/overlay/layer/vk.c3", "tools/overlay_testbed/**" ],
+      "dependencies-override": [ ],
+      "c-sources-override": [ ],
+      "features": [ "GOGGLES_OVERLAY_LAYER" ],
+      "linked-libraries": [ "user32" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
+    // libgoggles_overlay.so, the Linux twin of `overlay` (the Zig build's Linux addGameOverlay): the same C3 model, layer
+    // and view with the X11 and Wayland input, all C3 (the input loads libxcb, libwayland-client and libxkbcommon itself
+    // when the game runs, so the library needs only the C library). scripts/build_overlay.c3 runs this target and copies
+    // the library; Install to game copies it to ~/.local/share/goggles_overlay.
     // Without the Archipelago client's libraries: the game process can't find them (no delay-load on Linux, and a
     // missing library would stop the layer, and with it the game's Vulkan, from loading); the overlay only loads
-    // them on Windows (platform/archipelago_preload), so its Archipelago window stays unjoined on Linux. The C++ library is linked in
-    // statically, and -Bsymbolic keeps the overlay's own calls inside it: the game has its own Dear ImGui.
+    // them on Windows (platform/archipelago_preload), so its Archipelago window stays unjoined on Linux.
     "overlay-linux": {
       "type": "dynamic-lib",
       "name": "goggles_overlay",
@@ -290,12 +338,18 @@
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
         "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
-        "vendor/archipelago.c3l/src/**" ],
+        "vendor/archipelago.c3l/src/**",
+        // the in-game part, all C3: the Vulkan layer, the egui view and the X11 and Wayland input
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3",
+        "src/overlay/platform/overlay_platform.c3", "src/overlay/platform/linux/**",
+        "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
+        "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
       // the Archipelago client's C3 sources, but not its library (GOGGLES_ARCHIPELAGO_UNLINKED: nothing calls it)
       "dependencies-override": [ ],
-      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_ARCHIPELAGO", "GOGGLES_ARCHIPELAGO_UNLINKED" ],
+      "features": [ "GOGGLES_OVERLAY_LIBRARY", "GOGGLES_OVERLAY_LAYER", "GOGGLES_ARCHIPELAGO", "GOGGLES_ARCHIPELAGO_UNLINKED" ],
       "linked-libraries": [ "dl", "pthread", "m" ],
-      "link-args": [ "--whole-archive", "build/overlay_cpp/libgoggles_overlay_cpp.a", "--no-whole-archive", "-Bsymbolic", "--exclude-libs=libstdc++.a:libgcc_eh.a:libgcc.a", "-l:libstdc++.a", "-l:libgcc_eh.a", "-l:libgcc.a" ],
+      // -Bsymbolic keeps the overlay's own calls inside it (the game may export functions of the same names)
+      "link-args": [ "-Bsymbolic" ],
       "opt": "O3",
       "debug-info": "none",
     },

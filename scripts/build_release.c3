@@ -7,8 +7,8 @@
  Install to game copies the overlay from the `overlay` folder next to the program (src/platform/overlayinstall.c3),
  and a plain `c3c build release` doesn't build it: c3c 0.8.6 runs a target's own build steps (project.json's `exec`)
  only with `--trust=full`, which project.json can't ask for, and those steps don't run on Windows. So this script runs
- `c3c build release`, then scripts/build_overlay.c3 for build/release only (it needs LLVM's clang++ and llvm-lib and
- Visual Studio's C++ tools; see that script). Anything after `--` goes on to `c3c build release` (`-- --no-strip`).
+ `c3c build release`, then scripts/build_overlay.c3 for build/release only (all C3, built by c3c alone; see that
+ script). Anything after `--` goes on to `c3c build release` (`-- --no-strip`).
 
  On Linux and macOS it builds the release program only: the overlay is built on Windows for now. Raven's library and
  the Archipelago libraries are copied next to the program when it first starts (src/platform/runtime_libraries.c3).

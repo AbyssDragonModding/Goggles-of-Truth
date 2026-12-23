@@ -18,14 +18,14 @@
 #
 # Each build runs on its own system, with the project's own release scripts (they add no build rules of their own):
 #   windows-x64   scripts/build_release.ps1: the window, both launchers, the command line, the in-game overlay
-#                 (overlay\: needs LLVM, which the Windows runner has), Raven and the Archipelago client libraries
+#                 (overlay\: all C3, built by c3c), Raven and the Archipelago client libraries
 #   linux-x64     scripts/build_release.sh: the window, both launchers, the command line, the in-game overlay
-#                 (overlay/libgoggles_overlay.so: g++ and its static libstdc++, which the Ubuntu runner has), Raven and
+#                 (overlay/libgoggles_overlay.so: all C3, built by c3c), Raven and
 #                 the Archipelago client libraries
 #   macos-x64     scripts/build_release_macos.sh: the window as "Goggles of Truth Randomizer.app" (what the launchers
 #   macos-arm64   open and update), both launchers, the command line and Raven, signed ad hoc (no overlay, no
 #                 Archipelago client library on macOS yet); x64 for Intel Macs, arm64 for Apple Silicon (the names the
-#                 launchers ask for). Both built on the Apple Silicon runner: c3c 0.8.6 for macOS is an arm64 program,
+#                 launchers ask for). Both built on the Apple Silicon runner: c3c 0.8.7 for macOS is an arm64 program,
 #                 and the script has c3c compile zstd's C files for the chosen chip. Released since 0.9.1, still
 #                 experimental: a failed macOS build doesn't stop the run, and the Release then goes out without it.
 # Raven's shared library always comes from vendor/raven.c3l/linked-libs/<platform> (the newest Raven is committed
@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  C3C_VERSION: 0.8.6
+  C3C_VERSION: 0.8.7
 
 jobs:
   test:
@@ -118,14 +118,12 @@ jobs:
         shell: pwsh
         run: |
           c3c --version
-          clang++ --version
           ./scripts/build_release.ps1 -OutputFolder build/release
 
       - name: Build (Linux)
         if: matrix.name == 'linux-x64'
         run: |
           c3c --version
-          g++ --version
           bash scripts/build_release.sh --output build/release
 
       # the app bundle, both launchers, the command line and Raven (scripts/build_release_macos.sh)
@@ -166,9 +164,9 @@ jobs:
           for archipelago_file in $archipelago_files; do
             [ -f "$folder/$archipelago_file" ] || { echo "$archipelago_file (the Archipelago client) is missing"; exit 1; }
           done
-          # Linux: the overlay runs inside the game, so it may need nothing the game's computer lacks (no libstdc++,
-          # no Archipelago library: platform/overlayinstall.c3 and project.json's overlay-linux say why), and the
-          # Vulkan loader must find its three entry points
+          # Linux: the overlay runs inside the game, so it may need nothing the game's computer lacks (no X11 or Wayland
+          # library: it loads them itself when there; no Archipelago library: platform/overlayinstall.c3 and project.json's
+          # overlay-linux say why), and the Vulkan loader must find its three entry points
           if [ "${{ matrix.name }}" = linux-x64 ]; then
             overlay_library="$folder/overlay/libgoggles_overlay.so"
             needed="$(readelf -d "$overlay_library" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"

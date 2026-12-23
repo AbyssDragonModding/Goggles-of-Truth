@@ -44,7 +44,7 @@
 # Compilers (scripts/linux_toolchain.sh): GCC (gcc and g++, build-essential) first, Zig (`zig cc`, `zig c++`) as the
 # backup when GCC is missing. GOGGLES_COMPILER=gcc or GOGGLES_COMPILER=zig picks one.
 #
-# Needs c3c 0.8.6 and GCC or Zig on the PATH.
+# Needs c3c 0.8.7 and GCC or Zig on the PATH.
 set -euo pipefail
 
 PROJECT_FOLDER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -114,7 +114,7 @@ if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
 	echo "This script builds Linux x64 Debug builds, on Linux x64 (or WSL). Raven comes prebuilt for x64 only." >&2
 	exit 1
 fi
-command -v c3c >/dev/null || { echo "c3c isn't on the PATH (c3c 0.8.6 is needed)." >&2; exit 1; }
+command -v c3c >/dev/null || { echo "c3c isn't on the PATH (c3c 0.8.7 is needed)." >&2; exit 1; }
 
 mkdir -p "$output_folder"
 debug_folder="$(cd "$output_folder" && pwd)"
@@ -160,8 +160,7 @@ run_build_command "Raven and Archipelago libraries" c3c compile-run "${C3C_COMPI
 	"$debug_folder" "$debug_folder/console"
 
 print_step_title "In-game overlay"
-# always optimized (it runs inside the game); its C++ half with $CXX (scripts/linux_toolchain.sh), which must be g++ or
-# clang++ (it links in their static libstdc++.a)
+# always optimized (it runs inside the game); all C3, built by c3c alone
 run_build_command "in-game overlay (overlay/libgoggles_overlay.so)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" \
 	scripts/build_overlay.c3 -- "$debug_folder"
 

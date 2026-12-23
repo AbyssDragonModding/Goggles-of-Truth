@@ -5,6 +5,12 @@ C++ view `overlay_view.cpp` and Vulkan layer `vulkan_layer.cpp` call), over one 
 
 ## Building it
 
+Since the egui overlay (branch dev-egui) the whole overlay is C3: the Vulkan layer and its painter
+(`src/overlay/layer`), the egui view (`src/overlay/overlay_view.c3`, `overlay_view_map.c3`) and the input
+(`src/overlay/platform`) call these functions as `overlay_library::goggles_overlay_*` and are built into the same
+library by the `overlay` (Windows) and `overlay-linux` targets with the feature `GOGGLES_OVERLAY_LAYER`. The history
+below is how it was built while the layer and view were C++.
+
 In Zig, `build.zig` (`addGameOverlay`) linked this file, the model, the C++ Vulkan layer and view, the platform input
 files and Dear ImGui into one library: `goggles_overlay.dll` (Windows, always x86_64) or `libgoggles_overlay.so` (Linux).
 "Install to game" copies that library.
