@@ -121,6 +121,11 @@ fn void settings_from_the_view_are_kept_in_range_and_logged() @test => @pool()
 	model.change_settings(wanted);
 	assert(model.settings_unsaved && model.settings.hide_window_headers);
 	model.settings_unsaved = false;
+	// so is the Lock windows switch
+	wanted.lock_windows = true;
+	model.change_settings(wanted);
+	assert(model.settings_unsaved && model.settings.lock_windows);
+	model.settings_unsaved = false;
 	// a new show/hide key is logged
 	wanted.hotkey_index = 1;
 	model.change_settings(wanted);

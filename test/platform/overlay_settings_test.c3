@@ -83,6 +83,27 @@ fn void the_hide_window_headers_switch_is_off_by_default_and_written_only_when_o
 	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = \"yes\"\n").hide_window_headers);
 }
 
+<*
+ The Lock windows switch: off by default and then not written, written once on, read back, apart from Hide window
+ headers (each on its own).
+*>
+fn void the_lock_windows_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.lock_windows);
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("lock_windows"));
+	OverlaySettings locked = overlay_settings::DEFAULTS;
+	locked.lock_windows = true;
+	DString locked_text = locked.to_text(tmem);
+	assert(locked_text.str_view().contains("lock_windows = true\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, locked_text.str_view());
+	assert(read_back.lock_windows && !read_back.hide_window_headers);
+	read_back.lock_windows = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = true\n").lock_windows);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nlock_windows = \"yes\"\n").lock_windows);
+}
+
 // ---------------------------------------------------------------------------------------------------- Zig's tests
 
 fn void overlay_settings_are_read_back_as_they_were_written() @test

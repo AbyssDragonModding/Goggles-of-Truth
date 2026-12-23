@@ -144,12 +144,12 @@ fn void match_tab_bars_to_settings(Settings* settings) @local
 }
 
 <*
- While the Hide window headers setting is on, the layout is locked: no tab or window undocks, docks or moves, so a
- window without its header can't be pulled out or dragged by accident when clicking inside it. Resizing stays (the
+ While the Lock windows setting is on, the layout is locked: no tab or window undocks, docks or moves, so a window
+ can't be pulled out or dragged by accident when clicking inside it (one without its header, say). Resizing stays (the
  split lines between docked windows, a floating window's edges): it changes only how much each window shows. The
  whole dock locks, the Archipelago log too, so a locked layout stays the way the player left it.
 *>
-fn bool layout_locked(Settings* settings) @local => settings.hide_window_headers;
+fn bool layout_locked(Settings* settings) @local => settings.lock_windows;
 
 <* The saved layout, or an empty dock (no saved file, or one that can't be read). *>
 fn void make_tracker_dock() @local

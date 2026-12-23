@@ -44,6 +44,8 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		assert(offset_in(&settings, &settings.show_notes_window) == 4);
 		// the Hide window headers switch sits in the padding too
 		assert(offset_in(&settings, &settings.hide_window_headers) == 6);
+		// and the Lock windows switch in its last byte
+		assert(offset_in(&settings, &settings.lock_windows) == 7);
 		overlay_library::TrackerEntry entry;
 		// since 0.9.0 the texts are zero-terminated pointers (ZString, const char*): 8 bytes each
 		assert(overlay_library::TrackerEntry::size == 56);
@@ -108,6 +110,9 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test => @poo
 	assert(!back.hide_window_headers);
 	from_view.hide_window_headers = true;
 	assert(overlay_library::overlay_settings_from(&from_view).hide_window_headers);
+	assert(!back.lock_windows);
+	from_view.lock_windows = true;
+	assert(overlay_library::overlay_settings_from(&from_view).lock_windows);
 }
 
 fn String text_string(ZString text) @local => text.str_view();

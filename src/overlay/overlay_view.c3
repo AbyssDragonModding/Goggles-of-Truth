@@ -1205,14 +1205,20 @@ fn void draw_settings_window(Context* ctx) @local
 		.vscroll(true)
 		.default_width(BODY_TEXT_POINTS * 30.0f)
 		// tall enough for the whole form when it first opens (it scrolls only when made shorter)
-		.default_height(BODY_TEXT_POINTS * 27.0f)
+		.default_height(BODY_TEXT_POINTS * 21.0f)
 		.min_width(BODY_TEXT_POINTS * 20.0f)
 		.min_height(BODY_TEXT_POINTS * 6.0f)
 		.show(ctx, fn (Ui* ui, void* user) {
-			// a two-column form: the names on the left, their controls lined up on the right; the switches span both
+			// a two-column form: the names on the left, their controls lined up on the right
 			Track[2] columns = { track::auto(), track::fr(1) };
 			css_grid::new().id_salt("settings_form").columns(&columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
 				.show(ui, &draw_settings_form);
+			ui.add_space(4.0f);
+			// the on/off settings two by two, to keep the window short: name, switch, name, switch, each kind lined up
+			// in its column; the switch columns share the width the window gives, so the second pair starts mid-way
+			Track[4] switch_columns = { track::auto(), track::fr(1), track::auto(), track::fr(1) };
+			css_grid::new().id_salt("settings_switches").columns(&switch_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
+				.show(ui, &draw_settings_switches);
 			ui.colored_label(muted_color(), "Saved in overlay_settings.toml in the randomizer's folder.");
 		});
 }
@@ -1238,7 +1244,6 @@ fn bool form_switch(GridUi* form, bool* value, String text, String help = "") @l
 
 fn void draw_settings_form(GridUi* form, void* user) @local
 {
-	Settings* settings = &frame_settings;
 	form_label(form, "Theme").on_hover_text("The overlay's look. Each is a file in the themes folder next to goggles_overlay.dll, "
 		"which you can edit while the game runs.");
 	form.add_ui(grid_item::new(), fn (Ui* cell, void* user) {
@@ -1278,6 +1283,12 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 			frame_settings_changed = true;
 		}
 	});
+}
+
+<* The Settings window's on/off settings, filling the switch grid two to a row. *>
+fn void draw_settings_switches(GridUi* form, void* user) @local
+{
+	Settings* settings = &frame_settings;
 	if (form_switch(form, &settings.show_checks_window, "Checks window")) frame_settings_changed = true;
 	if (form_switch(form, &settings.show_items_window, "Items window")) frame_settings_changed = true;
 	if (form_switch(form, &settings.show_notes_window, "Notes window")) frame_settings_changed = true;
@@ -1293,8 +1304,7 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 	}
 	if (form_switch(form, &settings.hide_window_headers, "Hide window headers",
 		"The Checks, Items, Notes and Map windows lose the strip with their name at the top, so only what they show "
-		"covers the game. Windows tabbed together keep theirs, to switch between them. While this is on the windows "
-		"are locked where they are (they can still be resized): turn it off to move, dock or undock them."))
+		"covers the game. Windows tabbed together keep theirs, to switch between them."))
 	{
 		frame_settings_changed = true;
 	}
@@ -1311,6 +1321,12 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 			frame_settings_changed = true;
 		}
 	}, &own_windows_help);
+	if (form_switch(form, &settings.lock_windows, "Lock windows",
+		"The Checks, Items, Notes and Map windows stay where they are: a click can't pull one out, dock it or move it "
+		"by accident. They can still be resized. Turn it off to move, dock or undock them."))
+	{
+		frame_settings_changed = true;
+	}
 }
 
 // ------------------------------------------------------------------------------------------------- windows of their own

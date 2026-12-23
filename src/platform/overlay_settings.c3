@@ -113,6 +113,9 @@ struct OverlaySettings
 	<* the Checks, Items, Notes and Map windows draw without their tab bar (the title strip at their top), so only
 	   what they show covers the game; the Settings and Archipelago windows always keep theirs *>
 	bool hide_window_headers;
+	<* the Checks, Items, Notes and Map windows stay where they are: no move, dock or undock (a click can't pull one
+	   out by accident); they can still be resized *>
+	bool lock_windows;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -130,6 +133,7 @@ const OverlaySettings DEFAULTS = {
 	.map_icon_scale = DEFAULT_MAP_ICON_SCALE,
 	.theme_index = DEFAULT_THEME_INDEX,
 	.hide_window_headers = false,
+	.lock_windows = false,
 };
 
 <*
@@ -172,6 +176,10 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	if (try value = overlay_table.get("hide_window_headers") && value.kind == BOOL)
 	{
 		settings.hide_window_headers = value.boolean;
+	}
+	if (try value = overlay_table.get("lock_windows") && value.kind == BOOL)
+	{
+		settings.lock_windows = value.boolean;
 	}
 	if (try value = overlay_table.get("hotkey") && value.kind == STRING)
 	{
@@ -387,6 +395,7 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	if (self.show_map_window) text.append("# the Map window\nshow_map_window = true\n");
 	// written only when on, as show_map_window: a file with the default reads (and is written) as before
 	if (self.hide_window_headers) text.append("# the Checks, Items, Notes and Map windows have no tab bar\nhide_window_headers = true\n");
+	if (self.lock_windows) text.append("# the Checks, Items, Notes and Map windows can't be moved, docked or undocked\nlock_windows = true\n");
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
 	text.appendf("# a window dragged past the game window's edge becomes a window of its own\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");
