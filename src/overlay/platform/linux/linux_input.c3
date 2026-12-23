@@ -321,28 +321,74 @@ fn void poll_events(void* native_window)
 
 <*
  Windows of their own (an overlay window dragged past the game window's edge): X windows of the overlay's own under X11
- and XWayland (x11_own_windows.c3). A native Wayland game has none yet: Wayland gives a program no place on the
- desktop, so the window manager would have to move them (as the ImGui overlay's xdg_toplevels did), which egui_dock
- can't ask for yet. Its windows stay in the game window there.
+ and XWayland (x11_own_windows.c3), xdg_toplevels of its own under a native Wayland game (wayland_own_windows.c3).
+ Wayland gives a program no place on the desktop, so there the compositor places, moves and resizes them
+ (own_windows_placed_by_system).
 *>
-fn bool supports_own_windows() => !wayland_active && x11_supports_own_windows();
+fn bool supports_own_windows() => wayland_active ? wayland_supports_own_windows() : x11_supports_own_windows();
 
-// The own-window calls overlay_platform.c3 lists (as win32_own_windows.c3 has them): X11's, none on Wayland.
+<* The system places, moves and resizes the windows of their own, and their place isn't known (native Wayland). *>
+fn bool own_windows_placed_by_system() => wayland_active;
+
+// The own-window calls overlay_platform.c3 lists (as win32_own_windows.c3 has them): Wayland's or X11's.
 fn void* place_own_window(ulong viewport_id, int x, int y, int width, int height, String title)
 {
-	if (wayland_active) return null;
+	if (wayland_active) return wayland_place_own_window(viewport_id, width, height, title);
 	return x11_place_own_window(viewport_id, x, y, width, height, title);
 }
-fn void take_own_window_events(ulong viewport_id, List{InputEvent}* into) => x11_take_own_window_events(viewport_id, into);
-fn bool take_own_window_close_request(ulong viewport_id) => x11_take_own_window_close_request(viewport_id);
+fn void take_own_window_events(ulong viewport_id, List{InputEvent}* into)
+{
+	if (wayland_active)
+	{
+		wayland_take_own_window_events(viewport_id, into);
+		return;
+	}
+	x11_take_own_window_events(viewport_id, into);
+}
+fn bool take_own_window_close_request(ulong viewport_id)
+	=> wayland_active ? wayland_take_own_window_close_request(viewport_id) : x11_take_own_window_close_request(viewport_id);
 fn bool own_window_client_rect(ulong viewport_id, int* x, int* y, int* width, int* height)
-	=> x11_own_window_client_rect(viewport_id, x, y, width, height);
-fn bool own_window_focused(ulong viewport_id) => x11_own_window_focused(viewport_id);
-fn void destroy_own_window(ulong viewport_id) => x11_destroy_own_window(viewport_id);
-fn void forget_unplaced_own_windows() => x11_forget_unplaced_own_windows();
-fn void set_own_window_cursor(ulong viewport_id, CursorIcon icon) => x11_set_own_window_cursor(viewport_id, icon);
+	=> wayland_active ? wayland_own_window_client_rect(viewport_id, x, y, width, height) : x11_own_window_client_rect(viewport_id, x, y, width, height);
+fn bool own_window_focused(ulong viewport_id) => wayland_active ? wayland_own_window_focused(viewport_id) : x11_own_window_focused(viewport_id);
+fn void destroy_own_window(ulong viewport_id)
+{
+	if (wayland_active)
+	{
+		wayland_destroy_own_window(viewport_id);
+		return;
+	}
+	x11_destroy_own_window(viewport_id);
+}
+fn void forget_unplaced_own_windows()
+{
+	if (wayland_active)
+	{
+		wayland_forget_unplaced_own_windows();
+		return;
+	}
+	x11_forget_unplaced_own_windows();
+}
+fn void set_own_window_cursor(ulong viewport_id, CursorIcon icon)
+{
+	if (wayland_active)
+	{
+		wayland_set_own_window_cursor(viewport_id, icon);
+		return;
+	}
+	x11_set_own_window_cursor(viewport_id, icon);
+}
 fn VkResult create_own_window_surface(VkInstance instance, void* window, VkSurfaceKHR* surface)
-	=> x11_create_own_window_surface(instance, window, surface);
+	=> wayland_active ? wayland_create_own_window_surface(instance, window, surface) : x11_create_own_window_surface(instance, window, surface);
+<* egui asks the system to move the window with the pointer (START_DRAG, own_windows_placed_by_system only). *>
+fn void start_own_window_move(ulong viewport_id)
+{
+	if (wayland_active) wayland_start_own_window_move(viewport_id);
+}
+<* egui asks the system to resize the window from an edge or corner (BEGIN_RESIZE, own_windows_placed_by_system only). *>
+fn void start_own_window_resize(ulong viewport_id, ResizeDirection direction)
+{
+	if (wayland_active) wayland_start_own_window_resize(viewport_id, direction);
+}
 
 <* Where the game window's content starts on the desktop (X11 only). *>
 fn bool window_client_origin(void* native_window, int* x, int* y)

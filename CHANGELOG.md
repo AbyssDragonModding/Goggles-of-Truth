@@ -30,8 +30,9 @@ keep your saves. When a version changes where items go, it gets a new placement 
 - **Overlay windows can leave the game window.** With "Windows can leave the game" on in the overlay's Settings,
   you can drag the Checks, Items, Notes or Map window past the edge of the game, and it becomes a window of its own
   on your desktop, for example on a second monitor. Drag its edges or corners to resize it. It comes back where you
-  left it next time. On Linux this works when the game runs under X11 or XWayland; with a native Wayland game the
-  windows stay inside the game for now. Not tested in-game yet.
+  left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
+  goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
+  it back in the game. Not tested in-game yet.
 
 ### Fixed
 

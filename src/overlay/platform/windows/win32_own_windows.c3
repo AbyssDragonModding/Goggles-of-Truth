@@ -563,6 +563,12 @@ fn bool take_own_window_close_request(ulong viewport_id)
 	return true;
 }
 
+<* Windows lets the overlay place its windows and learn where they are: egui_dock moves and resizes them itself. *>
+fn bool own_windows_placed_by_system() => false;
+<* Only for own_windows_placed_by_system (never on Windows). *>
+fn void start_own_window_move(ulong viewport_id) {}
+fn void start_own_window_resize(ulong viewport_id, ResizeDirection direction) {}
+
 <* Shows the egui pointer `icon` over viewport `viewport_id`'s window (from the pointer's next move). *>
 fn void set_own_window_cursor(ulong viewport_id, CursorIcon icon)
 {

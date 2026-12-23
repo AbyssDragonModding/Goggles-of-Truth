@@ -83,7 +83,7 @@ typedef struct GogglesOverlaySettings {
     bool show_items_window;
     // the Checks and Items windows show when the game starts
     bool visible_at_start;
-    // a window dragged past the game window's edge becomes a window of its own on the desktop (not with a native Wayland game)
+    // a window dragged past the game window's edge becomes a window of its own on the desktop
     bool windows_leave_game;
     // the Notes window (0.9.0; in the padding before hotkey_index, so the size and the other offsets stay)
     bool show_notes_window;

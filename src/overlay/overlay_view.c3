@@ -11,7 +11,7 @@
  window, so the painter draws `pixels_per_point` = ui_scale x picture / window.
 
  Ported from overlay_view.cpp (Dear ImGui). The tracker windows are egui_dock tabs (overlay_view_dock.c3): they tab
- and split into each other and dock to the game's edges. With "Windows can leave the game" (Windows, and X11 or XWayland on Linux) a
+ and split into each other and dock to the game's edges. With "Windows can leave the game" (Windows; X11 and Wayland on Linux) a
  tracker window dragged past the game window's edge becomes a desktop window of its own: an egui viewport, whose pass
  runs inside the game window's (`render_own_window`) and which the layer draws into a swapchain of its own.
 *>
@@ -1354,10 +1354,14 @@ fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user)
 	raw.viewport_id = viewport.ids.this;
 	Vec2 size_points = { width / ui_scale, height / ui_scale };
 	raw.screen_rect = rect::from_min_size({ 0.0f, 0.0f }, size_points);
-	raw.viewport.has_inner_rect = true;
-	raw.viewport.inner_rect = rect::from_min_size({ x / ui_scale, y / ui_scale }, size_points);
-	raw.viewport.has_outer_rect = true;
-	raw.viewport.outer_rect = raw.viewport.inner_rect;
+	// where it is, unless the system keeps that to itself (Wayland: egui_dock then only knows its size, from screen_rect)
+	if (!overlay_platform::own_windows_placed_by_system())
+	{
+		raw.viewport.has_inner_rect = true;
+		raw.viewport.inner_rect = rect::from_min_size({ x / ui_scale, y / ui_scale }, size_points);
+		raw.viewport.has_outer_rect = true;
+		raw.viewport.outer_rect = raw.viewport.inner_rect;
+	}
 	raw.viewport.focused = overlay_platform::own_window_focused(id);
 	raw.focused = raw.viewport.focused;
 	raw.pixels_per_point = 1.0f;
@@ -1389,6 +1393,29 @@ fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user)
 	Color32 fill = ctx.style.visuals.window_fill;
 	float[4] clear_color = { fill.r / 255.0f, fill.g / 255.0f, fill.b / 255.0f, fill.a / 255.0f };
 	vulkan_layer::paint_own_window(id, window, width, height, ui_scale, clear_color, &output.textures_delta, primitives.array_view());
+}
+
+<*
+ Where the system places the windows of their own (own_windows_placed_by_system: Wayland), egui_dock asks it to move
+ one (START_DRAG) or resize it from an edge (BEGIN_RESIZE). The commands of every viewport come out of the game
+ window's pass, the outermost one.
+*>
+fn void hand_window_moves_to_system(FullOutput* output) @local
+{
+	if (!overlay_platform::own_windows_placed_by_system() || !output.viewport_outputs.is_initialized()) return;
+	output.viewport_outputs.@each(; ViewportId id, ViewportOutput viewport_output)
+	{
+		// (the game window's own commands: none it can follow)
+		if (id != viewport_id::ROOT) foreach (command : viewport_output.commands)
+		{
+			switch (command.kind)
+			{
+				case START_DRAG: overlay_platform::start_own_window_move((ulong)id);
+				case BEGIN_RESIZE: overlay_platform::start_own_window_resize((ulong)id, command.resize_direction);
+				default: break;
+			}
+		}
+	};
 }
 
 <* The model's notice (Hardcore's Death Erases the Save), at the top middle of the game for a few seconds. It takes no
@@ -1604,6 +1631,7 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	root_wheel_notches_saved = root_wheel_notches;
 	textures_for_game_window = {};
 	FullOutput output = egui_context.run(&raw, &draw_windows, null, tmem);
+	hand_window_moves_to_system(&output);
 	if (frame_settings_changed) overlay_library::goggles_overlay_set_settings(&frame_settings);
 	overlay_library::goggles_overlay_view_end();
 

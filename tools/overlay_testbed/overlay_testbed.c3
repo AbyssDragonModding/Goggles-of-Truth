@@ -332,7 +332,7 @@ fn void? Vulkan.start(&self, void* window)
 		.application_name = "Goggles of Truth overlay testbed",
 		.api_version = vk::API_VERSION_1_0 | (1 << 12), // 1.1
 	};
-	ZString[2] extensions = { "VK_KHR_surface", SURFACE_EXTENSION };
+	ZString[2] extensions = { "VK_KHR_surface", surface_extension() };
 	VkInstanceCreateInfo instance_info = {
 		.s_type = vk::STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
 		.application_info = &application,
@@ -456,6 +456,8 @@ fn void? Vulkan.make_swapchain(&self)
 	self.images.clear();
 	self.swapchain = 0;
 	self.extent = capabilities.current_extent;
+	// a surface that leaves the size to the swapchain (Wayland's): the window's
+	if (self.extent.width == vk::EXTENT_FROM_SWAPCHAIN) self.extent = window_pixel_extent();
 	if (self.extent.width == 0 || self.extent.height == 0)
 	{
 		if (old_swapchain) self.destroy_swapchain(self.device, old_swapchain, null);

@@ -44,7 +44,9 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 	self.root_origin = egui_dock::viewport_origin(ctx, self.home_viewport, pos2::ZERO);
 	InputState* pointer_input = ctx.input();
 	Vec2 pointer_offset = vec2::ZERO;
-	if (self.native_on) self.pointer_source(ctx, &pointer_input, &pointer_offset);
+	// `native_windows_placed_by_system`: `false` when the pointer is in a native window whose position is unknown.
+	bool pointer_mapped = true;
+	if (self.native_on) self.pointer_source(ctx, &pointer_input, &pointer_offset, &pointer_mapped);
 	bool primary_released = pointer_input.pointer.primary_released();
 
 	// Delay hover position one frame. On touch screens hover_pos() is None when any_released()
@@ -57,6 +59,12 @@ fn void DockArea.show_inside(self, Ui* ui, TabViewer tab_viewer)
 
 	DragData? drag_data = ctx.data().remove_temp(self.id_.with("drag_data"), DragData);
 	HoverData? hover_data = ctx.data().remove_temp(self.id_.with("hover_data"), HoverData);
+	if (!pointer_mapped)
+	{
+		// C3 extension: no telling where that pointer is relative to the dock: no drop target, no tear-off.
+		state.has_last_hover_pos = false;
+		hover_data = egui_dock::NOT_FOUND~;
+	}
 	// C3 extension (`windows_leave_bounds`): a drag in a native window's viewport is seen released a frame late (its
 	// pass runs after this point), when its pass stores no drag data any more: keep this frame's for that frame.
 	if (try drag = drag_data)
@@ -836,6 +844,8 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 		// Native viewports are not available (any more): embed it at the matching position.
 		self.embed_native_window(window_state);
 	}
+	// C3 extension: put back with `WindowState.set_embedded` (or closed from the desktop).
+	if (window_state.embed_requested) self.reembed_window(window_state);
 	bool first_shown = !window_state.has_screen_rect;
 
 	// Construct egui window

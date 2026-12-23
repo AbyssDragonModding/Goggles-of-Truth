@@ -453,6 +453,16 @@ dock's `window_bounds` becomes an undecorated OS window of its own (`Context.sho
 docked by dragging it (or one of its tabs) over the dock, with pointer positions moved between viewports through their
 `ViewportInfo.inner_rect`. A tab dropped outside the root viewport becomes a new native window. `DockState.to_text`
 keeps whether a window is native and its desktop rect. Native windows are no drop targets themselves.
+`WindowState.set_embedded()` puts a native window back into the root viewport.
+For window systems that place the windows themselves (Wayland: one `xdg_toplevel` per native window), add
+`DockArea.native_windows_placed_by_system(true)`: dragging a native window sends `ViewportCommand.StartDrag` and its
+edge / corner grips `BeginResize(direction)`, the dock never sends `OuterPosition` / `InnerSize`, the window's size
+follows its viewport's, and its position is only used when the integration reports it (`has_inner_rect`). A window
+torn off the root viewport is created at an estimated position and sent `StartDrag` while the button is still down
+(the integration must use the latest pointer-press serial, even one from the root surface, for `xdg_toplevel.move`).
+Without positions, closing a native window from the desktop puts it back into the root viewport instead of closing
+it, and a tab dragged out of a native window shows no drop targets (it can't be mapped onto the dock). See the doc
+comment of `DockArea.native_windows_placed_by_system` for what the integration must do.
 `examples/dock_vulkan` has it as a checkbox on its Info tab (or `--windows-leave-bounds`).
 
 ## Examples
@@ -622,7 +632,7 @@ c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/*
 # egui_dock: the DockArea UI with egui_kittest: split layouts, clicking and closing tabs, floating windows (close, minimize), undocking and docking back by dragging, save / load / show, the overlay mode's pointer pass-through and the pass-through central node, and the tab bar (titles, close button and middle-click, context menu Close / Eject, tab-bar scrolling, the add button), docking floating windows by dragging them (`DockArea.window_drag_docks`) and a window's tab body following the window's size, and floating windows that stay put with `DockArea.windows_movable(false)` (28)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/egui_dock/**' tests/egui_dock_ui_test.c3 tests/egui_dock_leaf_test.c3
 
-# egui_dock: floating windows that leave the root viewport as native immediate viewports (`DockArea.windows_leave_bounds`), with a fake immediate viewport renderer and a simulated desktop: going native past the bounds, moving and resizing (OuterPosition / InnerSize), embedding again, docking a native window or its tab onto the main dock, tearing a tab off outside the root, the text round trip, nothing changing without the option, and native passes run with a scratch allocator that is freed before the next root pass (10)
+# egui_dock: floating windows that leave the root viewport as native immediate viewports (`DockArea.windows_leave_bounds`), with a fake immediate viewport renderer and a simulated desktop: going native past the bounds, moving and resizing (OuterPosition / InnerSize), embedding again, docking a native window or its tab onto the main dock, tearing a tab off outside the root, the text round trip, nothing changing without the option, and native passes run with a scratch allocator that is freed before the next root pass; and with `DockArea.native_windows_placed_by_system` on a Wayland-like desktop (no positions, the system moves and resizes): StartDrag / BeginResize, following the system's size, embedding again on close, tearing off at the root edge, no mis-docking without positions, docking with reported positions, the text round trip, and nothing changing without it (19)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_viewport_test.c3
 
 # egui_graph: bezier paths, the paint helpers, NodeId, edge shapes, socket spacing and the lib.rs view, dot-grid, snap, align and auto-pan math, with Rust's unit tests (54)

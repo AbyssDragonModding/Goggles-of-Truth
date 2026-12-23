@@ -1,20 +1,28 @@
 <*
- The overlay testbed's Linux half (see overlay_testbed.c3): an X window made through libxcb (loaded when it starts, as
- the overlay loads it, so no development packages are needed), libvulkan.so.1, and the program's own path.
+ The overlay testbed's Linux half (see overlay_testbed.c3): a window, libvulkan.so.1, and the program's own path.
+ The window is a native Wayland one (an xdg_toplevel through libwayland-client) when WAYLAND_DISPLAY is set, as a game
+ running on Wayland makes, else an X window (through libxcb), as a game running under X11 or XWayland makes; set
+ GOGGLES_TESTBED_X11=1 to get the X window on a Wayland desktop. The libraries are loaded when it starts, as the
+ overlay loads them, so no development packages are needed.
 
  Build it with `c3c build overlay-linux` and `c3c build overlay-testbed-linux`, then start
- build/overlay_testbed/overlay_testbed. It runs under X11 and XWayland (WSL's WSLg too), as a game that makes an XCB
- surface: the overlay reads its input and makes its windows of their own through X.
+ build/overlay_testbed/overlay_testbed. WSL's WSLg has both: its Weston compositor (Wayland) and XWayland.
 *>
 module overlay_testbed @if(env::LINUX);
 import std::io, libc;
+import std::os::env;
 import goggles::overlay::vk;
+import goggles::xdg_shell;
 
 const String OVERLAY_LIBRARY_NAME = "goggles_overlay.so";
 <* the Linux overlay loads no libraries of its own from its folder *>
 const String[] OVERLAY_SIDE_LIBRARIES = {};
 const String VULKAN_LOADER_NAME = "libvulkan.so.1";
-const ZString SURFACE_EXTENSION = "VK_KHR_xcb_surface";
+
+<* The window is a native Wayland one (else an X window): chosen by open_window. *>
+bool on_wayland;
+
+fn ZString surface_extension() => on_wayland ? "VK_KHR_wayland_surface" : "VK_KHR_xcb_surface";
 
 // --------------------------------------------------------------------------------------------- libxcb, by hand
 
@@ -150,8 +158,27 @@ fn uint intern_atom(String name)
 
 // ------------------------------------------------------------------------------------------------- the window
 
-<* The X window (its id, as the handle), 1280x720, closed by the window manager's close button. *>
+<* The window, 1280x720, closed by the desktop's close button: a Wayland one (its wl_surface as the handle) or an X
+   window (its id). *>
 fn void* open_window()
+{
+	on_wayland = is_set("WAYLAND_DISPLAY") && !is_set("GOGGLES_TESTBED_X11");
+	return on_wayland ? open_wayland_window() : open_x_window();
+}
+
+<* The environment variable `name` is set (to something). *>
+fn bool is_set(String name)
+{
+	@pool()
+	{
+		String? value = env::tget_var(name);
+		if (catch value) return false;
+		return value.len > 0;
+	};
+}
+
+<* The X window (its id, as the handle). *>
+fn void* open_x_window()
 {
 	if (!load_xcb())
 	{
@@ -185,6 +212,7 @@ fn void* open_window()
 <* Handles the window's events; false once it was closed. *>
 fn bool pump_messages()
 {
+	if (on_wayland) return pump_wayland_events();
 	XcbEvent* event;
 	while ((event = xcb.poll_for_event(xcb.connection)))
 	{
@@ -216,8 +244,22 @@ fn PfnGetInstanceProcAddr load_vulkan_loader()
 	return (PfnGetInstanceProcAddr)libc::dlsym(loader, "vkGetInstanceProcAddr");
 }
 
+<* The window's size in pixels, for a surface that leaves it to the swapchain (Wayland's). *>
+fn VkExtent2D window_pixel_extent() => on_wayland ? { (uint)wayland.width, (uint)wayland.height } : { xcb.width, xcb.height };
+
 fn VkResult create_window_surface(Vulkan* vulkan, void* window)
 {
+	if (on_wayland)
+	{
+		PfnCreateWaylandSurfaceKHR create_wayland = instance_function(vulkan, PfnCreateWaylandSurfaceKHR, "vkCreateWaylandSurfaceKHR");
+		if (!create_wayland) return vk::ERROR_EXTENSION_NOT_PRESENT;
+		VkWaylandSurfaceCreateInfoKHR wayland_info = {
+			.s_type = vk::STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
+			.display = wayland.display,
+			.surface = window,
+		};
+		return create_wayland(vulkan.instance, &wayland_info, null, &vulkan.surface);
+	}
 	PfnCreateXcbSurfaceKHR create = instance_function(vulkan, PfnCreateXcbSurfaceKHR, "vkCreateXcbSurfaceKHR");
 	if (!create) return vk::ERROR_EXTENSION_NOT_PRESENT;
 	VkXcbSurfaceCreateInfoKHR surface_info = {
@@ -271,3 +313,179 @@ fn String? own_program_path()
 }
 
 fn bool go_to_folder(String folder) => chdir(folder.zstr_tcopy()) == 0;
+
+// ------------------------------------------------------------------------------------ the Wayland window
+
+const uint WL_DISPLAY_GET_REGISTRY = 1;
+const uint WL_REGISTRY_BIND = 0;
+const uint WL_COMPOSITOR_CREATE_SURFACE = 0;
+const uint WL_SURFACE_COMMIT = 6;
+
+alias WlDisplayConnectFunction = fn void*(ZString name);
+alias WlDisplayRoundtripFunction = fn CInt(void* display);
+alias WlDisplayDispatchPendingFunction = fn CInt(void* display);
+alias WlDisplayFlushFunction = fn CInt(void* display);
+alias WlProxyAddListenerFunction = fn CInt(void* proxy, void* listener, void* data);
+alias WlProxyMarshalFlagsFunction = fn void*(void* proxy, uint opcode, void* proxy_interface, uint version, uint flags, ...);
+alias WlProxyGetVersionFunction = fn uint(void* proxy);
+
+struct Wayland
+{
+	void* display;
+	void* registry;
+	void* compositor;
+	void* wm_base;
+	void* surface;
+	void* xdg_surface;
+	void* toplevel;
+	bool configured;
+	int width;
+	int height;
+	int pending_width;
+	int pending_height;
+	WlDisplayConnectFunction connect;
+	WlDisplayRoundtripFunction roundtrip;
+	WlDisplayDispatchPendingFunction dispatch_pending;
+	WlDisplayFlushFunction flush;
+	WlProxyAddListenerFunction add_listener;
+	WlProxyMarshalFlagsFunction marshal_flags;
+	WlProxyGetVersionFunction get_version;
+	void* registry_interface;
+	void* compositor_interface;
+	void* surface_interface;
+	void* seat_interface;
+}
+
+Wayland wayland;
+
+fn bool load_wayland()
+{
+	void* library = libc::dlopen("libwayland-client.so.0", libc::RTLD_NOW | libc::RTLD_LOCAL);
+	if (!library) return false;
+	return @load(library, wayland.connect, "wl_display_connect")
+		&& @load(library, wayland.roundtrip, "wl_display_roundtrip")
+		&& @load(library, wayland.dispatch_pending, "wl_display_dispatch_pending")
+		&& @load(library, wayland.flush, "wl_display_flush")
+		&& @load(library, wayland.add_listener, "wl_proxy_add_listener")
+		&& @load(library, wayland.marshal_flags, "wl_proxy_marshal_flags")
+		&& @load(library, wayland.get_version, "wl_proxy_get_version")
+		&& @load(library, wayland.registry_interface, "wl_registry_interface")
+		&& @load(library, wayland.compositor_interface, "wl_compositor_interface")
+		&& @load(library, wayland.surface_interface, "wl_surface_interface")
+		&& @load(library, wayland.seat_interface, "wl_seat_interface");
+}
+
+fn void on_registry_global(void* data, void* registry, uint name, ZString interface_name, uint version)
+{
+	switch (interface_name.str_view())
+	{
+		case "wl_compositor":
+			wayland.compositor = wayland.marshal_flags(registry, WL_REGISTRY_BIND, wayland.compositor_interface, 4, 0,
+				name, (ZString)"wl_compositor", 4u, (void*)null);
+		case "xdg_wm_base":
+			wayland.wm_base = wayland.marshal_flags(registry, WL_REGISTRY_BIND, &xdg_shell::xdg_wm_base_interface, 1, 0,
+				name, (ZString)"xdg_wm_base", 1u, (void*)null);
+			if (wayland.wm_base) wayland.add_listener(wayland.wm_base, &wm_base_listener, null);
+	}
+}
+
+fn void on_registry_global_remove(void* data, void* registry, uint name) {}
+
+struct RegistryListener
+{
+	void* global;
+	void* global_remove;
+}
+
+RegistryListener registry_listener = { (void*)&on_registry_global, (void*)&on_registry_global_remove };
+
+fn void on_wm_base_ping(void* data, void* wm_base, uint serial)
+{
+	wayland.marshal_flags(wm_base, xdg_shell::XDG_WM_BASE_PONG, null, wayland.get_version(wm_base), 0, serial);
+}
+
+xdg_shell::WmBaseListener wm_base_listener = { (void*)&on_wm_base_ping };
+
+fn void on_xdg_surface_configure(void* data, void* xdg_surface, uint serial)
+{
+	wayland.marshal_flags(xdg_surface, xdg_shell::XDG_SURFACE_ACK_CONFIGURE, null, wayland.get_version(xdg_surface), 0, serial);
+	wayland.configured = true;
+	if (wayland.pending_width > 0 && wayland.pending_height > 0
+		&& (wayland.pending_width != wayland.width || wayland.pending_height != wayland.height))
+	{
+		wayland.width = wayland.pending_width;
+		wayland.height = wayland.pending_height;
+		window_resized = true;
+	}
+}
+
+xdg_shell::XdgSurfaceListener xdg_surface_listener = { (void*)&on_xdg_surface_configure };
+
+fn void on_toplevel_configure(void* data, void* toplevel, int width, int height, void* states)
+{
+	wayland.pending_width = width;
+	wayland.pending_height = height;
+}
+
+fn void on_toplevel_close(void* data, void* toplevel) => window_closed = true;
+
+xdg_shell::XdgToplevelListener toplevel_listener = { (void*)&on_toplevel_configure, (void*)&on_toplevel_close };
+
+<* The Wayland window (its wl_surface, as the handle), once the compositor configured it. *>
+fn void* open_wayland_window()
+{
+	if (!load_wayland())
+	{
+		io::eprintn("libwayland-client.so.0 isn't installed (or is older than 1.19).");
+		return null;
+	}
+	xdg_shell::fill_core_types(wayland.surface_interface, wayland.seat_interface);
+	wayland.display = wayland.connect(null);
+	if (!wayland.display)
+	{
+		io::eprintn("Can't connect to the Wayland compositor (is WAYLAND_DISPLAY right?). GOGGLES_TESTBED_X11=1 uses X instead.");
+		return null;
+	}
+	wayland.registry = wayland.marshal_flags(wayland.display, WL_DISPLAY_GET_REGISTRY, wayland.registry_interface, 1, 0, (void*)null);
+	wayland.add_listener(wayland.registry, &registry_listener, null);
+	wayland.roundtrip(wayland.display);
+	if (!wayland.compositor || !wayland.wm_base)
+	{
+		io::eprintn("The compositor has no wl_compositor or xdg_wm_base.");
+		return null;
+	}
+	wayland.width = 1280;
+	wayland.height = 720;
+	wayland.surface = wayland.marshal_flags(wayland.compositor, WL_COMPOSITOR_CREATE_SURFACE, wayland.surface_interface,
+		wayland.get_version(wayland.compositor), 0, (void*)null);
+	wayland.xdg_surface = wayland.marshal_flags(wayland.wm_base, xdg_shell::XDG_WM_BASE_GET_XDG_SURFACE, &xdg_shell::xdg_surface_interface,
+		wayland.get_version(wayland.wm_base), 0, (void*)null, wayland.surface);
+	wayland.add_listener(wayland.xdg_surface, &xdg_surface_listener, null);
+	wayland.toplevel = wayland.marshal_flags(wayland.xdg_surface, xdg_shell::XDG_SURFACE_GET_TOPLEVEL, &xdg_shell::xdg_toplevel_interface,
+		wayland.get_version(wayland.xdg_surface), 0, (void*)null);
+	wayland.add_listener(wayland.toplevel, &toplevel_listener, null);
+	uint version = wayland.get_version(wayland.toplevel);
+	wayland.marshal_flags(wayland.toplevel, xdg_shell::XDG_TOPLEVEL_SET_TITLE, null, version, 0,
+		(ZString)"Goggles of Truth overlay testbed (stands in for the game)");
+	wayland.marshal_flags(wayland.toplevel, xdg_shell::XDG_TOPLEVEL_SET_APP_ID, null, version, 0, (ZString)"goggles-overlay-testbed");
+	// the first commit, with no picture: the compositor answers with the configure that lets it be drawn
+	wayland.marshal_flags(wayland.surface, WL_SURFACE_COMMIT, null, wayland.get_version(wayland.surface), 0);
+	while (!wayland.configured)
+	{
+		if (wayland.roundtrip(wayland.display) < 0)
+		{
+			io::eprintn("The Wayland connection broke before the window was shown.");
+			return null;
+		}
+	}
+	window_resized = false;
+	return wayland.surface;
+}
+
+<* Reads the connection (a round trip each frame: this testbed is the game, whose reading also brings the overlay's
+   own queue its events) and handles the window's events; false once it was closed. *>
+fn bool pump_wayland_events()
+{
+	if (wayland.roundtrip(wayland.display) < 0) return false;
+	return !window_closed;
+}

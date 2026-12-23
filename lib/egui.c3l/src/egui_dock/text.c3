@@ -29,7 +29,9 @@
    `leaf` (followed by exactly `tabs` `tab` lines), `horizontal` or `vertical` (a split, with its `fraction`).
  - C3 extension: a window shown in a native viewport of its own (see `DockArea.windows_leave_bounds`) adds
    `native=1 desktop=min.x,min.y,max.x,max.y`, its outer rect in desktop points. Only native windows have the fields,
-   so other layouts are written as before and older readers load the window embedded, at its `rect`.
+   so other layouts are written as before and older readers load the window embedded, at its `rect`. With
+   `DockArea.native_windows_placed_by_system` the desktop position is only the last known or estimated one (a hint
+   for where the window is created when loaded); the size is that of its OS window.
  - C3 extension: the central node (see `Tree.enable_central_node`) is a `leaf` line with `tabs=0` and the extra
    field `central=1`, e.g. `node 2 leaf active=0 scroll=0 collapsed=0 tab_bar_hidden=0 tabs=0 central=1`. The field
    is only written for the central node, so a layout without one is written exactly as before; older readers ignore

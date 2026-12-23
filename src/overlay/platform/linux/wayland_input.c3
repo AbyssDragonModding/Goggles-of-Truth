@@ -19,8 +19,8 @@
  the window's size from the picture: window_size is 0 x 0 here). They are the same at scale 1; for a HiDPI or
  fractional scale set GOGGLES_WAYLAND_SCALE (for example 2 or 1.5).
 
- Windows of their own (xdg_toplevels for overlay windows dragged past the game window's edge, which
- wayland_input.cpp made for ImGui's viewports) are a later phase of the egui port: not here yet.
+ Windows of their own (xdg_toplevels for overlay windows dragged past the game window's edge) are in
+ wayland_own_windows.c3: the pointer and keyboard events on them are routed there.
 
  libwayland-client.so.0 and libxkbcommon.so.0 are opened at run time (dlopen), like libxcb in xcb_input.c3. The few
  protocol requests are marshalled by hand with wl_proxy_marshal_flags (libwayland 1.19 or newer); their opcodes are part
@@ -38,9 +38,9 @@ import std::os::env;
 
 // ------------------------------------------------------------------------------------ libwayland, by hand
 
-const uint WL_MARSHAL_FLAG_DESTROY @local = 1;
+const uint WL_MARSHAL_FLAG_DESTROY @private = 1;
 const uint WL_DISPLAY_GET_REGISTRY_OPCODE @local = 1;
-const uint WL_REGISTRY_BIND_OPCODE @local = 0;
+const uint WL_REGISTRY_BIND_OPCODE @private = 0;
 const uint WL_SEAT_GET_POINTER_OPCODE @local = 0;
 const uint WL_SEAT_GET_KEYBOARD_OPCODE @local = 1;
 <* since version 5 *>
@@ -97,7 +97,7 @@ struct WaylandFunctions
 	void* keyboard_interface;
 }
 
-WaylandFunctions wl @local;
+WaylandFunctions wl @private;
 
 // ------------------------------------------------------------------------------------ xkbcommon, by hand
 
@@ -165,6 +165,7 @@ fn bool load_wayland_libraries() @local
 		log_platform_line("libwayland-client is older than 1.19 (no wl_proxy_marshal_flags): the overlay can't read the keys or the mouse");
 		return false;
 	}
+	load_wayland_own_window_functions(library);
 	void* xkb_library = libc::dlopen("libxkbcommon.so.0", libc::RTLD_NOW | libc::RTLD_LOCAL);
 	xkb_loaded = xkb_library
 		&& @load_library_function(xkb_library, xkb.context_new, "xkb_context_new")
@@ -224,7 +225,7 @@ struct WaylandInput
 	long repeat_last_nanoseconds;
 }
 
-WaylandInput wayland @local = { .repeat_rate = 25, .repeat_delay_ms = 600 };
+WaylandInput wayland @private = { .repeat_rate = 25, .repeat_delay_ms = 600 };
 bool logged_missing_wayland_input @local;
 float wayland_pointer_scale_value @local;
 
@@ -246,13 +247,13 @@ fn float wayland_pointer_scale() @local
 }
 
 <* wl_fixed_t is 24.8 *>
-fn float fixed_to_float(int fixed) @local => (float)fixed / 256.0f;
+fn float fixed_to_float(int fixed) @private => (float)fixed / 256.0f;
 
 fn bool is_game_surface(void* surface) @local => wayland.attached && surface && surface == wayland.attached.wayland_surface;
 
-fn uint proxy_version(void* proxy) @local => wl.proxy_get_version(proxy);
+fn uint proxy_version(void* proxy) @private => wl.proxy_get_version(proxy);
 
-fn Modifiers wayland_modifiers() @local
+fn Modifiers wayland_modifiers() @private
 {
 	Modifiers modifiers;
 	if (!wayland.key_state) return modifiers;
@@ -267,6 +268,14 @@ fn Modifiers wayland_modifiers() @local
 
 fn void on_pointer_enter(void* data, void* pointer, uint serial, void* surface, int x, int y) @local
 {
+	// a window of the overlay's own: drawn pixel for pixel, no GOGGLES_WAYLAND_SCALE there
+	WaylandOwnWindow* own = wayland_own_window_of_surface(surface);
+	if (own)
+	{
+		wayland.pointer_on_game = false;
+		wayland_pointer_entered_own_window(own, serial, fixed_to_float(x), fixed_to_float(y));
+		return;
+	}
 	if (!is_game_surface(surface)) return;
 	wayland.pointer_on_game = true;
 	wayland.pointer_x = fixed_to_float(x) * wayland_pointer_scale();
@@ -276,6 +285,7 @@ fn void on_pointer_enter(void* data, void* pointer, uint serial, void* surface, 
 
 fn void on_pointer_leave(void* data, void* pointer, uint serial, void* surface) @local
 {
+	if (wayland_pointer_left_own_window(surface)) return;
 	if (!is_game_surface(surface)) return;
 	wayland.pointer_on_game = false;
 	if (is_overlay_shown()) push_event({ .kind = POINTER_GONE });
@@ -292,6 +302,11 @@ fn void note_pointer_on_game() @local
 
 fn void on_pointer_motion(void* data, void* pointer, uint time, int x, int y) @local
 {
+	if (wayland_pointer_window)
+	{
+		wayland_pointer_moved_in_own_window(fixed_to_float(x), fixed_to_float(y));
+		return;
+	}
 	note_pointer_on_game();
 	if (!wayland.pointer_on_game) return;
 	wayland.pointer_x = fixed_to_float(x) * wayland_pointer_scale();
@@ -301,8 +316,6 @@ fn void on_pointer_motion(void* data, void* pointer, uint time, int x, int y) @l
 
 fn void on_pointer_button(void* data, void* pointer, uint serial, uint time, uint button, uint state) @local
 {
-	// a button without a position yet (no motion since the pointer object was made) would click at the old place
-	if (!wayland.pointer_on_game || !is_overlay_shown()) return;
 	PointerButton pointer_button;
 	switch (button)
 	{
@@ -313,16 +326,38 @@ fn void on_pointer_button(void* data, void* pointer, uint serial, uint time, uin
 		case EVDEV_BUTTON_EXTRA: pointer_button = EXTRA2;
 		default: return;
 	}
-	push_pointer_button(wayland.pointer_x, wayland.pointer_y, pointer_button, state == WL_POINTER_BUTTON_STATE_PRESSED, wayland_modifiers());
+	bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
+	// the serial a compositor move of a window of the overlay's own starts from (wayland_own_windows.c3)
+	wayland_note_button(serial, pointer_button, pressed, wayland.pointer_on_game);
+	if (wayland_pointer_window)
+	{
+		wayland_button_in_own_window(pointer_button, pressed);
+		return;
+	}
+	// a button without a position yet (no motion since the pointer object was made) would click at the old place
+	if (!wayland.pointer_on_game || !is_overlay_shown()) return;
+	push_pointer_button(wayland.pointer_x, wayland.pointer_y, pointer_button, pressed, wayland_modifiers());
 }
 
 fn void on_pointer_axis(void* data, void* pointer, uint time, uint axis, int value) @local
 {
-	// the wheel only counts while the pointer is over an overlay window (the game gets it too: no grabs on Wayland)
-	if (!wayland.pointer_on_game || !wants_pointer()) return;
 	// a wheel notch is 10 units; Wayland's down and right are positive, egui's wheel is up (y) and, like xcb_input.c3's
 	// buttons 6 and 7, left (x)
 	float notches = fixed_to_float(value) / 10.0f;
+	if (wayland_pointer_window)
+	{
+		if (axis == WL_POINTER_AXIS_VERTICAL)
+		{
+			wayland_wheel_in_own_window(0.0f, -notches);
+		}
+		else
+		{
+			wayland_wheel_in_own_window(-notches, 0.0f);
+		}
+		return;
+	}
+	// the wheel only counts while the pointer is over an overlay window (the game gets it too: no grabs on Wayland)
+	if (!wayland.pointer_on_game || !wants_pointer()) return;
 	if (axis == WL_POINTER_AXIS_VERTICAL)
 	{
 		push_wheel(0.0f, -notches, wayland_modifiers());
@@ -386,12 +421,23 @@ fn void on_keyboard_keymap(void* data, void* keyboard, uint format, int fd, uint
 
 fn void on_keyboard_enter(void* data, void* keyboard, uint serial, void* surface, void* keys) @local
 {
+	wayland.repeating = false;
+	if (wayland_keyboard_entered_own_window(surface))
+	{
+		wayland.keyboard_on_game = false;
+		return;
+	}
 	wayland.keyboard_on_game = is_game_surface(surface);
 	if (wayland.keyboard_on_game && is_overlay_shown()) push_event({ .kind = FOCUS, .focused = true });
 }
 
 fn void on_keyboard_leave(void* data, void* keyboard, uint serial, void* surface) @local
 {
+	if (wayland_keyboard_left_own_window(surface))
+	{
+		wayland.repeating = false;
+		return;
+	}
 	if (!is_game_surface(surface)) return;
 	wayland.keyboard_on_game = false;
 	wayland.repeating = false;
@@ -403,8 +449,9 @@ fn void on_keyboard_key(void* data, void* keyboard, uint serial, uint time, uint
 {
 	// as with the pointer (note_pointer_on_game): a key goes only to the focused client, so it means the game has the
 	// keyboard even when the overlay's wl_keyboard, made after the game got the focus, never had an enter
-	if (wayland.attached) wayland.keyboard_on_game = true;
-	if (!wayland.keyboard_on_game || !wayland.key_state) return;
+	// (not while a window of the overlay's own has it: its keys go there)
+	if (wayland.attached && !wayland_keyboard_window) wayland.keyboard_on_game = true;
+	if ((!wayland.keyboard_on_game && !wayland_keyboard_window) || !wayland.key_state) return;
 	bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
 	// xkb key codes start 8 above evdev's
 	uint keycode = evdev_key + 8;
@@ -424,14 +471,18 @@ fn void on_keyboard_key(void* data, void* keyboard, uint serial, uint time, uint
 	if (!pressed)
 	{
 		// always passed on, so a key can't stay down in egui
-		if (has_key) push_key(key, false, false, modifiers);
+		if (has_key) @into_keyboard_window() { push_key(key, false, false, modifiers); };
 		return;
 	}
-	// other keys only count while a text box is being typed in (the overlay can't hold the keyboard on Wayland)
-	if (!wayland.feed_keyboard) return;
-	if (has_key) push_key(key, true, false, modifiers);
+	// other keys only count while a text box is being typed in (the overlay can't hold the keyboard on Wayland), or
+	// in a window of the overlay's own (the game doesn't have the keyboard then)
+	if (!wayland.feed_keyboard && !wayland_keyboard_window) return;
 	uint character = modifiers.ctrl ? 0 : character_of_keysym(keysym);
-	if (character) push_text(character);
+	@into_keyboard_window()
+	{
+		if (has_key) push_key(key, true, false, modifiers);
+		if (character) push_text(character);
+	};
 	if (!has_key && !character) return;
 	wayland.repeating = true;
 	wayland.repeat_keycode = keycode;
@@ -472,7 +523,7 @@ WlKeyboardListener keyboard_listener @local = {
 <* The held key's repeats since the last frame, at the compositor's rate after its delay. *>
 fn void repeat_held_key() @local
 {
-	if (!wayland.repeating || !wayland.feed_keyboard || wayland.repeat_rate <= 0) return;
+	if (!wayland.repeating || (!wayland.feed_keyboard && !wayland_keyboard_window) || wayland.repeat_rate <= 0) return;
 	long now = (long)clock::now();
 	long delay = (long)wayland.repeat_delay_ms * 1_000_000;
 	long interval = 1_000_000_000 / (long)wayland.repeat_rate;
@@ -484,8 +535,11 @@ fn void repeat_held_key() @local
 	Modifiers modifiers = wayland_modifiers();
 	while (now - wayland.repeat_last_nanoseconds >= interval)
 	{
-		if (wayland.repeat_has_key) push_key(wayland.repeat_key, true, true, modifiers);
-		if (wayland.repeat_character) push_text(wayland.repeat_character);
+		@into_keyboard_window()
+		{
+			if (wayland.repeat_has_key) push_key(wayland.repeat_key, true, true, modifiers);
+			if (wayland.repeat_character) push_text(wayland.repeat_character);
+		};
 		wayland.repeat_last_nanoseconds += interval;
 	}
 }
@@ -549,6 +603,8 @@ WlSeatListener seat_listener @local = { (void*)&on_seat_capabilities, (void*)&on
 
 fn void on_registry_global(void* data, void* registry, uint name, ZString interface_name, uint version) @local
 {
+	// wl_compositor and xdg_wm_base make the windows of the overlay's own, wl_shm their pointer pictures
+	if (wayland_own_windows_take_global(registry, name, interface_name.str_view(), version)) return;
 	if (wayland.seat || interface_name.str_view() != "wl_seat") return;
 	uint bind_version = version < WANTED_SEAT_VERSION ? version : WANTED_SEAT_VERSION;
 	wayland.seat = wl.marshal_flags(registry, WL_REGISTRY_BIND_OPCODE, wl.seat_interface, bind_version, 0,
@@ -572,6 +628,7 @@ WlRegistryListener registry_listener @local = { (void*)&on_registry_global, (voi
 
 fn void stop_wayland_input() @local
 {
+	stop_wayland_own_windows();
 	release_proxy(&wayland.pointer, WL_POINTER_RELEASE_OPCODE, 3);
 	release_proxy(&wayland.keyboard, WL_KEYBOARD_RELEASE_OPCODE, 3);
 	release_proxy(&wayland.seat, WL_SEAT_RELEASE_OPCODE, 5);

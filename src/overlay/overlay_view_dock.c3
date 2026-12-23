@@ -221,6 +221,8 @@ fn void show_tracker_dock(Context* ctx, Settings* settings, bool* settings_chang
 		// Windows can leave the game: a window dragged past the game window's edge becomes a desktop window of its
 		// own (only while the view renders egui's viewports: overlay_view's render_own_window)
 		.windows_leave_bounds(settings.windows_leave_game)
+		// on Wayland the compositor places, moves and resizes them (no program may, or may learn where they are)
+		.native_windows_placed_by_system(overlay_platform::own_windows_placed_by_system())
 		.show_add_buttons(false)
 		.show_window_collapse_buttons(true)
 		.hidable_tab_bars(true)

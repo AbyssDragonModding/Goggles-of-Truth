@@ -329,7 +329,7 @@
       "name": "overlay_testbed",
       "output": "build/overlay_testbed",
       "target": "linux-x64",
-      "sources-override": [ "src/overlay/layer/vk.c3", "tools/overlay_testbed/**" ],
+      "sources-override": [ "src/overlay/layer/vk.c3", "src/overlay/platform/linux/xdg_shell.c3", "tools/overlay_testbed/**" ],
       "dependencies-override": [ ],
       "c-sources-override": [ ],
       "features": [ "GOGGLES_OVERLAY_LAYER" ],

@@ -57,6 +57,19 @@ struct WindowState
 	Rect native_shown;
 	<* C3 extension: the move or resize of the native window in progress, if any. *>
 	NativeGrab native_grab;
+	<*
+	 C3 extension: the window's rect in the root viewport's points the last time it was embedded, kept inside
+	 `window_bounds` (`has_embedded_rect`). Where `set_embedded` puts it back.
+	*>
+	bool has_embedded_rect;
+	Rect embedded_rect;
+	<* C3 extension: `set_embedded` was called; the `DockArea` embeds the window on its next frame. *>
+	bool embed_requested;
+	<*
+	 C3 extension (`DockArea.native_windows_placed_by_system`): the window was torn off the root viewport by a drag;
+	 its viewport is sent `StartDrag` on its first frame if the button is still down.
+	*>
+	bool native_start_drag;
 }
 
 <* What a `NativeGrab` does (C3 extension, `DockArea.windows_leave_bounds`). *>
@@ -170,7 +183,36 @@ fn WindowState* WindowState.set_native(&self, Rect desktop_rect)
 	self.desktop_rect_ = desktop_rect;
 	self.has_native_shown = false;
 	self.native_grab = {};
+	self.embed_requested = false;
+	self.native_start_drag = false;
 	return self;
+}
+
+<*
+ C3 extension (`DockArea.windows_leave_bounds`): show the native window embedded in the root viewport again from the
+ next frame on, at its last embedded rect (else where its desktop rect is in the root viewport), kept inside the dock's
+ `window_bounds`. This is what closing a native window from the desktop does with
+ `DockArea.native_windows_placed_by_system`. Does nothing to a window that is not native.
+*>
+fn WindowState* WindowState.set_embedded(&self)
+{
+	if (!self.native) return self;
+	self.native = false;
+	self.has_native_shown = false;
+	self.native_grab = {};
+	self.native_start_drag = false;
+	self.embed_requested = true;
+	return self;
+}
+
+<* `r` moved (not resized, unless it is larger) so that it lies inside `bounds`. *>
+fn Rect keep_inside(Rect r, Rect bounds)
+{
+	Vec2 size = { math::min(r.width(), bounds.width()), math::min(r.height(), bounds.height()) };
+	Pos2 min = r.min;
+	min.x = math::max(math::min(min.x, bounds.max.x - size.x), bounds.min.x);
+	min.y = math::max(math::min(min.y, bounds.max.y - size.y), bounds.min.y);
+	return rect::from_min_size(min, size);
 }
 
 <* Set the position for this window in screen coordinates. *>

@@ -9,7 +9,10 @@ const String OVERLAY_LIBRARY_NAME = "goggles_overlay.dll";
 <* the Archipelago client's libraries the overlay loads from its folder, when a build has them *>
 const String[] OVERLAY_SIDE_LIBRARIES = { "APCpp.dll", "goggles_archipelago.dll" };
 const String VULKAN_LOADER_NAME = "vulkan-1.dll";
-const ZString SURFACE_EXTENSION = "VK_KHR_win32_surface";
+fn ZString surface_extension() => "VK_KHR_win32_surface";
+
+<* Win32 surfaces always say their size (never left to the swapchain). *>
+fn VkExtent2D window_pixel_extent() => { 0, 0 };
 
 struct Win32WindowClass
 {

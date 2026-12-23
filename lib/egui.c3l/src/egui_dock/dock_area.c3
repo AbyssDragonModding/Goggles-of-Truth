@@ -74,6 +74,11 @@ struct DockArea
 	 `DockArea.windows_leave_bounds`.
 	*>
 	bool windows_leave_bounds_;
+	<*
+	 C3 extension (not in Rust): the system (e.g. a Wayland compositor) places, moves and resizes the native windows of
+	 `windows_leave_bounds`. See `DockArea.native_windows_placed_by_system`.
+	*>
+	bool native_windows_placed_by_system_;
 	<* Set by `show_inside`: `windows_leave_bounds_` and the Context can show native immediate viewports. *>
 	bool native_on;
 	<* Set by `show_inside`: the viewport the dock is shown in (the root viewport of `windows_leave_bounds`). *>
@@ -401,11 +406,67 @@ fn DockArea DockArea.windows_movable(self, bool windows_movable)
  - the native windows are no drop targets themselves (nothing docks into them, and their tabs are not reordered by
    dragging), and the dock's other windows are only shown in the root viewport.
  `DockState.to_text` saves whether a window is native and its desktop rect.
+ A native window can also be put back explicitly with `WindowState.set_embedded()`.
+ On systems where the app can neither place its windows nor learn where they are (Wayland), also set
+ `native_windows_placed_by_system(true)`.
  By default it's `false`.
 *>
 fn DockArea DockArea.windows_leave_bounds(self, bool windows_leave_bounds)
 {
 	self.windows_leave_bounds_ = windows_leave_bounds;
+	return self;
+}
+
+<*
+ C3 extension (not in egui_dock), for `windows_leave_bounds`: the system places, moves and resizes the native windows
+ itself, as a Wayland compositor does (one `xdg_toplevel` per native window). The name says what changes: who places
+ the native windows; the dock stops placing them and follows the system instead.
+
+ On Wayland a client can neither place its windows nor learn their position on the desktop; it can only ask the
+ compositor to start an interactive move (`xdg_toplevel.move`) or resize (`xdg_toplevel.resize(edges)`) from a
+ pointer press, and while that runs the compositor holds the pointer: the client gets no pointer events.
+ With this option on:
+ - dragging a native window's background or the empty part of its tab bar sends `ViewportCommand.StartDrag` to its
+   viewport, and pressing one of its edge or corner grips sends `ViewportCommand.BeginResize` with the matching
+   `ResizeDirection`. The dock never sends `OuterPosition` / `InnerSize` for a native window: the builder of its
+   viewport keeps the (estimated) position and the size it was created with, so an integration that patches the
+   builder (`ViewportBuilder.patch`) sends neither (a builder size that followed the reported one would lag a live
+   compositor resize by a frame and pull the window back);
+ - the window's size is that of its viewport, read from the viewport's latest pass (`ViewportInfo.inner_rect` when
+   the integration reports it, else `InputState.screen_rect`), so a window resized by the compositor is laid out at
+   its new size. A minimized or collapsed window does not shrink its OS window: it is drawn at the top of it and
+   the rest is left transparent;
+ - its position is unknown unless the integration reports `has_inner_rect` (or `has_outer_rect`) for both its viewport
+   and the root viewport. `WindowState.desktop_rect()` is then the reported rect; otherwise it is the last known or
+   estimated one, only used as the position hint when the viewport is created and saved by `to_text`;
+ - a native window is not embedded again by being moved back inside the root viewport (that can't be seen without
+   positions). Instead, closing it from the desktop (its viewport's `close_requested`, e.g. Alt+F4 or the taskbar)
+   puts it back into the root viewport at its last embedded rect, kept inside `window_bounds`, instead of closing
+   it; `WindowState.set_embedded()` does the same from code. When positions are reported, a window that is fully
+   inside the root viewport while no button is down is embedded again too, as without the option;
+ - an embedded window still goes native when it is dragged across the edge of `window_bounds` (the pointer outside
+   the root viewport is not known, but the window rect crosses the edge before the pointer does). Its viewport is
+   created at the estimated position (its rect in the root viewport's points, plus the root viewport's origin if
+   reported) and, on its first frame, while the button is still down, is sent `StartDrag` so the compositor carries
+   on the move;
+ - dragging a native window never docks it (the compositor holds the pointer during the move). Dragging one of its
+   tabs shows the root viewport's drop targets and docks there only when positions are reported; otherwise there is
+   no telling where the pointer is relative to the dock, so no drop targets are shown and the tab stays where it is;
+ - `to_text` keeps the native flag and the last known / estimated desktop rect, as a hint.
+ What the integration must do on Wayland:
+ - handle `StartDrag` with `xdg_toplevel.move` and `BeginResize` with `xdg_toplevel.resize(edges)`, using the serial of
+   the latest pointer button press on any of the app's surfaces (a window torn off the root viewport is sent
+   `StartDrag` while the button pressed on the root surface is still down, so that press's serial is the one to use);
+ - report the new size of a window the compositor resized (`screen_rect`, and `ViewportInfo.inner_rect` size if it
+   reports one) and leave `has_inner_rect` / `has_outer_rect` false when the position is unknown;
+ - after a compositor move or resize ends, report the primary button as released to the viewport that had the press
+   (the compositor swallows the release), as `egui_win32` does for its native moves;
+ - report a close request (`ViewportEvent.CLOSE`) when the window is closed from the desktop.
+ With it `false` (the default) the dock places the native windows itself, as described in `windows_leave_bounds`.
+*>
+fn DockArea DockArea.native_windows_placed_by_system(self, bool placed_by_system)
+{
+	self.native_windows_placed_by_system_ = placed_by_system;
 	return self;
 }
 
