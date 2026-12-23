@@ -227,11 +227,13 @@ ushort pending_high_surrogate @local;
 <*
  Turns a window message into the overlay's InputEvents: the game window's (only while the overlay shows), or one of
  the overlay's own windows' (`from_game_window` false: their pointer positions come in already turned into desktop
- pixels, and they track their own leaving).
+ pixels, they track their own leaving, and `modifiers_then` has the modifier keys of when the message came: they are
+ taken on another thread).
 *>
-fn void take_message(void* window, uint message, uptr w_param, iptr l_param, bool from_game_window = true) @private
+fn void take_message(void* window, uint message, uptr w_param, iptr l_param, bool from_game_window = true,
+	Modifiers* modifiers_then = null) @private
 {
-	Modifiers modifiers = current_modifiers();
+	Modifiers modifiers = modifiers_then ? *modifiers_then : current_modifiers();
 	switch (message)
 	{
 		case WM_MOUSEMOVE:
@@ -373,11 +375,10 @@ fn ZString overlay_folder()
 }
 
 <* The game window's procedure hands every message over as it arrives; here only the pointer is read, for games
-   whose window gets no mouse moves. The overlay's own windows belong to this (the render) thread: their messages are
-   taken here (win32_own_windows.c3). *>
+   whose window gets no mouse moves. (The overlay's own windows take their messages on a thread of their own:
+   win32_own_windows.c3.) *>
 fn void poll_events(void* native_window)
 {
-	pump_own_windows();
 	if (!native_window || win32_get_foreground_window() != native_window) return;
 	Win32Point point;
 	if (!win32_get_cursor_pos(&point) || !win32_screen_to_client(native_window, &point)) return;

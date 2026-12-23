@@ -162,6 +162,8 @@ fn void end_own_window_frame() @private
 		own_window_targets.remove_at(index - 1);
 		destroy_own_window_target(target);
 	}
+	// a window made too late to be drawn yet has no target: it goes too when egui stopped asking for it
+	overlay_platform::forget_unplaced_own_windows();
 }
 
 <* Every window drawn on `device` goes (the device is being destroyed, or the painter moves to another). *>
@@ -224,19 +226,15 @@ fn bool create_frame_commands(DeviceDispatch* device, OverlayFrame* frame, uint 
 fn bool prepare_own_window_surface(OwnWindowTarget* target, OwnWindowFrameContext* context) @local
 {
 	DeviceDispatch* device = target.device;
-	PfnCreateWin32SurfaceKHR create_surface = instance_function(PfnCreateWin32SurfaceKHR, device, "vkCreateWin32SurfaceKHR");
 	PfnGetPhysicalDeviceSurfaceSupportKHR get_support = instance_function(PfnGetPhysicalDeviceSurfaceSupportKHR, device, "vkGetPhysicalDeviceSurfaceSupportKHR");
 	PfnGetPhysicalDeviceSurfaceFormatsKHR get_formats = instance_function(PfnGetPhysicalDeviceSurfaceFormatsKHR, device, "vkGetPhysicalDeviceSurfaceFormatsKHR");
-	if (!create_surface || !get_support || !get_formats)
+	if (!get_support || !get_formats)
 	{
-		log_own_window_failure("the game's Vulkan has no Windows surfaces");
+		log_own_window_failure("the game's Vulkan has no surfaces");
 		return false;
 	}
-	VkWin32SurfaceCreateInfoKHR surface_info = {
-		.s_type = vk::STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
-		.hwnd = target.window,
-	};
-	if (create_surface(device.instance.instance, &surface_info, null, &target.surface) != vk::SUCCESS)
+	// the platform makes it (a Win32 or X11 surface, through the next link of the chain like everything here)
+	if (overlay_platform::create_own_window_surface(device.instance.instance, target.window, &target.surface) != vk::SUCCESS)
 	{
 		target.surface = 0;
 		log_own_window_failure("its surface couldn't be made");

@@ -103,8 +103,8 @@ struct OverlaySettings
 	float window_opacity;
 	<* the Checks and Items windows show when the game starts (else they wait for their key) *>
 	bool visible_at_start;
-	<* a window dragged past the game window's edge becomes a window of its own on the desktop (Windows only; else it
-	   stays inside the game window) *>
+	<* a window dragged past the game window's edge becomes a window of its own on the desktop (Windows, and X11 or
+	   XWayland on Linux; a native Wayland game's stays inside the game window) *>
 	bool windows_leave_game;
 	<* the Map window's icons: MIN_MAP_ICON_SCALE to MAX_MAP_ICON_SCALE times the size that fits the map frame *>
 	float map_icon_scale;
@@ -388,7 +388,7 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	// written only when on, as show_map_window: a file with the default reads (and is written) as before
 	if (self.hide_window_headers) text.append("# the Checks, Items, Notes and Map windows have no tab bar\nhide_window_headers = true\n");
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
-	text.appendf("# a window dragged past the game window's edge becomes a window of its own (Windows only)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
+	text.appendf("# a window dragged past the game window's edge becomes a window of its own (not with a native Wayland game)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");
 	// Zig: `{d}` of @round(icon_size): the shortest digits, in plain decimal notation
 	append_zig_f32_decimal(&text, (float)math::round(self.icon_size), -1);

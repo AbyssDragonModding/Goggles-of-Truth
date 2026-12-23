@@ -493,15 +493,18 @@ fn bool goggles_overlay_model_start(ZString folder) @export("goggles_overlay_mod
 	model.read_config();
 	archipelago_client.init(library_allocator(), model.overlay_folder);
 	model_ready.store(true);
-	Thread follower;
-	if (catch failure = follower.create(&follow_files_and_room_thread, null))
+	if (catch failure = file_thread.create(&follow_files_and_room_thread, null))
 	{
 		model.log("the overlay's file thread couldn't start (%s): the checklist won't load", failure);
 		return true;
 	}
-	(void)follower.detach();
+	(void)file_thread.detach();
 	return true;
 }
+
+<* The file thread's handle. A global, not a local: on Linux and macOS the new thread reads it after it starts (C3's
+   posix threads hand it a pointer to it), so a local, gone once goggles_overlay_model_start returns, crashed the game. *>
+Thread file_thread @local;
 
 <*
  The background thread: the model's file looks (overlay_model.follow_files_once) and the overlay's Archipelago

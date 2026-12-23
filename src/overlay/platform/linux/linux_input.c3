@@ -144,6 +144,8 @@ fn VkResult hooked_create_xlib_surface(VkInstance instance, VkXlibSurfaceCreateI
 	if (result == vk::SUCCESS && create_info && create_info.window != 0)
 	{
 		remember_linux_surface(*surface, linux_window_for(X11, (uint)create_info.window, null, null));
+		// the overlay's windows of their own get Xlib surfaces too, on the game's display (x11_own_windows.c3)
+		x11_game_xlib_display = create_info.display;
 	}
 	return result;
 }
@@ -156,6 +158,8 @@ fn VkResult hooked_create_xcb_surface(VkInstance instance, VkXcbSurfaceCreateInf
 	if (result == vk::SUCCESS && create_info && create_info.window != 0)
 	{
 		remember_linux_surface(*surface, linux_window_for(X11, create_info.window, null, null));
+		// the overlay's windows of their own get XCB surfaces too, on the overlay's connection (x11_own_windows.c3)
+		x11_game_uses_xcb_surface = true;
 	}
 	return result;
 }
@@ -315,19 +319,38 @@ fn void poll_events(void* native_window)
 	x11_poll();
 }
 
-<* Windows of their own (an overlay window dragged past the game window's edge) are not made yet by the egui overlay.
-   The ImGui overlay made them for a native Wayland game only (xdg_toplevels of its own, wayland_input.cpp); that is a
-   later phase of the egui port. Under X11 and XWayland there were none. *>
-fn bool supports_own_windows() => false;
+<*
+ Windows of their own (an overlay window dragged past the game window's edge): X windows of the overlay's own under X11
+ and XWayland (x11_own_windows.c3). A native Wayland game has none yet: Wayland gives a program no place on the
+ desktop, so the window manager would have to move them (as the ImGui overlay's xdg_toplevels did), which egui_dock
+ can't ask for yet. Its windows stay in the game window there.
+*>
+fn bool supports_own_windows() => !wayland_active && x11_supports_own_windows();
 
-// The own-window functions Windows has (win32_own_windows.c3): none are made on Linux yet.
-fn void* place_own_window(ulong viewport_id, int x, int y, int width, int height, String title) => null;
-fn void take_own_window_events(ulong viewport_id, List{InputEvent}* into) {}
-fn bool take_own_window_close_request(ulong viewport_id) => false;
-fn bool own_window_client_rect(ulong viewport_id, int* x, int* y, int* width, int* height) => false;
-fn bool own_window_focused(ulong viewport_id) => false;
-fn void destroy_own_window(ulong viewport_id) {}
-fn bool window_client_origin(void* native_window, int* x, int* y) => false;
+// The own-window calls overlay_platform.c3 lists (as win32_own_windows.c3 has them): X11's, none on Wayland.
+fn void* place_own_window(ulong viewport_id, int x, int y, int width, int height, String title)
+{
+	if (wayland_active) return null;
+	return x11_place_own_window(viewport_id, x, y, width, height, title);
+}
+fn void take_own_window_events(ulong viewport_id, List{InputEvent}* into) => x11_take_own_window_events(viewport_id, into);
+fn bool take_own_window_close_request(ulong viewport_id) => x11_take_own_window_close_request(viewport_id);
+fn bool own_window_client_rect(ulong viewport_id, int* x, int* y, int* width, int* height)
+	=> x11_own_window_client_rect(viewport_id, x, y, width, height);
+fn bool own_window_focused(ulong viewport_id) => x11_own_window_focused(viewport_id);
+fn void destroy_own_window(ulong viewport_id) => x11_destroy_own_window(viewport_id);
+fn void forget_unplaced_own_windows() => x11_forget_unplaced_own_windows();
+fn void set_own_window_cursor(ulong viewport_id, CursorIcon icon) => x11_set_own_window_cursor(viewport_id, icon);
+fn VkResult create_own_window_surface(VkInstance instance, void* window, VkSurfaceKHR* surface)
+	=> x11_create_own_window_surface(instance, window, surface);
+
+<* Where the game window's content starts on the desktop (X11 only). *>
+fn bool window_client_origin(void* native_window, int* x, int* y)
+{
+	LinuxWindow* window = known_linux_window(native_window);
+	if (!window || window.kind != X11) return false;
+	return x11_desktop_origin_of(window.x11_window, x, y);
+}
 
 <* The game's own (system) pointer shows over the game window on Linux: ImGui drew its own only over a window of the
    overlay's own (none yet, see supports_own_windows). *>

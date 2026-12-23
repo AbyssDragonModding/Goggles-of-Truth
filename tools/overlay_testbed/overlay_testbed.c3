@@ -1,5 +1,5 @@
 <*
- The overlay testbed (a debugging tool, Windows x64; never part of a release): a plain Vulkan window that stands in for
+ The overlay testbed (a debugging tool, Windows x64 and Linux x64; never part of a release): a plain Vulkan window that stands in for
  the game, with the in-game overlay loaded into it as it is into the game, and a dummy seed switched on. Changes to the
  overlay can be tried in seconds without starting the game.
 
@@ -8,6 +8,10 @@
      c3c build overlay-debug
      c3c build overlay-testbed
      build\overlay_testbed\overlay_testbed.exe
+
+ On Linux (X11 or XWayland, WSL's WSLg too; testbed_linux.c3): `c3c build overlay-linux`, `c3c build
+ overlay-testbed-linux`, then build/overlay_testbed/overlay_testbed. Its system calls are in testbed_windows.c3 and
+ testbed_linux.c3.
 
  It works in the project folder it was built in (it finds it from its own place, two folders up), so every path below
  is in that project. When it stops on an error, the console stays open until Enter, so the message can be read.
@@ -83,7 +87,7 @@ fn TestbedOptions? read_arguments(String[] args)
 	{
 		foreach (folder : OVERLAY_BUILD_FOLDERS)
 		{
-			if (file::is_file(string::tformat("%s/goggles_overlay.dll", folder)))
+			if (file::is_file(string::tformat("%s/%s", folder, OVERLAY_LIBRARY_NAME)))
 			{
 				options.overlay_build_folder = folder;
 				break;
@@ -149,9 +153,9 @@ fn String? prepare_folders(TestbedOptions* options)
 	foreach (folder : (String[]){ overlay_folder, app_folder, seed_folder }) (void)path::mkdir(folder, recursive: true);
 
 	// the overlay: every start, so the newest build is the one tried (and the libraries it loads from its folder)
-	copy_file_reporting(string::tformat("%s/goggles_overlay.dll", options.overlay_build_folder), string::tformat("%s/goggles_overlay.dll", overlay_folder))!;
-	copy_file_reporting(LAYER_MANIFEST_SOURCE, string::tformat("%s/goggles_overlay_layer.json", overlay_folder))!;
-	foreach (library : (String[]){ "APCpp.dll", "goggles_archipelago.dll" })
+	copy_file_reporting(string::tformat("%s/%s", options.overlay_build_folder, OVERLAY_LIBRARY_NAME), string::tformat("%s/%s", overlay_folder, OVERLAY_LIBRARY_NAME))!;
+	write_layer_manifest(string::tformat("%s/goggles_overlay_layer.json", overlay_folder))!;
+	foreach (library : OVERLAY_SIDE_LIBRARIES)
 	{
 		foreach (folder : (String[]){ options.overlay_build_folder, ...RANDOMIZER_FOLDERS })
 		{
@@ -202,113 +206,12 @@ fn String? prepare_folders(TestbedOptions* options)
 }
 
 // ------------------------------------------------------------------------------------------------- the window
+// The window, the Vulkan loader, the program's own path and the overlay's library name are the system's:
+// testbed_windows.c3 (a Win32 window) and testbed_linux.c3 (an X window, through libxcb).
 
-struct Win32WindowClass
-{
-	uint size;
-	uint style;
-	Win32WindowProcedure procedure;
-	CInt class_extra;
-	CInt window_extra;
-	void* instance;
-	void* icon;
-	void* cursor;
-	void* background;
-	WString menu_name;
-	WString class_name;
-	void* small_icon;
-}
-
-struct Win32Message
-{
-	void* window;
-	uint message;
-	uptr w_param;
-	iptr l_param;
-	uint time;
-	int x;
-	int y;
-	uint private;
-}
-
-struct Win32Rect { int left; int top; int right; int bottom; }
-
-alias Win32WindowProcedure = fn iptr(void* window, uint message, uptr w_param, iptr l_param);
-
-extern fn void* win32_get_module_handle_w(WString name) @cname("GetModuleHandleW");
-extern fn ushort win32_register_class_ex_w(Win32WindowClass* window_class) @cname("RegisterClassExW");
-extern fn void* win32_create_window_ex_w(uint ex_style, WString class_name, WString title, uint style, int x, int y,
-	int width, int height, void* parent, void* menu, void* instance, void* parameter) @cname("CreateWindowExW");
-extern fn iptr win32_def_window_proc_w(void* window, uint message, uptr w_param, iptr l_param) @cname("DefWindowProcW");
-extern fn CInt win32_peek_message_w(Win32Message* message, void* window, uint min, uint max, uint remove) @cname("PeekMessageW");
-extern fn CInt win32_translate_message(Win32Message* message) @cname("TranslateMessage");
-extern fn iptr win32_dispatch_message_w(Win32Message* message) @cname("DispatchMessageW");
-extern fn void win32_post_quit_message(CInt code) @cname("PostQuitMessage");
-extern fn void* win32_load_cursor_w(void* instance, WString name) @cname("LoadCursorW");
-extern fn CInt win32_get_client_rect(void* window, Win32Rect* rect) @cname("GetClientRect");
-extern fn CInt win32_adjust_window_rect(Win32Rect* rect, uint style, CInt menu) @cname("AdjustWindowRect");
-extern fn void* win32_load_library_w(WString name) @cname("LoadLibraryW");
-extern fn void* win32_get_proc_address(void* library, ZString name) @cname("GetProcAddress");
-extern fn void win32_sleep(uint milliseconds) @cname("Sleep");
-
-const uint WM_DESTROY = 0x0002;
-const uint WM_SIZE = 0x0005;
-const uint PM_REMOVE = 0x0001;
-const uint WM_QUIT = 0x0012;
-const uint WS_OVERLAPPEDWINDOW = 0x00CF0000;
-const uint WS_VISIBLE = 0x10000000;
-const int CW_USEDEFAULT = (int)0x80000000;
-const uint CS_HREDRAW_VREDRAW = 0x0003;
-const uptr IDC_ARROW = 32512;
-
+<* Set by the system's window code: the window was closed, or its size changed (a new swapchain). *>
 bool window_closed;
 bool window_resized;
-
-fn iptr testbed_window_procedure(void* window, uint message, uptr w_param, iptr l_param)
-{
-	switch (message)
-	{
-		case WM_DESTROY:
-			window_closed = true;
-			win32_post_quit_message(0);
-			return 0;
-		case WM_SIZE:
-			window_resized = true;
-	}
-	return win32_def_window_proc_w(window, message, w_param, l_param);
-}
-
-fn void* open_window()
-{
-	void* instance = win32_get_module_handle_w(null);
-	Win32WindowClass window_class = {
-		.size = Win32WindowClass::size,
-		.style = CS_HREDRAW_VREDRAW,
-		.procedure = &testbed_window_procedure,
-		.instance = instance,
-		.cursor = win32_load_cursor_w(null, (WString)IDC_ARROW),
-		.class_name = @wstring("GogglesOverlayTestbed"),
-	};
-	win32_register_class_ex_w(&window_class);
-	Win32Rect frame = { 0, 0, 1280, 720 };
-	win32_adjust_window_rect(&frame, WS_OVERLAPPEDWINDOW, 0);
-	return win32_create_window_ex_w(0, @wstring("GogglesOverlayTestbed"), @wstring("Goggles of Truth overlay testbed (stands in for the game)"),
-		WS_OVERLAPPEDWINDOW | WS_VISIBLE, CW_USEDEFAULT, CW_USEDEFAULT, frame.right - frame.left, frame.bottom - frame.top,
-		null, null, instance, null);
-}
-
-<* Handles the window's messages; false once it was closed. *>
-fn bool pump_messages()
-{
-	Win32Message message;
-	while (win32_peek_message_w(&message, null, 0, 0, PM_REMOVE))
-	{
-		if (message.message == WM_QUIT) return false;
-		win32_translate_message(&message);
-		win32_dispatch_message_w(&message);
-	}
-	return !window_closed;
-}
 
 // ------------------------------------------------------------------------------------------------- Vulkan
 
@@ -371,7 +274,6 @@ struct Vulkan
 	PfnGetPhysicalDeviceSurfaceSupportKHR get_surface_support;
 	PfnGetPhysicalDeviceSurfaceCapabilitiesKHR get_surface_capabilities;
 	PfnGetPhysicalDeviceSurfaceFormatsKHR get_surface_formats;
-	PfnCreateWin32SurfaceKHR create_win32_surface;
 	PfnDestroySurfaceKHR destroy_surface;
 	PfnCreateDevice create_device;
 	PfnGetDeviceProcAddr get_device_proc;
@@ -417,13 +319,12 @@ macro device_function(Vulkan* vulkan, $Type, ZString name) => ($Type)vulkan.get_
 
 fn void? Vulkan.start(&self, void* window)
 {
-	void* loader = win32_load_library_w(@wstring("vulkan-1.dll"));
-	if (!loader)
+	self.get_instance_proc = load_vulkan_loader();
+	if (!self.get_instance_proc)
 	{
-		io::eprintn("vulkan-1.dll isn't installed (it comes with the graphics driver).");
+		io::eprintfn("%s isn't installed (it comes with the graphics driver).", VULKAN_LOADER_NAME);
 		return VULKAN_FAILED~;
 	}
-	self.get_instance_proc = (PfnGetInstanceProcAddr)win32_get_proc_address(loader, "vkGetInstanceProcAddr");
 	PfnCreateInstance create_instance = (PfnCreateInstance)self.get_instance_proc(null, "vkCreateInstance");
 
 	VkApplicationInfo application = {
@@ -431,7 +332,7 @@ fn void? Vulkan.start(&self, void* window)
 		.application_name = "Goggles of Truth overlay testbed",
 		.api_version = vk::API_VERSION_1_0 | (1 << 12), // 1.1
 	};
-	ZString[2] extensions = { "VK_KHR_surface", "VK_KHR_win32_surface" };
+	ZString[2] extensions = { "VK_KHR_surface", SURFACE_EXTENSION };
 	VkInstanceCreateInfo instance_info = {
 		.s_type = vk::STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
 		.application_info = &application,
@@ -446,17 +347,11 @@ fn void? Vulkan.start(&self, void* window)
 	self.get_surface_support = instance_function(self, PfnGetPhysicalDeviceSurfaceSupportKHR, "vkGetPhysicalDeviceSurfaceSupportKHR");
 	self.get_surface_capabilities = instance_function(self, PfnGetPhysicalDeviceSurfaceCapabilitiesKHR, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
 	self.get_surface_formats = instance_function(self, PfnGetPhysicalDeviceSurfaceFormatsKHR, "vkGetPhysicalDeviceSurfaceFormatsKHR");
-	self.create_win32_surface = instance_function(self, PfnCreateWin32SurfaceKHR, "vkCreateWin32SurfaceKHR");
 	self.destroy_surface = instance_function(self, PfnDestroySurfaceKHR, "vkDestroySurfaceKHR");
 	self.create_device = instance_function(self, PfnCreateDevice, "vkCreateDevice");
 	self.get_device_proc = instance_function(self, PfnGetDeviceProcAddr, "vkGetDeviceProcAddr");
 
-	VkWin32SurfaceCreateInfoKHR surface_info = {
-		.s_type = vk::STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR,
-		.hinstance = win32_get_module_handle_w(null),
-		.hwnd = window,
-	};
-	@check("vkCreateWin32SurfaceKHR", self.create_win32_surface(self.instance, &surface_info, null, &self.surface))!;
+	@check("making the window's surface", create_window_surface(self, window))!;
 
 	// the first device with a queue that draws and presents to the window
 	VkPhysicalDevice[16] physical_devices;
@@ -640,7 +535,7 @@ fn void? Vulkan.draw_frame(&self, float[4] color)
 	}
 	if (!self.swapchain)
 	{
-		win32_sleep(16);
+		sleep_milliseconds(16);
 		self.make_swapchain()!;
 		return;
 	}
@@ -735,17 +630,6 @@ fn int main(String[] args)
 	return exit_code;
 }
 
-extern fn uint win32_get_module_file_name_w(void* module_handle, Char16* buffer, uint size) @cname("GetModuleFileNameW");
-extern fn CInt win32_set_current_directory_w(WString path) @cname("SetCurrentDirectoryW");
-extern fn uint win32_get_console_process_list(uint* process_ids, uint count) @cname("GetConsoleProcessList");
-
-<* No other program shares the console (no command prompt it was typed into): it was started from Explorer. *>
-fn bool console_is_own()
-{
-	uint[2] process_ids;
-	return win32_get_console_process_list(&process_ids, 2) == 1;
-}
-
 <* Is `folder` the project folder (project.json and the overlay's sources)? *>
 fn bool is_project_folder(String folder) => @pool()
 {
@@ -759,10 +643,7 @@ fn bool is_project_folder(String folder) => @pool()
 fn bool go_to_project_folder() => @pool()
 {
 	if (is_project_folder(".")) return true;
-	Char16[1024] buffer;
-	uint length = win32_get_module_file_name_w(null, &buffer, buffer.len);
-	if (length == 0 || length >= buffer.len) return false;
-	String? exe_path = string::tfrom_utf16(buffer[:length]);
+	String? exe_path = own_program_path();
 	if (catch exe_path) return false;
 	String folder = exe_path.replace(tmem, "\\", "/");
 	while (true)
@@ -771,12 +652,7 @@ fn bool go_to_project_folder() => @pool()
 		if (catch slash) return false;
 		folder = folder[:slash];
 		if (folder.len == 0) return false;
-		if (is_project_folder(folder))
-		{
-			WString? wide_folder = folder.to_temp_wstring();
-			if (catch wide_folder) return false;
-			return win32_set_current_directory_w(wide_folder) != 0;
-		}
+		if (is_project_folder(folder)) return go_to_folder(folder);
 	}
 }
 
@@ -790,7 +666,7 @@ fn int run_testbed(String[] args)
 	TestbedOptions? options = read_arguments(args);
 	if (catch options)
 	{
-		io::eprintn("usage: overlay_testbed [--overlay <folder with goggles_overlay.dll>] [--seed <a seed's folder>] [--fresh]");
+		io::eprintfn("usage: overlay_testbed [--overlay <folder with %s>] [--seed <a seed's folder>] [--fresh]", OVERLAY_LIBRARY_NAME);
 		return 2;
 	}
 	String? overlay_folder = prepare_folders(&options);
@@ -798,8 +674,10 @@ fn int run_testbed(String[] args)
 	io::printfn("The overlay comes from %s; its log is %s/overlay_log.txt.", options.overlay_build_folder, overlay_folder);
 	io::printn("Home shows the Checks and Items windows, F9 the bar and Settings. Close the window to stop.");
 
-	// as winmm.dll does in the game folder (overlay/platform/windows/winmm_proxy.c3), for this process only
-	if (!env::set_var("VK_ADD_LAYER_PATH", overlay_folder) || !env::set_var("VK_INSTANCE_LAYERS", LAYER_NAME))
+	// as winmm.dll does in the game folder (overlay/platform/windows/winmm_proxy.c3), for this process only; on Linux the
+	// overlay finds its folder by GOGGLES_OVERLAY_FOLDER, as the start script Install to game writes sets it
+	if (!env::set_var("VK_ADD_LAYER_PATH", overlay_folder) || !env::set_var("VK_INSTANCE_LAYERS", LAYER_NAME)
+		|| !env::set_var("GOGGLES_OVERLAY_FOLDER", overlay_folder))
 	{
 		io::eprintn("Can't set the Vulkan loader's variables.");
 		return 1;

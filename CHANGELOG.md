@@ -27,13 +27,15 @@ keep your saves. When a version changes where items go, it gets a new placement 
   in-game yet.
 - **The overlay's bar, Settings window and Archipelago log use on/off switches** instead of checkboxes. Not tested
   in-game yet.
-- **Overlay windows can leave the game window (Windows only).** With "Windows can leave the game" on in the
-  overlay's Settings, you can drag the Checks, Items, Notes or Map window past the edge of the game, and it becomes
-  a window of its own on your desktop, for example on a second monitor. It comes back where you left it next time.
-  Not tested in-game yet.
+- **Overlay windows can leave the game window.** With "Windows can leave the game" on in the overlay's Settings,
+  you can drag the Checks, Items, Notes or Map window past the edge of the game, and it becomes a window of its own
+  on your desktop, for example on a second monitor. Drag its edges or corners to resize it. It comes back where you
+  left it next time. On Linux this works when the game runs under X11 or XWayland; with a native Wayland game the
+  windows stay inside the game for now. Not tested in-game yet.
 
 ### Fixed
 
+- **The overlay could crash the game on Linux as it started.** Not tested in-game yet.
 - **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
   save already has its item. The same goes for Rauru's check when you start as an adult.
 

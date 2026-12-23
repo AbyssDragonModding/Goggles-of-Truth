@@ -145,9 +145,9 @@ struct XcbSetup
 	char[4] pad1;
 }
 
-const char XCB_KEY_PRESS @local = 2;
-const char XCB_KEY_RELEASE @local = 3;
-const char XCB_BUTTON_PRESS @local = 4;
+const char XCB_KEY_PRESS @private = 2;
+const char XCB_KEY_RELEASE @private = 3;
+const char XCB_BUTTON_PRESS @private = 4;
 const ushort XCB_EVENT_MASK_BUTTON_PRESS @local = 4;
 const ushort XCB_EVENT_MASK_BUTTON_RELEASE @local = 8;
 const ushort XCB_EVENT_MASK_POINTER_MOTION @local = 64;
@@ -159,9 +159,9 @@ const ushort XCB_MOD_MASK_CONTROL @local = 4;
 const ushort XCB_MOD_MASK_ALT @local = 8;
 <* Mod2: NumLock on (nearly) every keyboard map *>
 const ushort XCB_MOD_MASK_NUM_LOCK @local = 16;
-const ushort XCB_BUTTON_MASK_1 @local = 256;
-const ushort XCB_BUTTON_MASK_2 @local = 512;
-const ushort XCB_BUTTON_MASK_3 @local = 1024;
+const ushort XCB_BUTTON_MASK_1 @private = 256;
+const ushort XCB_BUTTON_MASK_2 @private = 512;
+const ushort XCB_BUTTON_MASK_3 @private = 1024;
 const char XCB_GRAB_STATUS_SUCCESS @local = 0;
 const uint XCB_CURRENT_TIME @local = 0;
 const uint XCB_NONE @local = 0;
@@ -215,7 +215,7 @@ struct XcbFunctions
 	XcbGetKeyboardMappingReplyFunction get_keyboard_mapping_reply;
 }
 
-XcbFunctions xcb @local;
+XcbFunctions xcb @private;
 
 <* Sets `#function` to the library's function `name`; true when it has one. *>
 macro bool @load_library_function(void* library, #function, ZString name) @private
@@ -263,8 +263,8 @@ fn bool load_xcb() @local
 
 // ------------------------------------------------------------------------------------------------ the state
 
-void* x11_connection @local;
-uint x11_attached_window @local;
+void* x11_connection @private;
+uint x11_attached_window @private;
 bool x11_pointer_grabbed @local;
 bool x11_keyboard_grabbed @local;
 <* the pointer buttons down at the last look (QueryPointer's mask) *>
@@ -344,7 +344,7 @@ fn char keycode_of(uint keysym) @local
 	return 0;
 }
 
-fn Modifiers modifiers_of_state(ushort state) @local
+fn Modifiers modifiers_of_state(ushort state) @private
 {
 	Modifiers modifiers;
 	modifiers.shift = (state & XCB_MOD_MASK_SHIFT) != 0;
@@ -372,8 +372,9 @@ fn void x11_release_grabs() @private
 fn void follow_egui_wants() @local
 {
 	if (!x11_connection || x11_attached_window == 0) return;
-	bool want_pointer = wants_pointer();
-	bool want_keyboard = wants_keyboard();
+	// a window of the overlay's own takes its pointer and keys itself (a grab to the game window would take them away)
+	bool want_pointer = wants_pointer() && !x11_pointer_owner;
+	bool want_keyboard = wants_keyboard() && !x11_own_window_has_keyboard();
 	if (want_pointer && !x11_pointer_grabbed)
 	{
 		ushort mask = XCB_EVENT_MASK_BUTTON_PRESS | XCB_EVENT_MASK_BUTTON_RELEASE | XCB_EVENT_MASK_POINTER_MOTION;
@@ -421,7 +422,7 @@ fn void ungrab_hotkeys() @local
 
 <* A key event that came to the overlay: a hotkey's (its key grab), or any key while the overlay holds the keyboard.
    `is_repeat`: a release that is half of a held key's auto-repeat (a press at the same moment follows). *>
-fn void take_key_event(XcbInputEvent* event, bool pressed, bool is_repeat) @local
+fn void take_key_event(XcbInputEvent* event, bool pressed, bool is_repeat) @private
 {
 	foreach (slot, keycode : x11_hotkey_keycode)
 	{
@@ -457,7 +458,7 @@ fn void take_key_event(XcbInputEvent* event, bool pressed, bool is_repeat) @loca
 
 <* A pointer button press that came to the overlay (only while it holds the pointer): the wheel is buttons 4 (up) and
    5 (down), 6 and 7 sideways. The other buttons are read by QueryPointer (read_pointer). *>
-fn void take_button_press(XcbInputEvent* event) @local
+fn void take_button_press(XcbInputEvent* event) @private
 {
 	if (!is_overlay_shown()) return;
 	Modifiers modifiers = modifiers_of_state(event.state);
@@ -470,9 +471,16 @@ fn void take_button_press(XcbInputEvent* event) @local
 	}
 }
 
-fn bool is_key_event(XcbGenericEvent* event, char type) @local => event && (event.response_type & 0x7f) == type;
+fn bool is_key_event(XcbGenericEvent* event, char type) @private => event && (event.response_type & 0x7f) == type;
 
-<* The pointer's place and buttons, read once per frame (pushed to egui only while the overlay shows). *>
+const ushort ANY_BUTTON_MASK @local = XCB_BUTTON_MASK_1 | XCB_BUTTON_MASK_2 | XCB_BUTTON_MASK_3;
+
+<*
+ The pointer's place and buttons, read once per frame (pushed to egui only while the overlay shows).
+ With windows of the overlay's own (x11_own_windows.c3), the pointer belongs to the one it is over, else to the game
+ window; it changes hands only while no button is held, so a drag stays with the window it started in. A drag that
+ started in the game window keeps reporting places past its edge (a tracker window dragged out of the game).
+*>
 fn void read_pointer() @local
 {
 	XcbQueryPointerReply* pointer = xcb.query_pointer_reply(x11_connection, xcb.query_pointer(x11_connection, x11_attached_window), null);
@@ -488,8 +496,37 @@ fn void read_pointer() @local
 	}
 	int x = pointer.win_x;
 	int y = pointer.win_y;
+	x11_game_origin_x = pointer.root_x - x;
+	x11_game_origin_y = pointer.root_y - y;
+	x11_game_origin_known = true;
+
+	// the window the pointer is over, and where in it (the window it is held in keeps it)
+	int in_x;
+	int in_y;
+	if (!(last_button_mask & ANY_BUTTON_MASK))
+	{
+		X11OwnWindow* over = x11_own_window_under_pointer(&in_x, &in_y);
+		if (over != x11_pointer_owner)
+		{
+			if (x11_pointer_owner) x11_push_own_window_pointer_gone(x11_pointer_owner);
+			x11_pointer_owner = over;
+		}
+	}
+	else if (x11_pointer_owner && !x11_pointer_in_own_window(x11_pointer_owner, &in_x, &in_y))
+	{
+		return;
+	}
+	if (x11_pointer_owner)
+	{
+		if (x11_last_pointer_x != int::min) push_event({ .kind = POINTER_GONE });
+		x11_last_pointer_x = int::min;
+		x11_push_own_window_pointer(x11_pointer_owner, in_x, in_y, button_mask, last_button_mask);
+		return;
+	}
+
 	bool on_window = x >= 0 && y >= 0 && (x11_attached_width <= 0 || (x < x11_attached_width && y < x11_attached_height));
-	if (!on_window)
+	bool dragging_from_game = (last_button_mask & ANY_BUTTON_MASK) && x11_last_pointer_x != int::min;
+	if (!on_window && !dragging_from_game)
 	{
 		if (x11_last_pointer_x != int::min) push_event({ .kind = POINTER_GONE });
 		x11_last_pointer_x = int::min;
@@ -550,6 +587,9 @@ fn void x11_detach() @private
 {
 	x11_release_grabs();
 	ungrab_hotkeys();
+	// the windows of the overlay's own belonged to that game window
+	x11_destroy_all_own_windows();
+	x11_game_origin_known = false;
 	if (x11_connection) xcb.flush(x11_connection);
 	x11_attached_window = 0;
 	x11_last_pointer_x = int::min;
@@ -569,6 +609,12 @@ fn void x11_poll() @private
 	while (event)
 	{
 		XcbGenericEvent* next = xcb.poll_for_event(x11_connection);
+		if (x11_take_own_window_event(event, next))
+		{
+			libc::free(event);
+			event = next;
+			continue;
+		}
 		char type = event.response_type & 0x7f;
 		XcbInputEvent* input = (XcbInputEvent*)event;
 		if (type == XCB_KEY_PRESS || type == XCB_KEY_RELEASE)

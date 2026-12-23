@@ -11,7 +11,7 @@
  window, so the painter draws `pixels_per_point` = ui_scale x picture / window.
 
  Ported from overlay_view.cpp (Dear ImGui). The tracker windows are egui_dock tabs (overlay_view_dock.c3): they tab
- and split into each other and dock to the game's edges. With "Windows can leave the game" (Windows only so far) a
+ and split into each other and dock to the game's edges. With "Windows can leave the game" (Windows, and X11 or XWayland on Linux) a
  tracker window dragged past the game window's edge becomes a desktop window of its own: an egui viewport, whose pass
  runs inside the game window's (`render_own_window`) and which the layer draws into a swapchain of its own.
 *>
@@ -1319,6 +1319,9 @@ fn void draw_settings_form(GridUi* form, void* user) @local
 double frame_time @local;
 <* the game window's wheel notches this frame: a window of its own's pass sets its own and gives these back *>
 float root_wheel_notches_saved @local;
+<* The texture changes of the passes of windows not made yet: they go up with the game window's frame (frame
+   allocated, emptied as each frame starts). *>
+TexturesDelta textures_for_game_window @local;
 
 <* May tracker windows leave the game window this frame (the setting, where the system can make windows)? *>
 fn bool own_windows_wanted() @local => frame_settings.windows_leave_game && overlay_platform::supports_own_windows();
@@ -1340,6 +1343,8 @@ fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user)
 	int width = (int)math::max(math::round(size.x * ui_scale), 1.0f);
 	int height = (int)math::max(math::round(size.y * ui_scale), 1.0f);
 	String title = builder.has_title ? builder.title : "Goggles of Truth";
+	// The window is made on a thread of its own and is there from a later frame on (null until then). Its pass runs
+	// anyway (egui wants it to); what it draws is then lost and its texture changes go up with the game window's.
 	void* window = overlay_platform::place_own_window(id, x, y, width, height, title);
 	// where it really is (the system may have kept it elsewhere)
 	if (window) (void)overlay_platform::own_window_client_rect(id, &x, &y, &width, &height);
@@ -1372,6 +1377,13 @@ fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user)
 	defer wheel_notches_this_frame = root_wheel_notches_saved;
 
 	FullOutput output = ctx.run_ui(&raw, viewport.viewport_ui_cb, viewport.user, tmem);
+	// the pointer egui wants over it (a resize arrow over an edge: the grips there resize it)
+	overlay_platform::set_own_window_cursor(id, output.platform_output.cursor_icon);
+	if (!window)
+	{
+		textures_for_game_window.append(&output.textures_delta);
+		return;
+	}
 	ClippedPrimitiveList primitives = ctx.tessellate(output.shapes.array_view(), 1.0f);
 	// the window's own background: where egui paints nothing (the frame's rounded corners)
 	Color32 fill = ctx.style.visuals.window_fill;
@@ -1590,6 +1602,7 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	egui_context.set_embed_viewports(!own_windows);
 	egui_context.set_immediate_viewport_renderer(own_windows ? &render_own_window : null);
 	root_wheel_notches_saved = root_wheel_notches;
+	textures_for_game_window = {};
 	FullOutput output = egui_context.run(&raw, &draw_windows, null, tmem);
 	if (frame_settings_changed) overlay_library::goggles_overlay_set_settings(&frame_settings);
 	overlay_library::goggles_overlay_view_end();
@@ -1600,8 +1613,11 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	save_dock_layout_now_and_then(now);
 
 	ClippedPrimitiveList primitives = egui_context.tessellate(output.shapes.array_view(), 1.0f);
+	// the changes of the passes of windows not made yet came first
+	textures_for_game_window.append(&output.textures_delta);
 	job.textures_delta = alloc::new(tmem, TexturesDelta);
-	*job.textures_delta = output.textures_delta;
+	*job.textures_delta = textures_for_game_window;
+	textures_for_game_window = {};
 	job.primitives = primitives.array_view();
 	job.pixels_per_point = ui_scale * (float)width / window_width;
 	return true;

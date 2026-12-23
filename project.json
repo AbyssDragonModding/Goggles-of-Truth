@@ -322,6 +322,22 @@
       "safe": true,
       "debug-info": "full",
     },
+    // The testbed's Linux twin (X11 and XWayland, WSL's WSLg too): `c3c build overlay-linux`, `c3c build
+    // overlay-testbed-linux`, then build/overlay_testbed/overlay_testbed from here.
+    "overlay-testbed-linux": {
+      "type": "executable",
+      "name": "overlay_testbed",
+      "output": "build/overlay_testbed",
+      "target": "linux-x64",
+      "sources-override": [ "src/overlay/layer/vk.c3", "tools/overlay_testbed/**" ],
+      "dependencies-override": [ ],
+      "c-sources-override": [ ],
+      "features": [ "GOGGLES_OVERLAY_LAYER" ],
+      "linked-libraries": [ "dl", "m" ],
+      "opt": "O0",
+      "safe": true,
+      "debug-info": "full",
+    },
     // libgoggles_overlay.so, the Linux twin of `overlay` (the Zig build's Linux addGameOverlay): the same C3 model, layer
     // and view with the X11 and Wayland input, all C3 (the input loads libxcb, libwayland-client and libxkbcommon itself
     // when the game runs, so the library needs only the C library). scripts/build_overlay.c3 runs this target and copies
