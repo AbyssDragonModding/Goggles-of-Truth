@@ -879,6 +879,8 @@ fn FullOutput Context.end_pass(&self)
 
 	ViewportState* ended = self.vp;
 	ViewportId ended_id = ended.ids.this;
+	// C3: the pointer events must outlive this pass's frame allocator, for `input_for` from other viewports.
+	self.input_.keep_pass_events(self.allocator);
 	if (!ia.dragged_id.is_null()) ended.repaint.repaint_delay = 0;
 	if (self.input_.unprocessed_scroll_delta.length_sq() > 0.01f) ended.repaint.repaint_delay = 0;
 

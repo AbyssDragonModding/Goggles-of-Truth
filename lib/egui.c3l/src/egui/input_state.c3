@@ -290,8 +290,17 @@ struct PointerState
 	double last_last_click_time;
 	<* When was the pointer last moved? Used for things like showing hover ui/tooltip with a delay. *>
 	double last_move_time;
-	<* All button events that occurred this frame (frame allocated). *>
+	<*
+	 All button events that occurred this frame: frame allocated during the pass, then (from `Context.end_pass`) a
+	 view of `kept_events`, so they can still be read after the pass's frame allocator is freed.
+	*>
 	List{PointerEvent} pointer_events;
+	<*
+	 C3: an owned copy of the last pass's `pointer_events`, kept by `InputState.keep_pass_events` so another
+	 viewport's input (`Context.input_for`) stays valid after that viewport's frame allocator is freed.
+	 Freed by `InputState.free`.
+	*>
+	List{PointerEvent} kept_events;
 	<*
 	 Input state management configuration.
 
@@ -848,8 +857,28 @@ fn void InputState.init(&self)
 	self.wheel.init();
 }
 
-<* The input state owns no heap memory (kept for symmetry with `init`). *>
-fn void InputState.free(&self) {}
+<* Free the copy of the last pass's pointer events (see `InputState.keep_pass_events`). *>
+fn void InputState.free(&self)
+{
+	self.pointer.kept_events.free();
+	self.pointer.pointer_events = {};
+}
+
+<*
+ C3: at the end of a pass, copy this pass's pointer events into memory of `allocator` (long-lived, e.g. the
+ Context's), and point `pointer.pointer_events` at the copy. Without it, reading a viewport's input after its pass
+ (`Context.input_for` from another viewport's pass, as egui_dock's native windows do) would read the freed frame
+ allocator. The other frame-allocated lists (`events`, `raw.events`) are still only valid until the pass's frame
+ allocator is freed.
+*>
+fn void InputState.keep_pass_events(&self, Allocator allocator)
+{
+	PointerState* p = &self.pointer;
+	if (!p.kept_events.allocator) p.kept_events.init(allocator);
+	p.kept_events.clear();
+	foreach (e : p.pointer_events) p.kept_events.push(e);
+	p.pointer_events = p.kept_events; // a view: `begin_pass` replaces it with a fresh list and never frees it
+}
 
 <* The touch states in use. *>
 fn TouchState[] InputState.touch_devices(&self) @private => self.touch_states[:self.num_touch_devices];

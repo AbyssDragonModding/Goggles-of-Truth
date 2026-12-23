@@ -1320,31 +1320,6 @@ double frame_time @local;
 <* the game window's wheel notches this frame: a window of its own's pass sets its own and gives these back *>
 float root_wheel_notches_saved @local;
 
-<*
- Memory for the passes of the windows of their own. egui keeps a window's input (made with the pass's allocator) and
- the dock reads it again in the next frame's game-window pass, so it must outlive the frame: two arenas take turns,
- and each is emptied only when its turn comes again, a frame after its last use.
-*>
-DynamicArenaAllocator[2] own_window_arenas @local;
-bool own_window_arenas_ready @local;
-int own_window_arena_turn @local;
-
-<* The arena of this frame's window passes, emptied (its memory is from two frames ago). *>
-fn Allocator take_own_window_arena() @local
-{
-	if (!own_window_arenas_ready)
-	{
-		foreach (&arena : own_window_arenas) arena.init(mem, 256 * 1024);
-		own_window_arenas_ready = true;
-	}
-	own_window_arena_turn = 1 - own_window_arena_turn;
-	DynamicArenaAllocator* arena = &own_window_arenas[own_window_arena_turn];
-	arena.reset();
-	return arena;
-}
-<* This frame's arena for the window passes (take_own_window_arena picks it before the game window's pass). *>
-fn Allocator own_window_arena() @local => &own_window_arenas[own_window_arena_turn];
-
 <* May tracker windows leave the game window this frame (the setting, where the system can make windows)? *>
 fn bool own_windows_wanted() @local => frame_settings.windows_leave_game && overlay_platform::supports_own_windows();
 
@@ -1396,8 +1371,7 @@ fn void render_own_window(Context* ctx, ImmediateViewport* viewport, void* user)
 	add_input_events(&raw, &events, (float)x, (float)y);
 	defer wheel_notches_this_frame = root_wheel_notches_saved;
 
-	// the pass's memory must last into the next frame (see own_window_arenas); what is drawn is copied before then
-	FullOutput output = ctx.run_ui(&raw, viewport.viewport_ui_cb, viewport.user, own_window_arena());
+	FullOutput output = ctx.run_ui(&raw, viewport.viewport_ui_cb, viewport.user, tmem);
 	ClippedPrimitiveList primitives = ctx.tessellate(output.shapes.array_view(), 1.0f);
 	// the window's own background: where egui paints nothing (the frame's rounded corners)
 	Color32 fill = ctx.style.visuals.window_fill;
@@ -1615,7 +1589,6 @@ fn bool build_frame(void* native_window, uint width, uint height, PaintJob* job)
 	bool own_windows = own_windows_wanted();
 	egui_context.set_embed_viewports(!own_windows);
 	egui_context.set_immediate_viewport_renderer(own_windows ? &render_own_window : null);
-	(void)take_own_window_arena(); // every frame, so a window's memory lasts until egui has forgotten it
 	root_wheel_notches_saved = root_wheel_notches;
 	FullOutput output = egui_context.run(&raw, &draw_windows, null, tmem);
 	if (frame_settings_changed) overlay_library::goggles_overlay_set_settings(&frame_settings);
