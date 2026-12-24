@@ -212,11 +212,73 @@ enum WidgetKind : char (String css)
 	 button (`*_border_color`), `:disabled` `color` a disabled close-all icon.
 	*>
 	DOCK_BUTTON { "dock_button" },
+
+	// Menu widgets (C3 extensions; see `Toolbar`, `CommandPalette`, `GridMenu`, `SegmentedControl` and `RadialMenu`).
+	// With no matching rules they look as before: each sub-kind falls back to the rules of its base kind.
+
+	<*
+	 `toolbar`: the row of a `Toolbar` (a `Ui`, also matched by the class `.toolbar`). `background`, `border`, the
+	 corner radii and `box-shadow` paint a box behind the row; as an ancestor it styles the items
+	 (`toolbar button`).
+	*>
+	TOOLBAR { "toolbar" },
+	<* `toolbar_overflow`: the overflow (`»`) button of a `Toolbar`; also matched by `button`. Same properties as `button`. *>
+	TOOLBAR_OVERFLOW { "toolbar_overflow" },
+	<*
+	 `command_palette`: the popup frame of a `CommandPalette`; also matched by `popup` (as the frame, and as an
+	 ancestor of its search box and rows). Same properties as `popup`.
+	*>
+	COMMAND_PALETTE { "command_palette" },
+	<*
+	 `command_palette_item`: a row of a `CommandPalette`'s list; also matched by `selectable`. `:selected` is the
+	 selected row, `accent-color` the highlighted matches; `background`, `border`, the corner radii and `color` apply.
+	*>
+	COMMAND_PALETTE_ITEM { "command_palette_item" },
+	<*
+	 `grid_menu_section`: a section of a `GridMenu` (a `Ui`, also matched by the class `.grid_menu_section`).
+	 `background`, `border`, the corner radii and `box-shadow` paint a box behind the section; as an ancestor it
+	 styles the items (`grid_menu_section menu_item`).
+	*>
+	GRID_MENU_SECTION { "grid_menu_section" },
+	<* `menu_heading`: the title and description of a `GridMenu` section; also matched by `label`. Same properties as `label`. *>
+	MENU_HEADING { "menu_heading" },
+	<*
+	 `segmented`: the frame of a `SegmentedControl` (also matched by `frame` and the class `.segmented`).
+	 `background`, `border` and the corner radii paint the frame.
+	*>
+	SEGMENTED { "segmented" },
+	<*
+	 `segment`: a segment of a `SegmentedControl` (also matched by `selectable` and the class `.segment`). `color`
+	 is the label; `:hover` / `:active` `background` the highlight of a segment that is not selected.
+	*>
+	SEGMENT { "segment" },
+	<*
+	 `segment_indicator`: the sliding indicator behind the selected segment of a `SegmentedControl` (always
+	 `:selected`; also matched by `selectable` and the classes `.segment` and `.segment_indicator`). `background`,
+	 `border`, the corner radii and `box-shadow` paint it.
+	*>
+	SEGMENT_INDICATOR { "segment_indicator" },
+	<*
+	 `radial_menu`: the ring of a `RadialMenu` (also matched by `popup`). `background` (its average color) fills the
+	 ring, `border-color` / `border-width` draw its outer edge and the lines between the items.
+	*>
+	RADIAL_MENU { "radial_menu" },
+	<*
+	 `radial_menu_item`: an item (wedge) of a `RadialMenu` (also matched by `menu_item` and `button`). The hovered
+	 wedge is `:hover:selected`; `background` fills it, `color` is its label and icon; `:disabled` applies.
+	*>
+	RADIAL_MENU_ITEM { "radial_menu_item" },
+	<*
+	 `radial_menu_center`: the disc in the middle of a `RadialMenu` (also matched by `popup`), `:active` while an
+	 item is hovered. `background` fills it, `border` outlines it, `color` is the hovered item's label.
+	*>
+	RADIAL_MENU_CENTER { "radial_menu_center" },
 }
 
 <*
- The kind a sub-kind refines (`menu_item`, `image_button` and `date_picker` are buttons, `range_slider` a
- slider), or the kind itself.
+ The kind a sub-kind refines (`menu_item`, `image_button`, `date_picker` and `toolbar_overflow` are buttons,
+ `range_slider` a slider, `radial_menu_item` a `menu_item`, ...), or the kind itself. Sub-kinds can nest: a
+ selector naming any kind up the chain matches (`button` matches `radial_menu_item`).
 *>
 fn WidgetKind WidgetKind.base_kind(self)
 {
@@ -224,14 +286,32 @@ fn WidgetKind WidgetKind.base_kind(self)
 	{
 		case IMAGE_BUTTON:
 		case MENU_ITEM:
-		case DATE_PICKER: return BUTTON;
+		case DATE_PICKER:
+		case TOOLBAR_OVERFLOW: return BUTTON;
 		case RANGE_SLIDER: return SLIDER;
+		case COMMAND_PALETTE_ITEM:
+		case SEGMENT:
+		case SEGMENT_INDICATOR: return SELECTABLE;
+		case COMMAND_PALETTE:
+		case RADIAL_MENU:
+		case RADIAL_MENU_CENTER: return POPUP;
+		case MENU_HEADING: return LABEL;
+		case SEGMENTED: return FRAME;
+		case RADIAL_MENU_ITEM: return MENU_ITEM;
 		default: return self;
 	}
 }
 
 <* Is it a sub-kind (see `base_kind`)? *>
 fn bool WidgetKind.is_sub_kind(self) => self.base_kind() != self;
+
+<* How many `base_kind` steps it is from a base kind (0 for a base kind, 1 for `menu_item`, 2 for `radial_menu_item`). *>
+fn int WidgetKind.sub_kind_depth(self)
+{
+	int d;
+	for (WidgetKind k = self; k.is_sub_kind(); k = k.base_kind()) d++;
+	return d;
+}
 
 <* The widget kind a `Ui` of this `UiKind` is matched as (containers; everything else is `UI`). *>
 fn WidgetKind UiKind.widget_kind(self)
@@ -258,13 +338,17 @@ fn WidgetKind UiKind.widget_kind(self)
 
 <*
  Does a selector naming `self` match something of kind `actual`? (`*` matches all, `panel` also the central panel,
- a base kind its sub-kinds: `button` matches `menu_item`.)
+ a base kind its sub-kinds, also nested ones: `button` matches `menu_item` and `radial_menu_item`.)
 *>
 fn bool WidgetKind.matches(self, WidgetKind actual)
 {
 	if (self == ANY || self == actual) return true;
 	if (self == PANEL && actual == CENTRAL_PANEL) return true;
-	if (actual.is_sub_kind() && actual.base_kind() == self) return true;
+	for (WidgetKind k = actual; k.is_sub_kind(); )
+	{
+		k = k.base_kind();
+		if (k == self) return true;
+	}
 	return false;
 }
 

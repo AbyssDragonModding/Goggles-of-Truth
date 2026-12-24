@@ -175,7 +175,7 @@ fn WidgetLook* Ui.style_container(&self, WidgetKind kind, Frame* frame)
 	// The container's own Ui (e.g. a window's Area Ui) is the subject, its parents are the ancestors.
 	UiStack* parent = self.stack_;
 	ClassName[] classes;
-	if (parent && parent.info.has_kind && parent.info.kind.widget_kind() == kind)
+	if (parent && (parent.info.has_kind || parent.info.tags.contains(STYLE_KIND_TAG)) && parent.style_kind() == kind)
 	{
 		classes = parent.classes.as_slice();
 		parent = parent.parent;
@@ -229,10 +229,37 @@ fn WidgetLook* Ui.style_container(&self, WidgetKind kind, Frame* frame)
 	return look;
 }
 
-<* The container kind of a frame shown directly in a Ui of kind `parent` (its Area or panel), or FRAME. *>
+<*
+ Reserve the paint-order slot for the box of a styled `Ui` (see `paint_ui_look`), before its contents are painted.
+ Returns -1 (and reserves nothing, so the shapes stay as before) without a stylesheet.
+*>
+fn sz Ui.reserve_ui_look(&self) => self.ctx && self.ctx.has_style_sheet() ? (sz)self.painter.add_placeholder() : -1;
+
+<*
+ Paint the box of `child`, a `Ui` styled as `kind` (`toolbar`, `grid_menu_section`): its `background`, `border`,
+ corner radii and `box-shadow` over `rect`, into the slot `bg_idx` reserved with `reserve_ui_look` before the
+ child's contents (`self` is the Ui whose painter reserved it: the child or its parent). The child's classes count
+ as the subject's, its parents are the ancestors. Returns the look; null (painting nothing) without a stylesheet.
+ A C3 extension.
+*>
+fn WidgetLook* Ui.paint_ui_look(&self, WidgetKind kind, Ui* child, sz bg_idx, Rect rect)
+{
+	if (bg_idx < 0 || !self.ctx || !self.ctx.has_style_sheet()) return null;
+	WidgetVisuals wv = { .fg_stroke = { 1.0f, self.style.visuals.text_color() } };
+	WidgetLook* look = self.style_look(kind, child.id, &wv, child.stack_.classes.as_slice(), {}, child.stack_.parent);
+	if (look.has_box()) self.painter.set((usz)bg_idx, look.to_shape(rect, self.ctx, self.frame_mem()));
+	return look;
+}
+
+<*
+ The container kind of a frame shown directly in a Ui of kind `parent` (its Area or panel), or FRAME. A Ui given a
+ style kind (`UiStackInfo.with_style_kind`) gives its own.
+*>
 fn WidgetKind container_kind_of(UiStack* parent)
 {
-	if (!parent || !parent.info.has_kind) return FRAME;
+	if (!parent) return FRAME;
+	if (try k = parent.info.tags.get_downcast(STYLE_KIND_TAG, WidgetKind)) return *k;
+	if (!parent.info.has_kind) return FRAME;
 	switch (parent.info.kind)
 	{
 		case WINDOW:

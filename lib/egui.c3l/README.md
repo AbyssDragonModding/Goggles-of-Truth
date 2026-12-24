@@ -4,8 +4,9 @@ A C3 port of [egui](https://github.com/emilk/egui), the immediate-mode GUI libra
 and web. The API follows the Rust original as closely as C3 allows.
 
 The layout follows the [eframe docs](https://docs.rs/eframe/latest/eframe/): `main` calls `eframe::run_native` with
-an AppCreator (Rust's `Box::new(|cc| Ok(Box::new(MyEguiApp::new(cc))))`, here a lambda) and the app implements
-`eframe::App`:
+an AppCreator (Rust's `Box::new(|cc| Ok(Box::new(MyEguiApp::new(cc))))`, here a lambda that calls `new_app`, the
+plain-function form of `MyEguiApp::new`) and the app implements `eframe::App`. The whole app is one module in one
+file:
 
 ```c3
 module my_app;
@@ -16,6 +17,13 @@ struct MyEguiApp (eframe::App)
     Allocator allocator;   // eframe owns the app; `on_exit` frees it
     int counter;
 }
+
+<*
+ Create the app (Rust: `MyEguiApp::new(cc)`).
+ Customize egui here with cc.egui_ctx; restore app state using cc.storage.
+*>
+fn MyEguiApp* new_app(Allocator allocator, eframe::CreationContext* cc)
+    => alloc::new(allocator, MyEguiApp, { .allocator = allocator });
 
 fn void MyEguiApp.ui(&self, Ui* ui, eframe::Frame* frame) @dynamic
 {
@@ -29,21 +37,11 @@ fn void MyEguiApp.ui(&self, Ui* ui, eframe::Frame* frame) @dynamic
 
 fn void MyEguiApp.on_exit(&self, Context* ctx) @dynamic => alloc::free(self.allocator, self);
 
-module my_app::my_egui_app;
-import my_app, eframe;
-
-<* Customize egui here with cc.egui_ctx; restore app state using cc.storage. *>
-fn MyEguiApp* new(Allocator allocator, eframe::CreationContext* cc)
-    => alloc::new(allocator, MyEguiApp, { .allocator = allocator });
-
-module my_app;
-import eframe, eframe::native_options, std::io;
-
 fn int main()
 {
     eframe::NativeOptions native_options = native_options::default_();
     if (catch err = eframe::run_native("My egui App", native_options,
-        fn eframe::App?(eframe::CreationContext* cc, void* user) => my_egui_app::new(mem, cc)))
+        fn eframe::App?(eframe::CreationContext* cc, void* user) => new_app(mem, cc)))
     {
         io::eprintfn("Error: %s", err);
         return 1;
@@ -66,7 +64,7 @@ On the web the same app runs from a `WebHandle` holding an `eframe::WebRunner`, 
 | `accesskit_windows` | `accesskit_windows` | the UI Automation platform adapter (`Adapter`, `SubclassingAdapter`, `QueuedEvents`, every UIA provider and control pattern of the crate, text ranges); egui_win32 windows use it through `Window.init_accesskit`, and eframe turns it on for its windows |
 | `accesskit_unix`, `accesskit_atspi_common` | `accesskit_unix`, `accesskit_atspi_common` (src/accesskit_unix, Linux only) | the AT-SPI platform adapter over D-Bus (`Adapter`, bus discovery, `Socket.Embed`, the AT-SPI cache, the Accessible, Action, Application, Component, Document, EditableText, Hyperlink, Image, Selection, Text and Value interfaces, role and state mapping, events), on libdbus-1 loaded at run time from a worker thread; egui_x11 windows use it through `Window.init_accesskit`, and eframe turns it on for its windows |
 | `accesskit_macos` | `accesskit_macos` (src/accesskit_macos, macOS only; its platform-independent logic also builds elsewhere with `-D ACCESSKIT_MACOS_LOGIC` for its tests) | the NSAccessibility platform adapter (`Adapter`, `SubclassingAdapter`, `QueuedEvents`, the runtime-created `NSAccessibilityElement` subclass of every node with all its attributes, actions and text methods (attributed strings included), role and subrole mapping, notifications from the event generator) on the Objective-C runtime, and the `accesskit_winit` glue (`WinitAdapter`); egui_cocoa windows install it before they are shown, and eframe turns it on for its windows. **Type-checked only, never run** |
-| `egui` | `egui` | the full public API (see `docs/api_coverage.md`), including the AccessKit tree (`Context.enable_accesskit`, `PlatformOutput.accesskit_update`): `Context`, `Ui`/`UiBuilder`, `Response`, every widget (atoms, `RichText`, sliders, `RangeSlider`, `DragValue`, `TextEdit`, color pickers), containers (`Popup`, `Tooltip`, `Modal`, menus, `Window`, `Resize`, `Scene`, `ScrollArea`, panels, `Sides`, `Grid`), style and themes, input, drag and drop, plugins, image loading |
+| `egui` | `egui` | the full public API (see `docs/api_coverage.md`), including the AccessKit tree (`Context.enable_accesskit`, `PlatformOutput.accesskit_update`): `Context`, `Ui`/`UiBuilder`, `Response`, every widget (atoms, `RichText`, sliders, `RangeSlider`, `DragValue`, `TextEdit`, color pickers), containers (`Popup`, `Tooltip`, `Modal`, menus, `Window`, `Resize`, `Scene`, `ScrollArea`, panels, `Sides`, `Grid`), style and themes, input, drag and drop, plugins, image loading; plus C3 additions: the `Flex` and `CssGrid` layouts, the menu widgets (`Toolbar`, `CommandPalette`, `GridMenu`, `SegmentedControl`, `RadialMenu`) and the styling framework |
 | `egui_extras` | `egui_extras` | tables, strips, date picker, syntax highlighting, image loaders (PNG, JPEG, WebP, GIF, SVG, BMP, TGA, file://, http://), SVG glyphs |
 | `egui_plot` | `egui_plot` | plots: every item type, legends, axis hints, formatters, linked axes, box zoom |
 | `egui_dock` | `egui_dock` | docking (egui_dock 0.23.0, MIT): `DockState{Tab}` with surfaces, floating windows, the binary `Tree` of split / leaf nodes and every tab operation, the `DockArea` widget (tab bars, close / add / collapse buttons, context menus, separators, dragging tabs between leaves and into / out of floating windows), `Style`, `Translations`, the `TabViewer{Tab}` interface, saving / loading the layout as text (`to_text` / `dock_state::from_text`), and an overlay mode (`DockArea.pointer_pass_through`) where empty dock space is transparent and leaves the pointer to the game, with an optional pass-through central node (`DockState.enable_central_node`, `DockArea.central_pass_through`) that stays transparent with tabs docked around it, and Dear ImGui-style multi-viewport floating windows that leave the root window as native viewports (`DockArea.windows_leave_bounds`) |
@@ -339,6 +337,19 @@ The `compute_layout` methods are the pure algorithms (items, measured sizes and 
 tests check them with exact rects. The widget gallery's "Flex & Grid" page has a live playground, a holy-grail
 layout made with named areas, and a responsive card grid.
 
+## Menu widgets
+
+Five menu widgets are C3 additions (Rust egui has none of them). Each is styled by its own widget kinds (see the
+styling table below) and shown with working state on the widget gallery's "Menus" page.
+
+| widget | file | what it is |
+| :--- | :--- | :--- |
+| `Toolbar` | `containers/toolbar.c3` | a row of items that move into a trailing overflow (`»`) menu when it is too narrow, lowest `priority` first: `toolbar::new().show(ui, fn (ToolbarUi* t, void* user) { t.button("Save"); t.priority(2).button("Open"); t.separator(); t.add(&&widget); t.add_ui(fn, user); t.menu_button("More", fn, user); })` |
+| `CommandPalette` | `containers/command_palette.c3` | a VS Code-style palette (Ctrl+Shift+P): a search box over a fuzzy-filtered, ranked and highlighted list of `PaletteCommand`s (category, shortcut, disabled, recent first); `command_palette::new(id).shortcut(s).show(ctx, commands)` returns which one ran |
+| `GridMenu` | `containers/grid_menu.c3` | a "mega menu": a drop-down (`ui.grid_menu_button(title, fn, user)`) or context menu (`grid_menu::new("").context_menu(&response, fn, user)`) whose sections (heading, icon, description, span) are laid out in a `CssGrid`, with arrow keys across columns and `grid_menu::keep_open` |
+| `SegmentedControl` | `widgets/segmented.c3` | an iOS-style segmented button row with a sliding indicator: `ui.segmented_control(&index, labels)`, or `segmented_control::new(&index, items)` with icons, disabled segments and `fill_width` |
+| `RadialMenu` | `containers/radial_menu.c3` | a pie menu picked by direction, opened by holding a button or key (`open_on_secondary_press`, `hold_key`) or with `open_at`, with nested pies (`sub_items`), arrow keys and AccessKit; `show(ctx, items)` returns the `picked()` item and its `picked_path()` |
+
 ## Styling framework
 
 `src/egui/styling/` is a C3 addition: CSS-like stylesheets for egui widgets, on top of egui's `Visuals`. It is
@@ -348,7 +359,8 @@ opt-in. Until a stylesheet is installed, egui paints exactly as before (the kitt
   state (`:hover`, `:active` / `:pressed`, `:focus`, `:disabled`, `:selected` / `:checked`, `:open`, `:inactive`).
   Selectors combine with descendant (`.toolbar button`) and child (`window > .bar > button`) combinators. In kind
   names `-` and `_` are the same (`dock-tab` is `dock_tab`). A sub-kind (`menu_item`, `image_button`, `date_picker`,
-  `range_slider`) is also matched by its base kind (`button`, `slider`) and beats it on specificity.
+  `range_slider`, and the menu widgets' kinds below) is also matched by its base kind (`button`, `slider`, ...), and
+  by the base kind of that (`button` matches `radial_menu_item`, a `menu_item`); it beats them on specificity.
 - **Kinds**: every widget and container has one.
 
   | kind | what it is | notes |
@@ -372,6 +384,11 @@ opt-in. Until a stylesheet is installed, egui paints exactly as before (the kitt
   | `date_picker` | egui_extras `DatePickerButton` | also `button` |
   | `plot`, `plot_grid`, `plot_axis` | egui_plot: the background and frame, the grid lines, the axis labels and ticks | `background` / `border`; `color`; `color`, `font-size` |
   | `dock_tab`, `dock_tab_bar`, `dock_tab_body`, `dock_separator`, `dock_overlay`, `dock_button` | egui_dock, see below | |
+  | `toolbar`, `toolbar_overflow` | a `Toolbar`'s row and its `»` button | `toolbar`: a box behind the row (`background`, `border`, `box-shadow`), an ancestor for `toolbar button`; `toolbar_overflow` also `button` |
+  | `command_palette`, `command_palette_item` | a `CommandPalette`'s frame and its rows (`:selected`) | also `popup` and `selectable`; `accent-color` highlights the matches |
+  | `grid_menu_section`, `menu_heading` | a `GridMenu` section and its title and description | `grid_menu_section`: a box behind the section; `menu_heading` also `label` |
+  | `segmented`, `segment`, `segment_indicator` | a `SegmentedControl`'s frame, segments and sliding indicator | also `frame`, `selectable`, `selectable` |
+  | `radial_menu`, `radial_menu_item`, `radial_menu_center` | a `RadialMenu`'s ring, wedges (`:hover:selected` when hovered) and centre disc (`:active` while an item is hovered) | also `popup`, `menu_item` (and `button`), `popup` |
 
 - **Cascade**: rules apply by specificity, then by source order. `color`, `font-*`, `letter-spacing`, `text-align`,
   `accent-color` and `cursor` are inherited through the Ui tree. Resolved styles are cached per widget context.
@@ -492,7 +509,7 @@ c3c vendor-fetch vulkan glfw opengl sdl3 webgpu
 | `examples/counter_wgpu` | counter app | WebGPU (wgpu-native) | native | webgpu |
 | `examples/counter_web` | counter app | WebGPU, WebGL2 fallback | browser canvas | none |
 | `examples/widgets_vulkan` | the common egui widgets (label, text edit, button, checkbox, radio, combo box, slider, drag value, progress bar, color picker, collapsing header, hyperlink) | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
-| `examples/widget_gallery_vulkan` | a gallery of every ported widget and container, by category (basic, text, values, selection, colour, images, layout, containers, menus and popups, tooltips, plots, tables and egui_extras, theme, painting, misc, docking with egui_dock, a node graph with egui_graph, Flex & Grid layouts), with every `Window` variant at once; two complete themes (Midnight and Paper, `themes/*.css`) styling every widget kind, read at run time from `themes/` next to the exe, in the project folder or in the working directory (else an embedded copy), with a picker, "Reload from file", a file watch and parse errors shown with line and column (`EGUI_GALLERY_THEME=0/1/2` picks one at start); its `src/demo*.c3` is also driven by the gallery stress test | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
+| `examples/widget_gallery_vulkan` | a gallery of every ported widget and container, by category (basic, text, values, selection, colour, images, layout, containers, menus and popups, tooltips, plots, tables and egui_extras, theme, painting, misc, docking with egui_dock, a node graph with egui_graph, Flex & Grid layouts, and a "Menus" page with the toolbar, command palette, grid menu, segmented controls and radial menu), with every `Window` variant at once; two complete themes (Midnight and Paper, `themes/*.css`) styling every widget kind, read at run time from `themes/` next to the exe, in the project folder or in the working directory (else an embedded copy), with a picker, "Reload from file", a file watch and parse errors shown with line and column (`EGUI_GALLERY_THEME=0/1/2` picks one at start, `EGUI_GALLERY_CATEGORY=0..18` the page); its `src/gallery/` (one module per file: the state, each page and the themes; `src/main.c3` hosts it in eframe) is also driven by the gallery stress test | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/styling_vulkan` | the styling framework: built-in themes switched from the title bar, classed buttons, a gradient card with shadows, hover and press transitions, focus rings | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/dock_vulkan` | egui_dock: tabs you drag to split, group or float, with the layout saved on exit and restored on start | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/graph_vulkan` | egui_graph: the crate's demo, nodes with widgets you drag and wire, select and delete, with a panel for layout, flow, edge shape, snapping and alignment | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
@@ -528,7 +545,8 @@ move the window, its edges to resize it, double-click it to maximize). `src/main
 
 - `MyEguiApp` implements `eframe::App`: `ui` shows the frame and the counter, `clear_color` is transparent so the
   rounded corners show, and `on_exit` frees the app (eframe owns it, as Rust's `Box<dyn App>`).
-- `my_egui_app::new(allocator, cc)` is `MyEguiApp::new(cc)`: the AppCreator lambda calls it.
+- `new_app(allocator, cc)` is `MyEguiApp::new(cc)`, a plain function in the example's one module: the AppCreator
+  lambda calls it.
 - `main` fills `NativeOptions` (size, no decorations, transparency, renderer, window backend) and calls
   `eframe::run_native`.
 
@@ -614,10 +632,13 @@ c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/*
 # CssGrid (CSS Grid) layout container: px / fr / auto / minmax / percent / repeat / auto-fill / auto-fit tracks, spans, explicit and auto placement (sparse and dense, by row and column), implicit tracks, named areas, item and content alignment, NaN-free output, 5000 items, and the Ui side: measuring, scroll areas, a responsive card grid (34)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_grid_layout_test.c3
 
+# the menu widgets: Toolbar (overflow by priority then order, separators trimmed in the row and the menu, the » menu and its clicks, custom items, AccessKit; 13), CommandPalette (fuzzy matching and ranking, highlighting, recent commands, shortcut, typing, arrows, Enter, Escape, clicks, disabled commands, scrolling to the selection; 15), GridMenu and SegmentedControl (fixed and automatic columns, item clicks and keep_open, menu bars and sub-menus, arrow keys across columns, context menus; segments by click and keys, the animation, fill width, disabled segments, AccessKit roles; 16) and RadialMenu (picking by angle and by click or release, the dead zone, hold-key mode, cancelling, disabled items, fitting on screen, nested pies, arrow keys, AccessKit; 17) (61)
+c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_toolbar_test.c3 tests/egui_command_palette_test.c3 tests/egui_grid_menu_segmented_test.c3 tests/egui_radial_menu_test.c3
+
 # Flex and CssGrid inside egui_dock tabs: a toolbar whose text edit grows between two buttons, an auto-fill icon grid, an auto-fill legend in a floating window and a two-column settings form, re-laid out when a split moves or the window resizes, kept when a tab is hidden and shown again, and settling without discard passes (9)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/egui_dock/**' tests/egui_flex_dock_test.c3
 
-# the styling framework (src/egui/styling): the stylesheet parser and writer, errors with line and column, selectors and specificity, cascading and inheritance, states, transitions and easing, gradient math, built-in themes and hot reload, a rule changing the painted result for every widget kind (menus, windows, popups, modals, spinners, colour buttons, images, tables, date pickers, plots...), and a styled side panel keeping its width (29)
+# the styling framework (src/egui/styling): the stylesheet parser and writer, errors with line and column, selectors and specificity, cascading and inheritance, states, transitions and easing, gradient math, built-in themes and hot reload, a rule changing the painted result for every widget kind (menus, windows, popups, modals, spinners, colour buttons, images, tables, date pickers, plots, the menu widgets...) with the old class selectors of the menu widgets still working, and a styled side panel keeping its width (30)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' tests/egui_styling_test.c3
 
 # egui_dock and the styling framework: the dock_* rules mapped onto egui_dock::Style, painted tabs, bars and bodies, padding / min-width / gap / font-size layout, gradients, and an unchanged dock without dock rules (6)
@@ -632,7 +653,7 @@ c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/*
 # egui_dock: the DockArea UI with egui_kittest: split layouts, clicking and closing tabs, floating windows (close, minimize), undocking and docking back by dragging, save / load / show, the overlay mode's pointer pass-through and the pass-through central node, and the tab bar (titles, close button and middle-click, context menu Close / Eject, tab-bar scrolling, the add button), docking floating windows by dragging them (`DockArea.window_drag_docks`) and a window's tab body following the window's size, and floating windows that stay put with `DockArea.windows_movable(false)` (28)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/egui_dock/**' tests/egui_dock_ui_test.c3 tests/egui_dock_leaf_test.c3
 
-# egui_dock: floating windows that leave the root viewport as native immediate viewports (`DockArea.windows_leave_bounds`), with a fake immediate viewport renderer and a simulated desktop: going native past the bounds, moving and resizing (OuterPosition / InnerSize), embedding again, docking a native window or its tab onto the main dock, tearing a tab off outside the root, the text round trip, nothing changing without the option, and native passes run with a scratch allocator that is freed before the next root pass; and with `DockArea.native_windows_placed_by_system` on a Wayland-like desktop (no positions, the system moves and resizes): StartDrag / BeginResize, following the system's size, embedding again on close, tearing off at the root edge, no mis-docking without positions, docking with reported positions, the text round trip, and nothing changing without it (19)
+# egui_dock: floating windows that leave the root viewport as native immediate viewports (`DockArea.windows_leave_bounds`), with a fake immediate viewport renderer and a simulated desktop: going native past the bounds, moving and resizing (OuterPosition / InnerSize), embedding again, docking a native window or its tab onto the main dock, tearing a tab off outside the root, the text round trip, nothing changing without the option, and native passes run with a scratch allocator that is freed before the next root pass; and with `DockArea.native_windows_placed_by_system` on a Wayland-like desktop (no positions, the system moves and resizes): StartDrag / BeginResize, following the system's size, embedding again on close, tearing off at the root edge, no mis-docking without positions, docking with reported positions, the text round trip, and nothing changing without it (22)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_dock/**' tests/egui_dock_viewport_test.c3
 
 # egui_graph: bezier paths, the paint helpers, NodeId, edge shapes, socket spacing and the lib.rs view, dot-grid, snap, align and auto-pan math, with Rust's unit tests (54)
@@ -713,7 +734,7 @@ c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 
 # the styling framework with egui_kittest: styled sizes and colours, classes and class scopes, hover and press transitions, gradients, theme switching, default rendering unchanged by an installed sheet (6)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' tests/egui_kittest_styling_test.c3
 
-# the widget gallery stress test: the demo of examples/widget_gallery_vulkan (src/demo*.c3) driven headless by egui_kittest,
+# the widget gallery stress test: the demo of examples/widget_gallery_vulkan (src/gallery/) driven headless by egui_kittest,
 # every category at 1280x800 and 320x240 at 1 and 2 pixels per point, a fixed-seed interaction fuzz per category through
 # the AccessKit tree (clicks, right clicks, hovers, focus and typing, drags, AccessKit increment / decrement / set value,
 # then random pointer, wheel, key and text events), every Window variant dragged, resized and closed, the Docking page's
@@ -721,8 +742,10 @@ c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 
 # dragged and an edge drawn, both theme files parsed and every page run under each, a broken theme file keeping the
 # previous theme, dark / light and the themes switched and reloaded mid-run, panel edges and sliders dragged; after each
 # frame no NaN in the shapes, the tessellated meshes (indices in range, finite positions and UVs) or the AccessKit
-# bounds, and no leaks; the Flex & Grid page under every playground setting and resized from 1280 to 320 points wide and back (30, about a minute and a half)
-c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' 'src/egui_dock/**' 'src/egui_graph/**' 'src/egui_kittest/**' examples/widget_gallery_vulkan/src/demo.c3 examples/widget_gallery_vulkan/src/demo_themes.c3 examples/widget_gallery_vulkan/src/demo_dock.c3 examples/widget_gallery_vulkan/src/demo_graph.c3 examples/widget_gallery_vulkan/src/demo_layout.c3 tests/egui_widget_gallery_stress_test.c3
+# bounds, and no leaks; the Flex & Grid page under every playground setting and resized from 1280 to 320 points wide and back;
+# the Menus page: toolbar buttons and overflow menu, the command palette by shortcut and button (typing, Enter, Escape),
+# the grid menu and grid context menu, the segmented controls, and the radial menu by button, nested pie and right-press (32, about two minutes)
+c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' 'src/egui_dock/**' 'src/egui_graph/**' 'src/egui_kittest/**' 'examples/widget_gallery_vulkan/src/gallery/**' tests/egui_widget_gallery_stress_test.c3
 
 # egui_kittest with the wgpu test renderer (headless wgpu-native readback; each test returns early without a wgpu adapter) (3)
 c3c compile-test -D EGUI_KITTEST -D EGUI_WGPU --libdir vendor --lib webgpu 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_kittest/**' 'src/raw_window_handle/**' 'src/egui_wgpu/**' tests/egui_kittest_wgpu_test.c3

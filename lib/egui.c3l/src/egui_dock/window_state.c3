@@ -70,6 +70,14 @@ struct WindowState
 	 its viewport is sent `StartDrag` on its first frame if the button is still down.
 	*>
 	bool native_start_drag;
+	<*
+	 C3 extension (`DockArea.windows_leave_bounds`): the window is native (e.g. loaded so by `DockState.from_text`)
+	 but native viewports are not available yet (the integration may only get them a few frames after start). It is
+	 shown embedded meanwhile, at its desktop rect's position, and goes native again at `desktop_rect_` as soon as
+	 they are, unless it is moved by hand before that (or `set_embedded` / `set_native` is called). Saved by
+	 `DockState.to_text` as native. Read it with `is_waiting_to_go_native()`.
+	*>
+	bool native_waiting;
 }
 
 <* What a `NativeGrab` does (C3 extension, `DockArea.windows_leave_bounds`). *>
@@ -185,8 +193,15 @@ fn WindowState* WindowState.set_native(&self, Rect desktop_rect)
 	self.native_grab = {};
 	self.embed_requested = false;
 	self.native_start_drag = false;
+	self.native_waiting = false;
 	return self;
 }
+
+<*
+ C3 extension (`DockArea.windows_leave_bounds`): is the window native but shown embedded until native viewports
+ become available? See `native_waiting`.
+*>
+fn bool WindowState.is_waiting_to_go_native(&self) => self.native_waiting;
 
 <*
  C3 extension (`DockArea.windows_leave_bounds`): show the native window embedded in the root viewport again from the
@@ -196,6 +211,7 @@ fn WindowState* WindowState.set_native(&self, Rect desktop_rect)
 *>
 fn WindowState* WindowState.set_embedded(&self)
 {
+	self.native_waiting = false; // stays embedded, even when native viewports become available
 	if (!self.native) return self;
 	self.native = false;
 	self.has_native_shown = false;
