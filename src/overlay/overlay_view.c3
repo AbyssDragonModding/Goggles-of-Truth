@@ -259,6 +259,8 @@ bool theme_error_logged @local;
 <* the theme's window and panel backgrounds, unmultiplied: the Window opacity setting scales only their alpha *>
 char[<4>] theme_window_fill @local;
 char[<4>] theme_panel_fill @local;
+<* the theme's sheet has the radial menu's rule (`RADIAL_RING_RULE`) added; cleared when a theme file is read again *>
+bool[overlay_settings::OVERLAY_THEMES.len] radial_ring_rule_added @local;
 
 <*
  The overlay's own text colours (headings, done checks...): the theme's `$overlay-*` variables, these when it has
@@ -360,6 +362,12 @@ fn void use_overlay_theme(uint theme_index) @local
 {
 	if (!overlay_themes_made) load_overlay_themes();
 	if (theme_index >= overlay_themes.len()) theme_index = overlay_settings::DEFAULT_THEME_INDEX;
+	if (theme_index < radial_ring_rule_added.len && !radial_ring_rule_added[theme_index])
+	{
+		// the rule is fixed text in a valid form (a known property and value): it can't fail to parse
+		(void)overlay_themes.get(theme_index).add_rule("radial_menu", RADIAL_RING_RULE);
+		radial_ring_rule_added[theme_index] = true;
+	}
 	overlay_themes.select(&egui_context, theme_index);
 	applied_theme_index = theme_index;
 	theme_window_fill = egui::unpremultiply(egui_context.style.visuals.window_fill);
@@ -414,6 +422,7 @@ fn void update_overlay_theme(uint theme_index) @local
 	if (applied_theme_index != (long)theme_index) use_overlay_theme(theme_index);
 	if (overlay_themes.poll_reload(&egui_context))
 	{
+		radial_ring_rule_added = {};
 		use_overlay_theme(theme_index);
 		theme_error_logged = false;
 		log_view_line("a theme file changed: the overlay uses it now");

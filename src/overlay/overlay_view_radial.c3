@@ -35,6 +35,14 @@ const float RADIAL_ICON_SIZE @local = 34.0f;
 <* What stands in for the icon in egui's RadialMenuItem (it takes a text glyph only): two empty lines, so egui moves
    the name down and leaves room above it, where `paint_radial_icons` paints the item's icon texture. *>
 const String RADIAL_ICON_ROOM @local = "\n";
+<*
+ The ring is a band between the two radii with a thin line round its outer edge. egui.c3l (a6b6281) paints the band
+ as a circle stroke centred on its middle radius, but egui strokes circles outside their radius, so the band reaches
+ half its width past the outer edge: a thick dark rim. This rule (added to every theme's sheet) leaves egui's band
+ out, and `draw_radial_menu` paints it between the radii under the wedges (`radial_ring_band`). Drop both once
+ egui.c3l paints the band in place (asked of the egui session).
+*>
+const String RADIAL_RING_RULE @private = "background: transparent;";
 <* A stick tilted past this (of 1) highlights the item it points at. *>
 const float RADIAL_STICK_DEAD_ZONE @local = 0.5f;
 <* How long the line on what a choice did stays (seconds). *>
@@ -281,16 +289,18 @@ fn void draw_radial_menu(Context* ctx, Settings* settings) @private
 		wedges[0] = radial_menu_item::new("Nothing to equip").enabled(false);
 		wedge_count = 1;
 	}
+	// a place under everything egui paints of the menu, for the ring's band (known once it has shown: its centre)
+	Painter ring_painter = ctx.layer_painter(layer_id::new(FOREGROUND, radial_menu_id()));
+	sz band_slot = ring_painter.add_placeholder();
 	RadialMenuResponse response = menu.show(ctx, wedges[:wedge_count]);
+	radial_ring_band(ctx, &ring_painter, band_slot, &response);
 	if (try picked = response.picked()) choose_radial_item(picked);
 	radial_view.open = response.is_open;
 	radial_view.has_hovered = response.has_hovered && radial_view.item_count > 0;
 	radial_view.hovered = response.hovered_;
 	paint_radial_icons(ctx, &response);
 
-	// below everything egui draws of the ring: its band reaches half its width past the outer radius, as egui.c3l
-	// (a6b6281) draws a wide circle stroke outside its radius instead of centred on it (reported to the egui session)
-	Pos2 below_ring = response.center + (Vec2){ 0.0f, RADIAL_MENU_RADIUS + 0.5f * (RADIAL_MENU_RADIUS - RADIAL_MENU_INNER_RADIUS) + 8.0f };
+	Pos2 below_ring = response.center + (Vec2){ 0.0f, RADIAL_MENU_RADIUS + 12.0f };
 	if (response.is_open)
 	{
 		@pool()
@@ -312,6 +322,23 @@ fn void draw_radial_menu(Context* ctx, Settings* settings) @private
 			radial_text_box(ctx, "goggles_radial_feedback", below_ring, &lines);
 		};
 	}
+}
+
+<*
+ The ring's band, between the inner and outer radius, in the theme's window colour, following egui's open / close
+ animation (scale 0.6 to 1 and opacity, both with a cubic ease-out). A circle stroke lies outside its radius, so a
+ stroke as wide as the band on the inner radius fills it exactly. Painted into `slot`, under the wedges.
+*>
+fn void radial_ring_band(Context* ctx, Painter* painter, sz slot, RadialMenuResponse* response) @local
+{
+	float opened = ctx.animate_bool_with_time(radial_menu_id().with("__radial_open"), response.is_open, ctx.style.animation_time);
+	if (opened <= 0.0f) return;
+	float eased = easing::cubic_out(opened);
+	float scale = emath::lerp(0.6f, 1.0f, eased);
+	float inner = RADIAL_MENU_INNER_RADIUS * scale;
+	float outer = RADIAL_MENU_RADIUS * scale;
+	Color32 band_color = ctx.style.visuals.window_fill;
+	painter.set(slot, shape::circle_stroke(response.center, inner, stroke::new(outer - inner, band_color.gamma_multiply(eased))));
 }
 
 <* The icon texture of `item` (its actor's icon in the randomizer's icon cache), or null without one. *>
