@@ -819,6 +819,8 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 		has_fixed_height = false;
 	}
 
+	// C3 extension (`windows_leave_bounds`): a saved native window that waited for native viewports goes native again.
+	if (self.native_on && window_state.native_waiting) window_state.set_native(window_state.desktop_rect_);
 	// C3 extension (`windows_leave_bounds`): a window outside the root viewport is shown in a native viewport.
 	if (self.native_on && window_state.native)
 	{
@@ -841,8 +843,11 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 	}
 	else if (window_state.native)
 	{
-		// Native viewports are not available (any more): embed it at the matching position.
+		// Native viewports are not available (yet, or any more): embed it at the matching position. With the option on,
+		// it waits there and goes native again once they are (the integration may only get them after a few frames).
+		bool wait = self.windows_leave_bounds_ && window_state.has_desktop_rect;
 		self.embed_native_window(window_state);
+		window_state.native_waiting = wait;
 	}
 	// C3 extension: put back with `WindowState.set_embedded` (or closed from the desktop).
 	if (window_state.embed_requested) self.reembed_window(window_state);
@@ -895,6 +900,8 @@ fn void DockArea.show_window_surface(&self, Ui* ui, SurfaceIndex surf_index, Tab
 		{
 			self.window_drag(ui, state, surf_index);
 		}
+		// C3 extension: a window waiting to go native that is moved by hand stays where it is put.
+		if (window_state.native_waiting && response.response.dragged()) window_state.native_waiting = false;
 		// C3 extension (`windows_leave_bounds`): moved past the bounds (or new outside them): native from now on.
 		if (self.native_on && !bounds.contains_rect(response.response.rect) && (response.response.dragged() || first_shown))
 		{

@@ -324,8 +324,9 @@ uint frames_waiting_for_globals @local;
 
 <*
  From the start of the input on: the overlay's registry hears of wl_compositor and xdg_wm_base only at the first
- dispatch, a frame or more later, and egui_dock puts every window of its own back into the game window on a frame
- where they aren't supported. Until then wayland_place_own_window makes nothing.
+ dispatch, a frame or more later. egui_dock would show a saved window of its own inside the game window until then
+ (waiting there to go native since egui.c3l 3356eb5; before it, put back for good); saying yes at once keeps it out
+ of the game. Until the globals come wayland_place_own_window makes nothing.
 *>
 fn bool wayland_supports_own_windows() @private => own_window_interfaces_loaded && wayland.registry != null;
 

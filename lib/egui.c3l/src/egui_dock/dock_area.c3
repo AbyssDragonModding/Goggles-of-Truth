@@ -405,7 +405,10 @@ fn DockArea DockArea.windows_movable(self, bool windows_movable)
    where it was asked to be). A tab dropped outside the root viewport becomes a new window there, which goes native.
  - the native windows are no drop targets themselves (nothing docks into them, and their tabs are not reordered by
    dragging), and the dock's other windows are only shown in the root viewport.
- `DockState.to_text` saves whether a window is native and its desktop rect.
+ `DockState.to_text` saves whether a window is native and its desktop rect. A saved native window shown before
+ native viewports are available (the integration may only get them a few frames after start, as on Wayland) waits
+ embedded and goes native again at its saved place once they are (`WindowState.is_waiting_to_go_native()`), unless it
+ is moved by hand meanwhile.
  A native window can also be put back explicitly with `WindowState.set_embedded()`.
  On systems where the app can neither place its windows nor learn where they are (Wayland), also set
  `native_windows_placed_by_system(true)`.

@@ -167,7 +167,7 @@ fn String DockState.to_text(&self, Allocator allocator, TabWriteFn write_tab = n
 			out.append(" next_size=");
 			if (ws.has_next_size && !size_from_rect) { out.appendf("%.9g,%.9g", ws.next_size_.x, ws.next_size_.y); } else { out.append("none"); }
 			// C3 extension (`DockArea.windows_leave_bounds`), only written for a native window.
-			if (ws.native && ws.has_desktop_rect)
+			if ((ws.native || ws.native_waiting) && ws.has_desktop_rect)
 			{
 				out.appendf(" native=1 desktop=%.9g,%.9g,%.9g,%.9g", ws.desktop_rect_.min.x, ws.desktop_rect_.min.y,
 					ws.desktop_rect_.max.x, ws.desktop_rect_.max.y);
