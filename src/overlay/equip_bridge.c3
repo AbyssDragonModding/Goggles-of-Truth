@@ -3,17 +3,16 @@
 
  Why a bridge: Longshot's ModAPI is for its JavaScript script mods (QuickJS) only. Its longshot/items module can equip
  (`items.setEquipment(slot, actor)` for the accessory, boots and tunic slots, `items.selectNativeItem(actor)` for the
- Quick Select item), but nothing outside a script mod can call it: there is no C interface, and its local IPC is for
- Longshot's own system mods. So equipping needs a small companion script mod that the overlay talks to. Which way
- they talk (a WebSocket the mod opens with `net.lan`, or a mailbox in the game's memory the mod reads with
- `memory.read`) is still to be decided; both need a permission the player grants in Longshot.
+ Quick Select item), but nothing outside a script mod can call it: there is no C interface. So equipping goes through
+ a small companion script mod (src/platform/longshot_radial_mod.c3, installed by Install to game): the overlay writes
+ each request into the mod's folder, and the mod reads it and equips.
 
- Until then the only bridge is `StubEquipBridge`: it remembers and logs what would have been sent, and says it isn't
- connected, so the menu tells the player that choosing an item doesn't equip it yet.
+ `ModFolderEquipBridge` is that way. `StubEquipBridge` (never connected, only remembers) is for the tests.
 *>
 module goggles::overlay::equip_bridge;
 import goggles::overlay::radial_equipment;
-import std::core::dstring;
+import std::core::dstring, std::time;
+import goggles::platform::longshot_radial_mod;
 
 <* What became of a request to equip. *>
 enum EquipRequestOutcome : char
@@ -22,6 +21,8 @@ enum EquipRequestOutcome : char
 	SENT_TO_GAME,
 	<* no companion mod to hand it to: nothing happened in game *>
 	NOT_CONNECTED,
+	<* the companion mod is there, but the request couldn't be written into its folder *>
+	NOT_WRITTEN,
 }
 
 <* The overlay's way to Longshot's ModAPI. *>
@@ -33,7 +34,69 @@ interface EquipBridge
 	fn EquipRequestOutcome request_equip(RadialEquipmentItem* item);
 }
 
-<* The bridge until the companion mod exists: never connected; keeps the last request (for the log and the tests). *>
+<*
+ The companion mod in the mods folder the game plays (a Longshot Nightly profile's): each request is written into its
+ folder (longshot_radial_mod::write_request), numbered one up from the last, so the mod carries out each one once.
+*>
+struct ModFolderEquipBridge (EquipBridge)
+{
+	<* the mods folder the game plays ("" when unknown: never connected); not owned *>
+	String mods_folder;
+	<* the last request's number: starts at the time the bridge was made (ms since 1970), so a request after the
+	   overlay restarts in the same game is still newer than the one before *>
+	ulong last_request_seq;
+	<* the menu state last handed to the mod (report_menu_shown), and when (ms since 1970) *>
+	bool reported_open;
+	bool reported_by_keyboard;
+	ulong last_menu_state_ms;
+	ulong menu_state_beat;
+}
+
+<* A bridge to the companion mod in `mods_folder` (kept as a view: it must outlive the bridge). *>
+fn ModFolderEquipBridge new_mod_folder_bridge(String mods_folder)
+{
+	return { .mods_folder = mods_folder, .last_request_seq = (ulong)((long)time::now() / (long)time::MS) };
+}
+
+fn bool ModFolderEquipBridge.is_connected(&self) @dynamic
+{
+	return self.mods_folder.len > 0 && longshot_radial_mod::is_installed(self.mods_folder);
+}
+
+fn EquipRequestOutcome ModFolderEquipBridge.request_equip(&self, RadialEquipmentItem* item) @dynamic => @pool()
+{
+	if (!self.is_connected()) return NOT_CONNECTED;
+	self.last_request_seq++;
+	RadialRequestKind kind = item.target == QUICK_SELECT ? QUICK_SELECT_ITEM : EQUIP;
+	String text = longshot_radial_mod::request_text(tmem, self.last_request_seq, kind, item.target.slot_name(),
+		item.actor_name);
+	if (catch longshot_radial_mod::write_request(self.mods_folder, text)) return NOT_WRITTEN;
+	return SENT_TO_GAME;
+}
+
+<* How often the menu state is written again while the menu shows (the mod's camera hold lets go after 1.5 s of none). *>
+const ulong MENU_STATE_BEAT_MS = 500;
+
+<*
+ Tells the mod whether the radial menu shows (`open`) and what opened it, so it holds the camera still while it does.
+ Called every frame: the file is written when that changes, and every MENU_STATE_BEAT_MS while it shows. Nothing
+ without the mod (a failed write is tried again the next frame).
+*>
+fn void ModFolderEquipBridge.report_menu_shown(&self, bool open, bool opened_by_keyboard) => @pool()
+{
+	ulong now_ms = (ulong)((long)time::now() / (long)time::MS);
+	bool changed = open != self.reported_open || (open && opened_by_keyboard != self.reported_by_keyboard);
+	if (!changed && !(open && now_ms - self.last_menu_state_ms >= MENU_STATE_BEAT_MS)) return;
+	if (!self.is_connected()) return;
+	self.menu_state_beat++;
+	String text = longshot_radial_mod::menu_state_text(tmem, self.menu_state_beat, open, opened_by_keyboard);
+	if (catch longshot_radial_mod::write_menu_state(self.mods_folder, text)) return;
+	self.reported_open = open;
+	self.reported_by_keyboard = opened_by_keyboard;
+	self.last_menu_state_ms = now_ms;
+}
+
+<* A bridge that is never connected; keeps the last request (for the tests). *>
 struct StubEquipBridge (EquipBridge)
 {
 	usz request_count;

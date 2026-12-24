@@ -259,8 +259,6 @@ bool theme_error_logged @local;
 <* the theme's window and panel backgrounds, unmultiplied: the Window opacity setting scales only their alpha *>
 char[<4>] theme_window_fill @local;
 char[<4>] theme_panel_fill @local;
-<* the theme's sheet has the radial menu's rule (`RADIAL_RING_RULE`) added; cleared when a theme file is read again *>
-bool[overlay_settings::OVERLAY_THEMES.len] radial_ring_rule_added @local;
 
 <*
  The overlay's own text colours (headings, done checks...): the theme's `$overlay-*` variables, these when it has
@@ -362,12 +360,6 @@ fn void use_overlay_theme(uint theme_index) @local
 {
 	if (!overlay_themes_made) load_overlay_themes();
 	if (theme_index >= overlay_themes.len()) theme_index = overlay_settings::DEFAULT_THEME_INDEX;
-	if (theme_index < radial_ring_rule_added.len && !radial_ring_rule_added[theme_index])
-	{
-		// the rule is fixed text in a valid form (a known property and value): it can't fail to parse
-		(void)overlay_themes.get(theme_index).add_rule("radial_menu", RADIAL_RING_RULE);
-		radial_ring_rule_added[theme_index] = true;
-	}
 	overlay_themes.select(&egui_context, theme_index);
 	applied_theme_index = theme_index;
 	theme_window_fill = egui::unpremultiply(egui_context.style.visuals.window_fill);
@@ -422,7 +414,6 @@ fn void update_overlay_theme(uint theme_index) @local
 	if (applied_theme_index != (long)theme_index) use_overlay_theme(theme_index);
 	if (overlay_themes.poll_reload(&egui_context))
 	{
-		radial_ring_rule_added = {};
 		use_overlay_theme(theme_index);
 		theme_error_logged = false;
 		log_view_line("a theme file changed: the overlay uses it now");
@@ -762,7 +753,7 @@ fn void draw_control_bar(Context* ctx) @local
 			{
 				ui.colored_label(muted_color(), string::tformat("%s shows and hides Checks, Items, Notes and Map.   %s shows and hides this bar and Settings.",
 					hotkey_name(frame_settings.hotkey_index), hotkey_name(frame_settings.menu_hotkey_index)));
-				if (frame_settings.radial_menu_enabled)
+				if (radial_menu_in_use(&frame_settings))
 				{
 					ui.colored_label(muted_color(), string::tformat("Equipment radial menu: %s for gear, %s for items.",
 						radial_binding_text(&frame_settings, GEAR), radial_binding_text(&frame_settings, ITEMS)));
@@ -1221,7 +1212,8 @@ fn void draw_settings_window(Context* ctx) @local
 		.vscroll(true)
 		.default_width(BODY_TEXT_POINTS * 30.0f)
 		// tall enough for the whole form when it first opens (it scrolls only when made shorter)
-		.default_height(BODY_TEXT_POINTS * 21.0f)
+		// taller under Longshot, for the radial menu's keys and buttons
+		.default_height(BODY_TEXT_POINTS * (radial_menu_available() ? 30.0f : 21.0f))
 		.min_width(BODY_TEXT_POINTS * 20.0f)
 		.min_height(BODY_TEXT_POINTS * 6.0f)
 		.show(ctx, fn (Ui* ui, void* user) {
@@ -1235,14 +1227,23 @@ fn void draw_settings_window(Context* ctx) @local
 			Track[4] switch_columns = { track::auto(), track::fr(1), track::auto(), track::fr(1) };
 			css_grid::new().id_salt("settings_switches").columns(&switch_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
 				.show(ui, &draw_settings_switches);
-			// the radial menu's keys and controller combo, while it is on
-			if (frame_settings.radial_menu_enabled)
+			// the radial menu's keys and controller combo (Longshot only), always in sight there (greyed out while the
+			// menu is off, so the player sees where they are before turning it on)
+			if (radial_menu_available())
 			{
-				ui.add_space(4.0f);
-				Track[2] binding_columns = { track::auto(), track::fr(1) };
-				css_grid::new().id_salt("settings_radial_bindings").columns(&binding_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
-					.show(ui, &draw_radial_menu_bindings);
+				ui.add_space(6.0f);
+				ui.colored_label(heading_color(), "Equipment radial menu: keys and buttons");
+				if (!frame_settings.radial_menu_enabled)
+				{
+					ui.colored_label(muted_color(), "Turn on Equipment radial menu above to use these.");
+				}
+				ui.add_enabled_ui(frame_settings.radial_menu_enabled, fn (Ui* bindings, void* user) {
+					Track[2] binding_columns = { track::auto(), track::fr(1) };
+					css_grid::new().id_salt("settings_radial_bindings").columns(&binding_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
+						.show(bindings, &draw_radial_menu_bindings);
+				});
 			}
+			ui.add_space(4.0f);
 			ui.colored_label(muted_color(), "Saved in overlay_settings.toml in the randomizer's folder.");
 		});
 }
@@ -1351,10 +1352,12 @@ fn void draw_settings_switches(GridUi* form, void* user) @local
 	{
 		frame_settings_changed = true;
 	}
-	if (form_switch(form, &settings.radial_menu_enabled, "Equipment radial menu",
-		"Experimental. Works only with Longshot. Hold a button combo (or press a key) to open a ring of the items Link "
-		"owns and can use at his age, and choose one to equip. Choosing doesn't equip it yet: that part isn't connected "
-		"to Longshot so far. Its keys and buttons show below once it's on."))
+	// Longshot only (equipping goes through its ModAPI): elsewhere the switch isn't there
+	if (radial_menu_available() && form_switch(form, &settings.radial_menu_enabled, "Equipment radial menu",
+		"Experimental. Hold a button combo (or press a key) to open a ring of the items Link has and can use at his "
+		"age, and choose one to equip it (choose what he wears again to take it off). An item joins the ring once "
+		"your save has it. Needs the radial menu's Longshot mod, which Install to game adds. Its keys and buttons are "
+		"below, under \"Equipment radial menu: keys and buttons\"."))
 	{
 		frame_settings_changed = true;
 	}

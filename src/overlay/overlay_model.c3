@@ -29,6 +29,7 @@ import goggles::platform::hardcoresaves;
 import goggles::platform::overlay_settings;
 import goggles::platform::overlayinstall;
 import goggles::overlay::radial_equipment;
+import goggles::overlay::equip_bridge;
 import goggles::platform::saves;
 import goggles::platform::wall_clock;
 import goggles::logic::logic;
@@ -194,9 +195,17 @@ struct OverlayModel
 	<* the Map window (in development; overlay_map.c3) *>
 	MapTracker map;
 
-	<* the equipment radial menu (experimental): which of the items the tracker doesn't follow (Deku Sticks, Nuts,
-	   Beans, Bombchus) the last save read holds (radial_equipment::save_owned_mask_of; Track save only) *>
-	ulong radial_save_owned_mask;
+	<* the equipment radial menu (experimental, Longshot only): each item's has_item switch, from the seed's newest save
+	   (radial_equipment::owned_items_of_save; all false until a save says so), or from the testbed's flags *>
+	RadialOwnedItems radial_owned_items;
+	<* the overlay testbed's save flags (goggles_overlay_test_set_save_flag), owned; once it has handed one, they stand
+	   in for the save *>
+	List{String} test_save_flags;
+	bool has_test_save_flags;
+	<* the last save look read for the radial menu: switched on since, every save is read again for it *>
+	bool radial_menu_read_saves;
+	<* its way to the game: the companion Longshot mod in `mods_folder` (equip_bridge.c3), made by read_config *>
+	ModFolderEquipBridge radial_bridge;
 }
 
 <*
@@ -247,6 +256,11 @@ fn void OverlayModel.free(&self)
 	self.icons.free();
 	self.shown_checks.free();
 	self.map.free(self.allocator);
+	if (self.has_test_save_flags)
+	{
+		foreach (flag : self.test_save_flags) flag.free(self.allocator);
+		self.test_save_flags.free();
+	}
 	if (self.app_folder.len > 0) self.app_folder.free(self.allocator);
 	if (self.mods_folder.len > 0) self.mods_folder.free(self.allocator);
 	self.overlay_folder.free(self.allocator);
@@ -291,6 +305,7 @@ fn void OverlayModel.read_config(&self) => @pool()
 	}
 	if (try chosen = played_mods_folder(&self.environment, listed.array_view())) self.mods_folder = chosen.copy(self.allocator);
 	self.log("started: mods folder %s, randomizer folder %s", self.mods_folder, self.app_folder);
+	self.radial_bridge = equip_bridge::new_mod_folder_bridge(self.mods_folder);
 
 	if (self.app_folder.len > 0)
 	{
@@ -404,8 +419,71 @@ fn LinkAge OverlayModel.link_age(&self)
    how many. Nothing without a seed's checklist (there is no tracker then). *>
 fn usz OverlayModel.radial_items_to_show(&self, RadialMenuKind menu, LinkAge age, usz[] out)
 {
-	if (!self.has_checklist) return 0;
-	return radial_equipment::items_to_show(menu, age, &self.checklist.tracker_levels, self.radial_save_owned_mask, out);
+	return radial_equipment::items_to_show(menu, age, &self.radial_owned_items, out);
+}
+
+<*
+ Does the overlay run under Longshot (whose ModAPI is the only way the radial menu can equip)? The Longshot launcher
+ hands the game HOS_MODS and LONGSHOT_PROFILE (or LONGSHOT_MODPACK for a mod pack); no other way to play does. The
+ overlay testbed stands in for it with GOGGLES_OVERLAY_TEST_LONGSHOT.
+*>
+fn bool OverlayModel.runs_under_longshot(&self)
+{
+	foreach (name : (String[]){ "HOS_MODS", "LONGSHOT_PROFILE", "LONGSHOT_MODPACK", "GOGGLES_OVERLAY_TEST_LONGSHOT" })
+	{
+		String? value = self.environment.get(name);
+		if (try value)
+		{
+			if (value.len > 0) return true;
+		}
+	}
+	return false;
+}
+
+<* Is the radial menu in use: under Longshot, and switched on in the overlay's Settings? *>
+fn bool OverlayModel.radial_menu_in_use(&self) => self.runs_under_longshot() && self.settings.radial_menu_enabled;
+
+<*
+ The overlay testbed's stand-in for a save (the view's lock is held): flag `flag_name` set (`held`) or cleared. From
+ the first call on, the radial menu's items follow these flags instead of the save. Only the testbed calls it (the
+ library refuses it without GOGGLES_OVERLAY_TEST_LONGSHOT).
+*>
+fn void OverlayModel.set_test_save_flag(&self, String flag_name, bool held)
+{
+	if (!self.has_test_save_flags) self.test_save_flags.init(self.allocator);
+	self.has_test_save_flags = true;
+	foreach (index, held_flag : self.test_save_flags)
+	{
+		if (held_flag != flag_name) continue;
+		if (held) return;
+		self.test_save_flags.get(index).free(self.allocator);
+		self.test_save_flags.remove_at(index);
+		self.radial_owned_items = radial_equipment::owned_items_of_flag_names(self.test_save_flags.array_view());
+		return;
+	}
+	if (held) self.test_save_flags.push(flag_name.copy(self.allocator));
+	self.radial_owned_items = radial_equipment::owned_items_of_flag_names(self.test_save_flags.array_view());
+}
+
+<* Asks the game to equip radial_equipment::RADIAL_EQUIPMENT_ITEMS[`item_index`] through the companion mod, and logs
+   it (the view's lock is held). *>
+fn EquipRequestOutcome OverlayModel.request_radial_equip(&self, usz item_index)
+{
+	RadialEquipmentItem* item = &radial_equipment::RADIAL_EQUIPMENT_ITEMS[item_index];
+	EquipRequestOutcome outcome = self.radial_bridge.request_equip(item);
+	@pool()
+	{
+		String what_happened;
+		switch (outcome)
+		{
+			case SENT_TO_GAME: what_happened = "sent to the game's companion mod";
+			case NOT_CONNECTED: what_happened = string::tformat("not equipped: the companion mod isn't in %s (press Install to game in the randomizer)", self.mods_folder);
+			case NOT_WRITTEN: what_happened = "not equipped: the request couldn't be written into the companion mod's folder";
+		}
+		self.log("equipment radial menu: %s chosen, %s (%s)", item.label, what_happened,
+			equip_bridge::modapi_call_text(tmem, item));
+	};
+	return outcome;
 }
 
 <* New settings from the Settings window (the view's lock is held). Zig: changeSettings. *>
@@ -949,11 +1027,19 @@ fn void OverlayModel.follow_hardcore_death(&self) => @pool()
 fn void OverlayModel.follow_game_save(&self) => @pool()
 {
 	String seed_name;
+	bool tracking;
+	bool reading_for_radial_menu;
 	{
 		self.mutex.lock();
 		defer self.mutex.unlock();
 		if (!self.has_checklist) return;
-		if (!self.checklist.track_save) return;
+		// the radial menu reads the save too (its items come from it), with Track save on or off
+		tracking = self.checklist.track_save;
+		reading_for_radial_menu = self.radial_menu_in_use() && !self.has_test_save_flags;
+		// the radial menu just came into use (its setting switched on): the saves already read are read again for it
+		if (reading_for_radial_menu && !self.radial_menu_read_saves) self.save_watcher_reset_wanted = true;
+		self.radial_menu_read_saves = reading_for_radial_menu;
+		if (!tracking && !reading_for_radial_menu) return;
 		seed_name = fs::basename(self.checklist.seed_folder).copy(tmem);
 	}
 	SaveTarget? target = saves::target_for(tmem, &self.environment, self.mods_folder);
@@ -973,9 +1059,18 @@ fn void OverlayModel.follow_game_save(&self) => @pool()
 	String slot_name = found.newest_slot_name;
 	if (slot_name.len == 0)
 	{
-		self.set_save_status("Track save: no save of this seed yet");
+		if (tracking) self.set_save_status("Track save: no save of this seed yet");
 		return;
 	}
+	if (reading_for_radial_menu && !self.has_test_save_flags)
+	{
+		// the newest save wins: each item's has_item switch is what it holds (a reset to an older save hides again)
+		foreach (&written : found.written_saves)
+		{
+			if (written.contents_changed) self.radial_owned_items = radial_equipment::owned_items_of_save(&written.save);
+		}
+	}
+	if (!tracking) return;
 	if (found.unreadable_path.len > 0)
 	{
 		self.log("Track save: %s isn't a save it can read; it is read again when the game writes it again", found.unreadable_path);
@@ -998,8 +1093,6 @@ fn void OverlayModel.follow_game_save(&self) => @pool()
 	{
 		if (!written.contents_changed) continue;
 		SaveFollowed followed = checklist.follow_game_save(&written.save, keys);
-		// the newest save wins, as for the tracker: what it holds of the radial menu's untracked items
-		self.radial_save_owned_mask = radial_equipment::save_owned_mask_of(&written.save);
 		newly_done += followed.newly_done;
 		unmarked += followed.unmarked;
 	}

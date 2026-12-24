@@ -468,6 +468,7 @@ import goggles::platform::overlay_settings;
 import goggles::overlay::overlay_archipelago;
 import goggles::game::map_layout;
 import goggles::overlay::radial_equipment;
+import goggles::overlay::equip_bridge;
 
 <* The library's one model. Every call but goggles_overlay_model_start comes after the start made it. *>
 OverlayModel model @local;
@@ -766,6 +767,76 @@ fn usz goggles_overlay_radial_items(CInt menu, CInt age, usz* out, usz capacity)
 	allow_scratch_memory_on_this_thread();
 	if (menu < 0 || menu >= RadialMenuKind::values.len || age < 0 || age >= LinkAge::values.len) return 0;
 	return model.radial_items_to_show(RadialMenuKind::from_ordinal(menu), LinkAge::from_ordinal(age), out[:capacity]);
+}
+
+<*
+ Asks the game to equip radial_equipment::RADIAL_EQUIPMENT_ITEMS[`item_index`] (through the companion Longshot mod);
+ returns what became of it (equip_bridge::EquipRequestOutcome's number). Between view_begin and view_end.
+*>
+fn CInt goggles_overlay_radial_request_equip(usz item_index) @export("goggles_overlay_radial_request_equip")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load() || item_index >= radial_equipment::RADIAL_EQUIPMENT_ITEMS.len) return (CInt)EquipRequestOutcome.NOT_CONNECTED.ordinal;
+	return (CInt)model.request_radial_equip(item_index).ordinal;
+}
+
+<* Can the radial menu be used here (the game runs under Longshot)? Outside Longshot it and its settings don't show. *>
+fn bool goggles_overlay_radial_available() @export("goggles_overlay_radial_available")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return false;
+	return model.runs_under_longshot();
+}
+
+<*
+ Tells the companion mod whether the radial menu shows now and what opened it (it holds the camera still meanwhile).
+ Every frame, between view_begin and view_end.
+*>
+fn void goggles_overlay_radial_report_shown(bool open, bool opened_by_keyboard) @export("goggles_overlay_radial_report_shown")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return;
+	model.radial_bridge.report_menu_shown(open, opened_by_keyboard);
+}
+
+// The overlay testbed's stand-in for a save (tools/overlay_testbed: its Save flags window). Refused unless
+// GOGGLES_OVERLAY_TEST_LONGSHOT is set, which only the testbed sets.
+
+<* How many radial menu items there are (the testbed lists one switch per item). *>
+fn usz goggles_overlay_test_radial_item_count() @export("goggles_overlay_test_radial_item_count")
+{
+	return radial_equipment::RADIAL_EQUIPMENT_ITEM_COUNT;
+}
+
+<*
+ Item `item_index`'s name and the first of its save flags, each copied into its buffer (`capacity` bytes, cut short and
+ always zero-ended). False for an index past the last item.
+*>
+fn bool goggles_overlay_test_radial_item(usz item_index, char* label_out, char* flag_out, usz capacity) @export("goggles_overlay_test_radial_item")
+{
+	if (item_index >= radial_equipment::RADIAL_EQUIPMENT_ITEM_COUNT || capacity == 0) return false;
+	RadialEquipmentItem* item = &radial_equipment::RADIAL_EQUIPMENT_ITEMS[item_index];
+	copy_zero_ended(label_out, capacity, item.label);
+	copy_zero_ended(flag_out, capacity, item.first_save_flag());
+	return true;
+}
+
+fn void copy_zero_ended(char* out, usz capacity, String text) @local
+{
+	usz length = text.len < capacity - 1 ? text.len : capacity - 1;
+	out[:length] = ((char[])text)[:length];
+	out[length] = 0;
+}
+
+<* Sets (`held`) or clears save flag `flag_name` in the testbed's stand-in for a save; the radial menu follows it. *>
+fn void goggles_overlay_test_set_save_flag(ZString flag_name, bool held) @export("goggles_overlay_test_set_save_flag")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return;
+	if (!@ok(model.environment.get("GOGGLES_OVERLAY_TEST_LONGSHOT"))) return;
+	model.mutex.lock();
+	defer model.mutex.unlock();
+	model.set_test_save_flag(flag_name.str_view(), held);
 }
 
 // ------------------------------------------------------------------------- the Map window (in development)

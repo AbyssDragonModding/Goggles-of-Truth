@@ -35,8 +35,11 @@ import emath, ecolor, epaint, std::math @norecurse;
 <* How deep sub-menus can nest (the length of a `RadialMenuResponse.picked_path`). C3 extension (not in egui). *>
 const usz RADIAL_MENU_MAX_DEPTH = 8;
 
+<* The width (points) of the thin circle round a `RadialMenu`'s ring; its colour is the style's border colour. C3 extension (not in egui). *>
+const float RADIAL_MENU_RIM_WIDTH = 1.0f;
+
 <*
- One entry of a `RadialMenu`: a label, an optional icon glyph shown above it, whether it can be picked, and
+ One entry of a `RadialMenu`: a label, an optional icon (a glyph or an image) shown above it, whether it can be picked, and
  optional sub-items, which open as a nested pie in place of this level. C3 extension (not in egui).
 
  Build with `radial_menu_item::new(label)`; a zeroed item (`{ .label = "Cut" }`) is enabled, without icon or
@@ -48,6 +51,12 @@ struct RadialMenuItem
 	String label;
 	<* A glyph painted above the label ("" for none). *>
 	String icon_;
+	<* Paint `image_texture` above the label, in place of the glyph. *>
+	bool has_image;
+	<* The image painted above the label (when `has_image`). *>
+	TextureId image_texture;
+	<* The size of the image (points, at full scale: it shrinks with the open animation). *>
+	Vec2 image_size;
 	<* Not pickable: painted greyed out, skipped by the arrow keys. *>
 	bool disabled;
 	<* Picking this item opens these as a nested pie instead (empty: a plain item). *>
@@ -56,6 +65,17 @@ struct RadialMenuItem
 
 <* A glyph painted above the label. C3 extension (not in egui). *>
 fn RadialMenuItem RadialMenuItem.icon(self, String icon) { self.icon_ = icon; return self; }
+<*
+ An image painted above the label, `size` points at full scale, in place of the `icon` glyph. It is scaled and
+ faded with the open animation, and dimmed while the item is disabled. C3 extension (not in egui).
+*>
+fn RadialMenuItem RadialMenuItem.image(self, TextureId texture, Vec2 size)
+{
+	self.has_image = true;
+	self.image_texture = texture;
+	self.image_size = size;
+	return self;
+}
 <* Can the item be picked? Default: `true`. C3 extension (not in egui). *>
 fn RadialMenuItem RadialMenuItem.enabled(self, bool enabled) { self.disabled = !enabled; return self; }
 <* Picking this item opens `items` as a nested pie (borrowed). C3 extension (not in egui). *>
@@ -543,8 +563,12 @@ fn void radial_menu_contents(Ui* ui, void* user) @private
 	WidgetVisuals ring = { .bg_fill = v.window_fill, .weak_bg_fill = v.window_fill, .bg_stroke = v.window_stroke,
 	                       .fg_stroke = { 1.0f, v.text_color() } };
 	ui.style_look(RADIAL_MENU, m.id.with("__radial_ring"), &ring);
-	ui.painter.circle_stroke(c, mid, stroke::new(width, ring.bg_fill));
-	ui.painter.circle_stroke(c, r_out, ring.bg_stroke);
+	// Circle strokes are painted outside their radius (as in egui), so the band from `r_in` to `r_out` is a
+	// `width`-wide stroke of the inner circle.
+	ui.painter.circle_stroke(c, r_in, stroke::new(width, ring.bg_fill));
+	// The rim: a thin circle of the border colour, always `RADIAL_MENU_RIM_WIDTH` wide (the theme's border width
+	// does not thicken it).
+	ui.painter.circle_stroke(c, r_out, stroke::new(RADIAL_MENU_RIM_WIDTH, ring.bg_stroke.color));
 
 	usz n = d.level.len;
 	float step = n ? (float)math::PI * 2.0f / (float)n : 0.0f;
@@ -570,11 +594,22 @@ fn void radial_menu_contents(Ui* ui, void* user) @private
 			ui.painter.line_segment(c + bd * r_in, c + bd * r_out, ring.bg_stroke);
 		}
 
-		// Icon above the label, both centred on the wedge's mid-angle.
+		// Icon (an image or a glyph) above the label, both centred on the wedge's mid-angle.
 		Color32 text_color = iv.fg_stroke.color;
 		Galley* g = ui.painter.layout_no_wrap(item.label, font, text_color);
 		Rect label_rect;
-		if (item.icon_.len)
+		if (item.has_image)
+		{
+			Vec2 isize = item.image_size * s;
+			float h = 0.5f * (g.size().y + isize.y);
+			Rect ir = emath::CENTER_CENTER.anchor_size(label_pos - (Vec2){ 0, 0.5f * h }, isize);
+			Color32 tint = item.disabled ? color32::WHITE.gamma_multiply(0.4f) : color32::WHITE;
+			ui.painter.image(item.image_texture, ir, rect::from_min_max({ 0, 0 }, { 1, 1 }), tint);
+			label_rect = emath::CENTER_CENTER.anchor_size(label_pos + (Vec2){ 0, 0.5f * h }, g.size());
+			ui.painter.galley(label_rect.min - g.rect.min, g, text_color);
+			label_rect = label_rect.union_(ir);
+		}
+		else if (item.icon_.len)
 		{
 			Galley* gi = ui.painter.layout_no_wrap(item.icon_, font, text_color);
 			float h = 0.5f * (g.size().y + gi.size().y);

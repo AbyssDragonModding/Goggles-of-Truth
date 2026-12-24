@@ -36,8 +36,14 @@
  changing colour every frame. The overlay draws over it inside vkQueuePresentKHR; its keys are the game's (Home: the
  Checks and Items windows, F9: the bar and Settings). Its log is build/overlay_testbed/game/goggles_overlay/overlay_log.txt.
 
- The equipment radial menu (turn it on in the overlay's Settings) needs Link's age, which the testbed has no game to
- read: start it with the environment variable GOGGLES_OVERLAY_TEST_AGE=child or =adult (unset: both ages' items).
+ The equipment radial menu is Longshot only: the testbed sets GOGGLES_OVERLAY_TEST_LONGSHOT, so the overlay offers it
+ (turn it on in the overlay's Settings), and puts the radial menu's Longshot mod into the mods folder, so a choice
+ writes its request (and the menu its open/closed state) into emulator/load/<title id>/Goggles-Radial-Menu/src. It
+ needs Link's age, which the testbed has no game to read: start it with the environment variable
+ GOGGLES_OVERLAY_TEST_AGE=child or =adult (unset: both ages' items).
+ On Windows (testbed_windows_extras.c3) the testbed also reads controllers through SDL3 as the game does, and opens a
+ Save flags window: a switch for each radial menu item, which sets the item's save flag for the overlay, so items join
+ the radial menu as a save would add them.
 *>
 module overlay_testbed;
 import std::io, std::io::file, std::io::path, std::os::env, std::math, std::time, std::collections::list;
@@ -54,6 +60,9 @@ const String LAYER_NAME = "VK_LAYER_GOGGLES_overlay";
 <* platform/saves.c3's TITLE_ID: an emulator's mods folder is <user>/load/<title id> *>
 const String GAME_TITLE_ID = "0400486024DEC000";
 const String SEED_FOLDER_NAME = "GoT_TESTBED";
+<* the radial menu's Longshot mod (src/platform/longshot_radial_mod.c3's RADIAL_MOD_FOLDER_NAME and files) *>
+const String RADIAL_MOD_SOURCE_FOLDER = "src/platform/longshot_equip_mod";
+const String RADIAL_MOD_FOLDER_NAME = "Goggles-Radial-Menu";
 <* What the overlay reads from the randomizer's folder, when the randomizer has them (from its Scan Game). *>
 const String[3] RANDOMIZER_FILES_TO_SHARE = { "cache/item_icons", "cache/map_images", "checklist_locations.tsv" };
 
@@ -175,6 +184,15 @@ fn String? prepare_folders(TestbedOptions* options)
 	config.appendf("# Written by the overlay testbed (tools/overlay_testbed).\napp_folder = '%s'\nmods_folders = [\n    '%s',\n]\n",
 		absolute(app_folder), absolute(mods_folder));
 	if (catch file::save(string::tformat("%s/overlay_config.toml", overlay_folder), config.str_view())) return SETUP_FAILED~;
+
+	// the radial menu's Longshot mod, so the overlay writes its requests there (nothing reads them: no Longshot here)
+	String radial_mod_folder = string::tformat("%s/%s", mods_folder, RADIAL_MOD_FOLDER_NAME);
+	(void)path::mkdir(string::tformat("%s/dist", radial_mod_folder), recursive: true);
+	(void)path::mkdir(string::tformat("%s/src", radial_mod_folder), recursive: true);
+	foreach (name : (String[]){ "mod.toml", "dist/main.js" })
+	{
+		(void)copy_file_reporting(string::tformat("%s/%s", RADIAL_MOD_SOURCE_FOLDER, name), string::tformat("%s/%s", radial_mod_folder, name));
+	}
 
 	// the dummy seed: replaced only when asked for, so the checklist's progress stays between runs
 	if (options.fresh) (void)file::delete(string::tformat("%s/checklist.toml", seed_folder));
@@ -682,7 +700,7 @@ fn int run_testbed(String[] args)
 	// as winmm.dll does in the game folder (overlay/platform/windows/winmm_proxy.c3), for this process only; on Linux the
 	// overlay finds its folder by GOGGLES_OVERLAY_FOLDER, as the start script Install to game writes sets it
 	if (!env::set_var("VK_ADD_LAYER_PATH", overlay_folder) || !env::set_var("VK_INSTANCE_LAYERS", LAYER_NAME)
-		|| !env::set_var("GOGGLES_OVERLAY_FOLDER", overlay_folder))
+		|| !env::set_var("GOGGLES_OVERLAY_FOLDER", overlay_folder) || !env::set_var("GOGGLES_OVERLAY_TEST_LONGSHOT", "1"))
 	{
 		io::eprintn("Can't set the Vulkan loader's variables.");
 		return 1;
@@ -696,9 +714,12 @@ fn int run_testbed(String[] args)
 	Vulkan vulkan;
 	if (catch vulkan.start(window)) return 1;
 	defer vulkan.stop();
+	// the overlay is loaded now (with the Vulkan instance): SDL3's controllers and, on Windows, the Save flags window
+	start_testbed_extras();
 	Clock started = clock::now();
 	while (pump_messages())
 	{
+		step_testbed_extras();
 		if (catch vulkan.draw_frame(game_colour(started.to_now().to_sec()))) return 1;
 	}
 	return 0;

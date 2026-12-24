@@ -14,7 +14,7 @@
    window_size(window, ...)    the window's client size in pixels
    hotkey_pressed(slot, ...)   true once each time a hotkey goes down while the game window is in front
    forget_hotkey(slot)         the slot's key goes back to the game (the radial menu's keys while it is off)
-   pad_state(window)           the first controller's buttons and sticks (PadState), while the game window is in front
+   pad_state(window)           the controllers' buttons and sticks together (PadState), while the game window is in front
    set_overlay_visible(shown)  shown, the game doesn't get the input egui wants; hidden, it gets everything
    ui_font_path(), symbol_font_path()   a UI font of the system and one with symbols (✓, ▸), "" when none
  and pushes what the user does as InputEvents (`push_event`), in window pixels; the view takes them each frame.

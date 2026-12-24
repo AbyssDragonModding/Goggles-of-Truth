@@ -21,7 +21,9 @@
       (goggles_archipelago.dll, APCpp.dll from vendor/archipelago.c3l) next to the programs (scripts/copy_raven_libs.c3),
       and into console\ for the console launcher
    4. the Archipelago world, <folder>\archipelago\goggles_of_truth.apworld (scripts/build_apworld.c3), from the world
-      data the tests write (build/archipelago/world_data.json); skipped with a warning when that file isn't there
+      data the tests write (build/archipelago/world_data.json). When that file isn't there it is written first by the
+      one test that makes it (world_data_test, which reads the extracted game); the world is skipped with a warning
+      when the test can't (no extracted game on this PC, or on GitHub's builds, where it isn't tried)
    5. a check that every file above is in the folder, and that the libraries are the vendor's copies
 
  The player's own files already in the folder (settings, presets, mods, logs, saves) are left alone.
@@ -141,6 +143,10 @@ Invoke-BuildCommand "Raven and Archipelago libraries" @("c3c", "compile-run", "-
 
 Write-StepTitle "Archipelago world (.apworld)"
 $WorldDataFile = if ($WorldData) { $WorldData } else { "build/archipelago/world_data.json" }
+if (-not $WorldData -and -not (Test-Path $WorldDataFile) -and -not $env:GITHUB_ACTIONS) {
+    # the one test that writes it (it reads the extracted game, and skips without it)
+    Invoke-BuildCommand "Archipelago world data (world_data_test)" @("c3c", "test", "--test-filter", "the_games_world_data_matches_the_logic")
+}
 if (Test-Path $WorldDataFile) {
     Invoke-BuildCommand "Archipelago world (packed)" @("c3c", "compile-run", "-D", "GOGGLES_ARCHIPELAGO", "--output-dir", "build",
         "scripts/build_apworld.c3", "src/archipelago/apworld_package.c3", "--", $WorldDataFile)

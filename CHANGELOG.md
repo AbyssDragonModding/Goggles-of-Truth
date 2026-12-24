@@ -34,13 +34,16 @@ keep your saves. When a version changes where items go, it gets a new placement 
   left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
   goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
   it back in the game. Not tested in-game yet.
-- **Equipment radial menu (experimental).** A new overlay setting, off by default, opens a ring of your items while
-  you hold a button combo: Left Trigger + D-pad Up for the Lens of Truth, masks, boots and (as adult) tunics, and
-  Left Trigger + D-pad Down for Link's other items. It shows each item's icon, only the items you have, and only
-  the ones Link can use at his age. Page Up and Page Down open it from the keyboard. You can change the keys and
-  buttons in the overlay's Settings, and the overlay shows them on screen. It follows the overlay's theme. Choosing
-  an item doesn't equip it yet, and it will only work with Longshot. The controller combos only work on Windows for
-  now. Not tested in-game yet.
+- **Equipment radial menu (experimental, Longshot Nightly only).** A new overlay setting, off by default, opens a ring
+  of your items while you hold a button combo: Left Trigger + D-pad Up for the Lens of Truth, masks, boots and (as
+  adult) tunics, and Left Trigger + D-pad Down for Link's other items. The ring shows just the item icons. An item
+  joins the ring once your save has it, and only the ones Link can use at his age show. A mask shows only while
+  Link has it, so during the mask quest the ring has the one you borrowed. Page Up and Page Down open
+  it from the keyboard. You can change the keys and buttons in the overlay's Settings. Choosing an item equips it,
+  or puts it on your item button; choosing what Link wears again takes it off. While the ring is open, the camera
+  stays still. Install to game adds a small Longshot mod for it, and Longshot asks you once to let that mod change
+  your game and hold the camera. Outside Longshot the setting isn't there. The controller combos work with
+  PlayStation and Xbox controllers, on Windows only for now. Not tested in-game yet.
 
 ### Fixed
 

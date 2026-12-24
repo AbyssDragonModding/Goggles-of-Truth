@@ -719,9 +719,10 @@ into an `overlay` folder next to the programs in `build/debug` and `build/releas
 them (on Linux: `libgoggles_overlay.so`). The Windows overlay needs the Visual C++ runtime, which almost every Windows PC
 has. `build_all.c3` runs this script too.
 
-`c3c build release` doesn't build the overlay (c3c 0.8.7 can't run build steps of a target on Windows), so a
-release build with an old `build/release/overlay` installs that old overlay. To build the release program and its
-overlay in one go:
+`c3c build release` builds the window only (c3c 0.8.7 can't run build steps of a target on Windows), so a release
+build with an old `build/release/overlay` installs that old overlay. To build a whole release into `build/release` in
+one go (the window, both launchers, the command line, the overlay, Raven's and the Archipelago client's libraries, and
+the Archipelago world), as the GitHub builds do (it runs `scripts/build_release.ps1`, `.sh` or `_macos.sh`):
 
 ```bash
 c3c compile-run --output-dir build scripts/build_release.c3

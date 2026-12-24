@@ -102,7 +102,7 @@ module goggles::platform::overlayinstall;
 import std::collections::list;
 import goggles::core::fs, goggles::core::wyhash, goggles::formats::toml;
 import goggles::platform::env, goggles::platform::host, goggles::platform::saves, goggles::platform::longshot;
-import goggles::platform::launcher;
+import goggles::platform::launcher, goggles::platform::longshot_radial_mod;
 
 <* The folder next to the randomizer that holds the built overlay files (the build installs them there). *>
 const String BUILT_OVERLAY_FOLDER_NAME = "overlay";
@@ -384,6 +384,7 @@ fn InstallReport? install_linux(Allocator allocator, ProgramEnvironment* environ
 	{
 		write_overlay_config(allocator, environment, target.profile_overlay_folder, target.mods_folder)!;
 		copy_archipelago_libraries(allocator, environment.app_dir, target.profile_overlay_folder)!;
+		install_radial_mod(target)!;
 	}
 	if (catch fs::make_path(library_folder)) return GAME_FOLDER_NOT_WRITABLE~;
 	if (catch fs::make_path(manifest_folder)) return GAME_FOLDER_NOT_WRITABLE~;
@@ -629,12 +630,23 @@ fn InstallReport? install_windows(Allocator allocator, ProgramEnvironment* envir
 			{ built_manifest, fs::join(allocator, target.profile_overlay_folder, LAYER_MANIFEST_FILE_NAME) },
 		};
 		foreach (copy : copies) if (catch fs::copy_file(copy[0], copy[1])) return GAME_FOLDER_NOT_WRITABLE~;
+		install_radial_mod(target)!;
 	}
 	return {
 		.kind = target.kind,
 		.game_folders = target.game_folders,
 		.profile_overlay_folder = target.profile_overlay_folder,
 	};
+}
+
+<*
+ Longshot Nightly: the equipment radial menu's companion script mod into the profile (longshot_radial_mod.c3), so
+ choosing an item in the menu equips it. Faults: GAME_FOLDER_NOT_WRITABLE.
+*>
+fn void? install_radial_mod(OverlayTarget target) @local
+{
+	if (target.kind != LONGSHOT_NIGHTLY) return;
+	if (catch longshot_radial_mod::install_into_profile(fs::dirname(target.mods_folder))) return GAME_FOLDER_NOT_WRITABLE~;
 }
 
 <*

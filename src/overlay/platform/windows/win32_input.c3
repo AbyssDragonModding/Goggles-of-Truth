@@ -512,7 +512,11 @@ const char TRIGGER_HELD_THRESHOLD @local = 85;
 
 fn float stick_axis(short value) @local => value < 0 ? (float)value / 32768.0f : (float)value / 32767.0f;
 
-<* The first connected controller of the four XInput knows, while the game window is in front. *>
+<*
+ The controllers, while the game window is in front: every controller the game has open through its SDL3 in its own
+ process (win32_sdl_pads.c3; nightly-1753 reads them in its builder process instead, so none there), PlayStation
+ controllers read from their HID reports (win32_hid_pads.c3), and the XInput controllers (Xbox-style). A button is down when it is down on any of them; each stick is the one tilted furthest.
+*>
 fn PadState pad_state(void* native_window)
 {
 	if (!xinput_looked_for)
@@ -526,29 +530,28 @@ fn PadState pad_state(void* native_window)
 			if (xinput_get_state) break;
 		}
 	}
-	if (!xinput_get_state || !game_window_in_front(native_window)) return {};
+	if (!game_window_in_front(native_window)) return {};
+	PadState result;
+	add_sdl_pads(&result);
+	add_hid_pads(&result);
+	if (!xinput_get_state) return result;
 	for (uint user_index = 0; user_index < 4; user_index++)
 	{
 		XInputState state;
 		// ERROR_SUCCESS (0): connected
 		if (xinput_get_state(user_index, &state) != 0) continue;
 		XInputGamepad* pad = &state.gamepad;
-		PadState result = {
-			.connected = true,
-			.left_stick_x = stick_axis(pad.thumb_left_x),
-			.left_stick_y = -stick_axis(pad.thumb_left_y),
-			.right_stick_x = stick_axis(pad.thumb_right_x),
-			.right_stick_y = -stick_axis(pad.thumb_right_y),
-		};
+		result.connected = true;
+		keep_furthest_stick(&result.left_stick_x, &result.left_stick_y, stick_axis(pad.thumb_left_x), -stick_axis(pad.thumb_left_y));
+		keep_furthest_stick(&result.right_stick_x, &result.right_stick_y, stick_axis(pad.thumb_right_x), -stick_axis(pad.thumb_right_y));
 		if (pad.left_trigger > TRIGGER_HELD_THRESHOLD) result.buttons |= 1 << 0;
 		if (pad.right_trigger > TRIGGER_HELD_THRESHOLD) result.buttons |= 1 << 1;
 		foreach (index, bit : XINPUT_BUTTON_BITS)
 		{
 			if (bit != 0 && (pad.buttons & bit) != 0) result.buttons |= 1u << (uint)index;
 		}
-		return result;
 	}
-	return {};
+	return result;
 }
 
 fn void set_overlay_visible_on_system(bool visible) @private

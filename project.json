@@ -264,6 +264,7 @@
         // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
         "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/overlay_view_radial.c3", "src/overlay/platform/overlay_platform.c3",
         "src/overlay/platform/windows/win32_input.c3", "src/overlay/platform/windows/win32_own_windows.c3",
+        "src/overlay/platform/windows/win32_sdl_pads.c3", "src/overlay/platform/windows/win32_hid_pads.c3",
         "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
         "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
@@ -291,6 +292,7 @@
         // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
         "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/overlay_view_radial.c3", "src/overlay/platform/overlay_platform.c3",
         "src/overlay/platform/windows/win32_input.c3", "src/overlay/platform/windows/win32_own_windows.c3",
+        "src/overlay/platform/windows/win32_sdl_pads.c3", "src/overlay/platform/windows/win32_hid_pads.c3",
         "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
         "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
@@ -317,7 +319,7 @@
       "dependencies-override": [ ],
       "c-sources-override": [ ],
       "features": [ "GOGGLES_OVERLAY_LAYER" ],
-      "linked-libraries": [ "user32" ],
+      "linked-libraries": [ "user32", "gdi32" ],
       "opt": "O0",
       "safe": true,
       "debug-info": "full",

@@ -1,0 +1,18 @@
+#:schema https://longshot.magicbean.dev/schemas/mod.schema.json
+id = "local/goggles-of-truth-radial"
+name = "Goggles of Truth radial menu"
+version = "1.0.0"
+description = "Equips the items chosen in the Goggles of Truth overlay's equipment radial menu. Installed by the randomizer's Install to game button."
+author = "Goggles of Truth Randomizer"
+license = "GPL-3.0-or-later"
+api = "0.1"
+runtime = "js"
+entry = "dist/main.js"
+# state.write: equipping; input.read / input.write: the right stick kept from the camera while the menu shows, and the
+# mouse's movement taken; camera.write: the camera held still while the mouse picks from the menu
+permissions = ["state.read", "items.read", "state.write", "input.read", "input.write", "camera.write"]
+# in a room, each player's own choices equip in their own game (Longshot refuses "local" for a mod with state.write)
+multiplayer = "all"
+
+[game]
+builds = ["*"]
