@@ -1405,7 +1405,8 @@ fn float dot_grid_step(float base_step, Rect visible_rect)
 	float dots = (visible_rect.width() / base_step) * (visible_rect.height() / base_step);
 	if (dots > MAX_DOTS)
 	{
-		int exp = sat_i32(math::ceil(math::log2(math::sqrt(dots / MAX_DOTS))));
+		// log2 as ln / ln 2: freestanding wasm (C3's no-libc math) has `logf` but no `log2f`.
+		int exp = sat_i32(math::ceil(math::ln(math::sqrt(dots / MAX_DOTS)) / (float)math::LN2));
 		return base_step * math::pow(2.0f, (float)exp);
 	}
 	return base_step;

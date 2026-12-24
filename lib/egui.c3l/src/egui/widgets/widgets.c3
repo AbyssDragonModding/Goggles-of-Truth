@@ -129,6 +129,7 @@ struct Label (Widget)
 	bool has_halign;                // is `halign_` set
 	Align halign_;                  // default the layout's horizontal placement
 	bool show_tooltip_when_elided_; // show the full text on hover when truncated (default true)
+	WidgetKind style_kind_;         // styling framework: the kind it is styled as (ANY: label)
 }
 
 <* The text. Rust: `Label::text`. *>
@@ -149,6 +150,8 @@ fn Label Label.truncate(self) => self.wrap_mode(TRUNCATE);
 fn Label Label.extend(self) => self.wrap_mode(EXTEND);
 <* Sets the horizontal alignment of the Label to the given `Align` value. Rust: `Label::halign`. *>
 fn Label Label.halign(self, Align align) { self.has_halign = true; self.halign_ = align; return self; }
+<* Styling framework: style the label as `kind` (a sub-kind of `label`, e.g. `menu_heading`) instead of `label`. *>
+fn Label Label.style_kind(self, WidgetKind kind) { self.style_kind_ = kind; return self; }
 <*
  Can the user select the text with the mouse? Rust: `Label::selectable`.
 
@@ -287,7 +290,8 @@ fn Response Label.ui(&self, Ui* ui) @dynamic
 	Pos2 galley_pos;
 	Galley* galley;
 	Response response;
-	if (StyleProps* sp = ui.style_props(LABEL))
+	WidgetKind style_kind = self.style_kind_ == ANY ? LABEL : self.style_kind_;
+	if (StyleProps* sp = ui.style_props(style_kind))
 	{
 		// Styling framework: font size, family and letter spacing of the text.
 		Label styled = *self;
@@ -311,7 +315,7 @@ fn Response Label.ui(&self, Ui* ui) @dynamic
 	{
 		if (self.show_tooltip_when_elided_ && galley.elided) response = response.on_hover_text(galley.job.text);
 		Color32 response_color = interactive ? ui.style.interact(&response).text_color() : ui.style.visuals.text_color();
-		response_color = ui.style_text_widget(LABEL, &response, response_color);
+		response_color = ui.style_text_widget(style_kind, &response, response_color);
 		Stroke underline = response.has_focus() || response.highlighted() ? (Stroke){ 1.0f, response_color } : epaint::STROKE_NONE;
 		bool selectable = self.has_selectable ? self.selectable_ : ui.style.interaction.selectable_labels;
 		if (selectable)

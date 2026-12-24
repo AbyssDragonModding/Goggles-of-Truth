@@ -34,6 +34,19 @@ keep your saves. When a version changes where items go, it gets a new placement 
   left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
   goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
   it back in the game. Not tested in-game yet.
+- **Equipment radial menu (experimental, Longshot Nightly only).** A new overlay setting, off by default, opens a ring
+  while you hold Left Trigger and press D-pad Up (or press Page Up). The ring has two sides: Equipment on the left
+  (swords, shields, tunics, boots, the Lens of Truth and your mask) and Items on the right (your item button's
+  items). Pointing at a side opens its own ring around it; then point at what you want. Your bottles share one
+  Bottle spot that opens a ring of up to five, each showing what's in it (a fairy, a potion, a bug...). Point with a
+  stick, then let go of Left Trigger or press A to choose; B closes the outer ring. The rings show just the item icons. An
+  item joins once your save has it, and only the ones Link can use at his age show. A mask shows only while Link has
+  it, so during the mask quest the ring has the one you borrowed. You can change the key and buttons in the
+  overlay's Settings. Choosing an item equips it, or puts it on your item button; choosing boots, a tunic or a mask
+  Link wears again takes it off. While the ring is open, Link and the camera stay still. Install to game adds a
+  small Longshot mod for it, and Longshot asks you once to let that mod change your game and hold the camera and
+  controller. Outside Longshot the setting isn't there. The controller works with PlayStation and Xbox controllers,
+  on Windows only for now. Not tested in-game yet.
 - **Shop shelves you've seen turn orange.** With shops shuffled, walking into a shop marks its shelves as seen in the
   overlay's Checks window and the Checklist tab: each turns orange and shows its item and price. On the overlay's map
   its icon gets an orange ring. A shelf turns green once you buy it. Install the overlay again to get it. Make a new

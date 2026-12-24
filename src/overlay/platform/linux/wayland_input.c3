@@ -721,6 +721,9 @@ fn void wayland_poll() @private
 	repeat_held_key();
 }
 
+<* Hotkey `slot` is no longer the overlay's: its key reaches the game's text again. *>
+fn void wayland_forget_hotkey(HotkeySlot slot) @private => wayland.hotkey_keysym[slot.ordinal] = 0;
+
 <* True once each time a key giving `keysym` went down while the game window had the keyboard focus. *>
 fn bool wayland_hotkey_pressed(HotkeySlot slot, uint keysym) @private
 {

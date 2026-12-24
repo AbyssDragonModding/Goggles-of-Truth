@@ -21,7 +21,9 @@
 #      (scripts/copy_raven_libs.c3); older libraven.so.0.x copies left in the folder are removed. The programs also
 #      find them in vendor/ through their rpath, but a folder moved elsewhere needs its own copies.
 #   3. the Archipelago world, <folder>/archipelago/goggles_of_truth.apworld (scripts/build_apworld.c3), from the world
-#      data the tests write (build/archipelago/world_data.json); skipped with a warning when that file isn't there
+#      data the tests write (build/archipelago/world_data.json). When that file isn't there it is written first by the
+#      one test that makes it (world_data_test, which reads the extracted game); the world is skipped with a warning
+#      when the test can't (no extracted game here, or on GitHub's builds, where it isn't tried)
 #   4. a check that every file above is in the folder, that Raven's and the Archipelago client's libraries are the
 #      vendor's copies, and that the window finds every library it needs in the folder (ldd)
 #
@@ -160,6 +162,11 @@ run_build_command "in-game overlay (overlay/libgoggles_overlay.so)" c3c compile-
 	scripts/build_overlay.c3 -- "$release_folder"
 
 print_step_title "Archipelago world (.apworld)"
+if [ "$world_data_file" = "$DEFAULT_WORLD_DATA" ] && [ ! -f "$world_data_file" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+	# the one test that writes it (it reads the extracted game, and skips without it)
+	run_build_command "Archipelago world data (world_data_test)" c3c test "${C3C_COMPILER_OPTIONS[@]}" \
+		--test-filter the_games_world_data_matches_the_logic
+fi
 if [ -f "$world_data_file" ]; then
 	run_build_command "Archipelago world (packed)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" -D GOGGLES_ARCHIPELAGO --output-dir "$output_root" \
 		scripts/build_apworld.c3 src/archipelago/apworld_package.c3 -- "$world_data_file"

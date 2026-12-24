@@ -303,6 +303,10 @@ fn void? write_layer_manifest(String target)
 <* Started from a terminal or a file manager, the output goes nowhere to wait for: never hold the window open. *>
 fn bool console_is_own() => false;
 
+// the Windows testbed's SDL3 controllers and Save flags window (testbed_windows_extras.c3) aren't on Linux yet
+fn void start_testbed_extras() {}
+fn void step_testbed_extras() {}
+
 <* The testbed program's own path, in temporary memory. *>
 fn String? own_program_path()
 {

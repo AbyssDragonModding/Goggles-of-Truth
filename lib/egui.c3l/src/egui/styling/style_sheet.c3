@@ -61,8 +61,8 @@ struct StyleNode
 }
 
 <*
- CSS specificity: 10000 per id, 100 per class or state, 1 per kind (2 per sub-kind such as `menu_item`, so it
- beats its base kind `button`).
+ CSS specificity: 10000 per id, 100 per class or state, 1 per kind plus 1 per sub-kind level (2 for `menu_item`,
+ so it beats its base kind `button`; 3 for `radial_menu_item`, which beats `menu_item`).
 *>
 fn uint StyleSelector.specificity(&self)
 {
@@ -71,7 +71,7 @@ fn uint StyleSelector.specificity(&self)
 	{
 		if (c.has_id) s += 10000;
 		s += 100 * ((uint)c.class_count + (uint)c.states.count());
-		if (c.kind != ANY) s += c.kind.is_sub_kind() ? 2 : 1;
+		if (c.kind != ANY) s += 1 + (uint)c.kind.sub_kind_depth();
 	}
 	return s;
 }

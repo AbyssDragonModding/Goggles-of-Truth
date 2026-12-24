@@ -422,6 +422,21 @@ fn bool hotkey_pressed(HotkeySlot slot, String key_name, void* native_window)
 	return x11_hotkey_pressed(slot, keysym, key_name);
 }
 
+<* Hotkey `slot`'s key goes back to the game (X11: its grab is let go). *>
+fn void forget_hotkey(HotkeySlot slot)
+{
+	if (wayland_active)
+	{
+		wayland_forget_hotkey(slot);
+		return;
+	}
+	// keysym 0 has no keycode: the old key's grab goes and none is made
+	(void)x11_hotkey_pressed(slot, 0, "");
+}
+
+<* The controller isn't read on Linux yet: never connected (the radial menu opens with its keys there). *>
+fn PadState pad_state(void* native_window) => {};
+
 fn void set_overlay_visible_on_system(bool visible) @private
 {
 	if (!visible) x11_release_grabs();

@@ -18,6 +18,32 @@ const STYLE_CACHE_LIMIT = 8192;
 <* The `UiTags` key marking a style-class scope (see `Ui.@with_class`). *>
 const String STYLE_SCOPE_TAG = "egui::styling::scope";
 
+<*
+ The `UiTags` key giving a `Ui` a style kind of its own (a `WidgetKind`; see `UiStackInfo.with_style_kind`): a
+ toolbar's row is matched as `toolbar`, a command palette's area as `command_palette`.
+*>
+const String STYLE_KIND_TAG = "egui::styling::kind";
+
+<* One `WidgetKind` per kind, for the borrowed tag values of `UiStackInfo.with_style_kind`. *>
+WidgetKind[*] style_kind_values @private = WidgetKind::values;
+
+<*
+ Match the `Ui` as `kind` in selectors (`toolbar > button`) and as the kind of the frame shown directly in it
+ (`Frame.show`, see `container_kind_of`), instead of the kind its `UiKind` gives. A C3 extension.
+*>
+fn UiStackInfo UiStackInfo.with_style_kind(self, WidgetKind kind)
+{
+	self.tags.insert(STYLE_KIND_TAG, &style_kind_values[kind.ordinal]);
+	return self;
+}
+
+<* The kind the `Ui` is matched as: its `with_style_kind`, else the kind of its `UiKind`, else `ui`. *>
+fn WidgetKind UiStack.style_kind(&self)
+{
+	if (try k = self.info.tags.get_downcast(STYLE_KIND_TAG, WidgetKind)) return *k;
+	return self.info.has_kind ? self.info.kind.widget_kind() : WidgetKind.UI;
+}
+
 <* A texture usable as `background-image: texture(name)`. *>
 struct StyleTexture
 {
@@ -138,7 +164,7 @@ fn StyleProps StyleEngine.resolve(&self, StyleQuery* q)
 	{
 		bool is_scope = s.info.tags.contains(STYLE_SCOPE_TAG);
 		StyleNode node = {
-			.kind = s.info.has_kind ? s.info.kind.widget_kind() : WidgetKind.UI,
+			.kind = s.style_kind(),
 			.menu_bar = s.is_menu_bar(),
 			.is_ui = true,
 			.id = s.scope_id,
