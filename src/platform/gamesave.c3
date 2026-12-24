@@ -9,6 +9,8 @@
 //         "IsGet.Item_Hookshot" or "DungeonInfo.ForestTemple.SmallKeyNum" (hash::murmur3_flag_hash).
 //         type 0  Bool: the value is the flag (0 or 1)
 //         type 2  Int: the value is the number
+//         type 6  Enum: the value is the MurmurHash3 (seed 0) of the value's name, such as a bottle's contents
+//                 "PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem" = hash("RedPotion")
 //         type 32 Bool64bitKey: one entry, whose value is the offset of a list of ulong keys that runs to the end of
 //                 the file. The keys are placed objects that are gone from their stage for good: a freestanding
 //                 rupee or item taken (its actor Hash), a Gold Skulltula killed (its actor Hash, and Hash + 2), a
@@ -34,6 +36,7 @@ const sz TABLE_START = 0x20;
 // The section types the reader knows (Zig: the non-exhaustive enum `SectionType`; any other value is skipped).
 const uint SECTION_BOOL_FLAG @local = 0;
 const uint SECTION_INT_NUMBER @local = 2;
+const uint SECTION_ENUM_VALUE @local = 6;
 const uint SECTION_REMOVED_OBJECT_KEYS @local = 32;
 // before the table's first section marker: no section (Zig: @enumFromInt(maxInt(u32)))
 const uint SECTION_NONE @local = 0xFFFF_FFFF;
@@ -46,6 +49,7 @@ excuse NUMBER_NOT_IN_SAVE;
 
 alias BoolFlagsByNameHash = HashMap{uint, bool};
 alias IntNumbersByNameHash = HashMap{uint, uint};
+alias EnumValuesByNameHash = HashMap{uint, uint};
 alias RemovedObjectKeys = HashSet{ulong};
 
 <* The uint at `offset` of `data`, little-endian. Every caller checked `offset + 4 <= data.len` first. *>
@@ -79,6 +83,8 @@ struct GameSave
 	BoolFlagsByNameHash bool_flags;
 	// Int flags by name hash
 	IntNumbersByNameHash int_numbers;
+	// Enum flags by name hash: the hash of the value's name
+	EnumValuesByNameHash enum_values;
 	// placed objects gone for good (Bool64bitKey keys)
 	RemovedObjectKeys removed_object_keys;
 }
@@ -88,6 +94,7 @@ fn void GameSave.free(&self)
 {
 	self.bool_flags.free();
 	self.int_numbers.free();
+	self.enum_values.free();
 	self.removed_object_keys.free();
 }
 
@@ -102,6 +109,7 @@ fn GameSave? parse(Allocator allocator, char[] data)
 	GameSave save;
 	save.bool_flags.init(allocator);
 	save.int_numbers.init(allocator);
+	save.enum_values.init(allocator);
 	save.removed_object_keys.init(allocator);
 	defer catch save.free();
 	uint section = SECTION_NONE;
@@ -120,6 +128,8 @@ fn GameSave? parse(Allocator allocator, char[] data)
 				save.bool_flags.set(name_hash, value != 0);
 			case SECTION_INT_NUMBER:
 				save.int_numbers.set(name_hash, value);
+			case SECTION_ENUM_VALUE:
+				save.enum_values.set(name_hash, value);
 			case SECTION_REMOVED_OBJECT_KEYS:
 				if ((sz)value > data.len) return NOT_A_GAME_SAVE~;
 				for (sz key_at = (sz)value; key_at + 8 <= data.len; key_at += 8)
@@ -147,6 +157,17 @@ fn uint? GameSave.number(&self, String name)
 	if (catch value) return NUMBER_NOT_IN_SAVE~;
 	return value;
 }
+
+<* Does the Enum flag `name` hold the value named `value_name` ("RedPotion")? False when the save has no such flag. *>
+fn bool GameSave.enum_is(&self, String name, String value_name)
+{
+	uint? value_hash = self.enum_values.get(hash::murmur3_flag_hash(name));
+	if (catch value_hash) return false;
+	return value_hash == hash::murmur3_flag_hash(value_name);
+}
+
+<* Does the save have the Enum flag `name` at all? *>
+fn bool GameSave.has_enum(&self, String name) => self.enum_values.has_key(hash::murmur3_flag_hash(name));
 
 <* Is the placed object with actor hash `key` gone for good (taken, killed)? Zig: `objectRemoved`. *>
 fn bool GameSave.object_removed(&self, ulong key)
@@ -421,10 +442,10 @@ fn char[] test_save_bytes(Allocator allocator)
 }
 
 <*
- `test_save_bytes` with the Bool flags `true_flags` set too (a chest's opened flag, a minigame's done flag...).
- Zig: `testSaveBytesWithFlags`.
+ `test_save_bytes` with the Bool flags `true_flags` set too (a chest's opened flag, a minigame's done flag...), and the
+ Enum flags `enum_flags` ({ name, value's name }). Zig: `testSaveBytesWithFlags` (without the Enums).
 *>
-fn char[] test_save_bytes_with_flags(Allocator allocator, String[] true_flags)
+fn char[] test_save_bytes_with_flags(Allocator allocator, String[] true_flags, String[2][] enum_flags = {})
 {
 	List{uint[2]} pairs;
 	pairs.init(allocator);
@@ -435,6 +456,11 @@ fn char[] test_save_bytes_with_flags(Allocator allocator, String[] true_flags)
 	foreach (flag_name : true_flags) pairs.push({ hash::murmur3_flag_hash(flag_name), 1 });
 	pairs.push({ 0, 2 }); // Int
 	pairs.push({ hash::murmur3_flag_hash("PouchData.Item_Token_Gold.StockNum"), 7 });
+	if (enum_flags.len > 0)
+	{
+		pairs.push({ 0, SECTION_ENUM_VALUE });
+		foreach (enum_flag : enum_flags) pairs.push({ hash::murmur3_flag_hash(enum_flag[0]), hash::murmur3_flag_hash(enum_flag[1]) });
+	}
 	pairs.push({ 0, 32 }); // Bool64bitKey list
 	pairs.push({ hash::murmur3_flag_hash("Bool64bitKeys"), 0 }); // offset, written below
 	ulong[3] removed_keys = { 6618764049130440222, 17067594426901953848, 0 };

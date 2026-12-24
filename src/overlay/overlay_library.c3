@@ -52,6 +52,11 @@ struct Check
 	bool done;
 	<* Reachable only leaves it out (in the padding after `done`, so the size and `owner_name`'s offset stay) *>
 	bool hidden;
+	<* a shop shelf seen and not bought yet: shown with its item and price (0.9.2, in the padding as `hidden`) *>
+	bool seen;
+	<* what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown; in the
+	   padding before `owner_name`) *>
+	uint price;
 	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
 	ZString owner_name;
 }
@@ -97,17 +102,15 @@ struct Settings
 	<* 0.9.2: the equipment radial menu (experimental) and its keys and buttons, at the end (offset 40; the size goes
 	   from 40 to 48). The indexes are bytes: into overlay_settings::HOTKEY_NAMES and PAD_BUTTON_NAMES. *>
 	bool radial_menu_enabled;
-	char radial_gear_key_index;
-	char radial_items_key_index;
+	char radial_key_index;
 	char radial_pad_hold_index;
-	char radial_pad_gear_index;
-	char radial_pad_items_index;
+	char radial_pad_open_index;
 }
 
 // the view reads these as overlay_model_api.h lays them out (the C++ view, now gone, read them through that header).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36, radial_menu_enabled 40, radial_pad_items_index 45; TrackerEntry.group 28,
-// dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
+// member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36, radial_menu_enabled 40, radial_pad_open_index 43; TrackerEntry.group 28,
+// dungeon_rank 48; Check.done 16, seen 18, price 20, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
 $assert usz::size != 8 || (Settings::size == 48 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
@@ -138,6 +141,8 @@ struct MapSpot
 	bool done;
 	<* Reachable only leaves its check out *>
 	bool hidden;
+	<* its check is a shop shelf seen and not bought yet (0.9.2, in the padding before `check_index`) *>
+	bool seen;
 	<* its check (goggles_overlay_check), NO_CHECK_INDEX when the checklist has none of that name *>
 	usz check_index;
 }
@@ -302,6 +307,8 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 		.item_name = text_of(&model.view_arena, check.shown_item_name()),
 		.done = check.done,
 		.hidden = !model.shows_check(check_index),
+		.seen = check.shows_seen_item(),
+		.price = check.price > 0 && check.price <= uint::max ? (uint)check.price : 0,
 		.owner_name = text_of(&model.view_arena, check.owner_name),
 	};
 }
@@ -370,6 +377,7 @@ fn void map_spot_of(OverlayModel* model, usz map_index, usz spot_number, MapSpot
 		.icon = (CInt)spot.icon.ordinal,
 		.done = spot.done,
 		.hidden = spot.hidden,
+		.seen = spot.seen,
 		.check_index = spot.check_index == overlay_model::NO_CHECK ? NO_CHECK_INDEX : spot.check_index,
 	};
 }
@@ -411,11 +419,9 @@ fn Settings settings_of(OverlayModel* model)
 		.map_icon_scale = settings.map_icon_scale,
 		.theme_index = settings.theme_index,
 		.radial_menu_enabled = settings.radial_menu_enabled,
-		.radial_gear_key_index = (char)settings.radial_gear_key_index,
-		.radial_items_key_index = (char)settings.radial_items_key_index,
+		.radial_key_index = (char)settings.radial_key_index,
 		.radial_pad_hold_index = (char)settings.radial_pad_hold_index,
-		.radial_pad_gear_index = (char)settings.radial_pad_gear_index,
-		.radial_pad_items_index = (char)settings.radial_pad_items_index,
+		.radial_pad_open_index = (char)settings.radial_pad_open_index,
 	};
 }
 
@@ -438,11 +444,9 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.map_icon_scale = settings.map_icon_scale,
 		.theme_index = settings.theme_index,
 		.radial_menu_enabled = settings.radial_menu_enabled,
-		.radial_gear_key_index = settings.radial_gear_key_index,
-		.radial_items_key_index = settings.radial_items_key_index,
+		.radial_key_index = settings.radial_key_index,
 		.radial_pad_hold_index = settings.radial_pad_hold_index,
-		.radial_pad_gear_index = settings.radial_pad_gear_index,
-		.radial_pad_items_index = settings.radial_pad_items_index,
+		.radial_pad_open_index = settings.radial_pad_open_index,
 	};
 }
 
@@ -759,14 +763,25 @@ fn CInt goggles_overlay_link_age() @export("goggles_overlay_link_age")
 }
 
 <*
- The items the radial menu `menu` (RadialMenuKind's number: 0 gear, 1 items) shows for `age`: up to `capacity`
- indexes into radial_equipment::RADIAL_EQUIPMENT_ITEMS written to `out`; returns how many.
+ The items the radial menu's section `section` (RadialSection's number: 0 equipment, 1 items) shows for `age`: up to
+ `capacity` indexes into radial_equipment::RADIAL_EQUIPMENT_ITEMS written to `out`; returns how many.
 *>
-fn usz goggles_overlay_radial_items(CInt menu, CInt age, usz* out, usz capacity) @export("goggles_overlay_radial_items")
+fn usz goggles_overlay_radial_items(CInt section, CInt age, usz* out, usz capacity) @export("goggles_overlay_radial_items")
 {
 	allow_scratch_memory_on_this_thread();
-	if (menu < 0 || menu >= RadialMenuKind::values.len || age < 0 || age >= LinkAge::values.len) return 0;
-	return model.radial_items_to_show(RadialMenuKind::from_ordinal(menu), LinkAge::from_ordinal(age), out[:capacity]);
+	if (section < 0 || section >= RadialSection::values.len || age < 0 || age >= LinkAge::values.len) return 0;
+	return model.radial_items_to_show(RadialSection::from_ordinal(section), LinkAge::from_ordinal(age), out[:capacity]);
+}
+
+<*
+ What bottle slot `slot` (0 to 4: BottleA to BottleE) holds, as the save says (radial_equipment::BottleContents's
+ number; 0, UNKNOWN, before a save is read). Between view_begin and view_end.
+*>
+fn CInt goggles_overlay_radial_bottle_contents(usz slot) @export("goggles_overlay_radial_bottle_contents")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load() || slot >= radial_equipment::BOTTLE_SLOT_COUNT) return (CInt)BottleContents.UNKNOWN.ordinal;
+	return (CInt)model.radial_owned_items.bottle_contents[slot].ordinal;
 }
 
 <*

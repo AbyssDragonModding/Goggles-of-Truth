@@ -538,6 +538,109 @@ struct MapTable
 	List{MapView} views;
 	List{CheckMapSpot} spots;
 	List{UnplacedCheck} unplaced;
+	List{ShopRoom} shop_rooms;
+}
+
+// ----------------------------------------------------------------------------------------------------- shop rooms
+
+<*
+ A shop's room (Items Shuffled Per Shop): where its shelves stand in its area's stage. The overlay marks a shop's
+ shelves seen while Link is in its room (core/seedchecklist_shops.c3). A shop has no stage of its own: its room is in
+ its town's stage (game/world's shops), so the room is told by the stage and by how near Link is to the shelves.
+*>
+struct ShopRoom
+{
+	<* the shop's name, as its shelves' check names start ("Kokiri Shop", "Market Bazaar") *>
+	String shop_name;
+	<* the Banc folder of its stage ("KokiriForest"): Link's stage name ("KokiriForest_Child") starts with it *>
+	String area;
+	<* the middle of its shelves (world units, the stages' Translate) *>
+	float x;
+	float y;
+	float z;
+	<* how far from the middle counts as inside: its farthest shelf and SHOP_ROOM_MARGIN *>
+	float radius;
+}
+
+<* A shelf's position and the room (an index of shop_rooms_of's list) it is in. *>
+struct ShelfOfRoom @local
+{
+	usz room_index;
+	double[3] pos;
+}
+
+<* metres past the farthest shelf that still count as in the shop: the counter and the floor before it. No more: the
+   Market Bazaar's and the Potion Shop's shelves are 10 metres apart, and their rooms mustn't overlap *>
+const float SHOP_ROOM_MARGIN = 3.0f;
+
+<* Is Link, at (`x`, `y`, `z`) in stage `stage` ("Market_Child"), in this shop's room? *>
+fn bool ShopRoom.holds(&self, String stage, float x, float y, float z)
+{
+	if (stage.len <= self.area.len || !stage.starts_with(self.area) || stage[self.area.len] != '_') return false;
+	float dx = x - self.x;
+	float dy = y - self.y;
+	float dz = z - self.z;
+	return dx * dx + dy * dy + dz * dz <= self.radius * self.radius;
+}
+
+<*
+ The shops' rooms of scanned game `game_world`: each shop's shelves (its checks' stage actors, found among the scan's
+ shelves by their hash) give its middle and its reach. In `allocator`.
+*>
+fn List{ShopRoom} shop_rooms_of(Allocator allocator, World* game_world)
+{
+	List{ShopRoom} rooms;
+	rooms.init(allocator);
+	// every shelf's position, with its room
+	List{ShelfOfRoom} shelves;
+	shelves.init(allocator);
+	foreach (&location : game_world.locations)
+	{
+		if (location.kind != SHOP || location.shop.len == 0 || !location.has_region()) continue;
+		usz room_index = usz::max;
+		foreach (usz index, room : rooms)
+		{
+			if (room.shop_name == location.shop) room_index = index;
+		}
+		if (room_index == usz::max)
+		{
+			room_index = (usz)rooms.len();
+			rooms.push({ .shop_name = location.shop, .area = location.region });
+		}
+		foreach (reference : location.stage_refs)
+		{
+			foreach (shelf : game_world.shelves)
+			{
+				if (shelf.hash == reference.hash && shelf.folder == location.region) shelves.push({ room_index, shelf.pos });
+			}
+		}
+	}
+	foreach (usz room_index, &room : rooms)
+	{
+		usz shelf_count = 0;
+		double[3] middle;
+		foreach (shelf : shelves)
+		{
+			if (shelf.room_index != room_index) continue;
+			shelf_count++;
+			for (usz axis = 0; axis < 3; axis++) middle[axis] += shelf.pos[axis];
+		}
+		if (shelf_count == 0) continue;
+		for (usz axis = 0; axis < 3; axis++) middle[axis] /= shelf_count;
+		double farthest = 0;
+		foreach (shelf : shelves)
+		{
+			if (shelf.room_index != room_index) continue;
+			double sum = 0;
+			for (usz axis = 0; axis < 3; axis++) sum += (shelf.pos[axis] - middle[axis]) * (shelf.pos[axis] - middle[axis]);
+			farthest = math::max(farthest, math::sqrt(sum));
+		}
+		room.x = (float)middle[0];
+		room.y = (float)middle[1];
+		room.z = (float)middle[2];
+		room.radius = (float)farthest + SHOP_ROOM_MARGIN;
+	}
+	return rooms;
 }
 
 <*
@@ -552,6 +655,7 @@ fn MapTable? build_map_table(Allocator allocator, World* game_world)
 	table.spots.init(allocator);
 	table.unplaced.init(allocator);
 	foreach (&build : builds) table.views.push(build.view);
+	table.shop_rooms = shop_rooms_of(allocator, game_world);
 
 	foreach (&location : game_world.locations)
 	{
@@ -703,6 +807,18 @@ fn void append_table_source(DString* out, MapTable* table)
 		out.append("\t{ ");
 		append_c3_string(out, unplaced.location_name);
 		out.appendf(", %s },\n", unplaced.reason);
+	}
+	out.append("};\n\n");
+
+	out.appendf("<* The shops' rooms: the middle of each shop's shelves and how far from it is inside (%d). *>\n", table.shop_rooms.len());
+	out.appendf("const ShopRoom[%d] SHOP_ROOMS = {\n", table.shop_rooms.len());
+	foreach (room : table.shop_rooms)
+	{
+		out.append("\t{ .shop_name = ");
+		append_c3_string(out, room.shop_name);
+		out.append(", .area = ");
+		append_c3_string(out, room.area);
+		out.appendf(", .x = %.2ff, .y = %.2ff, .z = %.2ff, .radius = %.2ff },\n", room.x, room.y, room.z, room.radius);
 	}
 	out.append("};\n");
 }

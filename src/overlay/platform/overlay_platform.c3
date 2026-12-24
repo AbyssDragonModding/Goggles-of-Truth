@@ -31,14 +31,13 @@ import std::collections::list;
 import std::thread;
 
 <* The overlay's keys: one shows and hides the Checks and Items windows, the other the Goggles of Truth bar and
-   the Settings window; the last two open the equipment radial menu's gear and items (experimental, only while its
-   setting is on: else `forget_hotkey` gives them back to the game). *>
+   the Settings window; the last opens the equipment radial menu (experimental, only while its setting is on: else
+   `forget_hotkey` gives it back to the game). *>
 enum HotkeySlot : char
 {
 	TRACKERS,
 	MENU,
-	RADIAL_GEAR,
-	RADIAL_ITEMS,
+	RADIAL,
 }
 
 <*

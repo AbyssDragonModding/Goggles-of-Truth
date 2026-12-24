@@ -404,6 +404,13 @@ fn void draw_spot_tooltip(Ui* ui, void* user) @local
 	{
 		ui.colored_label(done_color(), string::tformat("✓  %s", check.item_name.str_view()));
 	}
+	else if (check.seen)
+	{
+		// a shop shelf seen in the game and not bought yet: its item and price
+		String price_text = check.price > 0 ? string::tformat(", %d rupees", check.price) : "";
+		ui.colored_label(seen_color(), string::tformat("%s%s", check.item_name.str_view(), price_text));
+		ui.colored_label(muted_color(), "Seen in the shop. Double-click when bought.");
+	}
 	else
 	{
 		ui.colored_label(muted_color(), "Double-click when done.");
@@ -517,7 +524,8 @@ fn void draw_map_picture(Ui* ui, MapFrame* frame) @local
 		painter.image(texture.id, rect::from_min_size(picture_corner, picture_size), { { 0, 0 }, { 1, 1 } }, color32::from_rgb(255, 255, 255));
 	}
 
-	// the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark; the hovered one says its name.
+	// the spots: unreachable ones (Reachable only) dimmed, done ones with a checkmark, seen shop shelves ringed in orange;
+	// the hovered one says its name.
 	// The frame-fitted size (12 to 30 points, a bit larger than the game's own map pins) times the Settings window's
 	// Map icon size; Link's arrow keeps the frame-fitted size
 	float frame_fitted_icon_size = math::max(12.0f, math::min(30.0f, frame_size.x * 0.03f));
@@ -529,6 +537,8 @@ fn void draw_map_picture(Ui* ui, MapFrame* frame) @local
 		Pos2 center = { picture_corner.x + spot.x * picture_size.x, picture_corner.y + spot.y * picture_size.y };
 		draw_map_icon(&painter, center, icon_size, spot.icon, spot.hidden ? 0.35f : (spot.done ? 0.75f : 1.0f));
 		if (spot.done) draw_checkmark(&painter, center, icon_size);
+		// a shop shelf seen and not bought yet: an orange ring, as the Checks window's orange row
+		if (spot.seen && !spot.hidden) painter.circle_stroke(center, icon_size * 0.62f, stroke::new(2.0f, seen_color()));
 		if (try mouse = pointer)
 		{
 			float distance = mouse.distance(center);
@@ -576,8 +586,7 @@ fn void draw_map_contents(Ui* ui, void* user) @local
 		ui.colored_label(muted_color(), "This version has no maps.");
 		return;
 	}
-	// where Link is, before the map shown is read: with Follow on Link it is his map
-	overlay_library::goggles_overlay_map_track_player();
+	// where Link is was read at the frame's start (overlay_view's frame begin): with Follow on Link the map shown is his
 	frame.selected = math::min(overlay_library::goggles_overlay_map_selected(), frame.map_count - 1);
 	frame.follow = overlay_library::goggles_overlay_map_follow();
 	overlay_library::goggles_overlay_map_player(frame.selected, &frame.player);

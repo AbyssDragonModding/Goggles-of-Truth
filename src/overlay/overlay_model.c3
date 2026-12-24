@@ -415,11 +415,11 @@ fn LinkAge OverlayModel.link_age(&self)
 	return UNKNOWN;
 }
 
-<* The items radial menu `menu` shows for `age` (owned and usable), as indexes into RADIAL_EQUIPMENT_ITEMS in `out`;
-   how many. Nothing without a seed's checklist (there is no tracker then). *>
-fn usz OverlayModel.radial_items_to_show(&self, RadialMenuKind menu, LinkAge age, usz[] out)
+<* The items the radial menu's section `section` shows for `age` (owned and usable), as indexes into
+   RADIAL_EQUIPMENT_ITEMS in `out`; how many. *>
+fn usz OverlayModel.radial_items_to_show(&self, RadialSection section, LinkAge age, usz[] out)
 {
-	return radial_equipment::items_to_show(menu, age, &self.radial_owned_items, out);
+	return radial_equipment::items_to_show(section, age, &self.radial_owned_items, out);
 }
 
 <*
@@ -518,9 +518,8 @@ fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale
 		&& a.theme_index == b.theme_index && a.hide_window_headers == b.hide_window_headers
 		&& a.lock_windows == b.lock_windows && a.radial_menu_enabled == b.radial_menu_enabled
-		&& a.radial_gear_key_index == b.radial_gear_key_index && a.radial_items_key_index == b.radial_items_key_index
-		&& a.radial_pad_hold_index == b.radial_pad_hold_index && a.radial_pad_gear_index == b.radial_pad_gear_index
-		&& a.radial_pad_items_index == b.radial_pad_items_index;
+		&& a.radial_key_index == b.radial_key_index
+		&& a.radial_pad_hold_index == b.radial_pad_hold_index && a.radial_pad_open_index == b.radial_pad_open_index;
 }
 
 <*

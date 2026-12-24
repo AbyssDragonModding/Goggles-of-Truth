@@ -11,20 +11,27 @@
 // A request: {"seq": <number, bigger each time>, "kind": "equip" | "item", "slot": "<EquipmentSlot>", "item": "<actor>"}
 //   equip: items.setEquipment(slot, item), and boots or a mask put on (assigning alone may leave them off). Chosen
 //          again while Link wears it, it comes off: boots and the accessory (a mask, the Lens) are taken off and stay
-//          assigned, a tunic goes back to his own Kokiri Tunic.
-//   item:  items.selectNativeItem(item), the item on the Quick Select button.
+//          assigned, a tunic goes back to his own Kokiri Tunic; a sword or shield stays on. The Kokiri Tunic
+//          (Armor_Adult_Normal) is put on by clearing the tunic slot, as the game names no tunic for it there.
+//   item:  items.selectNativeItem(item), the item on the Quick Select button. A bottle comes by its slot ("BottleA"):
+//          Quick Select names a bottle by what it holds (the game's UI/Pouch/BottleTable: Item_Bottle_Fairy,
+//          Item_Bottle_RedPotion..., Item_Bottle when empty), so its contents are read now (game.flags.enumValue of
+//          PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem) and that name selected. Two bottles holding the
+//          same thing share a name: the game then picks one of them itself.
 // What became of each one is written to Longshot's log: "request <seq>: ...".
 //
 // The camera while the menu shows: the overlay writes src/menu.json ({"beat": n, "open": bool, "by": "keyboard" |
-// "controller"}) when the menu opens or closes, and every half second while it shows. While it shows, the right stick
-// reaches the game at rest (input.pad.intercept), and when the keyboard opened it (the mouse picks), the camera is held
-// where it is (camera.override) and the mouse's movement is taken from the game's mouse look (input.pointer.capture).
+// "controller"}) when the menu opens or closes, and every half second while it shows. While it shows, the game reads no
+// controller at all (input.pad.intercept, draft.cancel(): no button, the sticks at rest), so the stick that points in
+// the ring and the buttons that choose (A) and go back (B) don't move Link or the camera; and when the keyboard opened
+// it (the mouse picks), the camera is held where it is (camera.override) and the mouse's movement is taken from the
+// game's mouse look (input.pointer.capture).
 // A beat that stops for 1.5 s (the overlay or its window gone) gives the camera back too.
 import { has } from "longshot";
 import camera from "longshot/camera";
 // (a namespace import: a name this Longshot build lacks is undefined here, not a module that fails to load)
 import * as input from "longshot/input";
-import game, { update } from "longshot/game";
+import game, { update, flags } from "longshot/game";
 import * as items from "longshot/items";
 import files from "longshot/files";
 import log from "longshot/log";
@@ -78,19 +85,26 @@ let menu_beat_changed_at = 0;
 let menu_open = false;
 let menu_by_keyboard = false;
 // what the mod holds while the menu shows (null: nothing)
-let right_stick_filter = null;
+let controller_filter = null;
 let camera_hold = null;
 let mouse_capture = null;
 
 function hold_camera(by_keyboard) {
-  if (right_stick_filter === null) {
+  if (controller_filter === null) {
     try {
-      right_stick_filter = input.pad.intercept((draft) => {
+      controller_filter = input.pad.intercept((draft) => {
+        if (typeof draft.cancel === "function") {
+          draft.cancel();
+          return;
+        }
+        // (a build without cancel: at least the sticks stay at rest)
+        draft.left.x = 0;
+        draft.left.y = 0;
         draft.right.x = 0;
         draft.right.y = 0;
       });
     } catch (error) {
-      log.warn("the right stick can't be held from the camera:", String(error));
+      log.warn("the controller can't be kept from the game:", String(error));
     }
   }
   if (by_keyboard && camera_hold === null) {
@@ -113,8 +127,8 @@ function release_camera_hold() {
 }
 
 function release_camera() {
-  if (right_stick_filter !== null) right_stick_filter.off();
-  right_stick_filter = null;
+  if (controller_filter !== null) controller_filter.off();
+  controller_filter = null;
   release_camera_hold();
 }
 
@@ -163,8 +177,12 @@ items.equipmentChanged.on((change) => {
 // what this mod last assigned to each slot (for a slot equipmentChanged hasn't told about yet)
 const assigned = {};
 
+// the Kokiri Tunic's actor: the tunic slot names no item for it (equipmentChanged: null)
+const KOKIRI_TUNIC = "Armor_Adult_Normal";
+
 // Is Link wearing `item` in `slot` now?
 function is_wearing(slot, item) {
+  if (slot === "tunic" && item === KOKIRI_TUNIC) return slot in worn && worn[slot] === null;
   if (slot in worn) return worn[slot] === item;
   if (slot === "boots" || slot === "accessory") return assigned[slot] === item && items.equipmentWorn(slot) === true;
   return false;
@@ -176,13 +194,57 @@ function take_off(slot) {
   return taken_off ? "taken off" : "refused (can't take it off now)";
 }
 
+// ---------------------------------------------------------------------------------------------- bottles
+
+// a bottle's contents (the Enum ...BottleInfo.Bottle<A-E>.BottleItem's value) -> its Quick Select name (UI/Pouch/BottleTable)
+const BOTTLE_NAME_OF_CONTENTS = {
+  Empty: "Item_Bottle",
+  RedPotion: "Item_Bottle_RedPotion",
+  GreenPotion: "Item_Bottle_GreenPotion",
+  BluePotion: "Item_Bottle_BluePotion",
+  BlueFire: "Item_Bottle_BlueFire",
+  Fish: "Item_Bottle_Fish",
+  Letter: "Item_Bottle_Letter",
+  BigPoe: "Item_Bottle_BigPoe",
+  Poe: "Item_Bottle_Poe",
+  Bug: "Item_Bottle_Bug",
+  Fairy: "Item_Bottle_Fairy",
+  MaxMilk: "Item_Bottle_Milk",
+  HalfMilk: "Item_Bottle_HalfMilk",
+};
+const BOTTLE_SLOT = /^Bottle[A-E]$/;
+
+// The Quick Select name of the bottle in `slot` ("BottleA"), from what it holds now; null when that can't be read.
+function bottle_quick_select_name(slot) {
+  if (!flags || typeof flags.enumValue !== "function") return null;
+  let contents = null;
+  try {
+    contents = flags.enumValue(`PlayerStatus.AssignableItem.BottleInfo.${slot}.BottleItem`);
+  } catch (error) {
+    log.warn(`${slot}'s contents can't be read:`, String(error));
+  }
+  return BOTTLE_NAME_OF_CONTENTS[contents] ?? null;
+}
+
 function carry_out(request) {
   if (request.kind === "item") {
     if (!has("items.selectNativeItem")) return "this Longshot build can't choose the Quick Select item";
-    return items.selectNativeItem(request.item) ? "ok" : "refused (not carried, or not now)";
+    let name = request.item;
+    if (BOTTLE_SLOT.test(name)) {
+      name = bottle_quick_select_name(request.item);
+      if (name === null) return "refused (what the bottle holds can't be read now)";
+    }
+    return items.selectNativeItem(name) ? `ok (${name})` : `refused (${name}: not carried, or not now)`;
   }
   if (request.kind === "equip") {
-    if (is_wearing(request.slot, request.item)) return take_off(request.slot);
+    if (is_wearing(request.slot, request.item)) {
+      // a sword, a shield or the Kokiri Tunic chosen again stays on: there is nothing to take it off for
+      if (request.slot === "weapon" || request.slot === "shield" || request.item === KOKIRI_TUNIC) return "already on";
+      return take_off(request.slot);
+    }
+    if (request.slot === "tunic" && request.item === KOKIRI_TUNIC) {
+      return items.clearEquipment("tunic") ? "ok" : "refused (not now)";
+    }
     if (!items.setEquipment(request.slot, request.item)) return "refused (not carried, wrong age, or not now)";
     assigned[request.slot] = request.item;
     if (request.slot === "boots" || request.slot === "accessory") items.setEquipmentWorn(request.slot, true);

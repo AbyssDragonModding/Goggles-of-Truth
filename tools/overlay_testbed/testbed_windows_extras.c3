@@ -159,11 +159,28 @@ struct SaveFlagSwitch
 	void* checkbox;
 }
 
+<*
+ What the five bottles can hold, by the save's names (radial_equipment::BottleContents' `save_name`s, UNKNOWN left
+ out). The first choice of each bottle's list, "not read yet", holds none of them: the overlay knows no contents then.
+*>
+const String[*] BOTTLE_CONTENTS_SAVE_NAMES = {
+	"Empty", "RedPotion", "GreenPotion", "BluePotion", "BlueFire", "Fish", "Letter", "BigPoe", "Poe", "Bug", "Fairy",
+	"MaxMilk", "HalfMilk",
+};
+const String[*] BOTTLE_SLOT_NAMES = { "BottleA", "BottleB", "BottleC", "BottleD", "BottleE" };
+
+<* A bottle's contents flag: "PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem=Fairy", as
+   radial_equipment::owned_items_of_flag_names reads it. In temporary memory. *>
+fn String bottle_contents_flag(usz slot, String contents_name)
+	=> string::tformat("PlayerStatus.AssignableItem.BottleInfo.%s.BottleItem=%s", BOTTLE_SLOT_NAMES[slot], contents_name);
+
 struct SaveFlagsWindow
 {
 	bool open;
 	void* window;
 	List{SaveFlagSwitch} switches;
+	<* each bottle's contents list (a drop-down list: 0 "not read yet", then BOTTLE_CONTENTS_SAVE_NAMES) *>
+	void*[BOTTLE_SLOT_NAMES.len] bottle_contents_lists;
 	TestSetSaveFlagFunction set_save_flag;
 	uint frames;
 	bool changed;
@@ -182,6 +199,13 @@ const uptr BST_CHECKED = 1;
 const uint WS_CHILD = 0x40000000;
 const uint WS_CAPTION_SYSMENU = 0x00C80000;
 const uint BS_AUTOCHECKBOX = 0x0003;
+const uint WS_VSCROLL = 0x00200000;
+const uint CBS_DROPDOWNLIST = 0x0003;
+const uint CB_ADDSTRING = 0x0143;
+const uint CB_GETCURSEL = 0x0147;
+const uint CB_SETCURSEL = 0x014E;
+<* the drop-down lists' height with their lists open *>
+const int CONTENTS_LIST_HEIGHT = 320;
 const CInt DEFAULT_GUI_FONT = 17;
 const int SWITCH_ROWS = 15;
 const int SWITCH_WIDTH = 340;
@@ -239,7 +263,8 @@ fn bool open_save_flags_window()
 	win32_register_class_ex_w(&window_class);
 	usz count = item_count();
 	int columns = (int)((count + SWITCH_ROWS - 1) / SWITCH_ROWS);
-	Win32Rect frame = { 0, 0, columns * SWITCH_WIDTH + 16, SWITCH_ROWS * SWITCH_HEIGHT + 16 };
+	// one more column: what each bottle holds
+	Win32Rect frame = { 0, 0, (columns + 1) * SWITCH_WIDTH + 16, SWITCH_ROWS * SWITCH_HEIGHT + 16 };
 	win32_adjust_window_rect(&frame, WS_CAPTION_SYSMENU, 0);
 	save_flags_window.window = win32_create_window_ex_w(0, @wstring("GogglesOverlayTestbedSaveFlags"),
 		@wstring("Save flags (testbed only): the items the save has"), WS_CAPTION_SYSMENU | WS_VISIBLE, CW_USEDEFAULT,
@@ -267,6 +292,25 @@ fn bool open_save_flags_window()
 		foreach (held : held_before) if (held.trim() == flag) win32_send_message_w(flag_switch.checkbox, BM_SETCHECK, BST_CHECKED, 0);
 		save_flags_window.switches.push(flag_switch);
 	}
+	// what each bottle holds: a drop-down list a bottle, in the last column
+	foreach (usz slot, &contents_list : save_flags_window.bottle_contents_lists)
+	{
+		*contents_list = win32_create_window_ex_w(0, @wstring("COMBOBOX"), null, WS_CHILD | WS_VISIBLE | WS_VSCROLL | CBS_DROPDOWNLIST,
+			8 + columns * SWITCH_WIDTH, 8 + (int)slot * (SWITCH_HEIGHT + 6), SWITCH_WIDTH - 16, CONTENTS_LIST_HEIGHT,
+			save_flags_window.window, null, instance, null);
+		if (!*contents_list) continue;
+		win32_send_message_w(*contents_list, WM_SETFONT, (uptr)font, 1);
+		WString? unknown_text = string::tformat("Bottle %d holds: not read yet", slot + 1).to_temp_wstring();
+		if (try unknown_text) win32_send_message_w(*contents_list, CB_ADDSTRING, 0, (iptr)unknown_text);
+		usz selected = 0;
+		foreach (usz choice, contents_name : BOTTLE_CONTENTS_SAVE_NAMES)
+		{
+			WString? text = string::tformat("Bottle %d holds: %s", slot + 1, contents_name).to_temp_wstring();
+			if (try text) win32_send_message_w(*contents_list, CB_ADDSTRING, 0, (iptr)text);
+			foreach (held : held_before) if (held.trim() == bottle_contents_flag(slot, contents_name)) selected = choice + 1;
+		}
+		win32_send_message_w(*contents_list, CB_SETCURSEL, selected, 0);
+	}
 	save_flags_window.open = true;
 	io::printn("The Save flags window sets the items the radial menu's save has (its switches are kept in save_flags.txt).");
 	return true;
@@ -291,13 +335,28 @@ fn void step_save_flags_window() => @pool()
 		save_flags_window.set_save_flag((ZString)&flag_switch.flag, held);
 		if (held) held_text.appendf("%s\n", ((ZString)&flag_switch.flag).str_view());
 	}
+	// each bottle's contents: the flag of the one chosen held, the others not (a closed window: as the file kept them)
+	foreach (usz slot, contents_list : save_flags_window.bottle_contents_lists)
+	{
+		if (!contents_list) continue;
+		iptr selected = win32_send_message_w(contents_list, CB_GETCURSEL, 0, 0);
+		foreach (usz choice, contents_name : BOTTLE_CONTENTS_SAVE_NAMES)
+		{
+			String flag = bottle_contents_flag(slot, contents_name);
+			bool held = save_flags_window.open ? selected == (iptr)choice + 1 : held_in_file(flag);
+			save_flags_window.set_save_flag(flag.zstr_tcopy(), held);
+			if (held) held_text.appendf("%s\n", flag);
+		}
+	}
 	if (changed) (void)file::save(SAVE_FLAGS_FILE, held_text.str_view());
 }
 
 <* A closed window's switch: as save_flags.txt last kept it. *>
-fn bool SaveFlagSwitch.held_when_closed(&self)
+fn bool SaveFlagSwitch.held_when_closed(&self) => held_in_file(((ZString)&self.flag).str_view());
+
+<* Does save_flags.txt hold `flag`? *>
+fn bool held_in_file(String flag)
 {
-	String flag = ((ZString)&self.flag).str_view();
 	foreach (held : saved_flags()) if (held.trim() == flag) return true;
 	return false;
 }

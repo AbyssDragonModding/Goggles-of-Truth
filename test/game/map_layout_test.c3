@@ -274,3 +274,35 @@ fn void the_games_stage_finds_its_map() @test
 	assert(@catch(map_layout::map_of_stage(views, "CrumblingGanonCastle", false, 0)) == map_layout::NO_MAP_OF_STAGE);
 	assert(@catch(map_layout::map_of_stage(views, "", true, 0)) == map_layout::NO_MAP_OF_STAGE);
 }
+
+fn void a_shop_room_holds_link_near_its_shelves_in_its_own_stage_only() @test
+{
+	ShopRoom room = { .shop_name = "Market Bazaar", .area = "Market", .x = 22.70f, .y = 102.17f, .z = 16.15f, .radius = 4.91f };
+	assert(room.holds("Market_Child", 22.70f, 102.17f, 16.15f));
+	assert(room.holds("Market_Child", 25.0f, 101.0f, 19.0f));
+	// too far: the Potion Shop next door, the street
+	assert(!room.holds("Market_Child", 24.38f, 101.43f, 6.00f));
+	assert(!room.holds("Market_Child", 22.70f, 102.17f, 30.0f));
+	// another stage at the same numbers
+	assert(!room.holds("MarketEntrance_Child", 22.70f, 102.17f, 16.15f));
+	assert(!room.holds("Market", 22.70f, 102.17f, 16.15f));
+	assert(!room.holds("KokiriForest_Child", 22.70f, 102.17f, 16.15f));
+}
+
+fn void the_shop_rooms_are_the_eight_shops_and_none_overlaps_another() @test
+{
+	assert(map_check_positions::SHOP_ROOMS.len == 8);
+	foreach (usz index, room : map_check_positions::SHOP_ROOMS)
+	{
+		assert(room.radius > map_layout::SHOP_ROOM_MARGIN, "%s", room.shop_name);
+		for (usz other_index = index + 1; other_index < map_check_positions::SHOP_ROOMS.len; other_index++)
+		{
+			ShopRoom other = map_check_positions::SHOP_ROOMS[other_index];
+			if (other.area != room.area) continue;
+			float dx = other.x - room.x;
+			float dy = other.y - room.y;
+			float dz = other.z - room.z;
+			assert(math::sqrt(dx * dx + dy * dy + dz * dz) > room.radius + other.radius, "%s and %s overlap", room.shop_name, other.shop_name);
+		}
+	}
+}

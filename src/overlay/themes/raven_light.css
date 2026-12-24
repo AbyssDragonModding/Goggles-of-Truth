@@ -9,14 +9,15 @@
 // one kind of widget. Colours: #rrggbb, #rrggbbaa or rgba(red, green, blue, alpha 0..1). The overlay's Window opacity
 // setting multiplies the window and panel backgrounds' alpha.
 //
-// The `$overlay-*` variables are the overlay's own text colours (#rrggbb): area headings, done checks, help text,
-// another player's items, and the Archipelago log's errors, hints and server lines.
+// The `$overlay-*` variables are the overlay's own text colours (#rrggbb): area headings, done checks, shop shelves seen,
+// help text, another player's items, and the Archipelago log's errors, hints and server lines.
 @theme "Raven Light";
 @base light;
 
 $overlay-text: #1f1f23;
 $overlay-heading: #8b6300;
 $overlay-done: #1a7f37;
+$overlay-seen: #9a4a00;
 $overlay-muted: #5f5f68;
 $overlay-other-player: #0b62d6;
 $overlay-error: #cf222e;

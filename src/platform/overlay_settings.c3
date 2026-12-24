@@ -36,10 +36,8 @@ const usz DEFAULT_HOTKEY_INDEX = 0;
 <* F9: the Goggles of Truth bar and the Settings window. Not Insert any more (it opens Longshot's menu since
    nightly-1103); F9 is a key Longshot doesn't use. (The tests check the name.) *>
 const usz DEFAULT_MENU_HOTKEY_INDEX = 15;
-<* Page Up: opens the equipment radial menu's gear (the keyboard's stand-in for Left Trigger + D-pad Up) *>
-const usz DEFAULT_RADIAL_GEAR_KEY_INDEX = 3;
-<* Page Down: opens the equipment radial menu's items (for Left Trigger + D-pad Down) *>
-const usz DEFAULT_RADIAL_ITEMS_KEY_INDEX = 4;
+<* Page Up: opens the equipment radial menu (the keyboard's stand-in for Left Trigger + D-pad Up) *>
+const usz DEFAULT_RADIAL_KEY_INDEX = 3;
 
 <*
  The controller buttons the equipment radial menu can be opened with (experimental), as overlay_settings.toml and the
@@ -51,12 +49,10 @@ const ZString[*] PAD_BUTTON_NAMES = {
 	"D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right",
 	"A", "B", "X", "Y", "Back", "Start", "Left Stick Click", "Right Stick Click",
 };
-<* Left Trigger: held, then a D-pad direction opens a radial menu; letting go of it chooses *>
+<* Left Trigger: held, then the open button opens the radial menu; letting go of it chooses *>
 const usz DEFAULT_RADIAL_PAD_HOLD_INDEX = 0;
-<* D-pad Up (with the held button): the gear *>
-const usz DEFAULT_RADIAL_PAD_GEAR_INDEX = 4;
-<* D-pad Down (with the held button): the items *>
-const usz DEFAULT_RADIAL_PAD_ITEMS_INDEX = 5;
+<* D-pad Up (with the held button): opens the radial menu *>
+const usz DEFAULT_RADIAL_PAD_OPEN_INDEX = 4;
 
 <* Keys that open Longshot's own in-game menu, which the overlay must never take (any case; "Esc" and "Escape" are
    the same key). *>
@@ -141,13 +137,11 @@ struct OverlaySettings
 	<* the equipment radial menu (experimental, off by default; works only with Longshot): a key or a controller
 	   button combo opens a ring of Link's owned items to equip *>
 	bool radial_menu_enabled;
-	<* indexes into `HOTKEY_NAMES`: the keys that open the radial menu's gear and items (never the two keys above) *>
-	usz radial_gear_key_index;
-	usz radial_items_key_index;
-	<* indexes into `PAD_BUTTON_NAMES`: the button held, and the two pressed with it for the gear and the items *>
+	<* an index into `HOTKEY_NAMES`: the key that opens the radial menu (never one of the two keys above) *>
+	usz radial_key_index;
+	<* indexes into `PAD_BUTTON_NAMES`: the button held, and the one pressed with it to open the radial menu *>
 	usz radial_pad_hold_index;
-	usz radial_pad_gear_index;
-	usz radial_pad_items_index;
+	usz radial_pad_open_index;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -167,11 +161,9 @@ const OverlaySettings DEFAULTS = {
 	.hide_window_headers = false,
 	.lock_windows = false,
 	.radial_menu_enabled = false,
-	.radial_gear_key_index = DEFAULT_RADIAL_GEAR_KEY_INDEX,
-	.radial_items_key_index = DEFAULT_RADIAL_ITEMS_KEY_INDEX,
+	.radial_key_index = DEFAULT_RADIAL_KEY_INDEX,
 	.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX,
-	.radial_pad_gear_index = DEFAULT_RADIAL_PAD_GEAR_INDEX,
-	.radial_pad_items_index = DEFAULT_RADIAL_PAD_ITEMS_INDEX,
+	.radial_pad_open_index = DEFAULT_RADIAL_PAD_OPEN_INDEX,
 };
 
 <*
@@ -232,25 +224,17 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	{
 		settings.radial_menu_enabled = value.boolean;
 	}
-	if (try value = overlay_table.get("radial_gear_key") && value.kind == STRING)
+	if (try value = overlay_table.get("radial_key") && value.kind == STRING)
 	{
-		if (try index = hotkey_index_of(value.string)) settings.radial_gear_key_index = index;
-	}
-	if (try value = overlay_table.get("radial_items_key") && value.kind == STRING)
-	{
-		if (try index = hotkey_index_of(value.string)) settings.radial_items_key_index = index;
+		if (try index = hotkey_index_of(value.string)) settings.radial_key_index = index;
 	}
 	if (try value = overlay_table.get("radial_pad_hold") && value.kind == STRING)
 	{
 		if (try index = pad_button_index_of(value.string)) settings.radial_pad_hold_index = index;
 	}
-	if (try value = overlay_table.get("radial_pad_gear") && value.kind == STRING)
+	if (try value = overlay_table.get("radial_pad_open") && value.kind == STRING)
 	{
-		if (try index = pad_button_index_of(value.string)) settings.radial_pad_gear_index = index;
-	}
-	if (try value = overlay_table.get("radial_pad_items") && value.kind == STRING)
-	{
-		if (try index = pad_button_index_of(value.string)) settings.radial_pad_items_index = index;
+		if (try index = pad_button_index_of(value.string)) settings.radial_pad_open_index = index;
 	}
 	settings.separate_radial_menu_bindings();
 	if (try value = overlay_table.get("icon_size") && try size = value.as_number())
@@ -337,21 +321,17 @@ fn void OverlaySettings.separate_hotkeys(&self)
 }
 
 <*
- Keeps the radial menu's keys and buttons apart (a hand-edited file, or the show/hide keys changed onto one of them):
- a radial key that is one of the two show/hide keys or the other radial key goes back to its default, or, when that is
- taken too, to the first key nobody uses; the same for the three controller buttons. The show/hide keys never move.
+ Keeps the radial menu's key and buttons apart from the rest (a hand-edited file, or the show/hide keys changed onto
+ it): a radial key that is one of the two show/hide keys goes back to its default, or, when that is taken too, to the
+ first key nobody uses; the same for an open button that is the held button. The show/hide keys never move.
 *>
 fn void OverlaySettings.separate_radial_menu_bindings(&self)
 {
 	usz[2] show_hide_keys = { self.hotkey_index, self.menu_hotkey_index };
-	self.radial_gear_key_index = free_binding_index(self.radial_gear_key_index, DEFAULT_RADIAL_GEAR_KEY_INDEX, &show_hide_keys, HOTKEY_NAMES.len);
-	usz[3] taken_keys = { self.hotkey_index, self.menu_hotkey_index, self.radial_gear_key_index };
-	self.radial_items_key_index = free_binding_index(self.radial_items_key_index, DEFAULT_RADIAL_ITEMS_KEY_INDEX, &taken_keys, HOTKEY_NAMES.len);
+	self.radial_key_index = free_binding_index(self.radial_key_index, DEFAULT_RADIAL_KEY_INDEX, &show_hide_keys, HOTKEY_NAMES.len);
 	if (self.radial_pad_hold_index >= PAD_BUTTON_NAMES.len) self.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX;
 	usz[1] held_button = { self.radial_pad_hold_index };
-	self.radial_pad_gear_index = free_binding_index(self.radial_pad_gear_index, DEFAULT_RADIAL_PAD_GEAR_INDEX, &held_button, PAD_BUTTON_NAMES.len);
-	usz[2] taken_buttons = { self.radial_pad_hold_index, self.radial_pad_gear_index };
-	self.radial_pad_items_index = free_binding_index(self.radial_pad_items_index, DEFAULT_RADIAL_PAD_ITEMS_INDEX, &taken_buttons, PAD_BUTTON_NAMES.len);
+	self.radial_pad_open_index = free_binding_index(self.radial_pad_open_index, DEFAULT_RADIAL_PAD_OPEN_INDEX, &held_button, PAD_BUTTON_NAMES.len);
 }
 
 <* `wanted` when it is below `count` and not in `taken`; else `fallback` when that isn't taken; else the first free
@@ -514,18 +494,14 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	// defaults, moved off the show/hide keys), as show_map_window: a file with the defaults reads (and is written) the
 	// same as the Zig reference's
 	OverlaySettings implied = self;
-	implied.radial_gear_key_index = DEFAULT_RADIAL_GEAR_KEY_INDEX;
-	implied.radial_items_key_index = DEFAULT_RADIAL_ITEMS_KEY_INDEX;
+	implied.radial_key_index = DEFAULT_RADIAL_KEY_INDEX;
 	implied.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX;
-	implied.radial_pad_gear_index = DEFAULT_RADIAL_PAD_GEAR_INDEX;
-	implied.radial_pad_items_index = DEFAULT_RADIAL_PAD_ITEMS_INDEX;
+	implied.radial_pad_open_index = DEFAULT_RADIAL_PAD_OPEN_INDEX;
 	implied.separate_radial_menu_bindings();
 	if (self.radial_menu_enabled) text.append("# the equipment radial menu (experimental; works only with Longshot)\nradial_menu = true\n");
-	if (self.radial_gear_key_index != implied.radial_gear_key_index) text.appendf("radial_gear_key = \"%s\"\n", radial_key_name(self.radial_gear_key_index));
-	if (self.radial_items_key_index != implied.radial_items_key_index) text.appendf("radial_items_key = \"%s\"\n", radial_key_name(self.radial_items_key_index));
+	if (self.radial_key_index != implied.radial_key_index) text.appendf("radial_key = \"%s\"\n", radial_key_name(self.radial_key_index));
 	if (self.radial_pad_hold_index != implied.radial_pad_hold_index) text.appendf("radial_pad_hold = \"%s\"\n", pad_button_name(self.radial_pad_hold_index));
-	if (self.radial_pad_gear_index != implied.radial_pad_gear_index) text.appendf("radial_pad_gear = \"%s\"\n", pad_button_name(self.radial_pad_gear_index));
-	if (self.radial_pad_items_index != implied.radial_pad_items_index) text.appendf("radial_pad_items = \"%s\"\n", pad_button_name(self.radial_pad_items_index));
+	if (self.radial_pad_open_index != implied.radial_pad_open_index) text.appendf("radial_pad_open = \"%s\"\n", pad_button_name(self.radial_pad_open_index));
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
 	text.appendf("# a window dragged past the game window's edge becomes a window of its own\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");

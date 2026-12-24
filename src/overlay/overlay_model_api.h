@@ -34,6 +34,10 @@ typedef struct GogglesOverlayCheck {
     bool done;
     // Reachable only leaves it out (the items on the tracker don't reach it yet)
     bool hidden;
+    // a shop shelf seen and not bought yet: shown with its item and price
+    bool seen;
+    // what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown)
+    uint32_t price;
     // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
     const char* owner_name;
 } GogglesOverlayCheck;
@@ -104,14 +108,12 @@ typedef struct GogglesOverlaySettings {
     float map_icon_scale;
     // the overlay's look: an index into overlay_settings::OVERLAY_THEMES (offset 36, in the padding)
     uint32_t theme_index;
-    // 0.9.2: the equipment radial menu (experimental, off by default) and its keys and buttons (offset 40; size 48):
+    // 0.9.2: the equipment radial menu (experimental, off by default) and its key and buttons (offset 40; size 48):
     // indexes into goggles_overlay_hotkey_name's keys and overlay_settings::PAD_BUTTON_NAMES
     bool radial_menu_enabled;
-    uint8_t radial_gear_key_index;
-    uint8_t radial_items_key_index;
+    uint8_t radial_key_index;
     uint8_t radial_pad_hold_index;
-    uint8_t radial_pad_gear_index;
-    uint8_t radial_pad_items_index;
+    uint8_t radial_pad_open_index;
 } GogglesOverlaySettings;
 
 // What the view can send (goggles_overlay_send). `index` is a check, area or tracker entry; `value` an on/off.
@@ -219,6 +221,8 @@ typedef struct GogglesOverlayMapSpot {
     bool done;
     // Reachable only leaves its check out
     bool hidden;
+    // its check is a shop shelf seen and not bought yet
+    bool seen;
     // its check (goggles_overlay_check), SIZE_MAX when the checklist has no check of that name
     size_t check_index;
 } GogglesOverlayMapSpot;

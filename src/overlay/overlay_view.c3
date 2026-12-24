@@ -103,6 +103,8 @@ List{IconTexture} icon_textures @local;
 // the overlay's own text colours, from the theme (its `$overlay-*` variables, `use_overlay_theme`)
 macro Color32 heading_color() => overlay_colors.heading;
 macro Color32 done_color() => overlay_colors.done;
+// a shop shelf seen and not bought yet: orange
+macro Color32 seen_color() => overlay_colors.seen;
 macro Color32 muted_color() => overlay_colors.muted;
 // another player's item in an Archipelago seed, and the log's colours
 macro Color32 other_player_color() => overlay_colors.other_player;
@@ -269,16 +271,21 @@ struct OverlayColors @local
 	Color32 text;
 	Color32 heading;
 	Color32 done;
+	Color32 seen;
 	Color32 muted;
 	Color32 other_player;
 	Color32 error;
 	Color32 hint;
 	Color32 server;
 }
+<* a shop shelf seen: the orange of a theme with no `$overlay-seen` (one written by an overlay before 0.9.2), by its base *>
+const Color32 SEEN_ON_DARK @local = { 255, 166, 77, 255 };
+const Color32 SEEN_ON_LIGHT @local = { 154, 74, 0, 255 };
 OverlayColors overlay_colors @local = {
 	.text = { 240, 238, 226, 255 },
 	.heading = { 245, 204, 92, 255 },
 	.done = { 128, 224, 133, 255 },
+	.seen = SEEN_ON_DARK,
 	.muted = { 184, 191, 179, 255 },
 	.other_player = { 148, 204, 255, 255 },
 	.error = { 255, 133, 122, 255 },
@@ -369,6 +376,7 @@ fn void use_overlay_theme(uint theme_index) @local
 		.text = theme_color(sheet, "overlay-text", { 240, 238, 226, 255 }),
 		.heading = theme_color(sheet, "overlay-heading", { 245, 204, 92, 255 }),
 		.done = theme_color(sheet, "overlay-done", { 128, 224, 133, 255 }),
+		.seen = theme_color(sheet, "overlay-seen", egui_context.style.visuals.dark_mode ? SEEN_ON_DARK : SEEN_ON_LIGHT),
 		.muted = theme_color(sheet, "overlay-muted", { 184, 191, 179, 255 }),
 		.other_player = theme_color(sheet, "overlay-other-player", { 148, 204, 255, 255 }),
 		.error = theme_color(sheet, "overlay-error", { 255, 133, 122, 255 }),
@@ -755,8 +763,8 @@ fn void draw_control_bar(Context* ctx) @local
 					hotkey_name(frame_settings.hotkey_index), hotkey_name(frame_settings.menu_hotkey_index)));
 				if (radial_menu_in_use(&frame_settings))
 				{
-					ui.colored_label(muted_color(), string::tformat("Equipment radial menu: %s for gear, %s for items.",
-						radial_binding_text(&frame_settings, GEAR), radial_binding_text(&frame_settings, ITEMS)));
+					ui.colored_label(muted_color(), string::tformat("Equipment radial menu: %s. Let go or press A to choose, B to go back.",
+						radial_binding_text(&frame_settings)));
 				}
 			};
 			ArchipelagoClientView client;
@@ -810,9 +818,16 @@ fn void draw_check_row(Ui* ui, CheckRows* list, CheckListRow row, usz row_index)
 		label.appendf("      ✓  %s   →   %s", check.location_name.str_view(), check.item_name.str_view());
 		color = done_color();
 	}
+	else if (check.seen)
+	{
+		// a shop shelf seen in the game and not bought yet: its item and price (core/seedchecklist_shops.c3)
+		label.appendf("      ·  %s   →   %s", check.location_name.str_view(), check.item_name.str_view());
+		if (check.price > 0) label.appendf(", %d rupees", check.price);
+		color = seen_color();
+	}
 	else
 	{
-		// the item stays hidden until the check is done
+		// the item stays hidden until the check is done (or, a shop shelf, seen)
 		label.appendf("            %s", check.location_name.str_view());
 	}
 	Response response;
@@ -1213,7 +1228,7 @@ fn void draw_settings_window(Context* ctx) @local
 		.default_width(BODY_TEXT_POINTS * 30.0f)
 		// tall enough for the whole form when it first opens (it scrolls only when made shorter)
 		// taller under Longshot, for the radial menu's keys and buttons
-		.default_height(BODY_TEXT_POINTS * (radial_menu_available() ? 30.0f : 21.0f))
+		.default_height(BODY_TEXT_POINTS * (radial_menu_available() ? 27.0f : 21.0f))
 		.min_width(BODY_TEXT_POINTS * 20.0f)
 		.min_height(BODY_TEXT_POINTS * 6.0f)
 		.show(ctx, fn (Ui* ui, void* user) {
@@ -1232,7 +1247,7 @@ fn void draw_settings_window(Context* ctx) @local
 			if (radial_menu_available())
 			{
 				ui.add_space(6.0f);
-				ui.colored_label(heading_color(), "Equipment radial menu: keys and buttons");
+				ui.colored_label(heading_color(), "Equipment radial menu: key and buttons");
 				if (!frame_settings.radial_menu_enabled)
 				{
 					ui.colored_label(muted_color(), "Turn on Equipment radial menu above to use these.");
@@ -1354,10 +1369,10 @@ fn void draw_settings_switches(GridUi* form, void* user) @local
 	}
 	// Longshot only (equipping goes through its ModAPI): elsewhere the switch isn't there
 	if (radial_menu_available() && form_switch(form, &settings.radial_menu_enabled, "Equipment radial menu",
-		"Experimental. Hold a button combo (or press a key) to open a ring of the items Link has and can use at his "
-		"age, and choose one to equip it (choose what he wears again to take it off). An item joins the ring once "
-		"your save has it. Needs the radial menu's Longshot mod, which Install to game adds. Its keys and buttons are "
-		"below, under \"Equipment radial menu: keys and buttons\"."))
+		"Experimental. Hold a button combo (or press a key) to open a ring with Equipment and Items, each holding what "
+		"Link has and can use at his age, and choose one to equip it (choose what he wears again to take it off). An "
+		"item joins the ring once your save has it. Needs the radial menu's Longshot mod, which Install to game adds. "
+		"Its key and buttons are below, under \"Equipment radial menu: key and buttons\"."))
 	{
 		frame_settings_changed = true;
 	}
@@ -1490,6 +1505,8 @@ fn void draw_notice(Context* ctx) @local
 fn void draw_pointer(Context* ctx) @local
 {
 	if (!overlay_platform::draws_own_pointer()) return;
+	// a controller has the ring open: the stick points, so a mouse arrow over it would only get in the way
+	if (radial_menu_held_by_controller()) return;
 	Pos2? pointer = ctx.input().pointer.latest_pos();
 	if (catch pointer) return;
 	egui::Painter painter = ctx.debug_painter();
@@ -1552,6 +1569,9 @@ fn bool prepare(void* native_window)
 	Settings settings;
 	overlay_library::goggles_overlay_view_begin();
 	overlay_library::goggles_overlay_settings(&settings);
+	// where Link is, every frame whether the windows show or not: the Map window's arrow, and a shop he walks into has
+	// its shelves seen
+	overlay_library::goggles_overlay_map_track_player();
 	overlay_library::goggles_overlay_view_end();
 	String trackers_key = hotkey_name(settings.hotkey_index);
 	String menu_key = hotkey_name(settings.menu_hotkey_index);
@@ -1599,9 +1619,13 @@ fn void add_input_events(RawInput* raw, List{InputEvent}* own_window_events = nu
 		overlay_platform::take_events(&events);
 	}
 	wheel_notches_this_frame = 0.0f;
+	// while a controller holds the radial menu, the game window's mouse is out of it: egui would highlight (and name
+	// in the middle) the wedge under the resting pointer as well as the stick's, and a click would choose it
+	bool mouse_left_out = !own_window_events && radial_menu_held_by_controller();
 	foreach (event : events)
 	{
 		Pos2 position = { (event.x - origin_x) / ui_scale, (event.y - origin_y) / ui_scale };
+		if (mouse_left_out && (event.kind == POINTER_MOVED || event.kind == POINTER_BUTTON || event.kind == WHEEL)) continue;
 		switch (event.kind)
 		{
 			case POINTER_MOVED: raw.events.push(event::pointer_moved(position));
@@ -1620,6 +1644,7 @@ fn void add_input_events(RawInput* raw, List{InputEvent}* own_window_events = nu
 			case FOCUS: raw.events.push(event::window_focused(event.focused));
 		}
 	}
+	if (mouse_left_out) raw.events.push(event::pointer_gone());
 }
 
 <*

@@ -51,7 +51,8 @@ fn int main()
 ```
 
 On the web the same app runs from a `WebHandle` holding an `eframe::WebRunner`, as in the docs' web usage: see
-`examples/counter_web`.
+`examples/counter_web`. `examples/widget_gallery_web` runs the whole widget gallery in the browser the same way:
+`examples/widget_gallery_web/serve.ps1` (or `serve.sh`) builds it, serves it and opens it in your browser on the Menus page.
 
 ## Modules
 
@@ -348,7 +349,7 @@ styling table below) and shown with working state on the widget gallery's "Menus
 | `CommandPalette` | `containers/command_palette.c3` | a VS Code-style palette (Ctrl+Shift+P): a search box over a fuzzy-filtered, ranked and highlighted list of `PaletteCommand`s (category, shortcut, disabled, recent first); `command_palette::new(id).shortcut(s).show(ctx, commands)` returns which one ran |
 | `GridMenu` | `containers/grid_menu.c3` | a "mega menu": a drop-down (`ui.grid_menu_button(title, fn, user)`) or context menu (`grid_menu::new("").context_menu(&response, fn, user)`) whose sections (heading, icon, description, span) are laid out in a `CssGrid`, with arrow keys across columns and `grid_menu::keep_open` |
 | `SegmentedControl` | `widgets/segmented.c3` | an iOS-style segmented button row with a sliding indicator: `ui.segmented_control(&index, labels)`, or `segmented_control::new(&index, items)` with icons, disabled segments and `fill_width` |
-| `RadialMenu` | `containers/radial_menu.c3` | a pie menu picked by direction, opened by holding a button or key (`open_on_secondary_press`, `hold_key`) or with `open_at`, items with a glyph or an image above the label (`icon`, `image`), nested pies (`sub_items`), arrow keys and AccessKit; `show(ctx, items)` returns the `picked()` item and its `picked_path()` |
+| `RadialMenu` | `containers/radial_menu.c3` | a pie menu picked by direction, opened by holding a button or key (`open_on_secondary_press`, `hold_key`) or with `open_at`, items with a glyph or an image above the label (`icon`, `image`), sections (`sub_items`, `radial_menu_item::section`) that open an outer ring of one slice per sub-item centred on the section when hovered or picked, two levels deep (`RADIAL_MENU_MAX_DEPTH`; a click in the centre closes the outermost ring), arrow keys and AccessKit; `show(ctx, items)` returns the `picked()` item and its `picked_path()` at any depth (`radial_menu::item_at_path` finds the item), and `ring(items, path)` gives a ring's layout; `start_angle(radians)` rotates the root ring (default `radial_menu::START_ANGLE`, straight up; `start_angle(math::PI)` splits 2 items left / right, the outer rings following), and `RadialMenu.item_at(offset, n)` / `radial_menu::item_at(offset, n, inner_radius, start_angle)` map a direction (e.g. a controller stick) to a wedge |
 
 ## Styling framework
 
@@ -388,7 +389,7 @@ opt-in. Until a stylesheet is installed, egui paints exactly as before (the kitt
   | `command_palette`, `command_palette_item` | a `CommandPalette`'s frame and its rows (`:selected`) | also `popup` and `selectable`; `accent-color` highlights the matches |
   | `grid_menu_section`, `menu_heading` | a `GridMenu` section and its title and description | `grid_menu_section`: a box behind the section; `menu_heading` also `label` |
   | `segmented`, `segment`, `segment_indicator` | a `SegmentedControl`'s frame, segments and sliding indicator | also `frame`, `selectable`, `selectable` |
-  | `radial_menu`, `radial_menu_item`, `radial_menu_center` | a `RadialMenu`'s ring (its rim is always a thin `RADIAL_MENU_RIM_WIDTH` circle in the border colour), wedges (`:hover:selected` when hovered) and centre disc (`:active` while an item is hovered) | also `popup`, `menu_item` (and `button`), `popup` |
+  | `radial_menu`, `radial_menu_item`, `radial_menu_center` | a `RadialMenu`'s ring (its rim is always a thin `RADIAL_MENU_RIM_WIDTH` circle in the border colour), wedges (`:hover:selected` when hovered, `:selected` for a section whose outer ring is open; the outer rings use the ring's look) and centre disc (`:active` while an item is hovered) | also `popup`, `menu_item` (and `button`), `popup` |
 
 - **Cascade**: rules apply by specificity, then by source order. `color`, `font-*`, `letter-spacing`, `text-align`,
   `accent-color` and `cursor` are inherited through the Ui tree. Resolved styles are cached per widget context.
@@ -509,7 +510,8 @@ c3c vendor-fetch vulkan glfw opengl sdl3 webgpu
 | `examples/counter_wgpu` | counter app | WebGPU (wgpu-native) | native | webgpu |
 | `examples/counter_web` | counter app | WebGPU, WebGL2 fallback | browser canvas | none |
 | `examples/widgets_vulkan` | the common egui widgets (label, text edit, button, checkbox, radio, combo box, slider, drag value, progress bar, color picker, collapsing header, hyperlink) | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
-| `examples/widget_gallery_vulkan` | a gallery of every ported widget and container, by category (basic, text, values, selection, colour, images, layout, containers, menus and popups, tooltips, plots, tables and egui_extras, theme, painting, misc, docking with egui_dock, a node graph with egui_graph, Flex & Grid layouts, and a "Menus" page with the toolbar, command palette, grid menu, segmented controls and radial menu), with every `Window` variant at once; two complete themes (Midnight and Paper, `themes/*.css`) styling every widget kind, read at run time from `themes/` next to the exe, in the project folder or in the working directory (else an embedded copy), with a picker, "Reload from file", a file watch and parse errors shown with line and column (`EGUI_GALLERY_THEME=0/1/2` picks one at start, `EGUI_GALLERY_CATEGORY=0..18` the page); its `src/gallery/` (one module per file: the state, each page and the themes; `src/main.c3` hosts it in eframe) is also driven by the gallery stress test | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
+| `examples/widget_gallery_vulkan` | a gallery of every ported widget and container, by category (basic, text, values, selection, colour, images, layout, containers, menus and popups, tooltips, plots, tables and egui_extras, theme, painting, misc, docking with egui_dock, a node graph with egui_graph, Flex & Grid layouts, and a "Menus" page with the toolbar, command palette, grid menu, segmented controls and two radial menus, a plain one and one with nested sections), with every `Window` variant at once; two complete themes (Midnight and Paper, `themes/*.css`) styling every widget kind, read at run time from `themes/` next to the exe, in the project folder or in the working directory (else an embedded copy), with a picker, "Reload from file", a file watch and parse errors shown with line and column (`EGUI_GALLERY_THEME=0/1/2` picks one at start, `EGUI_GALLERY_CATEGORY=0..18` the page); its `src/gallery/` (one module per file: the state, each page and the themes; `src/main.c3` hosts it in eframe) is also driven by the gallery stress test | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
+| `examples/widget_gallery_web` | the same widget gallery in a web browser: its project compiles `../widget_gallery_vulkan/src/gallery/**` (the pages are shared, not copied) behind its own `src/main.c3` web host (the docs' `WebHandle`); the themes are the embedded copies, so there is no reload or file watch; `serve.ps1` / `serve.sh` build it, serve it on <http://127.0.0.1:8765/> and open the browser, and the URL's `#fragment` picks the page (`#menus`, `#flex-grid`, `#18`, followed while it runs) | WebGPU, WebGL2 fallback | browser canvas | none |
 | `examples/styling_vulkan` | the styling framework: built-in themes switched from the title bar, classed buttons, a gradient card with shadows, hover and press transitions, focus rings | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/dock_vulkan` | egui_dock: tabs you drag to split, group or float, with the layout saved on exit and restored on start | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
 | `examples/graph_vulkan` | egui_graph: the crate's demo, nodes with widgets you drag and wire, select and delete, with a panel for layout, flow, edge shape, snapping and alignment | Vulkan | native (Win32 / X11 / Cocoa) | vulkan |
@@ -527,12 +529,16 @@ c3c run
 c3c run -- --immediate --deferred --frames 300   # open both child windows, close after 300 root frames
 c3c run -- --renderer glow --backend glfw        # vulkan | wgpu | glow, native | glfw | sdl3 (glow: glfw or sdl3)
 
-cd ../counter_web
+cd ../counter_web                # or widget_gallery_web
 ./build.ps1                      # c3c build + dist/ (build.sh on Linux / macOS)
 python -m http.server 8765 --bind 127.0.0.1 --directory dist
+
+cd ../widget_gallery_web
+./serve.ps1                      # build, serve and open http://127.0.0.1:8765/#menus (serve.sh on Linux / macOS)
+./serve.ps1 -Page flex-grid      # another page; -NoBuild serves the last build, -NoBrowser only serves, -Port 9000
 ```
 
-For the web example open <http://127.0.0.1:8765/>, or <http://127.0.0.1:8765/?webgl> to force WebGL2. Its build
+For a web example open <http://127.0.0.1:8765/>, or <http://127.0.0.1:8765/?webgl> to force WebGL2. Its build
 script copies the library's browser runtime (`egui.c3l/web/egui.js` and `index.html`) into `dist/` next to `app.wasm`.
 
 ### Counter examples, one per renderer and window API
@@ -632,7 +638,7 @@ c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/*
 # CssGrid (CSS Grid) layout container: px / fr / auto / minmax / percent / repeat / auto-fill / auto-fit tracks, spans, explicit and auto placement (sparse and dense, by row and column), implicit tracks, named areas, item and content alignment, NaN-free output, 5000 items, and the Ui side: measuring, scroll areas, a responsive card grid (34)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_grid_layout_test.c3
 
-# the menu widgets: Toolbar (overflow by priority then order, separators trimmed in the row and the menu, the » menu and its clicks, custom items, AccessKit; 13), CommandPalette (fuzzy matching and ranking, highlighting, recent commands, shortcut, typing, arrows, Enter, Escape, clicks, disabled commands, scrolling to the selection; 15), GridMenu and SegmentedControl (fixed and automatic columns, item clicks and keep_open, menu bars and sub-menus, arrow keys across columns, context menus; segments by click and keys, the animation, fill width, disabled segments, AccessKit roles; 16) and RadialMenu (picking by angle and by click or release, the dead zone, hold-key mode, cancelling, disabled items, fitting on screen, nested pies, arrow keys, AccessKit, the ring band within its radii, the thin rim, image items; 20) (64)
+# the menu widgets: Toolbar (overflow by priority then order, separators trimmed in the row and the menu, the » menu and its clicks, custom items, AccessKit; 13), CommandPalette (fuzzy matching and ranking, highlighting, recent commands, shortcut, typing, arrows, Enter, Escape, clicks, disabled commands, scrolling to the selection; 15), GridMenu and SegmentedControl (fixed and automatic columns, item clicks and keep_open, menu bars and sub-menus, arrow keys across columns, context menus; segments by click and keys, the animation, fill width, disabled segments, AccessKit roles; 16) and RadialMenu (picking by angle and by click or release, the dead zone, hold-key mode, cancelling, disabled items, fitting on screen, nested sections (outer rings: slice count, angles centred on the section, the two-level limit, opening on hover, picking a nested leaf by release, click, AccessKit and keys, backing out, painting), the start angle (2 items left / right, item_at agreeing with the menu, arrow keys, the nested ring of a rotated section), arrow keys, AccessKit, the ring band within its radii, the thin rim, image items; 31) (75)
 c3c compile-test 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' tests/egui_toolbar_test.c3 tests/egui_command_palette_test.c3 tests/egui_grid_menu_segmented_test.c3 tests/egui_radial_menu_test.c3
 
 # Flex and CssGrid inside egui_dock tabs: a toolbar whose text edit grows between two buttons, an auto-fill icon grid, an auto-fill legend in a floating window and a two-column settings form, re-laid out when a split moves or the window resizes, kept when a tab is hidden and shown again, and settling without discard passes (9)
@@ -744,7 +750,7 @@ c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 
 # frame no NaN in the shapes, the tessellated meshes (indices in range, finite positions and UVs) or the AccessKit
 # bounds, and no leaks; the Flex & Grid page under every playground setting and resized from 1280 to 320 points wide and back;
 # the Menus page: toolbar buttons and overflow menu, the command palette by shortcut and button (typing, Enter, Escape),
-# the grid menu and grid context menu, the segmented controls, and the radial menu by button, nested pie and right-press (32, about two minutes)
+# the grid menu and grid context menu, the segmented controls, the radial menu by button and right-press, and the nested radial menu beside it (picks one and two rings out) (32, about two minutes)
 c3c compile-test -D EGUI_KITTEST 'src/emath/**' 'src/ecolor/**' 'src/epaint/**' 'src/accesskit/**' 'src/egui/**' 'src/egui_extras/**' 'src/egui_plot/**' 'src/egui_dock/**' 'src/egui_graph/**' 'src/egui_kittest/**' 'examples/widget_gallery_vulkan/src/gallery/**' tests/egui_widget_gallery_stress_test.c3
 
 # egui_kittest with the wgpu test renderer (headless wgpu-native readback; each test returns early without a wgpu adapter) (3)
