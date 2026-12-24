@@ -34,6 +34,10 @@ typedef struct GogglesOverlayCheck {
     bool done;
     // Reachable only leaves it out (the items on the tracker don't reach it yet)
     bool hidden;
+    // a shop shelf seen and not bought yet: shown with its item and price
+    bool seen;
+    // what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown)
+    uint32_t price;
     // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
     const char* owner_name;
 } GogglesOverlayCheck;
@@ -211,6 +215,8 @@ typedef struct GogglesOverlayMapSpot {
     bool done;
     // Reachable only leaves its check out
     bool hidden;
+    // its check is a shop shelf seen and not bought yet
+    bool seen;
     // its check (goggles_overlay_check), SIZE_MAX when the checklist has no check of that name
     size_t check_index;
 } GogglesOverlayMapSpot;

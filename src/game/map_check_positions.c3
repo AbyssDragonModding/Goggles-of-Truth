@@ -1312,3 +1312,15 @@ const UnplacedCheck[274] UNPLACED_CHECKS = {
 	{ "Inside Ganondorf's Castle Fountain Fairy 7 (room 1)", NO_MAP },
 	{ "Inside Ganondorf's Castle Fountain Fairy 8 (room 1)", NO_MAP },
 };
+
+<* The shops' rooms: the middle of each shop's shelves and how far from it is inside (8). *>
+const ShopRoom[8] SHOP_ROOMS = {
+	{ .shop_name = "Goron Shop", .area = "GoronCity", .x = -19.68f, .y = 99.63f, .z = -20.28f, .radius = 5.16f },
+	{ .shop_name = "Kakariko Potion Shop", .area = "KakarikoVillage", .x = -33.34f, .y = 108.72f, .z = 9.61f, .radius = 5.01f },
+	{ .shop_name = "Kakariko Bazaar", .area = "KakarikoVillage", .x = -74.22f, .y = 105.90f, .z = 4.70f, .radius = 4.96f },
+	{ .shop_name = "Kokiri Shop", .area = "KokiriForest", .x = -2.19f, .y = 111.50f, .z = -26.21f, .radius = 4.50f },
+	{ .shop_name = "Bombchu Shop", .area = "Market", .x = -24.09f, .y = 101.82f, .z = 36.62f, .radius = 4.87f },
+	{ .shop_name = "Market Bazaar", .area = "Market", .x = 22.70f, .y = 102.17f, .z = 16.15f, .radius = 4.91f },
+	{ .shop_name = "Market Potion Shop", .area = "Market", .x = 24.38f, .y = 101.43f, .z = 6.00f, .radius = 5.00f },
+	{ .shop_name = "Zora Shop", .area = "ZoraDomain", .x = -30.05f, .y = 106.45f, .z = 20.43f, .radius = 4.66f },
+};

@@ -70,6 +70,11 @@ struct Check
 	<* what it costs in rupees, from spoiler.txt (a shop shelf or a Business Scrub holding a shuffled item; 0: free
 	   or unknown). Reachable only asks for the wallet that holds it (seedchecklist_reachable.c3). *>
 	long price;
+	<* a shop shelf the player has seen (Link walked into its shop; the overlay marks it): until it's bought it shows its
+	   item and price (seedchecklist_shops.c3) *>
+	bool seen;
+	<* a shuffled shop shelf: the game's save flag that shows it bought (shop_shelf_flags.tsv), "" when unknown *>
+	String bought_flag;
 }
 
 <* The checks of one hint area: `checks[check_start : check_count]`. *>
@@ -625,6 +630,7 @@ fn SeedChecklist? load_from_seed_folder(Allocator allocator, String seed_folder,
 	if (try spoiler_log_bytes = fs::read_all(tmem, fs::join(tmem, seed_folder, SPOILER_TEXT_FILE_NAME))) spoiler_log_text = (String)spoiler_log_bytes;
 	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas, spoiler_log_text)!;
 	checklist.load_archipelago_items();
+	checklist.load_shop_shelf_flags();
 	if (spoiler_log_text.len > 0) checklist.apply_spoiler_prices(spoiler_log_text);
 	return checklist;
 }
@@ -931,6 +937,8 @@ fn bool SeedChecklist.save_shows(&self, GameSave* save, Check check, CheckObject
 	// why the check itself: the save has no flag for some of these (Skip Child Zelda never sets Malon's "talked to at the
 	// castle" flag, which is what shows her egg given), though a new game owns their items from the start
 	if (check.owned_at_start) return true;
+	// a shuffled shop shelf: hidden in the game once its item's IsGet flag is set, so the flag shows it bought
+	if (check.bought_flag.len > 0 && save.flag(check.bought_flag)) return true;
 	return save_shows_check_done(save, check.location_name, object_keys) || self.save_owns_pot_item_there_is_one_of(save, check);
 }
 
@@ -961,6 +969,8 @@ fn bool SeedChecklist.save_went_back(&self, GameSave* save, CheckObjectKeys* che
 	foreach (check : self.checks)
 	{
 		if (!check.marked_by_save || is_pot_location_name(check.location_name)) continue;
+		// nor a shop shelf: its item's IsGet flag can go again in a run (a trade item handed on)
+		if (check.bought_flag.len > 0) continue;
 		if (!self.save_shows(save, check, check_object_keys)) return true;
 	}
 	return false;
@@ -1117,7 +1127,23 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 		append_quoted(&text, check.location_name);
 		text.append(",\n");
 	}
-	text.append("]\n\n[areas]\n# the areas collapsed in the tab (double-click an area's heading)\ncollapsed = [\n");
+	text.append("]\n");
+	// written only once a shop shelf is seen, so a file without it stays as it was
+	bool any_seen = false;
+	foreach (check : self.checks) any_seen = any_seen || check.seen;
+	if (any_seen)
+	{
+		text.append("# the shop shelves seen (walked into their shop in the game): they show their item and price\nseen = [\n");
+		foreach (check : self.checks)
+		{
+			if (!check.seen) continue;
+			text.append("    ");
+			append_quoted(&text, check.location_name);
+			text.append(",\n");
+		}
+		text.append("]\n");
+	}
+	text.append("\n[areas]\n# the areas collapsed in the tab (double-click an area's heading)\ncollapsed = [\n");
 	foreach (area : self.areas)
 	{
 		if (!area.collapsed) continue;
@@ -1211,6 +1237,20 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 				foreach (usz check_index, check : self.checks)
 				{
 					if (!check.done && done_names.contains(check.location_name)) self.toggle_check(check_index);
+				}
+			}
+		}
+		// a shelf seen stays seen (as a check marked done stays done): the file only adds to it
+		if (try seen_value = checks_table.get("seen"))
+		{
+			if (seen_value.kind == ARRAY)
+			{
+				HashSet{String} seen_names;
+				seen_names.init(scratch);
+				foreach (name_value : seen_value.array) if (name_value.kind == STRING) seen_names.add(name_value.string);
+				foreach (&check : self.checks)
+				{
+					if (seen_names.contains(check.location_name)) check.seen = true;
 				}
 			}
 		}

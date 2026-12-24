@@ -1229,7 +1229,7 @@ fn void paint_tracker_icon(Id widget, Painter* painter, float width, float heigh
 
 <*
  Area headings in the titles' gold (green once every check of the area is done), done checks in the theme's success
- green. Zig: rowColor (null: the list's own colour, here FALSE).
+ green, shop shelves seen and not bought in orange. Zig: rowColor (null: the list's own colour, here FALSE).
 *>
 fn CInt row_color(Id list_view, CInt row_index, float* r, float* g, float* b, float* a, void* user_data)
 {
@@ -1245,6 +1245,7 @@ fn CInt row_color(Id list_view, CInt row_index, float* r, float* g, float* b, fl
 		case LIST_DEFAULT: return raven::FALSE;
 		case HEADING: chosen = colors.heading;
 		case SUCCESS: chosen = colors.success;
+		case SEEN: chosen = colors.seen;
 	}
 	*r = chosen.r;
 	*g = chosen.g;
@@ -1509,7 +1510,8 @@ fn String heading_text(alloc::Allocator allocator, AreaGroup area)
 		area.display_name, area.done_count, area.check_count);
 }
 
-<* A check's row: indented under its heading; a done check shows its item. *>
+<* A check's row: indented under its heading; a done check shows its item, and so does a shop shelf seen in the game
+   (with its price) until it's bought. *>
 fn String check_text(alloc::Allocator allocator, Check check)
 {
 	if (check.done && check.holds_other_players_item())
@@ -1519,6 +1521,12 @@ fn String check_text(alloc::Allocator allocator, Check check)
 			check.owner_name);
 	}
 	if (check.done) return string::format(allocator, "      ✓  %s   →   %s", check.location_name, check.item_name);
+	if (check.shows_seen_item())
+	{
+		// core/seedchecklist_shops.c3: the overlay saw Link walk into its shop
+		if (check.price > 0) return string::format(allocator, "      ·  %s   →   %s, %d rupees", check.location_name, check.item_name, check.price);
+		return string::format(allocator, "      ·  %s   →   %s", check.location_name, check.item_name);
+	}
 	return string::format(allocator, "            %s", check.location_name);
 }
 
@@ -1553,6 +1561,8 @@ enum RowColor : char
 	HEADING,
 	<* the theme's success green: a done check, or an area all done *>
 	SUCCESS,
+	<* orange: a shop shelf seen and not bought yet *>
+	SEEN,
 }
 
 fn RowColor row_color_role(SeedChecklist* checklist, ListRow row, bool[] shown_checks = {})
@@ -1563,7 +1573,9 @@ fn RowColor row_color_role(SeedChecklist* checklist, ListRow row, bool[] shown_c
 			AreaGroup area = area_as_shown(checklist.areas[row.index], checklist.checks, shown_checks);
 			return area.done_count == area.check_count ? SUCCESS : HEADING;
 		case CHECK:
-			return checklist.checks[row.index].done ? SUCCESS : LIST_DEFAULT;
+			Check check = checklist.checks[row.index];
+			if (check.done) return SUCCESS;
+			return check.shows_seen_item() ? SEEN : LIST_DEFAULT;
 	}
 }
 

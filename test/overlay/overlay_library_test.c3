@@ -61,7 +61,11 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		overlay_library::Check check;
 		assert(overlay_library::Check::size == 32 && offset_in(&check, &check.done) == 16);
 		assert(offset_in(&check, &check.hidden) == 17);
+		// 0.9.2's shop shelf seen and price sit in the padding: the size and the offsets around them stay
+		assert(offset_in(&check, &check.seen) == 18 && offset_in(&check, &check.price) == 20);
 		assert(offset_in(&check, &check.owner_name) == 24);
+		overlay_library::MapSpot spot;
+		assert(overlay_library::MapSpot::size == 24 && offset_in(&spot, &spot.seen) == 14 && offset_in(&spot, &spot.check_index) == 16);
 		overlay_library::ArchipelagoClientView client;
 		assert(overlay_library::ArchipelagoClientView::size == 32 && offset_in(&client, &client.state) == 24);
 	$endif

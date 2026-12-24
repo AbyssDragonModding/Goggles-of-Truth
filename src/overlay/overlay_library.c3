@@ -52,6 +52,11 @@ struct Check
 	bool done;
 	<* Reachable only leaves it out (in the padding after `done`, so the size and `owner_name`'s offset stay) *>
 	bool hidden;
+	<* a shop shelf seen and not bought yet: shown with its item and price (0.9.2, in the padding as `hidden`) *>
+	bool seen;
+	<* what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown; in the
+	   padding before `owner_name`) *>
+	uint price;
 	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
 	ZString owner_name;
 }
@@ -99,7 +104,7 @@ struct Settings
 // the view reads these as overlay_model_api.h lays them out (the C++ view, now gone, read them through that header).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
 // member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36; TrackerEntry.group 28,
-// dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
+// dungeon_rank 48; Check.done 16, seen 18, price 20, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
 $assert usz::size != 8 || (Settings::size == 40 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
@@ -130,6 +135,8 @@ struct MapSpot
 	bool done;
 	<* Reachable only leaves its check out *>
 	bool hidden;
+	<* its check is a shop shelf seen and not bought yet (0.9.2, in the padding before `check_index`) *>
+	bool seen;
 	<* its check (goggles_overlay_check), NO_CHECK_INDEX when the checklist has none of that name *>
 	usz check_index;
 }
@@ -294,6 +301,8 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 		.item_name = text_of(&model.view_arena, check.shown_item_name()),
 		.done = check.done,
 		.hidden = !model.shows_check(check_index),
+		.seen = check.shows_seen_item(),
+		.price = check.price > 0 && check.price <= uint::max ? (uint)check.price : 0,
 		.owner_name = text_of(&model.view_arena, check.owner_name),
 	};
 }
@@ -362,6 +371,7 @@ fn void map_spot_of(OverlayModel* model, usz map_index, usz spot_number, MapSpot
 		.icon = (CInt)spot.icon.ordinal,
 		.done = spot.done,
 		.hidden = spot.hidden,
+		.seen = spot.seen,
 		.check_index = spot.check_index == overlay_model::NO_CHECK ? NO_CHECK_INDEX : spot.check_index,
 	};
 }

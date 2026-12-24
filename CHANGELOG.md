@@ -34,6 +34,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
   left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
   goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
   it back in the game. Not tested in-game yet.
+- **Shop shelves you've seen turn orange.** With shops shuffled, walking into a shop marks its shelves as seen in the
+  overlay's Checks window and the Checklist tab: each turns orange and shows its item and price. On the overlay's map
+  its icon gets an orange ring. A shelf turns green once you buy it. Install the overlay again to get it. Make a new
+  seed (or rebuild yours) for bought shelves to turn green by themselves; with an older seed, mark them done by
+  hand as before. Not tested in-game yet.
 
 ### Fixed
 

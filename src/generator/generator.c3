@@ -14,11 +14,11 @@ import goggles::game::world, goggles::game::gamecheck;
 import goggles::logic::logic;
 import goggles::generator::fill, goggles::generator::hints, goggles::generator::patches, goggles::generator::patchset;
 import goggles::generator::bunny_hood_speed, goggles::generator::hardcore, goggles::generator::filecache;
-import goggles::generator::teststart;
+import goggles::generator::teststart, goggles::generator::progressive_pickups;
 import goggles::platform::env, goggles::platform::hardcoresaves, goggles::platform::longshot;
 import goggles::platform::modsfolders, goggles::platform::saves, goggles::platform::updater;
 import goggles::core::fs, goggles::core::bytes, goggles::core::rng, goggles::core::progress, goggles::core::seedinfo;
-import goggles::core::testplan;
+import goggles::core::testplan, goggles::core::seedchecklist;
 import goggles::core::mod_manager::manager;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::randomize, goggles::settings::cosmetics;
 import goggles::version;
@@ -585,6 +585,11 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	{
 		return progress.fail(GENERATION_FAILED, "couldn't write settings.txt (%s)", zig_error_name(failure))~;
 	}
+	// the shuffled shop shelves' bought flags, for the Checklist's Track save (core/seedchecklist_shops.c3)
+	if (catch failure = write_shop_shelf_flags(a, game_world, to_patch, mod_root))
+	{
+		return progress.fail(GENERATION_FAILED, "couldn't write %s (%s)", seedchecklist::SHOP_SHELF_FLAGS_FILE_NAME, zig_error_name(failure))~;
+	}
 	// Death Erases the Save: tells the overlay and the window this seed's saves go when Link dies (hardcoresaves)
 	if (st.flag(HARDCORE_DELETE_SAVE_ON_DEATH))
 	{
@@ -941,13 +946,40 @@ fn String placement_mismatch_message(Allocator allocator, String seed_name, Seed
 }
 
 <*
+ Writes shop_shelf_flags.tsv (core/seedchecklist_shops.c3): each shuffled shop shelf and the save flag that shows it
+ bought. As patches builds the shelves (patch_actor's SHOP case): a shelf holding an item that isn't junk becomes a
+ Shop_Rando_ shelf hidden once IsGet.<its item's event actor> is set, a progressive item's being the shelf's own
+ stand-in item (progressive_pickups); junk leaves the shelf's normal goods, with no flag. `placed`: what was patched
+ (per location, fill::NO_ITEM for none). No file when the seed has no such shelf.
+*>
+fn void? write_shop_shelf_flags(Allocator a, World* game_world, ItemId[] placed, String mod_root) @local
+{
+	progressive_pickups::Needs stand_in_needs = progressive_pickups::needs_of(a, game_world, placed)!;
+	List{ShopShelfFlag} rows;
+	rows.init(a);
+	foreach (usz index, item : placed)
+	{
+		if (item == fill::NO_ITEM) continue;
+		Location* location = &game_world.locations[(sz)index];
+		if (location.kind != world::Kind.SHOP || game_world.items.is_junk(item)) continue;
+		String event_actor = stand_in_needs.shelf_item_at(index);
+		if (event_actor.ptr == null) event_actor = game_world.handed_out_actor_for_id(a, item, EVENT);
+		// why skipped: patches fails the seed for an item with no actor, so a seed that got here has none
+		if (event_actor.ptr == null) continue;
+		rows.push({ .location_name = location.name, .bought_flag = string::format(a, "IsGet.%s", event_actor) });
+	}
+	if (rows.len() == 0) return;
+	fs::write_all(fs::join(a, mod_root, seedchecklist::SHOP_SHELF_FLAGS_FILE_NAME), seedchecklist::shop_shelf_flags_text(a, rows.array_view()))!;
+}
+
+<*
  What every build writes at the top of a mod folder (and checklist.xlsx, which builds before 0.8.5 wrote: a rebuild
  removes it). The Checklist tab's checklist.toml isn't one: a rebuild keeps the player's progress. Everything else there
  (the stored per-seed saves in saves/) is kept when a seed is made again into its own folder.
 *>
 const String[*] GENERATED_ENTRIES = {
 	"romfs", "exefs", "settings.txt", "spoiler.txt", "spoiler.json", "checklist.xlsx", testplan::FILE_NAME_IN_SEED_FOLDER,
-	cosmetics::FILE_NAME_IN_SEED_FOLDER, hardcoresaves::SEED_MARKER,
+	cosmetics::FILE_NAME_IN_SEED_FOLDER, hardcoresaves::SEED_MARKER, seedchecklist::SHOP_SHELF_FLAGS_FILE_NAME,
 };
 
 <*

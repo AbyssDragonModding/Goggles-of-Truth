@@ -101,6 +101,8 @@ List{IconTexture} icon_textures @local;
 // the overlay's own text colours, from the theme (its `$overlay-*` variables, `use_overlay_theme`)
 macro Color32 heading_color() => overlay_colors.heading;
 macro Color32 done_color() => overlay_colors.done;
+// a shop shelf seen and not bought yet: orange
+macro Color32 seen_color() => overlay_colors.seen;
 macro Color32 muted_color() => overlay_colors.muted;
 // another player's item in an Archipelago seed, and the log's colours
 macro Color32 other_player_color() => overlay_colors.other_player;
@@ -267,16 +269,21 @@ struct OverlayColors @local
 	Color32 text;
 	Color32 heading;
 	Color32 done;
+	Color32 seen;
 	Color32 muted;
 	Color32 other_player;
 	Color32 error;
 	Color32 hint;
 	Color32 server;
 }
+<* a shop shelf seen: the orange of a theme with no `$overlay-seen` (one written by an overlay before 0.9.2), by its base *>
+const Color32 SEEN_ON_DARK @local = { 255, 166, 77, 255 };
+const Color32 SEEN_ON_LIGHT @local = { 154, 74, 0, 255 };
 OverlayColors overlay_colors @local = {
 	.text = { 240, 238, 226, 255 },
 	.heading = { 245, 204, 92, 255 },
 	.done = { 128, 224, 133, 255 },
+	.seen = SEEN_ON_DARK,
 	.muted = { 184, 191, 179, 255 },
 	.other_player = { 148, 204, 255, 255 },
 	.error = { 255, 133, 122, 255 },
@@ -367,6 +374,7 @@ fn void use_overlay_theme(uint theme_index) @local
 		.text = theme_color(sheet, "overlay-text", { 240, 238, 226, 255 }),
 		.heading = theme_color(sheet, "overlay-heading", { 245, 204, 92, 255 }),
 		.done = theme_color(sheet, "overlay-done", { 128, 224, 133, 255 }),
+		.seen = theme_color(sheet, "overlay-seen", egui_context.style.visuals.dark_mode ? SEEN_ON_DARK : SEEN_ON_LIGHT),
 		.muted = theme_color(sheet, "overlay-muted", { 184, 191, 179, 255 }),
 		.other_player = theme_color(sheet, "overlay-other-player", { 148, 204, 255, 255 }),
 		.error = theme_color(sheet, "overlay-error", { 255, 133, 122, 255 }),
@@ -803,9 +811,16 @@ fn void draw_check_row(Ui* ui, CheckRows* list, CheckListRow row, usz row_index)
 		label.appendf("      ✓  %s   →   %s", check.location_name.str_view(), check.item_name.str_view());
 		color = done_color();
 	}
+	else if (check.seen)
+	{
+		// a shop shelf seen in the game and not bought yet: its item and price (core/seedchecklist_shops.c3)
+		label.appendf("      ·  %s   →   %s", check.location_name.str_view(), check.item_name.str_view());
+		if (check.price > 0) label.appendf(", %d rupees", check.price);
+		color = seen_color();
+	}
 	else
 	{
-		// the item stays hidden until the check is done
+		// the item stays hidden until the check is done (or, a shop shelf, seen)
 		label.appendf("            %s", check.location_name.str_view());
 	}
 	Response response;
@@ -1517,6 +1532,9 @@ fn bool prepare(void* native_window)
 	Settings settings;
 	overlay_library::goggles_overlay_view_begin();
 	overlay_library::goggles_overlay_settings(&settings);
+	// where Link is, every frame whether the windows show or not: the Map window's arrow, and a shop he walks into has
+	// its shelves seen
+	overlay_library::goggles_overlay_map_track_player();
 	overlay_library::goggles_overlay_view_end();
 	String trackers_key = hotkey_name(settings.hotkey_index);
 	String menu_key = hotkey_name(settings.menu_hotkey_index);
