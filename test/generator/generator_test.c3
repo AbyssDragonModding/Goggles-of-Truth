@@ -117,10 +117,13 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    for 0.9.2's basic pickups without the item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow
    and a log line (before: 1af0399a..., d30ee3bd..., eb256c25...). Re-pinned again for 0.9.2's basic items from chests
    and gifts without the item-get scene (basic_item_scenes), every seed: the two chest flows, the gift flow, the
-   item-get flow's new entry and their log lines (before: a88642e6..., 34efd178..., b6f214b6...). *>
-const String ZIG_DIGEST_1001 = "48d0c3eba11424df8eb6f1b633a6b8d8156ca90b478be3d7c74c1cab55c0ebdf";
-const String ZIG_DIGEST_1070 = "df90ab0c29b76a15d4c364e180aacf760694e8bedc7d88fad05dcb300903208d";
-const String ZIG_DIGEST_1073 = "35e46e4dc8d4e147d1de0606b4baec1046efa5ce2bd40f47b9432d69b85d7b78";
+   item-get flow's new entry and their log lines (before: a88642e6..., 34efd178..., b6f214b6...). Re-pinned again for
+   the base stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up
+   with the plain chime (pickups quiet_big_rupee_pickups: three packs, a log line, before every pickup copy) and pot
+   drops falling faster (pickups add_faster_fall), every seed (before: 7beb8df5..., 3c1cffa9..., b0b58980...). *>
+const String ZIG_DIGEST_1001 = "54d4a7b7b03a64b461309d43df2f49b2ed17f8b459f779c94fc06cf7be1b963a";
+const String ZIG_DIGEST_1070 = "9763918134f02ba051ee9a3c0e80c22c10aa9165a9838782e9fd79afac5a9069";
+const String ZIG_DIGEST_1073 = "2f79109511610cf2bb52eeecb977134b2e9f0f8d32fe980a9b63d59cd94e3c8a";
 
 fn void keep_progress_line(void* context, String line) @local
 {

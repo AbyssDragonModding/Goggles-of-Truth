@@ -60,6 +60,11 @@ Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 see
   their bag, and Gold Skulltulas still count and stay gone. Major items (equipment, items, songs, Spiritual Stones,
   medallions, progressive upgrades) keep their scene, and so does buying from a shop shelf. Rebuild your seed or make
   a new one to get it. Not tested in-game yet.
+- **Red, Purple and Gold Rupees no longer play their own little jingle** when you pick them up. They sound like the
+  other rupees now. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+- **With Potsanity, items from a pot fall down quickly.** A pot thrown against a wall broke high up, and its item
+  drifted down slowly. Now it drops to the ground about four times faster. Rebuild your seed or make a new one to
+  get it. Not tested in-game yet.
 
 Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
 

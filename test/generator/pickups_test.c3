@@ -234,6 +234,8 @@ fn void run_scenario(World* game_world, Allocator keep) @local
 
 	PickupCloner cloner;
 	cloner.init(game_world, &patches, &size_table, &reporter);
+	// the Zig reference's pot drops (no faster fall, since 0.9.2): this scenario compares with its output
+	cloner.zig_pot_drops = true;
 	defer cloner.free();
 
 	@show_void(cloner.key_item("Item_KeyRing_Forest", "Item_Dungeon_SmallKey"), "key", "Item_KeyRing_Forest", &reporter);
@@ -443,6 +445,8 @@ fn void run_every_item_scenario(World* game_world, Allocator keep) @local
 	patches.end_step();
 	PickupCloner cloner;
 	cloner.init(game_world, &patches, &size_table, &reporter);
+	// the Zig reference's pot drops (no faster fall, since 0.9.2): this scenario compares with its output
+	cloner.zig_pot_drops = true;
 	defer cloner.free();
 	@show_void(cloner.finish(), "finish", "nothing", &reporter);
 	patches.end_step();

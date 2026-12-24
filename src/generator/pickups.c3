@@ -515,6 +515,8 @@ struct PickupCloner
 	PatchSet* patches;
 	Restbl* restbl;
 	Progress* progress;
+	<* pot drops as the Zig reference built them: no faster fall (add_faster_fall), for the parity scenarios only *>
+	bool zig_pot_drops;
 	<* "<kind>|<actor>[|price]" -> clone name (a null String: it could not be built) *>
 	ActorNameMap made;
 	List{RowClone} rows;
@@ -734,6 +736,48 @@ fn bool? PickupCloner.dress_in_model_of(&self, String target, String item_actor)
 	return true;
 }
 
+// ------------------------------------------------------------------------------------------------ big rupee sounds
+
+<* The rupees whose pickup plays a jingle of its own (their pouch parameters name it over RupeeDefault's). *>
+const String[*] RUPEES_WITH_OWN_PICKUP_JINGLE = { "Obj_Rupee_Red", "Obj_Rupee_Purple", "Obj_Rupee_Gold" };
+
+<*
+ The Red, Purple and Gold Rupees picked up with the Green Rupee's chime (every seed, since 0.9.2). Each of them names
+ a jingle of its own in its pouch parameters (PickedUpEmitXlinkKey: Item_PickedUp_Rupee_Red and so on, over
+ RupeeDefault's Item_PickedUp_Rupee_Green), which the pickup itself plays, not its item get: with the item-get scene
+ gone for basic items it was the one fanfare left (0.9.2 in-game test: a Red and a Purple Rupee still played a small
+ fanfare). Their own key is removed, so they inherit RupeeDefault's. The Blue Rupee keeps its own chime, which the
+ test found fine. Returns how many rupees changed; a rupee the game lacks, or without its own key, is left as it is.
+*>
+fn usz? PickupCloner.quiet_big_rupee_pickups(&self)
+{
+	Allocator a = self.patches.allocator;
+	usz changed = 0;
+	foreach (rupee : RUPEES_WITH_OWN_PICKUP_JINGLE)
+	{
+		String rupee_pack = pack_of(a, rupee);
+		if (!self.world.files.exists(rupee_pack) && !self.patches.current.has_key(rupee_pack)) continue;
+		Latest rupee_raw = self.patches.read(rupee_pack)!;
+		PackFiles rupee_files = list_pack_files(a, rupee_raw.data)!;
+		String pouch_path = string::format(a, "Component/PouchContentParam/%s.game__component__PouchContentParam.bgyml", rupee);
+		char[]? pouch_bytes = rupee_files.get(pouch_path);
+		if (catch pouch_bytes) continue;
+		Dict* pouch = byml::load_dict(a, pouch_bytes)!;
+		if (!pouch.remove("PickedUpEmitXlinkKey")) continue;
+		char[] new_pouch = dump_like(a, pouch, pouch_bytes)!;
+		sarc::NewFile[1] replaced = { { .name = pouch_path, .data = new_pouch } };
+		char[] new_pack = rebuild_with(a, rupee_raw.data, &replaced, {})!;
+		self.patches.emit_zs(rupee_pack, rupee_raw, new_pack)!;
+		// the file's own size-table entry, as in dress_in_model_of (it only shrinks here)
+		if (try old_size = self.restbl.get_size(pouch_path))
+		{
+			self.restbl.set_size(pouch_path, scaled_param_size(old_size, new_pouch.len, pouch_bytes.len));
+		}
+		changed++;
+	}
+	return changed;
+}
+
 // ------------------------------------------------------------------------------------------------ pot drops
 
 <*
@@ -773,29 +817,81 @@ const String DROP_PHYSICS_PATH @private = "Component/Physics/Rupee.engine__compo
 const String DROP_CONTROLLER_PATH @private = "Phive/ControllerSetParam/Rupee.phive__ControllerSetParam.bgyml";
 const String[*] DROP_SHAPE_PATHS @private = { "Phive/ShapeParam/Rupee_Body_0.phive__ShapeParam.bgyml", "Phive/ShapeParam/Rupee_Tgt_0.phive__ShapeParam.bgyml" };
 
+<*
+ Pot drops fall faster after their hop (since 0.9.2). Every item pickup's drop follows the game's DropBoundParam
+ (Obj_Item_Base's): DropBoundY and SecondDropBoundY are Hermite curves of the pickup's height over its first bounce
+ and its second, kept as (height, slope) pairs at even steps up to MaxX; past a curve's end the pickup keeps sinking
+ at its last slope. A pot thrown at a wall breaks high up, and its item drifted down at that slope (0.9.2 in-game
+ test: "they slowly fall down"; asked for 4 to 5 times faster). A drop copy gets its own DropBoundParam with each
+ curve's last slope times FAST_FALL_FACTOR, through a parameter table of its own over the pickup's. The curves' read
+ is from the data alone; not confirmed in-game yet.
+*>
+const String DROP_BOUND_PATH @private = "GameParameter/DropBoundParam/Obj_Item_Base.game__drop__DropBoundParam.bgyml";
+const String[*] DROP_BOUND_CURVES @private = { "DropBoundY", "SecondDropBoundY" };
+const float FAST_FALL_FACTOR @private = 4.5f;
+
+<*
+ `drop_bound` (DROP_BOUND_PATH's dictionary) with each curve's last slope times FAST_FALL_FACTOR. False when it has
+ no such curve (left as it was).
+*>
+fn bool speed_up_drop_fall(Dict* drop_bound) @private
+{
+	bool changed = false;
+	foreach (curve_name : DROP_BOUND_CURVES)
+	{
+		Dict*? curve = drop_bound.get_dict(curve_name);
+		if (catch curve) continue;
+		Array*? points = curve.get_array("Data");
+		if (catch points) continue;
+		if (points.len() < 2) continue;
+		// (height, slope) pairs: the last value is the last slope
+		Value* last_slope = points.items.get_ref(points.len() - 1);
+		if (last_slope.kind != FLOAT) continue;
+		last_slope.float32 *= FAST_FALL_FACTOR;
+		changed = true;
+	}
+	return changed;
+}
+
 <* Zig: buildPotDrop. A null String when no lowered copy is needed or none can be made. *>
 fn String? PickupCloner.build_pot_drop(&self, String base)
 {
 	Allocator a = self.patches.allocator;
+	// without a model box nothing is lowered, but the drop still falls faster
+	double lift = 0.0;
 	float? bottom = self.model_bottom(base);
 	if (catch failure = bottom)
 	{
-		if (failure == NO_MODEL_BOX) return NO_NAME;
-		return failure~;
+		if (failure != NO_MODEL_BOX) return failure~;
 	}
-	double lift = max(0.0, -(double)bottom) + self.measured_extra_lift(base);
-	lift = min(lift, MAX_DROP_LIFT);
-	if (lift < 0.02) return NO_NAME;
-	Latest raw = self.patches.read(pack_of(a, base))!;
+	else
+	{
+		lift = min(max(0.0, -(double)bottom) + self.measured_extra_lift(base), MAX_DROP_LIFT);
+	}
+	// an actor the game doesn't have (no pack): dropped as it is
+	String base_pack = pack_of(a, base);
+	if (!self.world.files.exists(base_pack) && !self.patches.current.has_key(base_pack)) return NO_NAME;
+	Latest raw = self.patches.read(base_pack)!;
 	PackFiles files = list_pack_files(a, raw.data)!;
 	String param_path = param_of(a, base);
 	char[]? param_bytes = files.get(param_path);
 	if (catch param_bytes) return NO_NAME;
 	Dict* param = byml::load_dict(a, param_bytes)!;
 	Dict* components = param.ensure_dict("Components");
-	String? physics_ref = components.get_string("PhysicsRef");
-	if (catch physics_ref) return NO_NAME;
-	if (physics_ref != WORLD_PHYSICS_REF) return NO_NAME; // a body of its own: rests as the game made it
+	// lowered: only on the rupee's body (a body of its own rests as the game made it), and only when it shows
+	String physics_ref = components.get_string("PhysicsRef") ?? NO_NAME;
+	bool lowers_body = lift >= 0.02 && physics_ref.ptr != null && physics_ref == WORLD_PHYSICS_REF;
+	// faster fall: when there is a parameter table to put the drop curves under. The curves are the pack's own, or
+	// the rupee's (WORLD_PHYSICS_SOURCE) when the pack has none (a clone of an item without them, such as the Bombchus)
+	char[]? drop_bound_bytes = files.get(DROP_BOUND_PATH);
+	if (catch drop_bound_bytes)
+	{
+		drop_bound_bytes = list_pack_files(a, self.patches.read(pack_of(a, WORLD_PHYSICS_SOURCE)).data)!.get(DROP_BOUND_PATH);
+	}
+	String table_path = NO_NAME;
+	if (try table_ref = resolved_components(a, files, param_path)!.get_string("GameParameterTableRef")) table_path = ref_file(table_ref);
+	bool falls_faster = !self.zig_pot_drops && @ok(drop_bound_bytes) && table_path.ptr != null && files.has(table_path);
+	if (!lowers_body && !falls_faster) return NO_NAME;
 	usz tail_at;
 	if (base.starts_with("Obj_RandoAuto_"))
 	{
@@ -821,12 +917,40 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	add.init(a);
 	SizeEntryList entries;
 	entries.init(a);
+	if (lowers_body) self.add_lowered_body(&add, &entries, files, components, clone, lift)!;
+	if (falls_faster) self.add_faster_fall(&add, &entries, files, components, clone, table_path, drop_bound_bytes!!)!;
+	// the ActorParam: the pickup's, with the new physics and parameter table
+	char[] new_param = dump_like(a, param, param_bytes)!;
+	String new_param_path = param_of(a, clone);
+	add.push({ .name = new_param_path, .data = new_param });
+	entries.push({ .path = new_param_path, .size = self.new_param_size(new_param_path, param_path, new_param.len, param_bytes.len) });
+
+	char[] data = rebuild_with(a, raw.data, {}, add.array_view())!;
+	self.patches.emit(pack_of(a, clone), data, data, raw.dictionary, true)!;
+	String clone_key = pack_key(a, clone);
+	entries.push({ .path = clone_key, .size = self.new_size(clone_key, pack_key(a, base), length_delta(data.len, raw.data.len)) });
+	// `base` may be a clone made this run: its own pack's entry is new too, so fall back to the rupee's
+	SizeEntry* last = entries.get_ref(entries.len() - 1);
+	if (!last.size.known) last.size = self.new_size(clone_key, pack_key(a, TEMPLATE_ACTOR), (long)data.len);
+	self.set_sizes(entries.array_view(), false);
+	self.auto_rows.push({ .clone = clone, .src = self.keep_text(base) });
+	return clone;
+}
+
+<*
+ A drop copy's body and pickup area lowered by `lift` (build_pot_drop says why): new shapes, a controller set and
+ physics naming them, and the ActorParam's components (`components`) pointing at the new physics.
+*>
+fn void? PickupCloner.add_lowered_body(&self, NewFileList* add, SizeEntryList* entries, PackFiles files, Dict* components,
+	String clone, double lift) @private
+{
+	Allocator a = self.patches.allocator;
 	// the shapes, lower by `lift` (every Y of the body capsule, the pickup cylinder and their boxes)
 	String[DROP_SHAPE_PATHS.len] new_shape_paths;
 	foreach (n, shape_path : DROP_SHAPE_PATHS)
 	{
 		char[]? shape_bytes = files.get(shape_path);
-		if (catch shape_bytes) return NO_NAME;
+		if (catch shape_bytes) return;
 		Dict* shape = byml::load_dict(a, shape_bytes)!;
 		lower_shape(byml::dict_value(shape), (float)lift);
 		char[] new_bytes = dump_like(a, shape, shape_bytes)!;
@@ -837,10 +961,10 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	}
 	// the controller set, naming the new shapes
 	char[]? controller_bytes = files.get(DROP_CONTROLLER_PATH);
-	if (catch controller_bytes) return NO_NAME;
+	if (catch controller_bytes) return;
 	Dict* controller = byml::load_dict(a, controller_bytes)!;
 	Array*? shapes = controller.get_array("ShapeNamePathAry");
-	if (catch shapes) return NO_NAME;
+	if (catch shapes) return;
 	foreach (entry_value : shapes.items)
 	{
 		Dict*? entry = entry_value.as_dict();
@@ -858,7 +982,7 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	entries.push({ .path = new_controller_path, .size = self.new_param_size(new_controller_path, DROP_CONTROLLER_PATH, new_controller.len, controller_bytes.len) });
 	// the physics, naming the new controller set
 	char[]? physics_bytes = files.get(DROP_PHYSICS_PATH);
-	if (catch physics_bytes) return NO_NAME;
+	if (catch physics_bytes) return;
 	Dict* physics = byml::load_dict(a, physics_bytes)!;
 	physics.put("ControllerSetPath", byml::string_value(work_path(a, new_controller_path)));
 	char[] new_physics = dump_like(a, physics, physics_bytes)!;
@@ -867,21 +991,36 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	entries.push({ .path = new_physics_path, .size = self.new_param_size(new_physics_path, DROP_PHYSICS_PATH, new_physics.len, physics_bytes.len) });
 	// the ActorParam: the pickup's, with the new physics
 	components.put("PhysicsRef", byml::string_value(string::format(a, "?%s", new_physics_path)));
-	char[] new_param = dump_like(a, param, param_bytes)!;
-	String new_param_path = param_of(a, clone);
-	add.push({ .name = new_param_path, .data = new_param });
-	entries.push({ .path = new_param_path, .size = self.new_param_size(new_param_path, param_path, new_param.len, param_bytes.len) });
+}
 
-	char[] data = rebuild_with(a, raw.data, {}, add.array_view())!;
-	self.patches.emit(pack_of(a, clone), data, data, raw.dictionary, true)!;
-	String clone_key = pack_key(a, clone);
-	entries.push({ .path = clone_key, .size = self.new_size(clone_key, pack_key(a, base), length_delta(data.len, raw.data.len)) });
-	// `base` may be a clone made this run: its own pack's entry is new too, so fall back to the rupee's
-	SizeEntry* last = entries.get_ref(entries.len() - 1);
-	if (!last.size.known) last.size = self.new_size(clone_key, pack_key(a, TEMPLATE_ACTOR), (long)data.len);
-	self.set_sizes(entries.array_view(), false);
-	self.auto_rows.push({ .clone = clone, .src = self.keep_text(base) });
-	return clone;
+<*
+ A drop copy's faster fall (FAST_FALL_FACTOR says why): its own DropBoundParam, from the pack's (`drop_bound_bytes`)
+ with each curve's last slope steeper, under a parameter table of its own whose parent is the pickup's
+ (`table_path`), and the ActorParam's components (`components`) pointing at that table.
+*>
+fn void? PickupCloner.add_faster_fall(&self, NewFileList* add, SizeEntryList* entries, PackFiles files, Dict* components,
+	String clone, String table_path, char[] drop_bound_bytes) @private
+{
+	Allocator a = self.patches.allocator;
+	Dict* drop_bound = byml::load_dict(a, drop_bound_bytes)!;
+	if (!speed_up_drop_fall(drop_bound)) return;
+	char[] new_drop_bound = dump_like(a, drop_bound, drop_bound_bytes)!;
+	String new_drop_bound_path = string::format(a, "GameParameter/DropBoundParam/%s.game__drop__DropBoundParam.bgyml", clone);
+	add.push({ .name = new_drop_bound_path, .data = new_drop_bound });
+	entries.push({ .path = new_drop_bound_path, .size = self.new_param_size(new_drop_bound_path, DROP_BOUND_PATH, new_drop_bound.len, drop_bound_bytes.len) });
+	// the table: the pickup's as its parent, with only the drop curves its own (as Obj_Rupee_Green's table names
+	// only its own physics controller over Obj_Item_Base's)
+	char[] table_bytes = files.get(table_path)!!;
+	Dict* table = byml::dict_create(a);
+	table.put("$parent", byml::string_value(work_path(a, table_path)));
+	table.put("Category", byml::load_dict(a, table_bytes)!.get("Category") ?? byml::string_value("GameParameterTableDefault"));
+	Dict* table_components = table.ensure_dict("Components");
+	table_components.put("DropBoundParam", byml::string_value(string::format(a, "?%s", new_drop_bound_path)));
+	char[] new_table = byml::dump_default(a, byml::dict_value(table))!;
+	String new_table_path = string::format(a, "GameParameter/GameParameterTable/%s.engine__actor__GameParameterTable.bgyml", clone);
+	add.push({ .name = new_table_path, .data = new_table });
+	entries.push({ .path = new_table_path, .size = self.new_param_size(new_table_path, table_path, new_table.len, table_bytes.len) });
+	components.put("GameParameterTableRef", byml::string_value(string::format(a, "?%s", new_table_path)));
 }
 
 <*

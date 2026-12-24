@@ -306,7 +306,11 @@ items = ["Hookshot", "Fairy Bow"]
 // item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow and one log line (before: ddce068b...,
 // 773ac5df..., 360f22e5...). Re-pinned again for 0.9.2's basic items from chests and gifts without the item-get scene
 // (basic_item_scenes), every seed: the two chest flows and the gift flow, the item-get flow's new entry and their log
-// lines (before: f5e15303..., e43ea1f9..., 582bc995...; then 216, 265 and 184 files).
-const String ZIG_DIGEST_1074 = "cff43b9290b97aaefc690b1ee22722b14b3748d68462f7e80f7161c0a5736592";
-const String ZIG_DIGEST_POTS_COLORS = "8291dfb8cc6bca702066f97430d89e4ec1716cb7222866bae04cea960cbaa7be";
-const String ZIG_DIGEST_TEST_START = "9bc58cae0207a0fef766f2c2d95601fb2bcb1c9caa66d80d8a4b2d0a5191c5cb";
+// lines (before: f5e15303..., e43ea1f9..., 582bc995...; then 216, 265 and 184 files). Re-pinned again for the base
+// stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up with the
+// plain chime (pickups quiet_big_rupee_pickups: three packs, a log line, before every pickup copy) and pot drops
+// falling faster (pickups add_faster_fall: each drop copy's own curves and table), every seed (before: ff7d1a7a...,
+// b770c631..., 9a6b7dca...).
+const String ZIG_DIGEST_1074 = "3d42ac1c75f0e925a57d71dd7c7c4e2a3dd380498b5a769e882d71e98786be27";
+const String ZIG_DIGEST_POTS_COLORS = "edf80837590b8c85358212349e63a4b1c36faedc39621ca42d10a25611a3981d";
+const String ZIG_DIGEST_TEST_START = "888f6ca109e968fa8f8ca7eb7b4cdfe94a8fab9780651bc666b111ca08c66504";

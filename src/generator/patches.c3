@@ -481,6 +481,11 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	PickupCloner cloner;
 	cloner.init(game_world, &patches, &size_table, progress);
 	defer cloner.free();
+	// the Red, Purple and Gold Rupees picked up with the plain rupee chime (pickups says why), first: every copy of
+	// them made below (pot drops, Gold Skulltula drops) starts from their packs
+	usz quiet_rupees = cloner.quiet_big_rupee_pickups()!;
+	if (quiet_rupees > 0) progress.log("Big rupees picked up with the plain rupee chime: %d", quiet_rupees);
+	patches.end_step();
 	// key rings and dungeon boss keys first: the chests, drops and gifts below place them
 	usz key_items = keyitems::build(game_world, &patches, &cloner, &plan.options, progress)!;
 	patches.end_step();
