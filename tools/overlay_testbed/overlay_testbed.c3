@@ -35,6 +35,9 @@
  (VK_ADD_LAYER_PATH and VK_INSTANCE_LAYERS for this process only), opens a 1280x720 window and presents a slowly
  changing colour every frame. The overlay draws over it inside vkQueuePresentKHR; its keys are the game's (Home: the
  Checks and Items windows, F9: the bar and Settings). Its log is build/overlay_testbed/game/goggles_overlay/overlay_log.txt.
+
+ The equipment radial menu (turn it on in the overlay's Settings) needs Link's age, which the testbed has no game to
+ read: start it with the environment variable GOGGLES_OVERLAY_TEST_AGE=child or =adult (unset: both ages' items).
 *>
 module overlay_testbed;
 import std::io, std::io::file, std::io::path, std::os::env, std::math, std::time, std::collections::list;

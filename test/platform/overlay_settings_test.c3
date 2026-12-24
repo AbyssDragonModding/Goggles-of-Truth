@@ -24,6 +24,12 @@ fn OverlaySettings settings_of(ZigSettings zig) @local
 		.windows_leave_game = zig.windows_leave_game,
 		// not in the Zig reference (0.9.0): the default, which isn't written, as Zig's map had no such setting
 		.map_icon_scale = overlay_settings::DEFAULT_MAP_ICON_SCALE,
+		// not in the Zig reference (0.9.2): the radial menu off, its keys and buttons the defaults (not written)
+		.radial_gear_key_index = overlay_settings::DEFAULT_RADIAL_GEAR_KEY_INDEX,
+		.radial_items_key_index = overlay_settings::DEFAULT_RADIAL_ITEMS_KEY_INDEX,
+		.radial_pad_hold_index = overlay_settings::DEFAULT_RADIAL_PAD_HOLD_INDEX,
+		.radial_pad_gear_index = overlay_settings::DEFAULT_RADIAL_PAD_GEAR_INDEX,
+		.radial_pad_items_index = overlay_settings::DEFAULT_RADIAL_PAD_ITEMS_INDEX,
 	};
 }
 
@@ -102,6 +108,92 @@ fn void the_lock_windows_switch_is_off_by_default_and_written_only_when_on() @te
 	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
 	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = true\n").lock_windows);
 	assert(!overlay_settings::from_text(tmem, "[overlay]\nlock_windows = \"yes\"\n").lock_windows);
+}
+
+<*
+ The equipment radial menu's switch: off by default and then not written; on, written and read back. Its keys and
+ buttons have defaults (Page Up / Page Down, Left Trigger + D-pad Up / Down), are written only when changed, and
+ a broken value keeps the default.
+*>
+fn void the_radial_menu_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.radial_menu_enabled);
+	assert(overlay_settings::HOTKEY_NAMES[overlay_settings::DEFAULTS.radial_gear_key_index].str_view() == "Page Up");
+	assert(overlay_settings::HOTKEY_NAMES[overlay_settings::DEFAULTS.radial_items_key_index].str_view() == "Page Down");
+	assert(overlay_settings::PAD_BUTTON_NAMES[overlay_settings::DEFAULTS.radial_pad_hold_index].str_view() == "Left Trigger");
+	assert(overlay_settings::PAD_BUTTON_NAMES[overlay_settings::DEFAULTS.radial_pad_gear_index].str_view() == "D-pad Up");
+	assert(overlay_settings::PAD_BUTTON_NAMES[overlay_settings::DEFAULTS.radial_pad_items_index].str_view() == "D-pad Down");
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("radial"));
+	OverlaySettings radial = overlay_settings::DEFAULTS;
+	radial.radial_menu_enabled = true;
+	DString radial_text = radial.to_text(tmem);
+	assert(radial_text.str_view().contains("radial_menu = true\n"));
+	assert(!radial_text.str_view().contains("radial_gear_key"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, radial_text.str_view());
+	assert(read_back.radial_menu_enabled && !read_back.lock_windows);
+	read_back.radial_menu_enabled = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nradial_menu = \"yes\"\n").radial_menu_enabled);
+}
+
+fn void the_radial_menu_keys_and_buttons_are_written_when_changed_and_read_back() @test => @pool()
+{
+	OverlaySettings changed = overlay_settings::DEFAULTS;
+	changed.radial_gear_key_index = overlay_settings::hotkey_index_of("F5")!!;
+	changed.radial_items_key_index = overlay_settings::hotkey_index_of("F6")!!;
+	changed.radial_pad_hold_index = overlay_settings::pad_button_index_of("Right Bumper")!!;
+	changed.radial_pad_gear_index = overlay_settings::pad_button_index_of("Y")!!;
+	changed.radial_pad_items_index = overlay_settings::pad_button_index_of("X")!!;
+	DString text = changed.to_text(tmem);
+	assert(text.str_view().contains("radial_gear_key = \"F5\"\n"));
+	assert(text.str_view().contains("radial_items_key = \"F6\"\n"));
+	assert(text.str_view().contains("radial_pad_hold = \"Right Bumper\"\n"));
+	assert(text.str_view().contains("radial_pad_gear = \"Y\"\n"));
+	assert(text.str_view().contains("radial_pad_items = \"X\"\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, text.str_view());
+	assert(read_back.radial_gear_key_index == changed.radial_gear_key_index);
+	assert(read_back.radial_items_key_index == changed.radial_items_key_index);
+	assert(read_back.radial_pad_hold_index == changed.radial_pad_hold_index);
+	assert(read_back.radial_pad_gear_index == changed.radial_pad_gear_index);
+	assert(read_back.radial_pad_items_index == changed.radial_pad_items_index);
+	// names in any case; unknown names and Longshot's menu keys keep the defaults
+	assert(overlay_settings::from_text(tmem, "[overlay]\nradial_pad_hold = \"left bumper\"\n").radial_pad_hold_index
+		== overlay_settings::pad_button_index_of("Left Bumper")!!);
+	OverlaySettings broken = overlay_settings::from_text(tmem,
+		"[overlay]\nradial_gear_key = \"Insert\"\nradial_items_key = \"Q\"\nradial_pad_gear = \"Turbo\"\n");
+	assert(broken.radial_gear_key_index == overlay_settings::DEFAULT_RADIAL_GEAR_KEY_INDEX);
+	assert(broken.radial_items_key_index == overlay_settings::DEFAULT_RADIAL_ITEMS_KEY_INDEX);
+	assert(broken.radial_pad_gear_index == overlay_settings::DEFAULT_RADIAL_PAD_GEAR_INDEX);
+}
+
+<* The radial menu's keys never share a key with the show/hide keys or each other; its buttons neither. *>
+fn void the_radial_menu_keys_and_buttons_stay_apart() @test => @pool()
+{
+	// the trackers' key on Page Up (the gear's default): the gear's key moves to the first free key
+	OverlaySettings settings = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"Page Up\"\n");
+	assert(settings.hotkey_index == overlay_settings::hotkey_index_of("Page Up")!!);
+	assert(settings.radial_gear_key_index != settings.hotkey_index);
+	assert(settings.radial_gear_key_index != settings.menu_hotkey_index);
+	assert(settings.radial_gear_key_index != settings.radial_items_key_index);
+	assert(settings.radial_gear_key_index == overlay_settings::hotkey_index_of("Home")!!);
+	// both radial keys the same: the items' key goes back to its default
+	OverlaySettings same = overlay_settings::from_text(tmem, "[overlay]\nradial_gear_key = \"F5\"\nradial_items_key = \"F5\"\n");
+	assert(same.radial_gear_key_index == overlay_settings::hotkey_index_of("F5")!!);
+	assert(same.radial_items_key_index == overlay_settings::DEFAULT_RADIAL_ITEMS_KEY_INDEX);
+	// a direction button that is the held button: back to its default
+	OverlaySettings buttons = overlay_settings::from_text(tmem, "[overlay]\nradial_pad_gear = \"Left Trigger\"\n");
+	assert(buttons.radial_pad_gear_index == overlay_settings::DEFAULT_RADIAL_PAD_GEAR_INDEX);
+	// the held button on D-pad Up: the gear's button can't keep its default, so it takes the first free one
+	OverlaySettings held_up = overlay_settings::from_text(tmem, "[overlay]\nradial_pad_hold = \"D-pad Up\"\n");
+	assert(held_up.radial_pad_hold_index == overlay_settings::pad_button_index_of("D-pad Up")!!);
+	assert(held_up.radial_pad_gear_index == overlay_settings::pad_button_index_of("Left Trigger")!!);
+	assert(held_up.radial_pad_items_index == overlay_settings::DEFAULT_RADIAL_PAD_ITEMS_INDEX);
+	// the separation is the model's too: a show/hide key changed onto a radial key
+	OverlaySettings moved = overlay_settings::DEFAULTS;
+	moved.menu_hotkey_index = overlay_settings::DEFAULT_RADIAL_ITEMS_KEY_INDEX;
+	moved.separate_radial_menu_bindings();
+	assert(moved.radial_items_key_index != moved.menu_hotkey_index);
 }
 
 // ---------------------------------------------------------------------------------------------------- Zig's tests

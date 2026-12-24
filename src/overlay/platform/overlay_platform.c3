@@ -13,6 +13,8 @@
    poll_events(window)         once per frame: input that arrives on the render thread (Linux; the pointer on Windows)
    window_size(window, ...)    the window's client size in pixels
    hotkey_pressed(slot, ...)   true once each time a hotkey goes down while the game window is in front
+   forget_hotkey(slot)         the slot's key goes back to the game (the radial menu's keys while it is off)
+   pad_state(window)           the first controller's buttons and sticks (PadState), while the game window is in front
    set_overlay_visible(shown)  shown, the game doesn't get the input egui wants; hidden, it gets everything
    ui_font_path(), symbol_font_path()   a UI font of the system and one with symbols (✓, ▸), "" when none
  and pushes what the user does as InputEvents (`push_event`), in window pixels; the view takes them each frame.
@@ -28,13 +30,34 @@ import std::atomic;
 import std::collections::list;
 import std::thread;
 
-<* The overlay's two keys: one shows and hides the Checks and Items windows, the other the Goggles of Truth bar and
-   the Settings window. *>
+<* The overlay's keys: one shows and hides the Checks and Items windows, the other the Goggles of Truth bar and
+   the Settings window; the last two open the equipment radial menu's gear and items (experimental, only while its
+   setting is on: else `forget_hotkey` gives them back to the game). *>
 enum HotkeySlot : char
 {
 	TRACKERS,
 	MENU,
+	RADIAL_GEAR,
+	RADIAL_ITEMS,
 }
+
+<*
+ The first controller, read once per frame (the equipment radial menu's button combos). `buttons` has bit `i` set while
+ button `i` of overlay_settings::PAD_BUTTON_NAMES is down (the triggers count past a third of their travel); the sticks
+ are -1..1 with y pointing down, as the screen's. Windows: XInput. Linux: not read yet (never connected).
+*>
+struct PadState
+{
+	bool connected;
+	uint buttons;
+	float left_stick_x;
+	float left_stick_y;
+	float right_stick_x;
+	float right_stick_y;
+}
+
+<* Is button `button_index` (of overlay_settings::PAD_BUTTON_NAMES) down? *>
+fn bool PadState.is_down(&self, usz button_index) => button_index < 32 && (self.buttons >> button_index) & 1 != 0;
 
 enum InputKind : char
 {

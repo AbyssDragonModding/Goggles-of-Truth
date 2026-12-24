@@ -438,6 +438,16 @@ fn void window_size(void* native_window, float* width, float* height)
 	*height = (float)(client.bottom - client.top);
 }
 
+<* Is the game window, or a window of the game's process, in front? *>
+fn bool game_window_in_front(void* native_window) @local
+{
+	void* foreground = win32_get_foreground_window();
+	uint foreground_process;
+	if (foreground) win32_get_window_thread_process_id(foreground, &foreground_process);
+	return foreground && (foreground == native_window || win32_is_child(foreground, native_window)
+		|| win32_is_child(native_window, foreground) || foreground_process == win32_get_current_process_id());
+}
+
 <* True once each time hotkey `slot`, the key named `key_name` (OverlaySettings.hotkey_names), goes down while the game
    window is in front. *>
 fn bool hotkey_pressed(HotkeySlot slot, String key_name, void* native_window)
@@ -446,16 +456,99 @@ fn bool hotkey_pressed(HotkeySlot slot, String key_name, void* native_window)
 	if (name_index < 0) return false;
 	int virtual_key = HOTKEY_VIRTUAL_KEYS[name_index];
 	hotkey_virtual_keys[slot.ordinal].store(virtual_key);
-	void* foreground = win32_get_foreground_window();
-	// the game window, or a window of the game's process
-	uint foreground_process;
-	if (foreground) win32_get_window_thread_process_id(foreground, &foreground_process);
-	bool game_in_front = foreground && (foreground == native_window || win32_is_child(foreground, native_window)
-		|| win32_is_child(native_window, foreground) || foreground_process == win32_get_current_process_id());
-	bool down = game_in_front && win32_get_async_key_state(virtual_key) < 0;
+	bool down = game_window_in_front(native_window) && win32_get_async_key_state(virtual_key) < 0;
 	bool pressed = down && !hotkey_was_down[slot.ordinal];
 	hotkey_was_down[slot.ordinal] = down;
 	return pressed;
+}
+
+<* Hotkey `slot`'s key goes back to the game: its messages pass again, and it no longer counts as pressed. *>
+fn void forget_hotkey(HotkeySlot slot)
+{
+	hotkey_virtual_keys[slot.ordinal].store(0);
+	hotkey_was_down[slot.ordinal] = false;
+}
+
+// ------------------------------------------------------------------------------------------------ the controller
+// XInput (xinput1_4.dll, Windows 8 and later; else xinput9_1_0.dll), loaded the first time it is asked for, so the
+// overlay loads even where it is missing. It reads the controller whatever the game reads it with: the game keeps
+// getting every button (XInput can't hold them back).
+
+struct XInputGamepad @private
+{
+	ushort buttons;
+	char left_trigger;
+	char right_trigger;
+	short thumb_left_x;
+	short thumb_left_y;
+	short thumb_right_x;
+	short thumb_right_y;
+}
+
+struct XInputState @private
+{
+	uint packet_number;
+	XInputGamepad gamepad;
+}
+
+alias XInputGetStateFunction = fn uint(uint user_index, XInputState* state);
+extern fn void* win32_load_library_w(WString file_name) @cname("LoadLibraryW") @private;
+extern fn void* win32_get_proc_address(void* library_module, ZString name) @cname("GetProcAddress") @private;
+
+bool xinput_looked_for @local;
+XInputGetStateFunction xinput_get_state @local;
+
+<* XInput's button bits for overlay_settings::PAD_BUTTON_NAMES, in its order (0 for the triggers, read apart). *>
+const ushort[*] XINPUT_BUTTON_BITS @local = {
+	0, 0,                  // Left Trigger, Right Trigger
+	0x0100, 0x0200,        // Left Bumper, Right Bumper
+	0x0001, 0x0002, 0x0004, 0x0008,  // D-pad Up, Down, Left, Right
+	0x1000, 0x2000, 0x4000, 0x8000,  // A, B, X, Y
+	0x0020, 0x0010,        // Back, Start
+	0x0040, 0x0080,        // Left Stick Click, Right Stick Click
+};
+<* a trigger counts as held past this (of 255): XInput's own threshold is 30, a third avoids a resting finger *>
+const char TRIGGER_HELD_THRESHOLD @local = 85;
+
+fn float stick_axis(short value) @local => value < 0 ? (float)value / 32768.0f : (float)value / 32767.0f;
+
+<* The first connected controller of the four XInput knows, while the game window is in front. *>
+fn PadState pad_state(void* native_window)
+{
+	if (!xinput_looked_for)
+	{
+		xinput_looked_for = true;
+		foreach (library_name : (String[]){ "xinput1_4.dll", "xinput9_1_0.dll" })
+		{
+			void* library = win32_load_library_w(library_name.to_temp_wstring()!!);
+			if (!library) continue;
+			xinput_get_state = (XInputGetStateFunction)win32_get_proc_address(library, "XInputGetState");
+			if (xinput_get_state) break;
+		}
+	}
+	if (!xinput_get_state || !game_window_in_front(native_window)) return {};
+	for (uint user_index = 0; user_index < 4; user_index++)
+	{
+		XInputState state;
+		// ERROR_SUCCESS (0): connected
+		if (xinput_get_state(user_index, &state) != 0) continue;
+		XInputGamepad* pad = &state.gamepad;
+		PadState result = {
+			.connected = true,
+			.left_stick_x = stick_axis(pad.thumb_left_x),
+			.left_stick_y = -stick_axis(pad.thumb_left_y),
+			.right_stick_x = stick_axis(pad.thumb_right_x),
+			.right_stick_y = -stick_axis(pad.thumb_right_y),
+		};
+		if (pad.left_trigger > TRIGGER_HELD_THRESHOLD) result.buttons |= 1 << 0;
+		if (pad.right_trigger > TRIGGER_HELD_THRESHOLD) result.buttons |= 1 << 1;
+		foreach (index, bit : XINPUT_BUTTON_BITS)
+		{
+			if (bit != 0 && (pad.buttons & bit) != 0) result.buttons |= 1u << (uint)index;
+		}
+		return result;
+	}
+	return {};
 }
 
 fn void set_overlay_visible_on_system(bool visible) @private

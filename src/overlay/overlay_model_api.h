@@ -104,6 +104,14 @@ typedef struct GogglesOverlaySettings {
     float map_icon_scale;
     // the overlay's look: an index into overlay_settings::OVERLAY_THEMES (offset 36, in the padding)
     uint32_t theme_index;
+    // 0.9.2: the equipment radial menu (experimental, off by default) and its keys and buttons (offset 40; size 48):
+    // indexes into goggles_overlay_hotkey_name's keys and overlay_settings::PAD_BUTTON_NAMES
+    bool radial_menu_enabled;
+    uint8_t radial_gear_key_index;
+    uint8_t radial_items_key_index;
+    uint8_t radial_pad_hold_index;
+    uint8_t radial_pad_gear_index;
+    uint8_t radial_pad_items_index;
 } GogglesOverlaySettings;
 
 // What the view can send (goggles_overlay_send). `index` is a check, area or tracker entry; `value` an on/off.

@@ -33,7 +33,11 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 {
 	$if usz::size == 8:
 		overlay_library::Settings settings;
-		assert(overlay_library::Settings::size == 40);
+		// 0.9.2's radial menu settings sit at the end: the size grows to 48, the offsets before them stay
+		assert(overlay_library::Settings::size == 48);
+		assert(offset_in(&settings, &settings.radial_menu_enabled) == 40);
+		assert(offset_in(&settings, &settings.radial_gear_key_index) == 41);
+		assert(offset_in(&settings, &settings.radial_pad_items_index) == 45);
 		// 0.9.0's Map icon size sits at the end: the size grows, the offsets before it stay
 		assert(offset_in(&settings, &settings.map_icon_scale) == 32);
 		assert(offset_in(&settings, &settings.theme_index) == 36);
@@ -113,6 +117,14 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test => @poo
 	assert(!back.lock_windows);
 	from_view.lock_windows = true;
 	assert(overlay_library::overlay_settings_from(&from_view).lock_windows);
+	assert(!back.radial_menu_enabled);
+	from_view.radial_menu_enabled = true;
+	from_view.radial_gear_key_index = 7;
+	from_view.radial_pad_hold_index = 2;
+	from_view.radial_pad_items_index = 9;
+	overlay_settings::OverlaySettings radial_back = overlay_library::overlay_settings_from(&from_view);
+	assert(radial_back.radial_menu_enabled && radial_back.radial_gear_key_index == 7);
+	assert(radial_back.radial_pad_hold_index == 2 && radial_back.radial_pad_items_index == 9);
 }
 
 fn String text_string(ZString text) @local => text.str_view();

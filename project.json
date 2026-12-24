@@ -235,7 +235,7 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3" ],
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3", "src/overlay/radial_equipment.c3", "src/overlay/equip_bridge.c3" ],
       // the Archipelago client (vendor/archipelago.c3l, delay-loaded): the overlay joins the room itself
       // (src/overlay/overlay_archipelago.c3), loading the library from its own folder first (platform/archipelago_preload)
       "dependency-search-paths": [ "vendor" ],
@@ -260,9 +260,9 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3", "src/overlay/radial_equipment.c3", "src/overlay/equip_bridge.c3",
         // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
-        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/platform/overlay_platform.c3",
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/overlay_view_radial.c3", "src/overlay/platform/overlay_platform.c3",
         "src/overlay/platform/windows/win32_input.c3", "src/overlay/platform/windows/win32_own_windows.c3",
         "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
         "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
@@ -287,9 +287,9 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3", "src/overlay/radial_equipment.c3", "src/overlay/equip_bridge.c3",
         // the in-game part, all C3: the Vulkan layer, the egui view and the Windows input (egui's core from lib/egui.c3l)
-        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/platform/overlay_platform.c3",
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/overlay_view_radial.c3", "src/overlay/platform/overlay_platform.c3",
         "src/overlay/platform/windows/win32_input.c3", "src/overlay/platform/windows/win32_own_windows.c3",
         "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
         "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],
@@ -353,10 +353,10 @@
       "sources-override": [ "src/core/**", "src/formats/**", "src/game/**", "src/generator/**", "src/logic/**", "src/archipelago/**",
         "src/platform/**", "src/settings/**", "src/version.c3", "src/launcher_splash_model.c3", "src/launcher_flow.c3",
         "src/launcher_flow_start_windows.c3", "src/launcher_flow_start_posix.c3", "src/overlay/overlay_model.c3",
-        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3",
+        "src/overlay/overlay_library.c3", "src/overlay/overlay_archipelago.c3", "src/overlay/overlay_map.c3", "src/overlay/radial_equipment.c3", "src/overlay/equip_bridge.c3",
         "vendor/archipelago.c3l/src/**",
         // the in-game part, all C3: the Vulkan layer, the egui view and the X11 and Wayland input
-        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3",
+        "src/overlay/layer/**", "src/overlay/overlay_view.c3", "src/overlay/overlay_view_map.c3", "src/overlay/overlay_view_dock.c3", "src/overlay/overlay_view_radial.c3",
         "src/overlay/platform/overlay_platform.c3", "src/overlay/platform/linux/**",
         "lib/egui.c3l/src/emath/**", "lib/egui.c3l/src/ecolor/**", "lib/egui.c3l/src/epaint/**", "lib/egui.c3l/src/accesskit/**",
         "lib/egui.c3l/src/egui/**", "lib/egui.c3l/src/egui_dock/**" ],

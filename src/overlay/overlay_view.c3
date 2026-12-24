@@ -60,6 +60,8 @@ bool trackers_visible @local;
 <* the Goggles of Truth bar and the Settings window (the menu's key) *>
 bool menu_visible @local;
 bool settings_window_open @local;
+<* the overlay showed in the last frame (the trackers, the bar, or the equipment radial menu) *>
+bool overlay_visible_last_frame @local;
 Clock start_clock @local;
 <* the size of a point in the game window's pixels (the text grows with the window) *>
 float ui_scale @local = 1.0f;
@@ -68,8 +70,8 @@ float window_points_height;
 <* egui wanted the keyboard for the map's keys this frame (the pointer is over the map) *>
 bool map_wants_keyboard @local;
 <* the settings of this frame, and whether a window changed them *>
-Settings frame_settings @local;
-bool frame_settings_changed @local;
+Settings frame_settings @private;
+bool frame_settings_changed @private;
 DString area_filter @local;
 DString notes_being_typed @local;
 bool notes_box_active @local;
@@ -138,7 +140,7 @@ const CInt TRACKER_DUNGEON_ITEMS @local = 4;
 const float BODY_TEXT_POINTS = 17.0f;
 const float LAYOUT_SAVE_INTERVAL_SECONDS @local = 5.0;
 
-fn void log_view_line(String line) @local
+fn void log_view_line(String line) @private
 {
 	@pool()
 	{
@@ -178,7 +180,7 @@ fn void free_owned_text(String* text) @private
 }
 
 <* A key's name for texts ("Home"). *>
-fn String hotkey_name(usz hotkey_index) @local => overlay_library::goggles_overlay_hotkey_name(hotkey_index).str_view();
+fn String hotkey_name(usz hotkey_index) @private => overlay_library::goggles_overlay_hotkey_name(hotkey_index).str_view();
 
 // ------------------------------------------------------------------------------------------------- the look
 
@@ -514,7 +516,7 @@ fn void save_layout_now_and_then(double now) @local
 // ------------------------------------------------------------------------------------------------- textures
 
 <* The texture of item icon `name` (gray copy or not), or null when the randomizer has no such file. *>
-fn IconTexture* icon_texture(ZString name, bool gray) @local
+fn IconTexture* icon_texture(ZString name, bool gray) @private
 {
 	String icon_name = name.str_view();
 	if (icon_name.len == 0) return null;
@@ -572,7 +574,7 @@ struct HotkeyChoice
  (rail and value box together exactly the column's width): sizing the rail as the column less a guessed value box
  made each slider a little wider than the column, and the resizable window grew every frame.
 *>
-fn float form_control_width(Ui* cell, float minimum) @local
+fn float form_control_width(Ui* cell, float minimum) @private
 {
 	float room = cell.available_width();
 	return math::is_finite(room) ? math::max(minimum, room) : minimum;
@@ -751,6 +753,11 @@ fn void draw_control_bar(Context* ctx) @local
 			{
 				ui.colored_label(muted_color(), string::tformat("%s shows and hides Checks, Items, Notes and Map.   %s shows and hides this bar and Settings.",
 					hotkey_name(frame_settings.hotkey_index), hotkey_name(frame_settings.menu_hotkey_index)));
+				if (frame_settings.radial_menu_enabled)
+				{
+					ui.colored_label(muted_color(), string::tformat("Equipment radial menu: %s for gear, %s for items.",
+						radial_binding_text(&frame_settings, GEAR), radial_binding_text(&frame_settings, ITEMS)));
+				}
 			};
 			ArchipelagoClientView client;
 			overlay_library::goggles_overlay_archipelago_client(&client);
@@ -1219,12 +1226,20 @@ fn void draw_settings_window(Context* ctx) @local
 			Track[4] switch_columns = { track::auto(), track::fr(1), track::auto(), track::fr(1) };
 			css_grid::new().id_salt("settings_switches").columns(&switch_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
 				.show(ui, &draw_settings_switches);
+			// the radial menu's keys and controller combo, while it is on
+			if (frame_settings.radial_menu_enabled)
+			{
+				ui.add_space(4.0f);
+				Track[2] binding_columns = { track::auto(), track::fr(1) };
+				css_grid::new().id_salt("settings_radial_bindings").columns(&binding_columns).gap2({ 14.0f, 8.0f }).align_items(CENTER)
+					.show(ui, &draw_radial_menu_bindings);
+			}
 			ui.colored_label(muted_color(), "Saved in overlay_settings.toml in the randomizer's folder.");
 		});
 }
 
 <* One name in the Settings form's left column. *>
-fn Response form_label(GridUi* form, String text) @local => form.add(grid_item::new().justify_self(START), &&label::new(text));
+fn Response form_label(GridUi* form, String text) @private => form.add(grid_item::new().justify_self(START), &&label::new(text));
 
 <*
  One on/off setting of the Settings form: its name on the left, a toggle switch lined up with the other controls on the
@@ -1327,12 +1342,19 @@ fn void draw_settings_switches(GridUi* form, void* user) @local
 	{
 		frame_settings_changed = true;
 	}
+	if (form_switch(form, &settings.radial_menu_enabled, "Equipment radial menu",
+		"Experimental. Works only with Longshot. Hold a button combo (or press a key) to open a ring of the items Link "
+		"owns and can use at his age, and choose one to equip. Choosing doesn't equip it yet: that part isn't connected "
+		"to Longshot so far. Its keys and buttons show below once it's on."))
+	{
+		frame_settings_changed = true;
+	}
 }
 
 // ------------------------------------------------------------------------------------------------- windows of their own
 
 <* the time of the game window's frame (the passes of the windows of their own share it) *>
-double frame_time @local;
+double frame_time @private;
 <* the game window's wheel notches this frame: a window of its own's pass sets its own and gives these back *>
 float root_wheel_notches_saved @local;
 <* The texture changes of the passes of windows not made yet: they go up with the game window's frame (frame
@@ -1476,6 +1498,7 @@ fn void draw_windows(Context* ctx, void* user) @local
 	if (menu_visible) draw_control_bar(ctx);
 	if (trackers_visible) overlay_view::show_tracker_dock(ctx, &frame_settings, &frame_settings_changed, &map_wants_keyboard);
 	if (menu_visible && settings_window_open) draw_settings_window(ctx);
+	draw_radial_menu(ctx, &frame_settings);
 	draw_notice(ctx);
 	draw_pointer(ctx);
 }
@@ -1520,7 +1543,7 @@ fn bool prepare(void* native_window)
 	overlay_library::goggles_overlay_view_end();
 	String trackers_key = hotkey_name(settings.hotkey_index);
 	String menu_key = hotkey_name(settings.menu_hotkey_index);
-	bool was_visible = trackers_visible || menu_visible;
+	bool was_visible = overlay_visible_last_frame;
 	if (overlay_platform::hotkey_pressed(TRACKERS, trackers_key, native_window))
 	{
 		trackers_visible = !trackers_visible;
@@ -1537,9 +1560,12 @@ fn bool prepare(void* native_window)
 			log_view_line(string::tformat("%s pressed: the bar and Settings are %s", menu_key, menu_visible ? "shown" : "hidden"));
 		};
 	}
-	bool visible = trackers_visible || menu_visible;
+	// the equipment radial menu (experimental): it shows the overlay while it is open
+	bool radial_menu_showing = step_radial_menu_input(&settings, native_window);
+	bool visible = trackers_visible || menu_visible || radial_menu_showing;
 	// what happened while it was hidden must not count now (keys held then would be pressed now)
 	if (visible && !was_visible) overlay_platform::forget_events();
+	overlay_visible_last_frame = visible;
 	overlay_platform::set_overlay_visible(visible);
 	return visible;
 }

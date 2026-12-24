@@ -28,6 +28,7 @@ import goggles::platform::gamesave;
 import goggles::platform::hardcoresaves;
 import goggles::platform::overlay_settings;
 import goggles::platform::overlayinstall;
+import goggles::overlay::radial_equipment;
 import goggles::platform::saves;
 import goggles::platform::wall_clock;
 import goggles::logic::logic;
@@ -192,6 +193,10 @@ struct OverlayModel
 
 	<* the Map window (in development; overlay_map.c3) *>
 	MapTracker map;
+
+	<* the equipment radial menu (experimental): which of the items the tracker doesn't follow (Deku Sticks, Nuts,
+	   Beans, Bombchus) the last save read holds (radial_equipment::save_owned_mask_of; Track save only) *>
+	ulong radial_save_owned_mask;
 }
 
 <*
@@ -377,6 +382,32 @@ fn void OverlayModel.edit_notes(&self, String text)
 	self.progress_unsaved = true;
 }
 
+<*
+ Link's age for the equipment radial menu: read from the game's memory (as the Map window does; `track_player` reads it
+ now), UNKNOWN when the game can't be read. The overlay testbed has no game: there the environment variable
+ GOGGLES_OVERLAY_TEST_AGE ("child" or "adult") stands in, only while the game can't be read.
+*>
+fn LinkAge OverlayModel.link_age(&self)
+{
+	self.track_player();
+	if (self.map.player_known) return self.map.player.childhood ? CHILD : ADULT;
+	String? test_age = self.environment.get("GOGGLES_OVERLAY_TEST_AGE");
+	if (try test_age)
+	{
+		if (test_age == "child") return CHILD;
+		if (test_age == "adult") return ADULT;
+	}
+	return UNKNOWN;
+}
+
+<* The items radial menu `menu` shows for `age` (owned and usable), as indexes into RADIAL_EQUIPMENT_ITEMS in `out`;
+   how many. Nothing without a seed's checklist (there is no tracker then). *>
+fn usz OverlayModel.radial_items_to_show(&self, RadialMenuKind menu, LinkAge age, usz[] out)
+{
+	if (!self.has_checklist) return 0;
+	return radial_equipment::items_to_show(menu, age, &self.checklist.tracker_levels, self.radial_save_owned_mask, out);
+}
+
 <* New settings from the Settings window (the view's lock is held). Zig: changeSettings. *>
 fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 {
@@ -387,6 +418,8 @@ fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 	changed.window_opacity = clamp_like_zig(settings.window_opacity, overlay_settings::MIN_WINDOW_OPACITY, overlay_settings::MAX_WINDOW_OPACITY);
 	if (changed.theme_index >= overlay_settings::OVERLAY_THEMES.len) changed.theme_index = overlay_settings::DEFAULT_THEME_INDEX;
 	changed.map_icon_scale = clamp_like_zig(settings.map_icon_scale, overlay_settings::MIN_MAP_ICON_SCALE, overlay_settings::MAX_MAP_ICON_SCALE);
+	// a show/hide key moved onto a radial menu key: that one moves away (the show/hide keys win)
+	changed.separate_radial_menu_bindings();
 	if (settings_equal(changed, self.settings)) return;
 	if (changed.hotkey_index != self.settings.hotkey_index)
 	{
@@ -406,7 +439,10 @@ fn bool settings_equal(OverlaySettings a, OverlaySettings b)
 		&& a.window_opacity == b.window_opacity && a.visible_at_start == b.visible_at_start
 		&& a.windows_leave_game == b.windows_leave_game && a.map_icon_scale == b.map_icon_scale
 		&& a.theme_index == b.theme_index && a.hide_window_headers == b.hide_window_headers
-		&& a.lock_windows == b.lock_windows;
+		&& a.lock_windows == b.lock_windows && a.radial_menu_enabled == b.radial_menu_enabled
+		&& a.radial_gear_key_index == b.radial_gear_key_index && a.radial_items_key_index == b.radial_items_key_index
+		&& a.radial_pad_hold_index == b.radial_pad_hold_index && a.radial_pad_gear_index == b.radial_pad_gear_index
+		&& a.radial_pad_items_index == b.radial_pad_items_index;
 }
 
 <*
@@ -962,6 +998,8 @@ fn void OverlayModel.follow_game_save(&self) => @pool()
 	{
 		if (!written.contents_changed) continue;
 		SaveFollowed followed = checklist.follow_game_save(&written.save, keys);
+		// the newest save wins, as for the tracker: what it holds of the radial menu's untracked items
+		self.radial_save_owned_mask = radial_equipment::save_owned_mask_of(&written.save);
 		newly_done += followed.newly_done;
 		unmarked += followed.unmarked;
 	}

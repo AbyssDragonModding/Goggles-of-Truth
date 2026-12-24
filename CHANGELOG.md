@@ -34,6 +34,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
   goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
   it back in the game. Not tested in-game yet.
+- **Equipment radial menu (experimental).** A new overlay setting, off by default, opens a ring of your items while
+  you hold a button combo: Left Trigger + D-pad Up for the Lens of Truth, masks, boots and (as adult) tunics, and
+  Left Trigger + D-pad Down for Link's other items. It shows each item's icon, only the items you have, and only
+  the ones Link can use at his age. Page Up and Page Down open it from the keyboard. You can change the keys and
+  buttons in the overlay's Settings, and the overlay shows them on screen. It follows the overlay's theme. Choosing
+  an item doesn't equip it yet, and it will only work with Longshot. The controller combos only work on Windows for
+  now. Not tested in-game yet.
 
 ### Fixed
 

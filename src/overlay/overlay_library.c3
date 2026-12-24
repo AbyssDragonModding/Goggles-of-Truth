@@ -94,14 +94,22 @@ struct Settings
 	float map_icon_scale;
 	<* the overlay's look, an index into overlay_settings::OVERLAY_THEMES (in the padding at the end: offset 36) *>
 	uint theme_index;
+	<* 0.9.2: the equipment radial menu (experimental) and its keys and buttons, at the end (offset 40; the size goes
+	   from 40 to 48). The indexes are bytes: into overlay_settings::HOTKEY_NAMES and PAD_BUTTON_NAMES. *>
+	bool radial_menu_enabled;
+	char radial_gear_key_index;
+	char radial_items_key_index;
+	char radial_pad_hold_index;
+	char radial_pad_gear_index;
+	char radial_pad_items_index;
 }
 
 // the view reads these as overlay_model_api.h lays them out (the C++ view, now gone, read them through that header).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36; TrackerEntry.group 28,
+// member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36, radial_menu_enabled 40, radial_pad_items_index 45; TrackerEntry.group 28,
 // dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
-$assert usz::size != 8 || (Settings::size == 40 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
+$assert usz::size != 8 || (Settings::size == 48 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
 <* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the bar *>
 struct ArchipelagoClientView
@@ -402,6 +410,12 @@ fn Settings settings_of(OverlayModel* model)
 		.window_opacity = settings.window_opacity,
 		.map_icon_scale = settings.map_icon_scale,
 		.theme_index = settings.theme_index,
+		.radial_menu_enabled = settings.radial_menu_enabled,
+		.radial_gear_key_index = (char)settings.radial_gear_key_index,
+		.radial_items_key_index = (char)settings.radial_items_key_index,
+		.radial_pad_hold_index = (char)settings.radial_pad_hold_index,
+		.radial_pad_gear_index = (char)settings.radial_pad_gear_index,
+		.radial_pad_items_index = (char)settings.radial_pad_items_index,
 	};
 }
 
@@ -423,6 +437,12 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.window_opacity = settings.window_opacity,
 		.map_icon_scale = settings.map_icon_scale,
 		.theme_index = settings.theme_index,
+		.radial_menu_enabled = settings.radial_menu_enabled,
+		.radial_gear_key_index = settings.radial_gear_key_index,
+		.radial_items_key_index = settings.radial_items_key_index,
+		.radial_pad_hold_index = settings.radial_pad_hold_index,
+		.radial_pad_gear_index = settings.radial_pad_gear_index,
+		.radial_pad_items_index = settings.radial_pad_items_index,
 	};
 }
 
@@ -447,6 +467,7 @@ import goggles::platform::env;
 import goggles::platform::overlay_settings;
 import goggles::overlay::overlay_archipelago;
 import goggles::game::map_layout;
+import goggles::overlay::radial_equipment;
 
 <* The library's one model. Every call but goggles_overlay_model_start comes after the start made it. *>
 OverlayModel model @local;
@@ -725,6 +746,26 @@ fn void goggles_overlay_log(ZString line) @export("goggles_overlay_log")
 	allow_scratch_memory_on_this_thread();
 	if (!model_ready.load()) return;
 	model.log("%s", line.str_view());
+}
+
+// ------------------------------------------------------------------- the equipment radial menu (experimental)
+
+<* Link's age (radial_equipment::LinkAge's number: 0 unknown, 1 child, 2 adult), read from the game now. *>
+fn CInt goggles_overlay_link_age() @export("goggles_overlay_link_age")
+{
+	allow_scratch_memory_on_this_thread();
+	return (CInt)model.link_age().ordinal;
+}
+
+<*
+ The items the radial menu `menu` (RadialMenuKind's number: 0 gear, 1 items) shows for `age`: up to `capacity`
+ indexes into radial_equipment::RADIAL_EQUIPMENT_ITEMS written to `out`; returns how many.
+*>
+fn usz goggles_overlay_radial_items(CInt menu, CInt age, usz* out, usz capacity) @export("goggles_overlay_radial_items")
+{
+	allow_scratch_memory_on_this_thread();
+	if (menu < 0 || menu >= RadialMenuKind::values.len || age < 0 || age >= LinkAge::values.len) return 0;
+	return model.radial_items_to_show(RadialMenuKind::from_ordinal(menu), LinkAge::from_ordinal(age), out[:capacity]);
 }
 
 // ------------------------------------------------------------------------- the Map window (in development)
