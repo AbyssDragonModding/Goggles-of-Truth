@@ -210,11 +210,59 @@ fn void basic_pickups_take_the_quick_get_without_the_item_get_scene() @test => @
 	}
 }
 
+fn void the_chests_and_gifts_can_ask_whether_an_item_is_basic() @test => @pool()
+{
+	// why: the chests and gifts (basic_item_scenes) ask this entry before each step of their item-get scene
+	Progress quiet = progress::silent();
+	char[] written = basic_pickups::add_quick_get(tmem, test_get_flow(tmem), &quiet)!!;
+	evfl::Flowchart* result = evfl::read(tmem, written)!!.flowchart;
+	evfl::EventList events = result.events;
+	evfl::EntryPoint* is_basic = result.entry_point(basic_pickups::IS_BASIC_ITEM_ENTRY)!!;
+	ushort basic = result.event_by_name("RandoQuickGet_IsBasic_Yes")!!;
+	ushort not_basic = result.event_by_name("RandoQuickGet_IsBasic_No")!!;
+	assert(events[basic].kind == RETURN && events[basic].return_event.value == basic_pickups::BASIC_ITEM_RETURN);
+	assert(events[not_basic].kind == RETURN && events[not_basic].return_event.value == basic_pickups::NOT_BASIC_ITEM_RETURN);
+	assert(basic_pickups::BASIC_ITEM_RETURN != basic_pickups::NOT_BASIC_ITEM_RETURN);
+
+	// a fairy is not basic; a Piece of Heart, a Heart Container, a recovery heart or a magic jar is
+	evfl::Event* fairy = events.get_ref(is_basic.main_event);
+	assert(step_name(result, fairy) == "EventQueryIsFairy");
+	assert(fairy.switch_event.cases[0].event == not_basic);
+	ushort check = fairy.switch_event.cases[1].event;
+	foreach (query : (String[]){ "EventQueryIsHeartPiece", "EventQueryIsMaxLifeUpPouchContent", "EventQueryIsRecoverHeartOrMpActor" })
+	{
+		evfl::Event* heart = events.get_ref(check);
+		assert(step_name(result, heart) == query);
+		assert(heart.switch_event.cases[0].event == basic);
+		check = heart.switch_event.cases[1].event;
+	}
+	// then the item's name: every rupee, ammo and token name answers "basic", the last "no" answers "not basic"
+	evfl::Event* keep = events.get_ref(check);
+	assert(keep.action.params.get("Value")!!.argument == "ActorName");
+	check = keep.action.next;
+	foreach (String[] names : (String[][2]){ basic_pickups::BASIC_ITEM_NAMES[..], basic_pickups::TOKEN_ITEM_NAMES[..] })
+	{
+		foreach (name : names)
+		{
+			evfl::Event* name_check = events.get_ref(check);
+			assert(name_check.switch_event.params.get_string("Value")!! == name);
+			assert(name_check.switch_event.cases[0].event == basic);
+			check = name_check.switch_event.cases[1].event;
+		}
+	}
+	assert(check == not_basic);
+	// the item get itself is as the other test checks it
+	assert(result.entry_point("Dm_SY_Get")!!.main_event != is_basic.main_event);
+}
+
 fn void basic_item_names_are_only_rupees_and_ammo() @test
 {
 	// why: a major item in the list would lose its scene
 	foreach (name : basic_pickups::BASIC_ITEM_NAMES)
 	{
+		// the base stick and nut bags are no check's item (the game gives one for a single stick picked up); the
+		// bigger bags are upgrades and keep their scene
+		if (name == "Item_StickBag_Small" || name == "Item_NutBag_Small") continue;
 		bool is_basic = name.contains("Rupee") || name.contains("Arrow") || name.contains("DekuSeed")
 			|| name.contains("Bomb") || name.contains("DekuStick") || name.contains("DekuNut");
 		assert(is_basic, "%s is not a rupee or ammo", name);

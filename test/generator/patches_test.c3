@@ -304,7 +304,9 @@ items = ["Hookshot", "Fairy Bow"]
 // (before: 1b4bbd8e..., fe31ce65..., 8d091e31...). Re-pinned again for their item table rows (RSDB PouchActorInfo),
 // every seed (before: 51866b97..., 398f6251..., 2aa95acd...). Re-pinned again for 0.9.2's basic pickups without the
 // item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow and one log line (before: ddce068b...,
-// 773ac5df..., 360f22e5...).
-const String ZIG_DIGEST_1074 = "f5e15303a6a8689b781b00bd0285d989b6d670cab4e98b3ef7612c3f00282b52"; // 216 files
-const String ZIG_DIGEST_POTS_COLORS = "e43ea1f9230e949911e1d089969d778d4c21dadd9745c9863b91b14010051dd4"; // 265 files
-const String ZIG_DIGEST_TEST_START = "582bc9956693c6bd08bf962aa00510be0cb0712f2464386eb09f3eec0a95a8ee"; // 184 files
+// 773ac5df..., 360f22e5...). Re-pinned again for 0.9.2's basic items from chests and gifts without the item-get scene
+// (basic_item_scenes), every seed: the two chest flows and the gift flow, the item-get flow's new entry and their log
+// lines (before: f5e15303..., e43ea1f9..., 582bc995...; then 216, 265 and 184 files).
+const String ZIG_DIGEST_1074 = "cff43b9290b97aaefc690b1ee22722b14b3748d68462f7e80f7161c0a5736592";
+const String ZIG_DIGEST_POTS_COLORS = "8291dfb8cc6bca702066f97430d89e4ec1716cb7222866bae04cea960cbaa7be";
+const String ZIG_DIGEST_TEST_START = "9bc58cae0207a0fef766f2c2d95601fb2bcb1c9caa66d80d8a4b2d0a5191c5cb";

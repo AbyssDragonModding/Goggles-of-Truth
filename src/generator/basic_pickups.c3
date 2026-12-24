@@ -38,8 +38,9 @@
 // in the air), without its fanfare, camera move and text box; the death is Default_Get's. Link takes no part (no
 // Player_Event start), so he isn't stopped. Switch cases: 0 = true for the Bool queries (the game's own flows).
 //
-// Chests, gifts and shop shelves give items through their own flows (Dm_SY_Treasurebox, Dm_SY_GetInEvent,
-// Dm_SY_ShopGet) and keep their scenes. Placements don't change. Not tested in-game yet.
+// Chests and gifts give items through their own flows (Dm_SY_Treasurebox, Dm_SY_TreasureboxSmall, Dm_SY_GetInEvent):
+// basic_item_scenes leaves their scene steps out for basic items, asking this flow's entry RandoIsBasicItem
+// (add_is_basic_item_entry). Shop shelves (Dm_SY_ShopGet) keep theirs. Placements don't change. Not tested in-game yet.
 //
 // Memory: as in flows, nothing is freed piece by piece; pass the step's scratch allocator (or a file arena).
 module goggles::generator::basic_pickups;
@@ -73,24 +74,42 @@ const int GOT_DEATH_REASON = 10;
 <*
  The pouch items of the rupees and the ammo that take the quick get, by name: the names a pickup's get is run under
  (its pouch item: the PouchActor it names, else the pickup itself) as the game's PouchActorInfo rows list them
- (Obj_ the game's own pickups, Item_ and TBox_ the items the randomizer's pickups give). Hearts, magic jars and tokens
- are found by the game's own queries instead. Silver Rupees (dungeon puzzles) and shop items are left out.
+ (Obj_ the game's own pickups, Item_ and TBox_ the items the randomizer's pickups and chests give, Pouch_ the ammo's
+ own pouch items a gift can hand over). Hearts, magic jars and tokens are found by the game's own queries instead.
+ Silver Rupees (dungeon puzzles) and shop items are left out.
 *>
 const String[*] BASIC_ITEM_NAMES = {
 	// rupees
 	"Obj_Rupee_Green", "Obj_Rupee_Blue", "Obj_Rupee_Red", "Obj_Rupee_Purple", "Obj_Rupee_Gold",
 	"TBox_Rupee_Green", "TBox_Rupee_Blue", "TBox_Rupee_Red", "TBox_Rupee_Purple", "TBox_Rupee_Gold",
 	// arrows and Deku Seeds
-	"Item_Arrow_Normal", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large",
+	"Item_Arrow_Normal", "Pouch_Arrow_Normal", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large",
 	"TBox_ArrowBundle_Small", "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large",
 	"Item_DekuSeed", "Obj_DekuSeed", "TBox_DekuSeedBundle",
 	// bombs and Bombchus
-	"Item_Bomb", "Obj_Bomb", "Item_BombBundle_Small",
-	"Item_Bombchu", "Obj_Bombchu", "Item_BombchuBundle_Small", "Item_BombchuBundle_Medium", "Item_BombchuBundle_Large",
+	"Item_Bomb", "Obj_Bomb", "Pouch_Bomb", "Item_BombBundle_Small",
+	"Item_Bombchu", "Obj_Bombchu", "Pouch_Bombchu", "Item_BombchuBundle_Small", "Item_BombchuBundle_Medium", "Item_BombchuBundle_Large",
 	// Deku Sticks and Nuts (their first ones still bring their bag: ActionGuide runs on the quick path too)
-	"Item_DekuStick", "Obj_DekuStick", "Item_DekuStickBundle_Small",
-	"Item_DekuNut", "Obj_DekuNut", "TBox_DekuNutBundle",
+	"Item_DekuStick", "Obj_DekuStick", "Pouch_DekuStick", "Item_DekuStickBundle_Small",
+	"Item_DekuNut", "Obj_DekuNut", "Pouch_DekuNut", "TBox_DekuNutBundle",
+	// The base stick and nut bags: never a check's item (basebags gives them without a get, and the bigger bags are
+	// the upgrades), but a single stick lying in the world (Obj_DekuStick, a Deku Baba's drop: IsAbleToGetBagIfGet in
+	// its pouch row, unlike Obj_DekuNut's) makes the game itself give the base bag when Link has none, through that
+	// bag's own item get. It played the whole scene (0.9.2 in-game test: Link held the first sticks up).
+	"Item_StickBag_Small", "Item_NutBag_Small",
 };
+
+<* The Gold Skulltula token's pouch items, by name: IS_BASIC_ITEM_ENTRY asks for them (a chest or a gift holding a
+   token has no pickup in the world whose tag could be asked). *>
+const String[*] TOKEN_ITEM_NAMES = { "Item_Token_Gold", "Obj_Token_Gold", "Pouch_Token_Gold" };
+
+<* The entry the chests and gifts ask whether an item is basic (add_is_basic_item_entry): called with { ActorName }
+   through a sub flow switch, it returns one of the two values below. *>
+const String IS_BASIC_ITEM_ENTRY = "RandoIsBasicItem";
+<* What IS_BASIC_ITEM_ENTRY returns: a value of its own, as the game's returns are (they are CRC-32s of a name; these
+   are the CRC-32s of "RandoBasicItem" and "RandoNotBasicItem"). *>
+const uint BASIC_ITEM_RETURN = 2610444124;
+const uint NOT_BASIC_ITEM_RETURN = 1747957753;
 
 <* The actor and action/query index pairs the added events use. *>
 struct QuickGetCalls @local
@@ -249,7 +268,68 @@ fn char[]? add_quick_get(Allocator allocator, char[] data, Progress* progress)
 	// `entry` still points into the entry list: only events were added
 	entry.main_event = tag_check;
 	flows::list_reached_calls(allocator, flowchart, { heart_meter, action_guide });
+	// after the item get is in place: adding an entry may move the entry list (and `entry` with it)
+	add_is_basic_item_entry(allocator, flowchart, &calls);
 	return flows::write_back(allocator, &document, "Dm_SY_Get (quick get)", progress);
+}
+
+<*
+ The entry IS_BASIC_ITEM_ENTRY, for the chests and gifts (basic_item_scenes): given { ActorName }, it returns
+ BASIC_ITEM_RETURN for a basic item and NOT_BASIC_ITEM_RETURN for anything else, through the same questions as the
+ quick get's choice (a fairy is not basic; Pieces of Heart, Heart Containers, recovery hearts and magic jars are; then
+ the item's name against BASIC_ITEM_NAMES and TOKEN_ITEM_NAMES). The token's tag question isn't asked here: it is
+ about the pickup in the world, and a chest or a gift has none, so a token is found by its name.
+*>
+fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, QuickGetCalls* calls) @local
+{
+	ushort basic = flowchart.add_event(allocator, return_event(added_name(allocator, "IsBasic_Yes"), BASIC_ITEM_RETURN));
+	ushort not_basic = flowchart.add_event(allocator, return_event(added_name(allocator, "IsBasic_No"), NOT_BASIC_ITEM_RETURN));
+
+	// the names, built from their end: the last "no" answers "not basic"
+	ushort name_check = not_basic;
+	String[][2] name_lists = { BASIC_ITEM_NAMES[..], TOKEN_ITEM_NAMES[..] };
+	for (usz list_index = name_lists.len; list_index > 0; list_index--)
+	{
+		String[] names = name_lists[list_index - 1];
+		for (usz name_index = names.len; name_index > 0; name_index--)
+		{
+			String name = names[name_index - 1];
+			name_check = flowchart.add_event(allocator, switch_event(allocator,
+				string::format(allocator, "%s_IsBasic_%s", ADDED_PREFIX, name), calls.is_string,
+				evfl::container_from(allocator, {
+					{ "GameDataName", evfl::string_param(basebags::GOT_ACTOR_NAME) },
+					{ "Index", evfl::int_param(-1) },
+					{ "Value", evfl::string_param(name) },
+				}),
+				{ { CASE_TRUE, basic }, { CASE_FALSE, name_check } }));
+		}
+	}
+	ushort keep_name = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "IsBasic_KeepName"),
+		calls.set_string, name_check, evfl::container_from(allocator, {
+			{ "GameDataName", evfl::string_param(basebags::GOT_ACTOR_NAME) },
+			{ "Index", evfl::int_param(-1) },
+			{ "Value", evfl::argument_param("ActorName") },
+		})));
+	ushort recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_Recover"),
+		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, keep_name } }));
+	ushort max_life_up = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_HeartContainer"),
+		calls.is_max_life_up, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, recover } }));
+	ushort heart_piece = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_HeartPiece"),
+		calls.is_heart_piece, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, max_life_up } }));
+	ushort fairy = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_Fairy"),
+		calls.is_fairy, actor_name_params(allocator), { { CASE_TRUE, not_basic }, { CASE_FALSE, heart_piece } }));
+
+	EntryPoint is_basic_entry = evfl::new_entry_point(IS_BASIC_ITEM_ENTRY);
+	is_basic_entry.main_event = fairy;
+	is_basic_entry.sub_flow_events.init(allocator, initial_capacity: 0);
+	is_basic_entry.variables.init(allocator, initial_capacity: 0);
+	flowchart.entry_points.push(is_basic_entry);
+}
+
+<* An event that ends its entry point, giving `value` to the sub flow switch that called it. *>
+fn Event return_event(String name, uint value) @local
+{
+	return { .name = name, .kind = RETURN, .return_event = { .value = value } };
 }
 
 <* "RandoQuickGet_<what>". *>

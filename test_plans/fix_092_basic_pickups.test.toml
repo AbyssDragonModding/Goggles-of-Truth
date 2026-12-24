@@ -1,14 +1,26 @@
-# 0.9.2 fix: basic pickups lying in the world no longer play the item-get scene (Link holding the item up, the text
-# box and the jingle). Rupees, Gold Skulltula tokens, Pieces of Heart, Heart Containers, recovery hearts and ammo just
-# show the small count popup. Major items (here a Progressive Strength Upgrade) keep the scene. Chests, gifts and
-# shops are unchanged.
-# Start: child Link in Kokiri Forest at night, with the Kokiri Sword and the Deku Shield, no stick or nut bag. The
-# eight child freestanding rupee spots of Kokiri Forest hold the items below; the Gold Skulltulas are their own tokens
-# (the spoiler log and the Checklist tab say where each one is).
+# 0.9.2 fix: basic items no longer play the item-get scene (Link holding the item up, the text box and the jingle),
+# whether they lie in the world, sit in a chest or are a character's gift. Rupees, Gold Skulltula tokens, Pieces of
+# Heart, Heart Containers, recovery hearts, magic jars and ammo just show the small count popup. Major items (here a
+# Progressive Strength Upgrade and a Progressive Wallet) keep the scene. Shop shelves are unchanged.
+# Start: child Link in Kokiri Forest at night, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and Saria's
+# Song, no stick or nut bag. The eight child freestanding rupee spots of Kokiri Forest hold the items below; the Gold
+# Skulltulas are their own tokens; the chests and two Lost Woods gifts hold the items listed after them (the spoiler
+# log and the Checklist tab say where each one is).
 #   Freestanding Rupee 1: Piece of Heart        Freestanding Rupee 5: Three Deku Sticks (first sticks: brings the bag)
 #   Freestanding Rupee 2: Heart Container       Freestanding Rupee 6: Red Rupee
 #   Freestanding Rupee 3: Progressive Strength   Freestanding Rupee 7: Recovery Heart
 #   Freestanding Rupee 4: Three Deku Nuts (first nuts: brings the bag)    Freestanding Rupee 8: Purple Rupee
+#   Freestanding Rupee 9: Fairy Slingshot (major) Freestanding Rupee 14: Green Rupee
+#   Freestanding Rupee 10: Boomerang (major)    Freestanding Rupee 15: Large Magic Jar
+#   Freestanding Rupee 11: Five Bombchus        Freestanding Rupee 16: Five Arrows
+#   Freestanding Rupee 12: Three Arrows         Freestanding Rupee 17: Blue Rupee
+#   Freestanding Rupee 13: Magic Jar
+# Every other freestanding item and rupee spot is shuffled too (anything the fill puts there).
+#   Kokiri Forest Chest 1: Blue Rupee           Kokiri Forest Chest 4: Token
+#   Kokiri Forest Chest 2: Piece of Heart       Kokiri Forest Chest 5: Five Bombs (no bomb bag: it shouldn't fit)
+#   Kokiri Forest Chest 3: Progressive Wallet   Kokiri Forest Chest 6: Purple Rupee
+#   LW Skull Kid (play Saria's Song to him): Red Rupee
+#   LW Ocarina Memory Game (the two Skull Kids on the stumps): Piece of Heart
 # Check:
 # 1. Red and Purple Rupee: no scene, the rupee counter goes up by 20 / 50.
 # 2. Piece of Heart: no scene; the heart meter shows a quarter more (pause screen). Heart Container: no scene; one more
@@ -19,14 +31,22 @@
 # 5. Kill a Gold Skulltula (Know-it-All Brothers' house at night) and take its token: no scene, the token count goes up.
 #    Leave the area and come back: the Skulltula stays gone and the count stays (it was saved). Also save, quit and
 #    reload once to check it survived.
-# 6. Progressive Strength Upgrade: the scene still plays (the Goron's Bracelet held up, its text box and jingle).
-# 7. Nothing else changed: opening a chest (Kokiri Forest chests, Mido's house) still plays the chest scene, and
-#    picking things up while standing in shallow water or right after a jump doesn't freeze Link.
+# 6. Progressive Strength Upgrade, Fairy Slingshot and Boomerang: the scene still plays (held up, text box, jingle).
+#    Bombchus, arrows and magic jars (even the first ones, and without a bow or magic): no scene, only the popup.
+# 7. Picking things up while standing in shallow water or right after a jump doesn't freeze Link.
+# 8. Chests with a basic item (Blue Rupee, Piece of Heart, Token, Purple Rupee): the chest opens as before (Link's kick,
+#    the lid, Navi), but nothing is held up, no text box, no jingle; the small popup shows and the count goes up. The
+#    chest stays open after leaving and coming back. The Progressive Wallet chest keeps the whole scene.
+# 9. The Five Bombs chest (no bomb bag yet): see what happens; it must not freeze or soft-lock.
+# 10. LW Skull Kid and the Ocarina memory game: the character's own lines still play, then the Red Rupee / Piece of
+#    Heart arrives with only the popup (no hold-up, text box or jingle), and the game carries on normally afterwards.
 name = "FIX092QUICKGET"
 seed = "FIX092QG1"
 
 [settings]
 random_start_items = "off"
+shuffle_freestanding = true
+shuffle_rupees = true
 logic_rules = "none"
 randomize_enemies = false
 randomize_enemy_size = false
@@ -40,10 +60,27 @@ randomize_enemy_size = false
 "Kokiri Forest Freestanding Rupee 6" = "Red Rupee"
 "Kokiri Forest Freestanding Rupee 7" = "Recovery Heart"
 "Kokiri Forest Freestanding Rupee 8" = "Purple Rupee"
+"Kokiri Forest Freestanding Rupee 9" = "Fairy Slingshot"
+"Kokiri Forest Freestanding Rupee 10" = "Boomerang"
+"Kokiri Forest Freestanding Rupee 11" = "Five Bombchus"
+"Kokiri Forest Freestanding Rupee 12" = "Three Arrows"
+"Kokiri Forest Freestanding Rupee 13" = "Magic Jar"
+"Kokiri Forest Freestanding Rupee 14" = "Green Rupee"
+"Kokiri Forest Freestanding Rupee 15" = "Large Magic Jar"
+"Kokiri Forest Freestanding Rupee 16" = "Five Arrows"
+"Kokiri Forest Freestanding Rupee 17" = "Blue Rupee"
 "Kokiri Forest Gold Skulltula 1" = "Token"
 "Kokiri Forest Gold Skulltula 2" = "Token"
+"Kokiri Forest Chest 1" = "Blue Rupee"
+"Kokiri Forest Chest 2" = "Piece of Heart"
+"Kokiri Forest Chest 3" = "Progressive Wallet"
+"Kokiri Forest Chest 4" = "Token"
+"Kokiri Forest Chest 5" = "Five Bombs"
+"Kokiri Forest Chest 6" = "Purple Rupee"
+"LW Skull Kid" = "Red Rupee"
+"LW Ocarina Memory Game" = "Piece of Heart"
 
 [start]
 age = "child"
 time = 21
-items = ["Kokiri Sword", "Deku Shield"]
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Saria's Song"]

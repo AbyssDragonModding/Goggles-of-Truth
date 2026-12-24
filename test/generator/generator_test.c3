@@ -115,10 +115,12 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    Pouch_DekuNut copies, every seed: three more packs (before: 12399d7f..., 7fd0bbc7..., fa6b751b...). Re-pinned again for their
    item table rows (RSDB PouchActorInfo), every seed (before: bf238315..., f84b146d..., 79a472bc...). Re-pinned again
    for 0.9.2's basic pickups without the item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow
-   and a log line (before: 1af0399a..., d30ee3bd..., eb256c25...). *>
-const String ZIG_DIGEST_1001 = "a88642e6ea5da1c8dedfe2e8222b0069738d732611ed5e7d30e9a1895f77a733";
-const String ZIG_DIGEST_1070 = "34efd178092a90ddb959000267f9554dd847e9bb05e8587dc7155bcb2926a798";
-const String ZIG_DIGEST_1073 = "b6f214b61db842f716112c0b5155c8a747a8873a8a493e77fa50de0ab6876435";
+   and a log line (before: 1af0399a..., d30ee3bd..., eb256c25...). Re-pinned again for 0.9.2's basic items from chests
+   and gifts without the item-get scene (basic_item_scenes), every seed: the two chest flows, the gift flow, the
+   item-get flow's new entry and their log lines (before: a88642e6..., 34efd178..., b6f214b6...). *>
+const String ZIG_DIGEST_1001 = "48d0c3eba11424df8eb6f1b633a6b8d8156ca90b478be3d7c74c1cab55c0ebdf";
+const String ZIG_DIGEST_1070 = "df90ab0c29b76a15d4c364e180aacf760694e8bedc7d88fad05dcb300903208d";
+const String ZIG_DIGEST_1073 = "35e46e4dc8d4e147d1de0606b4baec1046efa5ce2bd40f47b9432d69b85d7b78";
 
 fn void keep_progress_line(void* context, String line) @local
 {

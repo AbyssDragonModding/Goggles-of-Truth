@@ -47,12 +47,14 @@ Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 see
 
 ### Changed
 
-- **Basic pickups no longer stop the game.** Picking up a rupee, a Gold Skulltula token, a Piece of Heart, a Heart
-  Container, a recovery heart or ammo (arrows, seeds, bombs, Bombchus, Deku Sticks and Deku Nuts) lying in the world
-  just shows the small count in the corner. Link no longer holds it up with a text box and a jingle. This counts even
-  the first time you get each one. The first Deku Sticks and Deku Nuts still bring their bag, and Gold Skulltulas
-  still count and stay gone. Major items (equipment, items, songs, progressive upgrades) keep their scene, and so do
-  chests, gifts and shops. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+- **Basic items no longer stop the game.** Getting a rupee, a Gold Skulltula token, a Piece of Heart, a Heart
+  Container, a recovery heart, a magic jar or ammo (arrows, seeds, bombs, Bombchus, Deku Sticks and Deku Nuts) just
+  shows the small count in the corner. Link no longer holds it up with a text box and a jingle. This counts even the
+  first time you get each one, and whether it lies in the world, sits in a chest or is a character's gift. A chest
+  still opens as before, and a character still says their lines. The first Deku Sticks and Deku Nuts still bring
+  their bag, and Gold Skulltulas still count and stay gone. Major items (equipment, items, songs, Spiritual Stones,
+  medallions, progressive upgrades) keep their scene, and so does buying from a shop shelf. Rebuild your seed or make
+  a new one to get it. Not tested in-game yet.
 
 Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
 

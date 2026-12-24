@@ -32,6 +32,7 @@ import goggles::generator::great_fairy_rewards, goggles::generator::longshot_vin
 import goggles::generator::bronze_scale;
 import goggles::generator::ladder;
 import goggles::generator::basic_pickups;
+import goggles::generator::basic_item_scenes;
 import goggles::generator::enemies, goggles::generator::hardcore, goggles::generator::progressive_flows;
 import goggles::launcher_splash_model;
 import std::collections::list, std::collections::map, std::sort, std::math;
@@ -1499,6 +1500,25 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		}
 		patches.end_step();
 		progress.log("Medallions menu: opens after %d Spiritual Stone / medallion hand-overs", with_menu);
+	}
+
+	// every seed: basic items from chests and gifts skip the item-get scene as world pickups do (basic_item_scenes).
+	// After every other edit of these flows: their steps are found by what they do, the added ones too.
+	foreach (scene_flow : basic_item_scenes::SCENE_FLOWS)
+	{
+		if (!game_world.files.exists(scene_flow.rel)) continue;
+		Latest orig = patches.read(scene_flow.rel)!;
+		char[]? without_scene = basic_item_scenes::skip_item_get_steps(s, orig.data, scene_flow, progress);
+		if (catch failure = without_scene)
+		{
+			if (!is_not_as_expected(failure)) return failure~;
+			progress.log("warning: %s not changed (%s); basic items there keep the item-get scene",
+				fs::basename(scene_flow.rel), progress.failure_message());
+			continue;
+		}
+		patches.emit_zs(scene_flow.rel, orig, without_scene)!;
+		progress.log("Basic items from chests and gifts without the item-get scene: %s changed", fs::basename(scene_flow.rel));
+		patches.end_step();
 	}
 
 	// last of the flow edits, so every other change to DoorOfTime is in: the altar tells the bridge requirement
