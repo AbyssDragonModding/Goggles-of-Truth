@@ -134,6 +134,11 @@ This document outlines the mandatory architecture, coding standards, performance
   project `exec` step needs `--trust=full`, and fails on Windows.) On Linux and macOS a second rpath finds them in
   `vendor/` from `build/<target>/`. To put them in a folder without running anything (to zip it, say):
   `c3c compile-run --output-dir build scripts/copy_raven_libs.c3`.
+- **Rebuilding (use this):** `powershell -ExecutionPolicy Bypass -File scripts\rebuild.ps1 <debug|release|all>` on Windows,
+  `bash scripts/rebuild.sh <debug|release|all>` on Linux. It cleans `build/` (keeping the player's settings, presets,
+  saves, mods, logs, Archipelago yaml files and `checklist_locations.tsv`, and a finished folder of the kind not rebuilt),
+  builds every program of that kind in parallel (window, launchers, CLI, overlay, libraries, and for release the
+  .apworld) and deletes the byproducts, leaving only `build/debug` and `build/release`. Every rebuild goes through it.
 - **Build everything:** `c3c compile-run --output-dir build scripts/build_all.c3` builds every program (debug and release,
   both launchers, the CLI, and on Windows the in-game overlay through `scripts/build_overlay.c3`) for each platform, copies Raven's library next to them, and
   runs the test build for this platform. Other platforms need their cross tools (`--cc`, `--linux-crt` /
