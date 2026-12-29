@@ -675,6 +675,47 @@ grotto chests (Chests 1 and 3) need bombs and the Song of Storms, its Chests 4 t
 `--from-user-settings` uses the settings saved by the window. The tool keeps its own `cache` folder next to itself;
 `--no-cache` compresses every file instead (to measure a seed without the cache), for the same mod.
 
+### Making seeds with Docker
+
+Each release also comes as a Docker image of `goggles_cli`, for making seeds on a server, in scripts, or without
+downloading the program:
+
+```
+docker pull ghcr.io/abyssdragonmodding/goggles-of-truth:latest
+```
+
+(`:latest` is the newest release; use a version, like `:0.9.2`, to stay on one.)
+
+- **Linux:** runs as is, on Intel/AMD (x64) and ARM computers.
+- **Windows and macOS:** install [Docker Desktop](https://www.docker.com/products/docker-desktop/); it runs the
+  Linux image for you (on Apple Silicon Macs natively, without emulation). There are no Windows-only or macOS-only
+  images: on Windows, keep Docker Desktop on Linux containers (the default).
+- Only the command-line tool is in it. For the window, the launchers or the in-game overlay, get the ZIP for your
+  system from the [Releases page](https://github.com/AbyssDragonModding/Goggles-of-Truth/releases).
+
+The image holds **no game files**. You give it yours by mounting the folder that holds `romfs` and `exefs` (read
+only), plus a folder for the seeds:
+
+```
+docker run --rm \
+  -v "/path/to/game:/game:ro" \
+  -v "/path/to/seeds:/out" \
+  ghcr.io/abyssdragonmodding/goggles-of-truth generate --game /game/romfs --out /out --seed 12345
+```
+
+On Windows, write the folders as Windows paths, for example `-v "D:\Games\OoT:/game:ro" -v "D:\Seeds:/out"`. A
+`.nup` file works too: mount its folder and give `--game /game/<name>.nup`. The seed appears in your seeds folder as
+`GoT_<seed>`, the same as from the program. Every option of `goggles_cli` above works (with no command it prints them
+all), and the same version, seed and settings string make the same mod as the program does.
+
+- **On Linux, add `--user "$(id -u):$(id -g)"`** so the seed's files belong to you rather than to root.
+- **Keep the cache between seeds** (faster later seeds) with a named volume: add `-v goggles-cache:/app/cache`.
+- **Your settings:** the simplest way is `--settings <settings string>`, copied from the window or a seed's
+  `settings.txt`. For everything the window saves (cosmetics too), mount its `user_settings.toml`, `-v
+  "/path/to/user_settings.toml:/app/user_settings.toml"`, and add `--from-user-settings`. The game and output folder
+  in it are ignored here: `--game` and `--out` are paths inside the container.
+- **Build the image yourself** from the source folder: `docker build -t goggles-of-truth .`
+
 ## For developers
 
 ### Building

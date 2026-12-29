@@ -12,6 +12,13 @@
 #   from the Actions tab) once  (a build added after it was published, macOS for 0.9.1); the files it has, its
 #   it's published              notes and its tag stay as they are
 #
+# With a new Release (or while its draft is filled in), the command line also goes out as a Linux container image,
+# ghcr.io/<owner>/<repo>:<version> (and :latest once a Release is made), for linux/amd64 and linux/arm64: the job
+# "container" and the Dockerfile. The notes of the Release name it. Every other run only checks that it builds.
+# GitHub makes a new package private: after the first push, set it to Public once (the repository's Packages, the
+# package's settings, Change visibility), or players can't pull it. A draft's image can be pulled before the draft
+# is published.
+#
 # So to release: raise RELEASE_VERSION in src/version.c3, add its section to CHANGELOG.md, push to main. Pushes that
 # don't change the version only update the artifacts. A Release can also be made again by deleting it (and its tag)
 # on GitHub and re-running the workflow from the Actions tab.
@@ -210,6 +217,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    # for the job "container": the version, and whether this run made its Release (new) or filled in its draft
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      new: ${{ steps.check.outputs.new }}
+      draft: ${{ steps.check.outputs.draft }}
     steps:
       - uses: actions/checkout@v6
 
@@ -310,6 +322,23 @@ jobs:
             fi
           done
 
+      # the container image (job "container") in the notes of a new Release or a draft; a published Release's notes
+      # stay as they are
+      - name: Name the container image in the notes
+        if: steps.check.outputs.new == 'true' || steps.check.outputs.draft == 'true'
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+        run: |
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          cat >> notes.md <<EOF
+
+          ### Container image (command line)
+
+          The command-line seed maker is also a Docker image, for Linux, and for Windows and macOS through Docker
+          Desktop (Intel/AMD and ARM): \`docker pull $image:$VERSION\`. It never contains game files: you mount
+          yours in. See "Making seeds with Docker" in the README.
+          EOF
+
       # a draft stays a draft (publish it on GitHub when it's ready): this run's ZIPs replace the files of the same
       # name, and its notes and commit become this version's CHANGELOG.md section and this commit
       - name: Update the draft
@@ -324,3 +353,75 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Goggles of Truth Randomizer $VERSION" \
             --notes-file notes.md
+
+  # The command line (goggles_cli) as a Linux container image, for linux/amd64 and linux/arm64 (Dockerfile; Windows
+  # and macOS run it through Docker Desktop). Built on every run that the tests pass, so a broken Dockerfile shows up
+  # before a release; pushed to the GitHub Container Registry (ghcr.io/<owner>/<repo>) only along with a Release:
+  # when the job "release" made this version's Release or filled in its draft. Tags: "<version>" and "latest" (not
+  # "latest" for a draft). A published Release's image stays as it is, like its ZIPs' notes.
+  container:
+    name: Container image
+    needs: [test, release]
+    # the release job is skipped on pull requests and other branches: build (without pushing) there too
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Tags
+        id: tags
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          NEW: ${{ needs.release.outputs.new }}
+          DRAFT: ${{ needs.release.outputs.draft }}
+        run: |
+          image="ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" = "true" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            printf 'tags<<EOF\n%s:%s\n%s:latest\nEOF\n' "$image" "$VERSION" "$image" >> "$GITHUB_OUTPUT"
+          elif [ "$DRAFT" = "true" ]; then
+            echo "push=true" >> "$GITHUB_OUTPUT"
+            printf 'tags<<EOF\n%s:%s\nEOF\n' "$image" "$VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "push=false" >> "$GITHUB_OUTPUT"
+            printf 'tags<<EOF\n%s:check\nEOF\n' "$image" >> "$GITHUB_OUTPUT"
+          fi
+
+      # no QEMU: the Dockerfile builds both on the runner's own system (arm64 cross-compiled with GCC) and its last
+      # stage runs nothing
+      - uses: docker/setup-buildx-action@v3
+
+      # the amd64 image, loaded into the runner's Docker: it must start and print the usage (exit code 2, no game)
+      - name: Check the image starts
+        run: |
+          docker buildx build --platform linux/amd64 --load -t goggles-check .
+          set +e
+          docker run --rm goggles-check > usage.txt 2>&1
+          code=$?
+          set -e
+          cat usage.txt
+          [ "$code" = 2 ] && grep -q "goggles_cli generate" usage.txt ||
+            { echo "::error::the image didn't print goggles_cli's usage (exit code $code)"; exit 1; }
+
+      - name: Log in to the GitHub Container Registry
+        if: steps.tags.outputs.push == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Build both systems (and push with a Release)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ steps.tags.outputs.push == 'true' }}
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.release.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}

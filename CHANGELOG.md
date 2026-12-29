@@ -12,6 +12,9 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ### Changed
 
+- **A Docker image of the command-line tool.** Each release can now also be used as a Docker image, for making seeds
+  on a server or in scripts without downloading the program. It runs on Linux, and on Windows and macOS through
+  Docker Desktop. It holds no game files: you point it at your own. The README's "Making seeds with Docker" says how.
 - **A new in-game overlay.** The overlay's windows were rebuilt from scratch. Its windows can be dragged into tabs
   beside each other or docked together, the Checks and Items lists scroll, and the Map and Notes fill their window
   when you make it bigger. Install the overlay again to get it.

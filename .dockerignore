@@ -1,0 +1,11 @@
+# The container image (Dockerfile) builds only the command line, goggles_cli: everything else stays out of the build
+# context, so it is sent quickly and the image can never pick up the game's files or a local build.
+*
+!project.json
+!src/
+!vendor/
+!lib/
+!assets/
+!apworld/
+!LICENSE
+**/__pycache__
