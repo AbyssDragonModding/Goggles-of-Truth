@@ -92,3 +92,8 @@ fn usz SeedChecklist.mark_shop_seen(&self, String shop_name)
 
 <* Does the check show its item before it's done: a shop shelf seen and not bought yet? *>
 fn bool Check.shows_seen_item(self) => self.seen && !self.done;
+
+<* What a seen shelf shows: its item, or "normal shop goods" for junk (the shelf sells what it always does). *>
+fn String Check.seen_item_text(self) => self.normal_shop_goods ? NORMAL_SHOP_GOODS_TEXT : self.shown_item_name();
+
+const String NORMAL_SHOP_GOODS_TEXT = "normal shop goods";

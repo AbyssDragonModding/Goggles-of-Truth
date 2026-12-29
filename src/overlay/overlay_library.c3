@@ -304,7 +304,8 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 	seedchecklist::Check check = model.checklist.checks[check_index];
 	*out = {
 		.location_name = text_of(&model.view_arena, check.location_name),
-		.item_name = text_of(&model.view_arena, check.shown_item_name()),
+		// a seen shelf holding junk: "normal shop goods" (what it sells), not the junk
+		.item_name = text_of(&model.view_arena, check.shows_seen_item() ? check.seen_item_text() : check.shown_item_name()),
 		.done = check.done,
 		.hidden = !model.shows_check(check_index),
 		.seen = check.shows_seen_item(),

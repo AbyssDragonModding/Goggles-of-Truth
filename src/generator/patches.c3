@@ -323,6 +323,7 @@ enum FlowEditKind : char @local
 	EPONA,
 	MALON_VISITS,
 	QUICK_BASIC_GET,
+	QUICK_BASIC_GET_WITHOUT_PLAYER,
 }
 
 struct FlowEdit @local
@@ -348,6 +349,7 @@ fn char[]? run_flow_edit(Allocator s, FlowEdit edit, char[] data, qol::DigSpotGi
 		case EPONA: return faststart::epona_without_race(s, data, progress);
 		case MALON_VISITS: return qol::malon_later_visits_guard(s, data, progress);
 		case QUICK_BASIC_GET: return basic_pickups::add_quick_get(s, data, progress);
+		case QUICK_BASIC_GET_WITHOUT_PLAYER: return basic_pickups::add_quick_get_without_player(s, data, progress);
 	}
 }
 
@@ -481,10 +483,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	PickupCloner cloner;
 	cloner.init(game_world, &patches, &size_table, progress);
 	defer cloner.free();
-	// the Red, Purple and Gold Rupees picked up with the plain rupee chime (pickups says why), first: every copy of
-	// them made below (pot drops, Gold Skulltula drops) starts from their packs
-	usz quiet_rupees = cloner.quiet_big_rupee_pickups()!;
-	if (quiet_rupees > 0) progress.log("Big rupees picked up with the plain rupee chime: %d", quiet_rupees);
+	// the Red, Purple and Gold Rupees and the Gold Skulltula token picked up with the plain rupee chime (pickups says
+	// why), first: every copy of them made below (pot drops, Gold Skulltula drops, token copies) starts from their packs
+	usz quiet_rupees = cloner.quiet_pickup_jingles()!;
+	if (quiet_rupees > 0) progress.log("Big rupees and the token picked up with the plain rupee chime: %d", quiet_rupees);
 	patches.end_step();
 	// key rings and dungeon boss keys first: the chests, drops and gifts below place them
 	usz key_items = keyitems::build(game_world, &patches, &cloner, &plan.options, progress)!;
@@ -840,6 +842,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	if (st.flag(SKIP_EPONA_RACE)) flow_edits.push({ .what = "Skip Epona Race", .rel = faststart::EPONA_SONG_FLOW, .kind = EPONA });
 	// every seed: rupees, ammo, hearts and Gold Skulltula tokens picked up without the item-get scene (basic_pickups)
 	flow_edits.push({ .what = "Basic pickups without the item-get scene", .rel = basic_pickups::GET_FLOW_PATH, .kind = QUICK_BASIC_GET });
+	// and the same in the get the game plays when Link can't take his pose (in the air, in the water, no room)
+	flow_edits.push({ .what = "Basic pickups without the item-get scene", .rel = basic_pickups::WITHOUT_PLAYER_FLOW_PATH, .kind = QUICK_BASIC_GET_WITHOUT_PLAYER });
 	qol::DigSpotGift[] dig_spot_gifts = dampe_dig_spot_gifts(a, game_world, plan, locs, placed, progress)!;
 	patches.end_step();
 	if (dig_spot_gifts.len > 0) progress.log("Shuffle Dampe's Dig Spots: %d dig spots give their items on the first dig", dig_spot_gifts.len);
@@ -1963,7 +1967,7 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 					actor.put("Presence", byml::dict_value(presence));
 					pot_keys.until_owned++;
 				}
-				mark_pot_holding_random_item(a, actor);
+				mark_pot_holding_random_item(a, cloner, actor)!;
 				pot_keys.coming_back.push(edit.hash);
 			}
 			else
@@ -2114,22 +2118,30 @@ fn String? pot_owned_once_flag(Allocator allocator, Plan* plan, byml::Dict* acto
 }
 
 <*
- How much bigger a pot holding a random item is than its plain neighbours (Potsanity's tell). Why a size and not the
- asked-for yellow tint: a pot placement has no colour parameter (its blackboard holds only its drop; the one colour
- parameter in the stage files, OverwriteColorType, is the horses'), its model has none either (ModelInfo names only
- the model; colour variants there are material animations inside the model file), and its texture
- (Tex/Rock_Pot_A_*_Alb) is in a compressed format this program can't write. A placement's Scale is a parameter of the
- placement alone, so only these pots change.
+ Marks a pot holding a random item (Potsanity's tell): it becomes a gold copy of its pot (pickups gold_pot_actor, set up
+ as the game sets up its Forest Temple pot). Should the copy not be made, the pot is made bigger instead
+ (POT_WITH_ITEM_SCALE: a placement's Scale is a parameter of the placement alone, so only this pot changes), which was
+ the tell before 0.9.2.
 *>
-const float POT_WITH_ITEM_SCALE = 1.15f;
-
-<* Marks a pot holding a random item (POT_WITH_ITEM_SCALE): its placement's Scale, in all three axes. *>
-fn void mark_pot_holding_random_item(Allocator allocator, byml::Dict* actor) @local
+fn void? mark_pot_holding_random_item(Allocator allocator, PickupCloner* cloner, byml::Dict* actor) @local
 {
+	String? pot = actor.get_string("Gyaml");
+	if (try pot)
+	{
+		String gold = cloner.gold_pot_actor(pot)!;
+		if (gold.ptr != null)
+		{
+			actor.put("Gyaml", byml::string_value(gold));
+			return;
+		}
+	}
 	byml::Array* scale = byml::array_create(allocator);
 	for (usz axis = 0; axis < 3; axis++) scale.append(byml::float_value(POT_WITH_ITEM_SCALE));
 	actor.put("Scale", byml::array_value(scale));
 }
+
+<* How much bigger a pot holding a random item is when it gets no gold copy (mark_pot_holding_random_item). *>
+const float POT_WITH_ITEM_SCALE = 1.15f;
 
 <*
  Shuffle Dampe's Dig Spots: each dig spot check's item, as the tour's flow edit hands it over

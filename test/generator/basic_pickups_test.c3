@@ -155,13 +155,17 @@ fn void basic_pickups_take_the_quick_get_without_the_item_get_scene() @test => @
 	}
 	assert(events[quick_heart_start].name == "RandoQuickGet_VanishHeart");
 
-	// the got item's name kept in basebags' String64, then compared with every rupee's and ammo's name; the last "no"
-	// plays the get as before
-	evfl::Event* keep = events.get_ref(check);
+	// the kept name emptied (why: a song got after a rupee was judged by the rupee's name, 0.9.2 in-game test), the
+	// got item's name kept in basebags' String64, then compared with every rupee's and ammo's name and the
+	// randomizer's copies of them; the last "no" plays the get as before
+	evfl::Event* clear = events.get_ref(check);
+	assert(clear.action.params.get_string("GameDataName")!! == basebags::GOT_ACTOR_NAME);
+	assert(clear.action.params.get_string("Value")!! == "");
+	evfl::Event* keep = events.get_ref(clear.action.next);
 	assert(keep.action.params.get_string("GameDataName")!! == basebags::GOT_ACTOR_NAME);
 	assert(keep.action.params.get("Value")!!.argument == "ActorName");
 	check = keep.action.next;
-	foreach (name : basic_pickups::BASIC_ITEM_NAMES)
+	foreach (name : basic_pickups::basic_item_names_with_copies(tmem))
 	{
 		evfl::Event* name_check = events.get_ref(check);
 		assert(name_check.switch_event.params.get_string("GameDataName")!! == basebags::GOT_ACTOR_NAME);
@@ -184,19 +188,28 @@ fn void basic_pickups_take_the_quick_get_without_the_item_get_scene() @test => @
 	evfl::Event* vanish = events.get_ref(quick_start);
 	assert(vanish.action.params.get_string("ASName")!! == "Disappear_Common");
 	assert(vanish.action.params.get("IsWaitEnd")!!.boolean == false);
-	// the hearts' quick get: the heart meter between the pickup vanishing and its bag
+	// the hearts' quick get: the heart meter between the pickup vanishing and its bag, its refill not awaited (why:
+	// Link couldn't move during the refill, 0.9.2 in-game test)
+	String[*] heart_meter = {
+		"EventTriggerReserveRecoverOrAddHeartGauge", "EventTriggerSetDisplayHeartGauge", "EventTriggerRecoverByCureItem",
+		"EventStartRecoverOrAddHeartGauge",
+	};
 	String[] heart_steps = quick_steps(result, quick_heart_start);
-	assert(heart_steps.len == quick.len + 1);
-	assert(heart_steps[0] == "EventPlayAS" && heart_steps[1] == "SUB CheckHeart");
-	foreach (index, step : heart_steps[2..]) assert(step == quick[index + 1]);
+	assert(heart_steps.len == quick.len + heart_meter.len);
+	assert(heart_steps[0] == "EventPlayAS");
+	foreach (index, step : heart_meter) assert(heart_steps[index + 1] == step, "heart step %d: %s", index, heart_steps[index + 1]);
+	foreach (index, step : heart_steps[heart_meter.len + 1..]) assert(step == quick[index + 1]);
+	evfl::Event* start_meter = events.get_ref(result.event_by_name("RandoQuickGet_HeartMeterStart")!!);
+	assert(start_meter.action.params.get("IsWaitEnd")!!.boolean == false);
+	evfl::Event* recover = events.get_ref(result.event_by_name("RandoQuickGet_HeartRecover")!!);
+	assert(recover.action.params.get("ActorName")!!.argument == "ActorName");
 	// in the water or in the air: no death, straight on to the auto-save
 	evfl::Event* on_ground = events.get_ref(result.event_by_name("RandoQuickGet_OnGround")!!);
 	assert(on_ground.switch_event.params.get("State")!!.integer == 0);
 	assert(on_ground.switch_event.cases[1].event == result.event_by_name("RandoQuickGet_IsAutoSave")!!);
 	assert(events[result.event_by_name("RandoQuickGet_Death")!!].action.params.get("DeathReason")!!.integer == 10);
 
-	// the item get lists the sub flows it now calls
-	assert(get_entry.has_sub_flow_event(result.event_by_name("RandoQuickGet_HeartMeter")!!));
+	// the item get lists the sub flow it now calls
 	assert(get_entry.has_sub_flow_event(result.event_by_name("RandoQuickGet_ActionGuide")!!));
 
 	// a flow that already has the quick get is refused
@@ -236,11 +249,14 @@ fn void the_chests_and_gifts_can_ask_whether_an_item_is_basic() @test => @pool()
 		assert(heart.switch_event.cases[0].event == basic);
 		check = heart.switch_event.cases[1].event;
 	}
-	// then the item's name: every rupee, ammo and token name answers "basic", the last "no" answers "not basic"
-	evfl::Event* keep = events.get_ref(check);
+	// then the item's name (the kept name emptied first): every rupee, ammo and token name and the randomizer's copies
+	// answer "basic", the last "no" answers "not basic"
+	evfl::Event* clear = events.get_ref(check);
+	assert(clear.action.params.get_string("Value")!! == "");
+	evfl::Event* keep = events.get_ref(clear.action.next);
 	assert(keep.action.params.get("Value")!!.argument == "ActorName");
 	check = keep.action.next;
-	foreach (String[] names : (String[][2]){ basic_pickups::BASIC_ITEM_NAMES[..], basic_pickups::TOKEN_ITEM_NAMES[..] })
+	foreach (String[] names : (String[][2]){ basic_pickups::basic_item_names_with_copies(tmem), basic_pickups::TOKEN_ITEM_NAMES[..] })
 	{
 		foreach (name : names)
 		{
@@ -255,6 +271,30 @@ fn void the_chests_and_gifts_can_ask_whether_an_item_is_basic() @test => @pool()
 	assert(result.entry_point("Dm_SY_Get")!!.main_event != is_basic.main_event);
 }
 
+fn void the_randomizer_copies_of_basic_items_are_asked_too() @test => @pool()
+{
+	// why: 0.9.2 in-game test; a Purple Rupee from a pot (Obj_RandoDrop_Rupee_Purple) and a Gold Skulltula's rupee
+	// (Obj_RandoGS_Rupee_Green) played the whole scene
+	String[] names = basic_pickups::basic_item_names_with_copies(tmem);
+	foreach (String expected : { "Obj_Rupee_Purple", "Obj_RandoDrop_Rupee_Purple", "Obj_RandoGS_Rupee_Green",
+		"Obj_RandoAuto_BombchuBundle_Small", "Obj_Rando_DekuNut", "Obj_RandoFall_Rupee_Gold",
+		// 0.9.2 in-game test: the Business Scrub's seeds played the whole scene; a pickup of three Deku Nuts is named
+		// after TBox_DekuNutBundle
+		"Obj_ScrubBusinessSeed", "Obj_RandoDrop_ScrubBusinessSeed", "Obj_RandoAuto_DekuNutBundle" })
+	{
+		bool found = false;
+		foreach (name : names) if (name == expected) found = true;
+		assert(found, "%s is not asked", expected);
+	}
+	// each once
+	foreach (usz first, name : names)
+	{
+		for (usz second = first + 1; second < names.len; second++) assert(names[second] != name, "%s twice", name);
+	}
+	// no copy of something that isn't basic
+	foreach (name : names) assert(!name.contains("Melody") && !name.contains("Heart"), "%s is not basic", name);
+}
+
 fn void basic_item_names_are_only_rupees_and_ammo() @test
 {
 	// why: a major item in the list would lose its scene
@@ -264,7 +304,7 @@ fn void basic_item_names_are_only_rupees_and_ammo() @test
 		// bigger bags are upgrades and keep their scene
 		if (name == "Item_StickBag_Small" || name == "Item_NutBag_Small") continue;
 		bool is_basic = name.contains("Rupee") || name.contains("Arrow") || name.contains("DekuSeed")
-			|| name.contains("Bomb") || name.contains("DekuStick") || name.contains("DekuNut");
+			|| name.contains("Bomb") || name.contains("DekuStick") || name.contains("DekuNut") || name.contains("ScrubBusinessSeed");
 		assert(is_basic, "%s is not a rupee or ammo", name);
 		assert(!name.contains("Bag") && !name.contains("Silver"), "%s is not a basic item", name);
 	}
@@ -315,6 +355,84 @@ fn void the_game_get_flow_takes_the_quick_get() @test
 		foreach (step : steps) assert(step != "EventTriggerSoundStartFanfare" && step != "SUB OpenGetWindow");
 		// its calls are listed by the item get
 		assert(get_entry.has_sub_flow_event(result.event_by_name("RandoQuickGet_ActionGuide")!!));
-		assert(get_entry.has_sub_flow_event(result.event_by_name("RandoQuickGet_HeartMeter")!!));
+		// the hearts' quick get waits for no refill
+		String[] heart_steps = quick_steps(result, result.event_by_name("RandoQuickGet_VanishHeart")!!);
+		foreach (step : heart_steps) assert(step != "SUB CheckHeart");
+	};
+}
+
+fn void the_game_get_without_link_takes_the_quick_get_too() @test
+{
+	// why: 0.9.2 in-game test; the first token, Blue and Purple Rupees and Deku Sticks still played the short get (the
+	// fanfare, the camera move and the text box without Link's pose): the game plays Dm_SY_Get_WithoutPlayer when Link
+	// is in the air or has no room for the camera, and only Dm_SY_Get had the quick get
+	if (!fs::exists(GAME_ROMFS))
+	{
+		io::printn("basic_pickups_test: extracted romfs not found, skipped");
+		return;
+	}
+	char[] dictionary_pack = fs::read_all(mem, GAME_ROMFS +++ "/Pack/ZsDic.pack.zs")!!;
+	defer alloc::free(mem, dictionary_pack);
+	zstd::Context zs;
+	zs.init(mem, dictionary_pack)!!;
+	defer zs.free();
+	@pool()
+	{
+		char[] compressed = fs::read_all(tmem, GAME_ROMFS +++ "/" +++ basic_pickups::WITHOUT_PLAYER_FLOW_PATH)!!;
+		char[] data = zs.decompress(tmem, compressed)!!.data;
+		evfl::Flowchart* before = evfl::read(tmem, data)!!.flowchart;
+		ushort original_start = before.entry_point(basic_pickups::WITHOUT_PLAYER_FLOWCHART)!!.main_event;
+		sz original_count = before.events.len();
+		Progress quiet = progress::silent();
+		char[] written = basic_pickups::add_quick_get_without_player(tmem, data, &quiet)!!;
+		evfl::Flowchart* result = evfl::read(tmem, written)!!.flowchart;
+		evfl::EventList events = result.events;
+		evfl::EntryPoint* entry = result.entry_point(basic_pickups::WITHOUT_PLAYER_FLOWCHART)!!;
+		// the game's own events are kept; the get as before (its fanfare first) still starts where it did
+		for (sz index = 0; index < original_count; index++) assert(events[index].name == before.events[index].name);
+		assert(step_name(result, events.get_ref(original_start)) == "EventTriggerSoundStartFanfare");
+
+		// the choice: the token straight to the quick get, a fairy as before, the hearts to the quick get with the meter
+		evfl::Event* tag = events.get_ref(entry.main_event);
+		assert(step_name(result, tag) == "EventQueryCheckTagOnPouchActor");
+		ushort quick_start = tag.switch_event.cases[3].event;
+		assert(events[quick_start].name == "RandoQuickGet_Vanish");
+		evfl::Event* fairy = events.get_ref(tag.switch_event.cases[0].event);
+		assert(step_name(result, fairy) == "EventQueryIsFairy");
+		assert(fairy.switch_event.cases[0].event == original_start);
+		ushort check = fairy.switch_event.cases[1].event;
+		ushort quick_heart_start = events.get_ref(check).switch_event.cases[0].event;
+		assert(events[quick_heart_start].name == "RandoQuickGet_VanishHeart");
+		for (int heart_query = 0; heart_query < 3; heart_query++) check = events.get_ref(check).switch_event.cases[1].event;
+		// the kept name emptied, kept, compared with every basic name; the last "no" plays the get as before
+		check = events.get_ref(events.get_ref(check).action.next).action.next;
+		foreach (name : basic_pickups::basic_item_names_with_copies(tmem))
+		{
+			evfl::Event* name_check = events.get_ref(check);
+			assert(name_check.switch_event.params.get_string("Value")!! == name);
+			assert(name_check.switch_event.cases[0].event == quick_start);
+			check = name_check.switch_event.cases[1].event;
+		}
+		assert(check == original_start);
+
+		// the quick get: the pickup vanishes, then the get's own steps from the first bag on; no fanfare, camera move or
+		// text box
+		String[*] quick = {
+			"EventPlayAS", "EventTriggerGetFirstExpansionMaxNumActor", "EventTriggerAddOwnToPouch",
+			"EventTriggerRequestOpenPickUpWindow", "EventWait", "EventGoOffstageForUser", "SUB ActionGuide",
+			"EventQueryIsAutoSavePouchContent", "EventTriggerRequestAutoSave",
+		};
+		String[] steps = quick_steps(result, quick_start);
+		assert(steps.len == quick.len);
+		foreach (index, step : steps) assert(step == quick[index], "quick step %d: %s", index, step);
+		assert(events.get_ref(quick_start).action.params.get_string("ASName")!! == "Disappear_Common");
+		String[] heart_steps = quick_steps(result, quick_heart_start);
+		assert(heart_steps.len == quick.len + 4);
+		foreach (step : heart_steps)
+		{
+			assert(step != "EventTriggerSoundStartFanfare" && step != "SUB OpenGetWindow" && step != "SUB CheckHeart");
+		}
+		// a flow that already has it is refused
+		assert(!@ok(basic_pickups::add_quick_get_without_player(tmem, written, &quiet)));
 	};
 }

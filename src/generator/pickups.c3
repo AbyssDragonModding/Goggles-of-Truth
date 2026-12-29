@@ -736,39 +736,71 @@ fn bool? PickupCloner.dress_in_model_of(&self, String target, String item_actor)
 	return true;
 }
 
-// ------------------------------------------------------------------------------------------------ big rupee sounds
+// ------------------------------------------------------------------------------------------------ pickup sounds
 
-<* The rupees whose pickup plays a jingle of its own (their pouch parameters name it over RupeeDefault's). *>
-const String[*] RUPEES_WITH_OWN_PICKUP_JINGLE = { "Obj_Rupee_Red", "Obj_Rupee_Purple", "Obj_Rupee_Gold" };
+<* A pack whose pouch parameters name a pickup jingle of their own, and the name of that parameter file inside it (a
+   chest's rupee, TBox_Rupee_Red, keeps the world rupee's file, Obj_Rupee_Red). *>
+struct JinglePouch
+{
+	String pack_actor;
+	String pouch_file_actor;
+}
+
+<* The rupees whose pickup plays a jingle of their own (their pouch parameters name it over RupeeDefault's): the ones
+   lying in the world and the ones in chests. *>
+const JinglePouch[*] RUPEES_WITH_OWN_PICKUP_JINGLE = {
+	{ "Obj_Rupee_Blue", "Obj_Rupee_Blue" }, { "Obj_Rupee_Red", "Obj_Rupee_Red" },
+	{ "Obj_Rupee_Purple", "Obj_Rupee_Purple" }, { "Obj_Rupee_Gold", "Obj_Rupee_Gold" },
+	{ "TBox_Rupee_Blue", "Obj_Rupee_Blue" }, { "TBox_Rupee_Red", "Obj_Rupee_Red" },
+	{ "TBox_Rupee_Purple", "Obj_Rupee_Purple" }, { "TBox_Rupee_Gold", "Obj_Rupee_Gold" },
+};
+<* The Gold Skulltula token, whose pickup plays a jingle of its own too; every token copy (Obj_Rando_Token_Gold and
+   the others) keeps its pouch parameters under the token's, so it plays it as well. *>
+const String TOKEN_PICKUP_ACTOR = "Obj_Token_Gold";
+<* The plain rupee chime (RupeeDefault's), which the token gets in place of its jingle. *>
+const String PLAIN_PICKUP_CHIME = "Item_PickedUp_Rupee_Green";
 
 <*
- The Red, Purple and Gold Rupees picked up with the Green Rupee's chime (every seed, since 0.9.2). Each of them names
- a jingle of its own in its pouch parameters (PickedUpEmitXlinkKey: Item_PickedUp_Rupee_Red and so on, over
- RupeeDefault's Item_PickedUp_Rupee_Green), which the pickup itself plays, not its item get: with the item-get scene
- gone for basic items it was the one fanfare left (0.9.2 in-game test: a Red and a Purple Rupee still played a small
- fanfare). Their own key is removed, so they inherit RupeeDefault's. The Blue Rupee keeps its own chime, which the
- test found fine. Returns how many rupees changed; a rupee the game lacks, or without its own key, is left as it is.
+ The Blue, Red, Purple and Gold Rupees (lying in the world or in a chest) and the Gold Skulltula token picked up with
+ the Green Rupee's chime (every seed, since 0.9.2). Each of them names a jingle of its own in its pouch parameters
+ (PickedUpEmitXlinkKey: Item_PickedUp_Rupee_Red, Item_PickedUp_Token_Gold and so on), which the pickup itself plays,
+ not its item get: with the item-get scene gone for basic items it was the one fanfare left (0.9.2 in-game tests: a
+ Red and a Purple Rupee still played a small fanfare, then the tokens did, then the Blue Rupee and a chest's Purple
+ Rupee). The rupees' own key is removed, so they inherit RupeeDefault's; the token's parent (Default) names no sound,
+ so its key becomes the rupee chime instead. Runs before any pickup copy is made, so the copies start from the
+ changed packs. Returns how many packs changed; an actor the game lacks, or without its own key, is left as it is.
 *>
-fn usz? PickupCloner.quiet_big_rupee_pickups(&self)
+fn usz? PickupCloner.quiet_pickup_jingles(&self)
 {
 	Allocator a = self.patches.allocator;
 	usz changed = 0;
-	foreach (rupee : RUPEES_WITH_OWN_PICKUP_JINGLE)
+	JinglePouch[RUPEES_WITH_OWN_PICKUP_JINGLE.len + 1] quieted;
+	quieted[:RUPEES_WITH_OWN_PICKUP_JINGLE.len] = RUPEES_WITH_OWN_PICKUP_JINGLE[..];
+	quieted[RUPEES_WITH_OWN_PICKUP_JINGLE.len] = { TOKEN_PICKUP_ACTOR, TOKEN_PICKUP_ACTOR };
+	foreach (jingle : quieted)
 	{
-		String rupee_pack = pack_of(a, rupee);
+		String rupee_pack = pack_of(a, jingle.pack_actor);
 		if (!self.world.files.exists(rupee_pack) && !self.patches.current.has_key(rupee_pack)) continue;
 		Latest rupee_raw = self.patches.read(rupee_pack)!;
 		PackFiles rupee_files = list_pack_files(a, rupee_raw.data)!;
-		String pouch_path = string::format(a, "Component/PouchContentParam/%s.game__component__PouchContentParam.bgyml", rupee);
+		String pouch_path = string::format(a, "Component/PouchContentParam/%s.game__component__PouchContentParam.bgyml", jingle.pouch_file_actor);
 		char[]? pouch_bytes = rupee_files.get(pouch_path);
 		if (catch pouch_bytes) continue;
 		Dict* pouch = byml::load_dict(a, pouch_bytes)!;
-		if (!pouch.remove("PickedUpEmitXlinkKey")) continue;
+		if (jingle.pack_actor == TOKEN_PICKUP_ACTOR)
+		{
+			if (catch pouch.get_string("PickedUpEmitXlinkKey")) continue;
+			pouch.put("PickedUpEmitXlinkKey", byml::string_value(PLAIN_PICKUP_CHIME));
+		}
+		else if (!pouch.remove("PickedUpEmitXlinkKey"))
+		{
+			continue;
+		}
 		char[] new_pouch = dump_like(a, pouch, pouch_bytes)!;
 		sarc::NewFile[1] replaced = { { .name = pouch_path, .data = new_pouch } };
 		char[] new_pack = rebuild_with(a, rupee_raw.data, &replaced, {})!;
 		self.patches.emit_zs(rupee_pack, rupee_raw, new_pack)!;
-		// the file's own size-table entry, as in dress_in_model_of (it only shrinks here)
+		// the file's own size-table entry, as in dress_in_model_of
 		if (try old_size = self.restbl.get_size(pouch_path))
 		{
 			self.restbl.set_size(pouch_path, scaled_param_size(old_size, new_pouch.len, pouch_bytes.len));
@@ -822,13 +854,13 @@ const String[*] DROP_SHAPE_PATHS @private = { "Phive/ShapeParam/Rupee_Body_0.phi
  (Obj_Item_Base's): DropBoundY and SecondDropBoundY are Hermite curves of the pickup's height over its first bounce
  and its second, kept as (height, slope) pairs at even steps up to MaxX; past a curve's end the pickup keeps sinking
  at its last slope. A pot thrown at a wall breaks high up, and its item drifted down at that slope (0.9.2 in-game
- test: "they slowly fall down"; asked for 4 to 5 times faster). A drop copy gets its own DropBoundParam with each
+ test: "they slowly fall down"; asked for 4 to 5 times faster, then 4.5 was "a bit too fast": 2). A drop copy gets its own DropBoundParam with each
  curve's last slope times FAST_FALL_FACTOR, through a parameter table of its own over the pickup's. The curves' read
  is from the data alone; not confirmed in-game yet.
 *>
 const String DROP_BOUND_PATH @private = "GameParameter/DropBoundParam/Obj_Item_Base.game__drop__DropBoundParam.bgyml";
 const String[*] DROP_BOUND_CURVES @private = { "DropBoundY", "SecondDropBoundY" };
-const float FAST_FALL_FACTOR @private = 4.5f;
+const float FAST_FALL_FACTOR @private = 2.0f;
 
 <*
  `drop_bound` (DROP_BOUND_PATH's dictionary) with each curve's last slope times FAST_FALL_FACTOR. False when it has

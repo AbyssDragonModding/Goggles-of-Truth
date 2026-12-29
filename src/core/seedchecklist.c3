@@ -75,6 +75,9 @@ struct Check
 	bool seen;
 	<* a shuffled shop shelf: the game's save flag that shows it bought (shop_shelf_flags.tsv), "" when unknown *>
 	String bought_flag;
+	<* a shop shelf holding junk: the shelf keeps its normal goods, so `item_name` is never sold there (spoiler.txt's
+	   "(normal shop goods)", apply_spoiler_prices) *>
+	bool normal_shop_goods;
 }
 
 <* The checks of one hint area: `checks[check_start : check_count]`. *>
@@ -765,6 +768,8 @@ const String SPOILER_LOG_LOCATIONS_HEADING @local = "\nLocations:\n";
 
  Returns false when `spoiler_log_text` has no Locations list (no spoiler.txt): every location is then a check.
 *>
+const String SPOILER_LOG_TEST_PLACEMENTS_LABEL @local = "Test placements: ";
+
 fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, HashMap{String, bool}* out) @local
 {
 	out.tinit();
@@ -773,6 +778,20 @@ fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, Ha
 	HashMap{String, bool} spoiler_json_names;
 	spoiler_json_names.tinit();
 	foreach (pair : pairs) spoiler_json_names.set(pair.location_name, true);
+	// a test seed's chosen placements: "Test placements: <location>=<item>; ..." at the top, not in the Locations list
+	// (they aren't shuffled), yet each is a check the player finds (a shop shelf selling the item, say)
+	foreach (raw_line : spoiler_log_text[:(usz)locations_at].tsplit("\n"))
+	{
+		String line = raw_line.trim_right("\r");
+		if (!line.starts_with(SPOILER_LOG_TEST_PLACEMENTS_LABEL)) continue;
+		foreach (placement : line[SPOILER_LOG_TEST_PLACEMENTS_LABEL.len..].tsplit("; "))
+		{
+			sz? equals_at = placement.index_of_char('=');
+			if (catch equals_at) continue;
+			String location_name = placement[:equals_at].trim();
+			if (spoiler_json_names.has_key(location_name)) out.set(location_name, true);
+		}
+	}
 	foreach (raw_line : spoiler_log_text[(usz)locations_at + SPOILER_LOG_LOCATIONS_HEADING.len..].tsplit("\n"))
 	{
 		String row = raw_line.trim_right("\r").trim_left(" ");

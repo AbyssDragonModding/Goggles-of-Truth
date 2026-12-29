@@ -683,6 +683,11 @@ fn void? PickupCloner.finish(&self)
 			Dict* source_row = find_row(t.rows, r.src);
 			if (source_row == null) continue;
 			Dict* row = copy_row(a, source_row);
+			// a copy with its own model project (pickups_gold_pots: the gold pots)
+			if (t.name == "ActorInfo")
+			{
+				if (try project = self.model_projects.get(r.clone)) row.put("ModelProjectName", byml::string_value(project));
+			}
 			if (r.memory_from.ptr != null && t.name == "ActorInfo")
 			{
 				Dict* donor = find_row(t.rows, r.memory_from);

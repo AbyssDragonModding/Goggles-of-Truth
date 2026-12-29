@@ -1120,14 +1120,23 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 		}
 	}
 
-	// every shuffled location, by region
+	// every shuffled location, by region, and a test seed's chosen placements (they left the shuffle, but each is a
+	// check the player finds, and a shop shelf among them has a price only this list shows: the overlay's seen shop
+	// shelves read it, 0.9.2 in-game test)
+	List{usz} listed;
+	listed.init(a);
+	foreach (index : plan.shuffled) listed.push(index);
+	foreach (usz index, forced_item : plan.forced)
+	{
+		if (forced_item != fill::NO_ITEM && !plan.is_shuffled[index]) listed.push(index);
+	}
 	List{RegionRows} regions;
 	regions.init(a);
-	foreach (index : plan.shuffled)
+	foreach (index : listed)
 	{
 		Location* loc = &locs[index];
 		String region = loc.has_region() ? game_world.region_name(loc.region) : "Events";
-		ItemId item = contents[index];
+		ItemId item = plan.forced[index] != fill::NO_ITEM ? plan.forced[index] : contents[index];
 		String item_text = game_world.item_name_by_id(a, item);
 		if (loc.kind == world::Kind.SHOP)
 		{

@@ -707,8 +707,8 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.label = "Potsanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
-		.tip = "The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is a\n"
-			"little bigger than the others; break it and its item falls to the ground. It stays broken for good, so\n"
+		.tip = "The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is\n"
+			"gold; break it and its item falls to the ground. It stays broken for good, so\n"
 			"each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko\n"
 			"and adult Zora's Domain are left out.",
 		.has_own_status_badge = true,

@@ -119,11 +119,18 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    and gifts without the item-get scene (basic_item_scenes), every seed: the two chest flows, the gift flow, the
    item-get flow's new entry and their log lines (before: a88642e6..., 34efd178..., b6f214b6...). Re-pinned again for
    the base stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up
-   with the plain chime (pickups quiet_big_rupee_pickups: three packs, a log line, before every pickup copy) and pot
-   drops falling faster (pickups add_faster_fall), every seed (before: 7beb8df5..., 3c1cffa9..., b0b58980...). *>
-const String ZIG_DIGEST_1001 = "54d4a7b7b03a64b461309d43df2f49b2ed17f8b459f779c94fc06cf7be1b963a";
-const String ZIG_DIGEST_1070 = "9763918134f02ba051ee9a3c0e80c22c10aa9165a9838782e9fd79afac5a9069";
-const String ZIG_DIGEST_1073 = "2f79109511610cf2bb52eeecb977134b2e9f0f8d32fe980a9b63d59cd94e3c8a";
+   with the plain chime (pickups quiet_pickup_jingles: three packs, a log line, before every pickup copy) and pot
+   drops falling faster (pickups add_faster_fall), every seed (before: 7beb8df5..., 3c1cffa9..., b0b58980...).
+   Re-pinned again for the token picked up with the plain chime too and pot drops falling twice as fast, not 4.5
+   times (before: 54d4a7b7..., 97639181..., 2f791095...). Re-pinned again for the item-get flow's quick get asking
+   the randomizer's copies of basic items, emptying the kept name first and not awaiting the heart refill (before:
+   c1cfd79a..., b350d38a..., ecacb48b...). Re-pinned again for the Blue Rupee and the chests' rupees picked up with
+   the plain chime too (five more packs) and the quick get asking the Business Scrub's seeds and the TBox_ names'
+   copies (before: 08ed2269..., 90d6a395..., 5b8dff84...). Re-pinned again for the quick get in the get without
+   Link's pose too, Dm_SY_Get_WithoutPlayer (before: 83c90764..., 954b7740..., b894d51d...). *>
+const String ZIG_DIGEST_1001 = "65678c7c825a79a6b98120d0343a1d306c972204acd5acb3d1d2a77e46934403";
+const String ZIG_DIGEST_1070 = "87e28947884da1b5245d29e71cb2c9d4fffe8a0e84bfbd4dc8d4878a7e782ea9";
+const String ZIG_DIGEST_1073 = "2b764b53c0162fdb47cb6629161b4762d00bb198f3e56aa5c8b6b0ab335b5a66";
 
 fn void keep_progress_line(void* context, String line) @local
 {

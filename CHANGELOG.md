@@ -66,18 +66,24 @@ Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 see
 ### Changed
 
 - **Basic items no longer stop the game.** Getting a rupee, a Gold Skulltula token, a Piece of Heart, a Heart
-  Container, a recovery heart, a magic jar or ammo (arrows, seeds, bombs, Bombchus, Deku Sticks and Deku Nuts) just
+  Container, a recovery heart, a magic jar or ammo (arrows, seeds, the Business Scrub's seeds, bombs, Bombchus, Deku
+  Sticks and Deku Nuts) just
   shows the small count in the corner. Link no longer holds it up with a text box and a jingle. This counts even the
   first time you get each one, and whether it lies in the world, sits in a chest or is a character's gift. A chest
   still opens as before, and a character still says their lines. The first Deku Sticks and Deku Nuts still bring
-  their bag, and Gold Skulltulas still count and stay gone. Major items (equipment, items, songs, Spiritual Stones,
-  medallions, progressive upgrades) keep their scene, and so does buying from a shop shelf. Rebuild your seed or make
-  a new one to get it. Not tested in-game yet.
-- **Red, Purple and Gold Rupees no longer play their own little jingle** when you pick them up. They sound like the
-  other rupees now. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+  their bag, and Gold Skulltulas still count and stay gone. This also covers rupees and ammo that drop from pots and
+  Gold Skulltulas, and items caught in a jump, in the water or in a tight corner, which still played a shorter
+  scene with the jingle and the text box. Link can keep moving while a heart refills the meter. Major items (equipment, items, songs,
+  Spiritual Stones, medallions, progressive upgrades) keep their scene, and so does buying from a shop shelf. Rebuild
+  your seed or make a new one to get it. Not tested in-game yet.
+- **Blue, Red, Purple and Gold Rupees and Gold Skulltula tokens no longer play their own little jingle** when you
+  pick them up, also from a chest. They make the plain rupee sound now. Rebuild your seed or make a new one to get it. Not tested in-game yet.
 - **With Potsanity, items from a pot fall down quickly.** A pot thrown against a wall broke high up, and its item
-  drifted down slowly. Now it drops to the ground about four times faster. Rebuild your seed or make a new one to
+  drifted down slowly. Now it drops to the ground about twice as fast. Rebuild your seed or make a new one to
   get it. Not tested in-game yet.
+- **With Potsanity, pots that hold an item have their own look.** They used to be a little bigger than the others;
+  now they are cream pots with a gold Triforce band and Hylian crest, made the way the game makes the Forest Temple's
+  green pots. Their broken pieces match. Rebuild your seed or make a new one to get it. Not tested in-game yet.
 
 Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
 

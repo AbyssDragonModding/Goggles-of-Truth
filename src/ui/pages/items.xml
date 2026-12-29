@@ -59,7 +59,7 @@
 						<StableBadge Name="badge_shuffle_heart_containers" LabelName="badgelab_shuffle_heart_containers"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_shuffle_pots" Style="Switch" Text="Potsanity" OnChanged="set.shuffle_pots" Slot.Fill="1" Tooltip="The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is a&#10;little bigger than the others; break it and its item falls to the ground. It stays broken for good, so&#10;each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko&#10;and adult Zora's Domain are left out."/>
+						<Checkbox Name="set_shuffle_pots" Style="Switch" Text="Potsanity" OnChanged="set.shuffle_pots" Slot.Fill="1" Tooltip="The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is&#10;gold; break it and its item falls to the ground. It stays broken for good, so&#10;each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko&#10;and adult Zora's Domain are left out."/>
 						<StableBadge Name="badge_shuffle_pots" LabelName="badgelab_shuffle_pots"/>
 					</HBox>
 					<HBox Spacing="12">

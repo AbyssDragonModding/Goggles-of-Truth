@@ -308,9 +308,18 @@ items = ["Hookshot", "Fairy Bow"]
 // (basic_item_scenes), every seed: the two chest flows and the gift flow, the item-get flow's new entry and their log
 // lines (before: f5e15303..., e43ea1f9..., 582bc995...; then 216, 265 and 184 files). Re-pinned again for the base
 // stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up with the
-// plain chime (pickups quiet_big_rupee_pickups: three packs, a log line, before every pickup copy) and pot drops
+// plain chime (pickups quiet_pickup_jingles: three packs, a log line, before every pickup copy) and pot drops
 // falling faster (pickups add_faster_fall: each drop copy's own curves and table), every seed (before: ff7d1a7a...,
-// b770c631..., 9a6b7dca...).
-const String ZIG_DIGEST_1074 = "3d42ac1c75f0e925a57d71dd7c7c4e2a3dd380498b5a769e882d71e98786be27";
-const String ZIG_DIGEST_POTS_COLORS = "edf80837590b8c85358212349e63a4b1c36faedc39621ca42d10a25611a3981d";
-const String ZIG_DIGEST_TEST_START = "888f6ca109e968fa8f8ca7eb7b4cdfe94a8fab9780651bc666b111ca08c66504";
+// b770c631..., 9a6b7dca...). Re-pinned again for the token picked up with the plain chime too (a fourth pack) and
+// pot drops falling twice as fast, not 4.5 times (before: 3d42ac1c..., edf80837..., 888f6ca1...). Re-pinned again
+// for the item-get flow's quick get asking the randomizer's copies of basic items, emptying the kept name first and
+// not awaiting the heart refill (before: a2c3360b..., 67af7dca..., 5a201a61...). Potsanity with colors re-pinned
+// again for the gold pots (a pot holding an item a gold copy of its pot, not bigger; before: f96c28c7...).
+// Re-pinned again for the Blue Rupee and the chests' rupees picked up with the plain chime too (five more packs) and
+// the quick get asking the Business Scrub's seeds and the TBox_ names' copies, every seed (before: f16d2139...,
+// 88d9e969..., b9586082...). Potsanity with colors re-pinned again for the gold pots' own textures (the artist's
+// colour, normal and roughness maps instead of the tinted clay; before: 0214296b...). Re-pinned again for the quick get
+// in the get without Link's pose too (Dm_SY_Get_WithoutPlayer), every seed (before: 0728c11b..., 49bd46e1..., 59e2346b...).
+const String ZIG_DIGEST_1074 = "5aa178e3dcd0c05cf90d2eadcdd15ef5148e311ecf9efe7cd5e0dfda5ee28dc6";
+const String ZIG_DIGEST_POTS_COLORS = "010ad21b6b8620c491920760eca7fcc87a49924d1cb2d1e189bb092d8d4725b9";
+const String ZIG_DIGEST_TEST_START = "0ef000583bc70a98afc1ef873443d31140fa97b02bf31ce48e13b1a36aec8f5b";

@@ -25,10 +25,11 @@
 //          -> a Heart Container? (EventQueryIsMaxLifeUpPouchContent)             yes -> quick, with the heart meter
 //          -> a recovery heart or magic jar? (EventQueryIsRecoverHeartOrMpActor) yes -> quick, with the heart meter
 //          -> the got item's name kept (basebags' unsaved String64) and compared with every rupee's and ammo's pouch
-//             item (BASIC_ITEM_NAMES)                                            one of them -> quick
+//             item and the randomizer's copies of them (basic_item_names_with_copies)   one of them -> quick
 //          -> as before
 //
-//   quick: the pickup vanishes (Disappear_Common, as in Dm_SY_Get_WithoutPlayer) -> [the heart meter: CheckHeart]
+//   quick: the pickup vanishes (Disappear_Common, as in Dm_SY_Get_WithoutPlayer) -> [the heart meter: CheckHeart's steps,
+//          its refill not awaited]
 //          -> the first bag's capacity (EventTriggerGetFirstExpansionMaxNumActor) -> the item added -> the small
 //          popup (UISystemActor.EventTriggerRequestOpenPickUpWindow) -> one frame -> the pickup goes offstage ->
 //          ActionGuide:ActionGuide -> its death when Link stands on the ground (as Default_Get's) -> the auto-save
@@ -38,6 +39,11 @@
 // in the air), without its fanfare, camera move and text box; the death is Default_Get's. Link takes no part (no
 // Player_Event start), so he isn't stopped. Switch cases: 0 = true for the Bool queries (the game's own flows).
 //
+// Dm_SY_Get_WithoutPlayer gets the same choice (add_quick_get_without_player): the game starts it itself when Link
+// can't take his pose (a token caught in a jump), and Dm_SY_Get falls back to it when there is no room for its camera.
+// Missing there, the first token, Blue and Purple Rupees and Deku Sticks still played its short get with the fanfare
+// and the text box (0.9.2 in-game test).
+//
 // Chests and gifts give items through their own flows (Dm_SY_Treasurebox, Dm_SY_TreasureboxSmall, Dm_SY_GetInEvent):
 // basic_item_scenes leaves their scene steps out for basic items, asking this flow's entry RandoIsBasicItem
 // (add_is_basic_item_entry). Shop shelves (Dm_SY_ShopGet) keep theirs. Placements don't change. Not tested in-game yet.
@@ -46,11 +52,15 @@
 module goggles::generator::basic_pickups;
 import goggles::formats::evfl, goggles::generator::flows, goggles::generator::patchset, goggles::generator::basebags;
 import goggles::core::progress;
+import std::collections::list;
 
 const String GET_FLOW_PATH = "Event/EventFlow/Dm_SY_Get.bfevfl.zs";
 const String GET_FLOWCHART = "Dm_SY_Get";
 <* the entry every world pickup's item get starts at *>
 const String GET_ENTRY = "Dm_SY_Get";
+<* the get without Link's pose (Dm_SY_Get_WithoutPlayer, add_quick_get_without_player) *>
+const String WITHOUT_PLAYER_FLOW_PATH = "Event/EventFlow/Dm_SY_Get_WithoutPlayer.bfevfl.zs";
+const String WITHOUT_PLAYER_FLOWCHART = "Dm_SY_Get_WithoutPlayer";
 <* the heart meter part of the get (its own entry point) *>
 const String CHECK_HEART_ENTRY = "CheckHeart";
 <* the prefix of every event added here *>
@@ -85,12 +95,15 @@ const String[*] BASIC_ITEM_NAMES = {
 	// arrows and Deku Seeds
 	"Item_Arrow_Normal", "Pouch_Arrow_Normal", "Obj_ArrowBundle_Small", "Obj_ArrowBundle_Medium", "Obj_ArrowBundle_Large",
 	"TBox_ArrowBundle_Small", "TBox_ArrowBundle_Medium", "TBox_ArrowBundle_Large",
-	"Item_DekuSeed", "Obj_DekuSeed", "TBox_DekuSeedBundle",
+	"Item_DekuSeed", "Obj_DekuSeed", "TBox_DekuSeedBundle", "Shootable_DekuSeed", "NormalArrow",
+	// the Business Scrub's seeds (an item of the pool too: "Business Scrub Seed"); missing here, they played the whole
+	// scene (0.9.2 in-game test)
+	"Item_ScrubBusinessSeed", "Obj_ScrubBusinessSeed", "Pouch_ScrubBusinessSeed",
 	// bombs and Bombchus
 	"Item_Bomb", "Obj_Bomb", "Pouch_Bomb", "Item_BombBundle_Small",
 	"Item_Bombchu", "Obj_Bombchu", "Pouch_Bombchu", "Item_BombchuBundle_Small", "Item_BombchuBundle_Medium", "Item_BombchuBundle_Large",
 	// Deku Sticks and Nuts (their first ones still bring their bag: ActionGuide runs on the quick path too)
-	"Item_DekuStick", "Obj_DekuStick", "Pouch_DekuStick", "Item_DekuStickBundle_Small",
+	"Item_DekuStick", "Obj_DekuStick", "Pouch_DekuStick", "Item_DekuStickBundle_Small", "Weapon_DekuStick",
 	"Item_DekuNut", "Obj_DekuNut", "Pouch_DekuNut", "TBox_DekuNutBundle",
 	// The base stick and nut bags: never a check's item (basebags gives them without a get, and the bigger bags are
 	// the upgrades), but a single stick lying in the world (Obj_DekuStick, a Deku Baba's drop: IsAbleToGetBagIfGet in
@@ -98,6 +111,42 @@ const String[*] BASIC_ITEM_NAMES = {
 	// bag's own item get. It played the whole scene (0.9.2 in-game test: Link held the first sticks up).
 	"Item_StickBag_Small", "Item_NutBag_Small",
 };
+
+<* The randomizer's own pickups of a basic item (pickups: Obj_Rando_ placed, Obj_RandoAuto_ walked over, Obj_RandoGS_
+   a Gold Skulltula's drop, Obj_RandoFall_ falling, Obj_RandoDrop_ a pot's drop) are named after the item's base: a
+   Purple Rupee dropped by a pot is Obj_RandoDrop_Rupee_Purple. One whose pouch parameters name no pouch item runs its
+   get under its own name, which BASIC_ITEM_NAMES doesn't list, so it played the whole scene (0.9.2 in-game test: a
+   Purple Rupee from a pot, and a Gold Skulltula's rupee). Each of BASIC_ITEM_NAMES' Obj_ and Item_ names is also
+   asked with these prefixes (basic_item_names_with_copies), and so is each TBox_ name (a pickup of three Deku Nuts is
+   Obj_RandoAuto_DekuNutBundle, after TBox_DekuNutBundle). *>
+const String[*] PICKUP_COPY_PREFIXES = { "Obj_Rando_", "Obj_RandoAuto_", "Obj_RandoGS_", "Obj_RandoFall_", "Obj_RandoDrop_" };
+
+<*
+ BASIC_ITEM_NAMES and the names of the randomizer's copies of them (PICKUP_COPY_PREFIXES before the base, the name
+ after its Obj_, Item_ or TBox_), each once, in the list's order.
+*>
+fn String[] basic_item_names_with_copies(Allocator allocator)
+{
+	List{String} names;
+	names.init(allocator);
+	foreach (name : BASIC_ITEM_NAMES) names.push(name);
+	foreach (name : BASIC_ITEM_NAMES)
+	{
+		String base;
+		if (name.starts_with("Obj_")) base = name[4..];
+		if (name.starts_with("Item_")) base = name[5..];
+		if (name.starts_with("TBox_")) base = name[5..];
+		if (base.len == 0) continue;
+		foreach (prefix : PICKUP_COPY_PREFIXES)
+		{
+			String copy = string::format(allocator, "%s%s", prefix, base);
+			bool listed = false;
+			foreach (known : names) if (known == copy) listed = true;
+			if (!listed) names.push(copy);
+		}
+	}
+	return names.array_view();
+}
 
 <* The Gold Skulltula token's pouch items, by name: IS_BASIC_ITEM_ENTRY asks for them (a chest or a gift holding a
    token has no pickup in the world whose tag could be asked). *>
@@ -128,6 +177,10 @@ struct QuickGetCalls @local
 	ushort[2] wait;
 	ushort[2] offstage;
 	ushort[2] player_state;
+	ushort[2] reserve_heart_gauge;
+	ushort[2] show_heart_gauge;
+	ushort[2] recover_by_item;
+	ushort[2] start_heart_gauge;
 	ushort[2] request_death;
 	ushort[2] is_auto_save;
 	ushort[2] auto_save;
@@ -173,15 +226,7 @@ fn char[]? add_quick_get(Allocator allocator, char[] data, Progress* progress)
 	ushort turn_template = flows::find_one_action(flowchart, PERFORMER, "EventPlayAS",
 		{ { "ASName", evfl::string_param("Rotate_GetDemo") } }, progress)!;
 
-	QuickGetCalls calls;
-	calls.tag = flows::require_query(flowchart, allocator, PERFORMER, "EventQueryCheckTagOnPouchActor", progress)!;
-	calls.is_fairy = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsFairy", progress)!;
-	calls.is_heart_piece = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsHeartPiece", progress)!;
-	calls.is_max_life_up = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsMaxLifeUpPouchContent", progress)!;
-	calls.is_recover = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsRecoverHeartOrMpActor", progress)!;
-	calls.set_string = flows::require_action(flowchart, allocator, "GameDataActor", "EventTriggerSetGameDataString64", progress)!;
-	calls.is_string = flows::require_query(flowchart, allocator, "GameDataActor", "EventQueryIsGameDataString64", progress)!;
-	calls.play_animation = flows::require_action(flowchart, allocator, PERFORMER, "EventPlayAS", progress)!;
+	QuickGetCalls calls = choice_calls(flowchart, allocator, progress)!;
 	calls.first_expansion = flows::require_action(flowchart, allocator, PERFORMER, "EventTriggerGetFirstExpansionMaxNumActor", progress)!;
 	calls.add_own = flows::require_action(flowchart, allocator, PERFORMER, "EventTriggerAddOwnToPouch", progress)!;
 	calls.pickup_window = flows::require_action(flowchart, allocator, "UISystemActor", "EventTriggerRequestOpenPickUpWindow", progress)!;
@@ -222,18 +267,78 @@ fn char[]? add_quick_get(Allocator allocator, char[] data, Progress* progress)
 		popup, copied_params(allocator, flowchart, add_own_template)));
 	ushort first_bag = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "FirstBag"),
 		calls.first_expansion, add_item, copied_params(allocator, flowchart, expansion_template)));
-	ushort heart_meter = flowchart.add_event(allocator, evfl::make_sub_flow(added_name(allocator, "HeartMeter"), "",
-		CHECK_HEART_ENTRY, first_bag, actor_name_params(allocator)));
+	ushort heart_meter = add_heart_meter(allocator, flowchart, &calls, first_bag);
 	ushort quick_start = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "Vanish"),
 		calls.play_animation, first_bag, vanish_params(allocator, flowchart, turn_template)));
 	ushort quick_heart_start = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "VanishHeart"),
 		calls.play_animation, heart_meter, vanish_params(allocator, flowchart, turn_template)));
 
-	// the choice, built from its end: the names' last "no" plays the get as before
-	ushort name_check = original_start;
-	for (usz name_index = BASIC_ITEM_NAMES.len; name_index > 0; name_index--)
+	ushort tag_check = add_basic_item_choice(allocator, flowchart, &calls, quick_start, quick_heart_start, original_start);
+
+	// `entry` still points into the entry list: only events were added
+	entry.main_event = tag_check;
+	flows::list_reached_calls(allocator, flowchart, { action_guide });
+	// after the item get is in place: adding an entry may move the entry list (and `entry` with it)
+	add_is_basic_item_entry(allocator, flowchart, &calls);
+	return flows::write_back(allocator, &document, "Dm_SY_Get (quick get)", progress);
+}
+
+<*
+ The quick get's calls both item gets share (the choice, the vanishing pickup and the heart meter), each added to its
+ actor when missing. NOT_AS_EXPECTED when one of the actors isn't in the flow.
+
+ @return? patchset::NOT_AS_EXPECTED
+*>
+fn QuickGetCalls? choice_calls(Flowchart* flowchart, Allocator allocator, Progress* progress) @local
+{
+	QuickGetCalls calls;
+	calls.tag = flows::require_query(flowchart, allocator, PERFORMER, "EventQueryCheckTagOnPouchActor", progress)!;
+	calls.is_fairy = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsFairy", progress)!;
+	calls.is_heart_piece = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsHeartPiece", progress)!;
+	calls.is_max_life_up = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsMaxLifeUpPouchContent", progress)!;
+	calls.is_recover = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsRecoverHeartOrMpActor", progress)!;
+	calls.set_string = flows::require_action(flowchart, allocator, "GameDataActor", "EventTriggerSetGameDataString64", progress)!;
+	calls.is_string = flows::require_query(flowchart, allocator, "GameDataActor", "EventQueryIsGameDataString64", progress)!;
+	calls.play_animation = flows::require_action(flowchart, allocator, PERFORMER, "EventPlayAS", progress)!;
+	calls.reserve_heart_gauge = flows::require_action(flowchart, allocator, "UISystemActor", "EventTriggerReserveRecoverOrAddHeartGauge", progress)!;
+	calls.show_heart_gauge = flows::require_action(flowchart, allocator, "UISystemActor", "EventTriggerSetDisplayHeartGauge", progress)!;
+	calls.recover_by_item = flows::require_action(flowchart, allocator, POUCH_SYSTEM, "EventTriggerRecoverByCureItem", progress)!;
+	calls.start_heart_gauge = flows::require_action(flowchart, allocator, "UISystemActor", "EventStartRecoverOrAddHeartGauge", progress)!;
+	return calls;
+}
+
+<*
+ The heart meter for the hearts' quick get, going on to `next`; returns its first event. CheckHeart's steps without
+ its waits: CheckHeart waits for the meter to fill (and two more seconds after a Heart Container), and Link can't move
+ while the get runs (0.9.2 in-game test: stuck during the red refill of a Piece of Heart or a Heart Container). Here
+ the refill is started and not awaited, so the get ends and the meter fills while Link moves on.
+*>
+fn ushort add_heart_meter(Allocator allocator, Flowchart* flowchart, QuickGetCalls* calls, ushort next) @local
+{
+	ushort start_meter = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "HeartMeterStart"),
+		calls.start_heart_gauge, next, evfl::container_from(allocator, { { "IsWaitEnd", evfl::bool_param(false) } })));
+	ushort recover = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "HeartRecover"),
+		calls.recover_by_item, start_meter, actor_name_params(allocator)));
+	ushort show_meter = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "HeartMeterShow"),
+		calls.show_heart_gauge, recover, evfl::container_from(allocator, { { "IsDisplayHeartGauge", evfl::bool_param(true) } })));
+	return flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "HeartMeterReserve"),
+		calls.reserve_heart_gauge, show_meter, null));
+}
+
+<*
+ The choice at the start of an item get (the top of the file shows it), built from its end; returns its first event
+ (the tag question). A basic item goes on to `quick_start`, a heart or a magic jar to `quick_heart_start`, anything
+ else (and a fairy) to `as_before`.
+*>
+fn ushort add_basic_item_choice(Allocator allocator, Flowchart* flowchart, QuickGetCalls* calls, ushort quick_start,
+	ushort quick_heart_start, ushort as_before) @local
+{
+	// the names' last "no" plays the get as before
+	ushort name_check = as_before;
+	String[] basic_names = basic_item_names_with_copies(allocator);
+	for (usz name_index = basic_names.len; name_index > 0; name_index--)
 	{
-		String name = BASIC_ITEM_NAMES[name_index - 1];
+		String name = basic_names[name_index - 1];
 		name_check = flowchart.add_event(allocator, switch_event(allocator,
 			string::format(allocator, "%sIs_%s", ADDED_PREFIX, name), calls.is_string,
 			evfl::container_from(allocator, {
@@ -243,34 +348,80 @@ fn char[]? add_quick_get(Allocator allocator, char[] data, Progress* progress)
 			}),
 			{ { CASE_TRUE, quick_start }, { CASE_FALSE, name_check } }));
 	}
-	ushort keep_name = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "KeepGotName"),
+	ushort keep_name_only = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "KeepGotName"),
 		calls.set_string, name_check, evfl::container_from(allocator, {
 			{ "GameDataName", evfl::string_param(basebags::GOT_ACTOR_NAME) },
 			{ "Index", evfl::int_param(-1) },
 			{ "Value", evfl::argument_param("ActorName") },
 		})));
-	ushort recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsRecoverHeartOrMagic"),
+	ushort keep_name = clear_kept_name(allocator, flowchart, calls, "ClearGotName", keep_name_only);
+	ushort is_recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsRecoverHeartOrMagic"),
 		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, keep_name } }));
 	ushort max_life_up = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsHeartContainer"),
-		calls.is_max_life_up, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, recover } }));
+		calls.is_max_life_up, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, is_recover } }));
 	ushort heart_piece = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsHeartPiece"),
 		calls.is_heart_piece, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, max_life_up } }));
 	ushort fairy = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsFairy"),
-		calls.is_fairy, actor_name_params(allocator), { { CASE_TRUE, original_start }, { CASE_FALSE, heart_piece } }));
+		calls.is_fairy, actor_name_params(allocator), { { CASE_TRUE, as_before }, { CASE_FALSE, heart_piece } }));
 	Case[TAG_COUNT] tag_cases;
 	for (uint tag = 0; tag < TAG_COUNT; tag++)
 	{
 		tag_cases[tag] = { .value = tag, .event = tag == TAG_GOLD_TOKEN ? quick_start : fairy };
 	}
-	ushort tag_check = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "Tag"), calls.tag,
-		null, tag_cases[..]));
+	return flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "Tag"), calls.tag, null, tag_cases[..]));
+}
 
+<*
+ Dm_SY_Get_WithoutPlayer `data` with the same choice in front of it; the new flow's bytes are allocated with
+ `allocator`. The game runs this get instead of Dm_SY_Get when Link can't take his pose: in the air or in the water
+ (the game starts it itself: a Gold Skulltula's token caught in a jump), or when Dm_SY_Get finds no room for its
+ camera (Dm_SY_Get's IsCameraHit and IsSpace). It has no pose but its fanfare, its camera move and its text box
+ (0.9.2 in-game test: the first token, a Blue and a Purple Rupee and Deku Sticks still played a short get). A basic
+ item skips those three: the pickup vanishes -> [the heart meter] -> the get's own steps from the first bag's capacity
+ on (the item added, the small popup, offstage, ActionGuide, the auto-save). Everything else plays as before.
+ NOT_AS_EXPECTED (with the reason on `progress`) when the flow isn't as expected or already has the quick get.
+
+ @return? patchset::NOT_AS_EXPECTED
+*>
+fn char[]? add_quick_get_without_player(Allocator allocator, char[] data, Progress* progress)
+{
+	evfl::Document document = flows::read_flow(allocator, data, WITHOUT_PLAYER_FLOWCHART, progress)!;
+	Flowchart* flowchart = flows::expect_flowchart(&document, WITHOUT_PLAYER_FLOWCHART, progress)!;
+	foreach (event : flowchart.events)
+	{
+		if (event.name.starts_with(ADDED_PREFIX))
+		{
+			return progress.fail(patchset::NOT_AS_EXPECTED, "%s already has the quick get", WITHOUT_PLAYER_FLOWCHART)~;
+		}
+	}
+	EntryPoint*? entry = flowchart.entry_point(WITHOUT_PLAYER_FLOWCHART);
+	if (catch entry)
+	{
+		return progress.fail(patchset::NOT_AS_EXPECTED, "%s has no %s entry", WITHOUT_PLAYER_FLOWCHART, WITHOUT_PLAYER_FLOWCHART)~;
+	}
+	ushort original_start = entry.main_event;
+	if (original_start == evfl::NONE)
+	{
+		return progress.fail(patchset::NOT_AS_EXPECTED, "%s's entry is empty", WITHOUT_PLAYER_FLOWCHART)~;
+	}
+	// the get's own steps: the first bag's capacity (and the item added and the rest after it) is where the quick get
+	// joins them; the vanishing is copied from the get's own
+	ushort first_bag = flows::find_one_action(flowchart, PERFORMER, "EventTriggerGetFirstExpansionMaxNumActor", {}, progress)!;
+	ushort vanish_template = flows::find_one_action(flowchart, PERFORMER, "EventPlayAS",
+		{ { "ASName", evfl::string_param("Disappear_Common") } }, progress)!;
+	// the kept name is game data: the flow has no GameDataActor of its own
+	flows::ensure_system_actor(flowchart, allocator, "GameDataActor", WITHOUT_PLAYER_FLOW_PATH, progress)!;
+	QuickGetCalls calls = choice_calls(flowchart, allocator, progress)!;
+
+	ushort quick_start = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "Vanish"),
+		calls.play_animation, first_bag, copied_params(allocator, flowchart, vanish_template)));
+	ushort heart_meter = add_heart_meter(allocator, flowchart, &calls, first_bag);
+	ushort quick_heart_start = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "VanishHeart"),
+		calls.play_animation, heart_meter, copied_params(allocator, flowchart, vanish_template)));
+	ushort tag_check = add_basic_item_choice(allocator, flowchart, &calls, quick_start, quick_heart_start, original_start);
 	// `entry` still points into the entry list: only events were added
 	entry.main_event = tag_check;
-	flows::list_reached_calls(allocator, flowchart, { heart_meter, action_guide });
-	// after the item get is in place: adding an entry may move the entry list (and `entry` with it)
-	add_is_basic_item_entry(allocator, flowchart, &calls);
-	return flows::write_back(allocator, &document, "Dm_SY_Get (quick get)", progress);
+	return flows::write_back(allocator, &document, "Dm_SY_Get_WithoutPlayer (quick get)", progress);
 }
 
 <*
@@ -287,7 +438,7 @@ fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, Quick
 
 	// the names, built from their end: the last "no" answers "not basic"
 	ushort name_check = not_basic;
-	String[][2] name_lists = { BASIC_ITEM_NAMES[..], TOKEN_ITEM_NAMES[..] };
+	String[][2] name_lists = { basic_item_names_with_copies(allocator), TOKEN_ITEM_NAMES[..] };
 	for (usz list_index = name_lists.len; list_index > 0; list_index--)
 	{
 		String[] names = name_lists[list_index - 1];
@@ -304,12 +455,13 @@ fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, Quick
 				{ { CASE_TRUE, basic }, { CASE_FALSE, name_check } }));
 		}
 	}
-	ushort keep_name = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "IsBasic_KeepName"),
+	ushort keep_name_only = flowchart.add_event(allocator, evfl::make_action(added_name(allocator, "IsBasic_KeepName"),
 		calls.set_string, name_check, evfl::container_from(allocator, {
 			{ "GameDataName", evfl::string_param(basebags::GOT_ACTOR_NAME) },
 			{ "Index", evfl::int_param(-1) },
 			{ "Value", evfl::argument_param("ActorName") },
 		})));
+	ushort keep_name = clear_kept_name(allocator, flowchart, calls, "IsBasic_ClearName", keep_name_only);
 	ushort recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_Recover"),
 		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, keep_name } }));
 	ushort max_life_up = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_HeartContainer"),
@@ -324,6 +476,22 @@ fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, Quick
 	is_basic_entry.sub_flow_events.init(allocator, initial_capacity: 0);
 	is_basic_entry.variables.init(allocator, initial_capacity: 0);
 	flowchart.entry_points.push(is_basic_entry);
+}
+
+<*
+ An event that empties the kept name (basebags::GOT_ACTOR_NAME) and goes on to `next`, the event that keeps the got
+ item's name. Why: the name is kept between gets, so a get whose name wasn't kept would be judged by the item got
+ before it; a song got right after a rupee lost its scene (0.9.2 in-game test). Emptied first, an unkept name is
+ nobody's and the get plays as before.
+*>
+fn ushort clear_kept_name(Allocator allocator, Flowchart* flowchart, QuickGetCalls* calls, String what, ushort next) @local
+{
+	return flowchart.add_event(allocator, evfl::make_action(added_name(allocator, what), calls.set_string, next,
+		evfl::container_from(allocator, {
+			{ "GameDataName", evfl::string_param(basebags::GOT_ACTOR_NAME) },
+			{ "Index", evfl::int_param(-1) },
+			{ "Value", evfl::string_param("") },
+		})));
 }
 
 <* An event that ends its entry point, giving `value` to the sub flow switch that called it. *>

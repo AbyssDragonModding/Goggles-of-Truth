@@ -25,13 +25,16 @@ import std::collections::list, std::collections::map;
 const String SPOILER_TEXT_LOCATIONS_HEADING @local = "Locations:";
 <* How a price ends an item's text there: "Hookshot  [150 rupees]". *>
 const String SPOILER_TEXT_PRICE_END @local = " rupees]";
+<* A shop shelf holding junk there: the shelf keeps its normal goods (generator.write_spoiler). *>
+const String SPOILER_TEXT_NORMAL_SHOP_GOODS @local = "(normal shop goods)";
 
 <*
  Reads each check's price from spoiler.txt's Locations list, where a shop shelf or a Business Scrub holding a
  shuffled item ends its row with "[N rupees]". A row is "    <location> <item>", the location padded with spaces:
  the check is the one whose name starts the row and is followed by a space (the longest one, should two names start
  alike). Rows that match no check, or prices that aren't numbers, are left out. Why spoiler.txt: spoiler.json has no
- prices, and every seed has spoiler.txt.
+ prices, and every seed has spoiler.txt. Also marks the shop shelves whose row says "(normal shop goods)"
+ (Check.normal_shop_goods).
 *>
 fn void SeedChecklist.apply_spoiler_prices(&self, String spoiler_text)
 {
@@ -40,6 +43,13 @@ fn void SeedChecklist.apply_spoiler_prices(&self, String spoiler_text)
 	foreach (raw_line : spoiler_text[locations_at..].tsplit("\n"))
 	{
 		String row = raw_line.trim_right("\r").trim_left(" ");
+		if (row.ends_with(SPOILER_TEXT_NORMAL_SHOP_GOODS))
+		{
+			// a shelf holding junk keeps its normal goods: the junk is never on sale there
+			Check* shelf = self.check_starting_row(row);
+			if (shelf) shelf.normal_shop_goods = true;
+			continue;
+		}
 		if (!row.ends_with(SPOILER_TEXT_PRICE_END)) continue;
 		sz? open_at = row.rindex_of_char('[');
 		if (catch open_at) continue;
@@ -48,20 +58,27 @@ fn void SeedChecklist.apply_spoiler_prices(&self, String spoiler_text)
 		if (digits_end <= digits_start) continue;
 		long? price = row[digits_start:digits_end - digits_start].to_long();
 		if (catch price) continue;
-		usz best_match_length = 0;
-		Check* priced = null;
-		foreach (&check : self.checks)
-		{
-			String name = check.location_name;
-			if (name.len <= best_match_length || name.len >= row.len) continue;
-			if (row.starts_with(name) && row[name.len] == ' ')
-			{
-				best_match_length = name.len;
-				priced = check;
-			}
-		}
+		Check* priced = self.check_starting_row(row);
 		if (priced) priced.price = price;
 	}
+}
+
+<* The check whose name starts spoiler.txt row `row`, followed by a space (the longest such name), or null. *>
+fn Check* SeedChecklist.check_starting_row(&self, String row) @local
+{
+	usz best_match_length = 0;
+	Check* found = null;
+	foreach (&check : self.checks)
+	{
+		String name = check.location_name;
+		if (name.len <= best_match_length || name.len >= row.len) continue;
+		if (row.starts_with(name) && row[name.len] == ' ')
+		{
+			best_match_length = name.len;
+			found = check;
+		}
+	}
+	return found;
 }
 
 <* Can Link pay `price` rupees with the wallets the tracker shows? The generator's wallet sizes (fill.needs_wallet_for). *>

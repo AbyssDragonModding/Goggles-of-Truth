@@ -27,10 +27,21 @@
 #    on shelves 1 and 2, the Market Bazaar a Piece of Heart and the Megaton Hammer; the other shuffled shelves hold
 #    whatever the fill put there. For the overlay's "seen" colour: look at a shelf's item without buying it (orange,
 #    with its name and price), then buy it (green).
+# 7. Gold pots: in Kokiri Forest and the Market, the pots that hold an item are gold, the others plain. A gold pot
+#    looks like its neighbours otherwise (same size, same shape), breaks into gold pieces, can be picked up and thrown
+#    like any pot, and comes back gold on the next visit until its item is owned (rupees and other junk: every visit).
 name = "FIX092POTS"
 seed = "FIX092POTS1"
 
 [settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
 random_start_items = "off"
 shuffle_freestanding = true
 shuffle_rupees = true

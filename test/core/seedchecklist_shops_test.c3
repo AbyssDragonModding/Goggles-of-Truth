@@ -104,3 +104,35 @@ fn void shop_shelf_flags_tsv_reads_back_what_the_generator_writes() @test => @po
 	assert(check_named(&checklist, "Market Potion Shop Item 1").bought_flag == "IsGet.Item_NayrusLove");
 	assert(check_named(&checklist, "Market Bazaar Item 2").bought_flag.len == 0);
 }
+
+// spoiler.txt as a test seed writes it: chosen placements at the top, junk shelves keeping their normal goods
+const String SHOP_SPOILER_LOG = "Goggles of Truth 0.9.2\n"
+	"Test placements: Kokiri Forest Child Pot 1=Red Rupee; Market Bazaar Item 2=Megaton Hammer\n"
+	"\nLocations:\n"
+	"  Market\n"
+	"    Market Bazaar Item 4                                    (normal shop goods)\n"
+	"    Market Bazaar Item 6                                    Progressive Deku Seed Bag  [40 rupees]\n";
+
+const String SHOP_SPOILER_JSON = `{"seed": "SHOPLOG", "locations": {
+  "Market Bazaar Item 2": "Megaton Hammer",
+  "Market Bazaar Item 3": "Blue Rupee",
+  "Market Bazaar Item 4": "Magic Jar",
+  "Market Bazaar Item 6": "Progressive Deku Seed Bag"
+}}`;
+
+fn void a_test_seeds_chosen_shelf_is_a_check_and_a_junk_shelf_shows_its_normal_goods() @test => @pool()
+{
+	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, SHOP_SPOILER_JSON, "", null, SHOP_SPOILER_LOG)!!;
+	defer checklist.free();
+	checklist.apply_spoiler_prices(SHOP_SPOILER_LOG);
+	// the chosen placement (not in the Locations list) and the two listed shelves; Item 3 was left as in the game
+	assert(checklist.checks.len == 3);
+	Check* hammer_shelf = check_named(&checklist, "Market Bazaar Item 2");
+	Check* junk_shelf = check_named(&checklist, "Market Bazaar Item 4");
+	Check* seed_bag_shelf = check_named(&checklist, "Market Bazaar Item 6");
+	assert(checklist.mark_shop_seen("Market Bazaar") == 3);
+	assert(hammer_shelf.seen_item_text() == "Megaton Hammer");
+	assert(junk_shelf.normal_shop_goods && junk_shelf.seen_item_text() == "normal shop goods");
+	assert(!seed_bag_shelf.normal_shop_goods && seed_bag_shelf.price == 40);
+	assert(seed_bag_shelf.seen_item_text() == "Progressive Deku Seed Bag");
+}

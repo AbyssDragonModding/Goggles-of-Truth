@@ -1524,8 +1524,8 @@ fn String check_text(alloc::Allocator allocator, Check check)
 	if (check.shows_seen_item())
 	{
 		// core/seedchecklist_shops.c3: the overlay saw Link walk into its shop
-		if (check.price > 0) return string::format(allocator, "      ·  %s   →   %s, %d rupees", check.location_name, check.item_name, check.price);
-		return string::format(allocator, "      ·  %s   →   %s", check.location_name, check.item_name);
+		if (check.price > 0) return string::format(allocator, "      ·  %s   →   %s, %d rupees", check.location_name, check.seen_item_text(), check.price);
+		return string::format(allocator, "      ·  %s   →   %s", check.location_name, check.seen_item_text());
 	}
 	return string::format(allocator, "            %s", check.location_name);
 }
