@@ -122,6 +122,9 @@ fn bool radial_menu_available() @private
 	return radial_available_here;
 }
 
+<* Is the ring showing (or opening), whoever opened it? *>
+fn bool radial_menu_showing() @private => radial_view.open || radial_view.open_requested;
+
 <* Is the ring showing because a controller opened it? The overlay then draws no mouse pointer over it. *>
 fn bool radial_menu_held_by_controller() @private
 	=> (radial_view.open || radial_view.open_requested) && radial_view.opener == CONTROLLER;

@@ -1504,9 +1504,12 @@ fn void draw_notice(Context* ctx) @local
 <* The overlay's own pointer over the game (the game may hide the system's): an arrow, on top of everything. *>
 fn void draw_pointer(Context* ctx) @local
 {
-	if (!overlay_platform::draws_own_pointer()) return;
 	// a controller has the ring open: the stick points, so a mouse arrow over it would only get in the way
 	if (radial_menu_held_by_controller()) return;
+	// the ring opened with its key is pointed at with the mouse, but during play the game hides the system pointer
+	// (Linux, where the overlay otherwise leaves the pointer to the game: the ring showed none until an Alt+Tab,
+	// 0.9.2 in-game test on Wayland)
+	if (!overlay_platform::draws_own_pointer() && !radial_menu_showing()) return;
 	Pos2? pointer = ctx.input().pointer.latest_pos();
 	if (catch pointer) return;
 	egui::Painter painter = ctx.debug_painter();

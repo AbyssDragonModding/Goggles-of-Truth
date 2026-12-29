@@ -177,6 +177,8 @@ excuse GAME_FOLDER_NOT_WRITABLE;
 excuse OVERLAY_FLATPAK_UNSUPPORTED;
 <* Zig's null from `installedProfileOverlayFolder`: the overlay isn't installed for this profile *>
 excuse PROFILE_OVERLAY_NOT_INSTALLED;
+<* Linux: a desktop menu entry with no Exec line that starts the game's launcher (launcher_entry_with_overlay) *>
+excuse ENTRY_DOESNT_START_LAUNCHER;
 
 <* Where the overlay goes for one mods folder. Zig: `OverlayTarget`. *>
 struct OverlayTarget
@@ -204,6 +206,9 @@ struct InstallReport
 	String start_script;
 	// Linux: the desktop menu entry for the script ("" when none could be written)
 	String menu_entry;
+	// Linux: the desktop menu entries of the game's own launcher (the Longshot Launcher's) that now start it with the
+	// overlay switched on (launcher_entry_with_overlay); none when it has none in the user's menu
+	String[] launcher_entries;
 }
 
 // longshot-game.exe: Longshot Nightly's game program from nightly-1075 on (see the top of this file)
@@ -429,7 +434,125 @@ fn InstallReport? install_linux(Allocator allocator, ProgramEnvironment* environ
 	{
 		if (try fs::write_all(entry_path, entry)) report.menu_entry = entry_path;
 	}
+	// the launcher's entry in the apps menu, and its icon on the desktop: a copy of that entry, not a link to it
+	// (0.9.2 in-game test: the Longshot Launcher started from its desktop icon gave the game no overlay)
+	List{String} launcher_entries;
+	launcher_entries.init(allocator);
+	foreach (folder : (String[]){ applications_folder, linux_desktop_folder(allocator, environment) })
+	{
+		launcher_entries.push_all(switch_on_overlay_in_launcher_entries(allocator, folder, ready.program));
+	}
+	report.launcher_entries = launcher_entries.array_view();
 	return report;
+}
+
+<*
+ The user's desktop folder: XDG_DESKTOP_DIR in $XDG_CONFIG_HOME/user-dirs.dirs (`XDG_DESKTOP_DIR="$HOME/Desktop"`, the
+ one way it is set), else ~/Desktop. In `allocator`.
+*>
+fn String linux_desktop_folder(Allocator allocator, ProgramEnvironment* environment) => @pool()
+{
+	String home = environment.home();
+	String dirs_path = fs::join(tmem, environment.xdg_config(tmem), "user-dirs.dirs");
+	if (try dirs_bytes = fs::read_all(tmem, dirs_path))
+	{
+		String? named = desktop_folder_from_user_dirs((String)dirs_bytes, home);
+		if (try named) return named.copy(allocator);
+	}
+	return fs::join(allocator, home, "Desktop");
+}
+
+<*
+ XDG_DESKTOP_DIR from the text of a user-dirs.dirs file, with a leading $HOME/ replaced by `home`; NOT_SET when the
+ file doesn't set it, or sets it to the home folder itself (a desktop that is the home folder: its entries aren't
+ icons the user put there). In temporary memory.
+*>
+fn String? desktop_folder_from_user_dirs(String text, String home)
+{
+	foreach (raw_line : text.tsplit("\n"))
+	{
+		String line = raw_line.trim();
+		if (!line.starts_with("XDG_DESKTOP_DIR=")) continue;
+		String value = line["XDG_DESKTOP_DIR=".len..].trim();
+		if (value.len >= 2 && value[0] == '"' && value[^1] == '"') value = value[1:value.len - 2];
+		if (value.starts_with("$HOME/"))
+		{
+			String below_home = value["$HOME/".len..];
+			if (below_home.len == 0) return env::NOT_SET~;
+			return string::tformat("%s/%s", home, below_home);
+		}
+		if (value.starts_with("/")) return value;
+		return env::NOT_SET~;
+	}
+	return env::NOT_SET~;
+}
+
+<*
+ The user's desktop entries in `applications_folder` (the apps menu's or the desktop's) that start `program`, the game's own launcher (the Longshot
+ Launcher's AppImage), made to start it with GOGGLES_OVERLAY=1; returns the entries changed now or before. Why: the
+ loader loads the layer only into programs started with that variable (see the top of the file), and the launcher
+ hands its own environment to the game it starts, so the game played from the launcher's menu entry has the overlay
+ too (0.9.2 in-game test: started from the Longshot Launcher, the game had none). Only the user's own folder is
+ changed: an entry installed for every user is left alone. A launcher update may write its entry again; Install to
+ game then changes it again. An entry that can't be read or written is skipped.
+*>
+fn String[] switch_on_overlay_in_launcher_entries(Allocator allocator, String applications_folder, String program)
+{
+	List{String} changed;
+	changed.init(allocator);
+	if (program.len == 0) return changed.array_view();
+	String[]? names = fs::list_dir_sorted(allocator, applications_folder);
+	if (catch names) return changed.array_view();
+	foreach (name : names)
+	{
+		// the overlay's own entries already start the start script
+		if (!name.ends_with(".desktop") || name.starts_with(LINUX_MENU_ENTRY_PREFIX)) continue;
+		String entry_path = fs::join(allocator, applications_folder, name);
+		char[]? entry_bytes = fs::read_all(allocator, entry_path);
+		if (catch entry_bytes) continue;
+		String? new_entry = launcher_entry_with_overlay(allocator, (String)entry_bytes, program);
+		if (catch new_entry) continue;
+		if (new_entry != (String)entry_bytes)
+		{
+			// in place, not through a new file: a desktop icon keeps the mark that lets it run (KDE starts an icon on the
+			// desktop only with it)
+			if (catch fs::write_all(entry_path, new_entry)) continue;
+		}
+		changed.push(entry_path);
+	}
+	return changed.array_view();
+}
+
+<*
+ Desktop entry `entry` with every Exec line that starts `program` starting it with GOGGLES_OVERLAY=1 through env
+ (`Exec=env GOGGLES_OVERLAY=1 "<program>" %u`); the entry as it was when each already does. NOT_FOUND when no Exec line
+ starts `program`. In `allocator`.
+*>
+fn String? launcher_entry_with_overlay(Allocator allocator, String entry, String program) => @pool()
+{
+	String switch_text = string::tformat("env %s=1 ", LINUX_ENABLE_VARIABLE);
+	DString text = dstring::temp_with_capacity(entry.len + 64);
+	bool starts_program = false;
+	usz line_start = 0;
+	while (line_start < entry.len)
+	{
+		usz line_end = entry.len;
+		if (try newline = entry[line_start..].index_of_char('\n')) line_end = line_start + (usz)newline + 1;
+		String line = entry[line_start:line_end - line_start];
+		line_start = line_end;
+		if (!line.starts_with("Exec=") || !line.contains(program))
+		{
+			text.append(line);
+			continue;
+		}
+		starts_program = true;
+		String command = line["Exec=".len..];
+		text.append("Exec=");
+		if (!command.starts_with(switch_text)) text.append(switch_text);
+		text.append(command);
+	}
+	if (!starts_program) return ENTRY_DOESNT_START_LAUNCHER~;
+	return text.copy_str(allocator);
 }
 
 <*
@@ -437,7 +560,10 @@ fn InstallReport? install_linux(Allocator allocator, ProgramEnvironment* environ
  .desktop (Zig: `{x:0>16}` of `std.hash.Wyhash.hash(0, mods_folder)`). In `allocator`.
 *>
 fn String linux_menu_entry_file_name(Allocator allocator, String mods_folder)
-	=> string::format(allocator, "goggles-overlay-%016x.desktop", wyhash::hash(0, mods_folder));
+	=> string::format(allocator, "%s%016x.desktop", LINUX_MENU_ENTRY_PREFIX, wyhash::hash(0, mods_folder));
+
+<* The start of the overlay's own menu entries' file names (linux_menu_entry_file_name). *>
+const String LINUX_MENU_ENTRY_PREFIX = "goggles-overlay-";
 
 <*
  The start script: sets GOGGLES_OVERLAY=1 (and the game's overlay folder, when there is one) and starts the game as

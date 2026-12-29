@@ -19,6 +19,10 @@
  the window's size from the picture: window_size is 0 x 0 here). They are the same at scale 1; for a HiDPI or
  fractional scale set GOGGLES_WAYLAND_SCALE (for example 2 or 1.5).
 
+ A locked pointer: while the game locks the pointer (its camera turned with the mouse), the compositor sends no
+ wl_pointer.motion, only relative motions (zwp_relative_pointer_v1, relative_pointer.c3). A pointer frame that has a
+ relative motion and no motion moves the overlay's pointer by it, so the radial menu can still be pointed at.
+
  Windows of their own (xdg_toplevels for overlay windows dragged past the game window's edge) are in
  wayland_own_windows.c3: the pointer and keyboard events on them are routed there.
 
@@ -31,6 +35,7 @@
 module goggles::overlay::overlay_platform @feat(GOGGLES_OVERLAY_LAYER & LINUX);
 
 import egui;
+import goggles::relative_pointer;
 import libc;
 import std::os::posix;
 import std::time;
@@ -195,11 +200,20 @@ struct WaylandInput
 	void* seat;
 	void* pointer;
 	void* keyboard;
+	<* zwp_relative_pointer_manager_v1 and the relative pointer made from it for `pointer` (null: the compositor has
+	   none) *>
+	void* relative_pointer_manager;
+	void* relative_pointer;
 
 	// the pointer, in picture pixels
 	bool pointer_on_game;
 	float pointer_x;
 	float pointer_y;
+	// this wl_pointer frame so far: a motion came, and the relative motions summed (picture pixels)
+	bool frame_had_motion;
+	bool frame_had_relative_motion;
+	float frame_relative_x;
+	float frame_relative_y;
 
 	// the keyboard
 	void* xkb_context;
@@ -302,6 +316,7 @@ fn void note_pointer_on_game() @local
 
 fn void on_pointer_motion(void* data, void* pointer, uint time, int x, int y) @local
 {
+	wayland.frame_had_motion = true;
 	if (wayland_pointer_window)
 	{
 		wayland_pointer_moved_in_own_window(fixed_to_float(x), fixed_to_float(y));
@@ -368,7 +383,56 @@ fn void on_pointer_axis(void* data, void* pointer, uint time, uint axis, int val
 	}
 }
 
-fn void on_pointer_frame(void* data, void* pointer) @local {}
+<* The end of one pointer frame: when it had relative motions but no motion, the pointer is locked (see the top of
+   the file) and the overlay's pointer moves by them. *>
+fn void on_pointer_frame(void* data, void* pointer) @local
+{
+	bool locked_move = wayland.frame_had_relative_motion && !wayland.frame_had_motion;
+	float delta_x = wayland.frame_relative_x;
+	float delta_y = wayland.frame_relative_y;
+	wayland.frame_had_motion = false;
+	wayland.frame_had_relative_motion = false;
+	wayland.frame_relative_x = 0.0f;
+	wayland.frame_relative_y = 0.0f;
+	if (!locked_move || wayland_pointer_window) return;
+	note_pointer_on_game();
+	if (!wayland.pointer_on_game) return;
+	wayland.pointer_x = max(0.0f, wayland.pointer_x + delta_x);
+	wayland.pointer_y = max(0.0f, wayland.pointer_y + delta_y);
+	if (is_overlay_shown()) push_pointer_moved(wayland.pointer_x, wayland.pointer_y);
+}
+
+<* zwp_relative_pointer_v1.relative_motion: summed until the pointer frame ends (on_pointer_frame). The accelerated
+   deltas, as the pointer itself moves. *>
+fn void on_relative_motion(void* data, void* relative_pointer, uint time_high, uint time_low, int dx, int dy,
+	int dx_unaccelerated, int dy_unaccelerated) @local
+{
+	wayland.frame_had_relative_motion = true;
+	wayland.frame_relative_x += fixed_to_float(dx) * wayland_pointer_scale();
+	wayland.frame_relative_y += fixed_to_float(dy) * wayland_pointer_scale();
+}
+
+RelativePointerListener relative_pointer_listener @local = { (void*)&on_relative_motion };
+
+<* Makes the relative pointer once both the wl_pointer and the manager are there (they arrive in either order). *>
+fn void make_relative_pointer() @local
+{
+	if (wayland.relative_pointer || !wayland.pointer || !wayland.relative_pointer_manager) return;
+	relative_pointer::fill_core_types(wl.pointer_interface);
+	wayland.relative_pointer = wl.marshal_flags(wayland.relative_pointer_manager,
+		relative_pointer::RELATIVE_POINTER_MANAGER_GET_RELATIVE_POINTER, &relative_pointer::relative_pointer_interface,
+		proxy_version(wayland.relative_pointer_manager), 0, (void*)null, wayland.pointer);
+	if (wayland.relative_pointer) wl.proxy_add_listener(wayland.relative_pointer, &relative_pointer_listener, null);
+}
+
+<* Destroys the relative pointer (before its wl_pointer goes). *>
+fn void drop_relative_pointer() @local
+{
+	if (!wayland.relative_pointer) return;
+	wl.marshal_flags(wayland.relative_pointer, relative_pointer::RELATIVE_POINTER_DESTROY, null,
+		proxy_version(wayland.relative_pointer), WL_MARSHAL_FLAG_DESTROY);
+	wayland.relative_pointer = null;
+}
 fn void on_pointer_axis_source(void* data, void* pointer, uint source) @local {}
 fn void on_pointer_axis_stop(void* data, void* pointer, uint time, uint axis) @local {}
 fn void on_pointer_axis_discrete(void* data, void* pointer, uint axis, int discrete) @local {}
@@ -571,9 +635,11 @@ fn void on_seat_capabilities(void* data, void* seat, uint capabilities) @local
 	{
 		wayland.pointer = wl.marshal_flags(seat, WL_SEAT_GET_POINTER_OPCODE, wl.pointer_interface, version, 0, (void*)null);
 		if (wayland.pointer) wl.proxy_add_listener(wayland.pointer, &pointer_listener, null);
+		make_relative_pointer();
 	}
 	else if (!has_pointer && wayland.pointer)
 	{
+		drop_relative_pointer();
 		release_proxy(&wayland.pointer, WL_POINTER_RELEASE_OPCODE, 3);
 		wayland.pointer_on_game = false;
 	}
@@ -605,6 +671,16 @@ fn void on_registry_global(void* data, void* registry, uint name, ZString interf
 {
 	// wl_compositor and xdg_wm_base make the windows of the overlay's own, wl_shm their pointer pictures
 	if (wayland_own_windows_take_global(registry, name, interface_name.str_view(), version)) return;
+	if (!wayland.relative_pointer_manager && interface_name.str_view() == "zwp_relative_pointer_manager_v1")
+	{
+		uint manager_version = relative_pointer::RELATIVE_POINTER_VERSION;
+		wayland.relative_pointer_manager = wl.marshal_flags(registry, WL_REGISTRY_BIND_OPCODE,
+			&relative_pointer::relative_pointer_manager_interface, manager_version, 0,
+			name, (ZString)"zwp_relative_pointer_manager_v1", manager_version, (void*)null);
+		make_relative_pointer();
+		wl.display_flush(wayland.display);
+		return;
+	}
 	if (wayland.seat || interface_name.str_view() != "wl_seat") return;
 	uint bind_version = version < WANTED_SEAT_VERSION ? version : WANTED_SEAT_VERSION;
 	wayland.seat = wl.marshal_flags(registry, WL_REGISTRY_BIND_OPCODE, wl.seat_interface, bind_version, 0,
@@ -629,6 +705,12 @@ WlRegistryListener registry_listener @local = { (void*)&on_registry_global, (voi
 fn void stop_wayland_input() @local
 {
 	stop_wayland_own_windows();
+	drop_relative_pointer();
+	if (wayland.relative_pointer_manager)
+	{
+		wl.marshal_flags(wayland.relative_pointer_manager, relative_pointer::RELATIVE_POINTER_MANAGER_DESTROY, null,
+			proxy_version(wayland.relative_pointer_manager), WL_MARSHAL_FLAG_DESTROY);
+	}
 	release_proxy(&wayland.pointer, WL_POINTER_RELEASE_OPCODE, 3);
 	release_proxy(&wayland.keyboard, WL_KEYBOARD_RELEASE_OPCODE, 3);
 	release_proxy(&wayland.seat, WL_SEAT_RELEASE_OPCODE, 5);

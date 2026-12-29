@@ -85,6 +85,7 @@ fn String without_archipelago_page(String xml) @local
    - the Archipelago tab moved out of the Debug tab into a tab of its own, in Release builds too (experimental).
    - the Checklist tab's Reachable only switch; the Rainbow Bridge's two random switches read "Random Count"
      (SettingSpec.page_label).
+   - the Potsanity switch's tooltip: a pot that holds an item is gold.
  The settings added since Zig and the Archipelago page are still taken out first, so their own changes don't move it.
 *>
 fn void window_xml_is_pinned() @test
@@ -100,8 +101,8 @@ fn void window_xml_is_pinned() @test
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 149333, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0xb0c7e77bf9cc463c, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 149306, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0x32621c749984e072, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
 		assert(!layout::ARCHIPELAGO_TAB || xml.contains("Name=\"ap_export\""), "no Archipelago developer card in a Debug build");
@@ -112,8 +113,8 @@ fn void window_xml_is_pinned() @test
 		assert(!xml.contains("Name=\"debug_tabs\""), "a Debug tab in a release build");
 		assert(!xml.contains("Name=\"ap_export\""), "the Archipelago developer card in a release build");
 		String release_xml = without_archipelago_page(xml);
-		assert(release_xml.len == 138508, "window XML length %d", release_xml.len);
-		assert(fnv1a(release_xml) == 0x00cc5747a3f16b82, "window XML hash %x", fnv1a(release_xml));
+		assert(release_xml.len == 138481, "window XML length %d", release_xml.len);
+		assert(fnv1a(release_xml) == 0xca528248f3caa024, "window XML hash %x", fnv1a(release_xml));
 	}
 	// the preset drop-down's tooltip, escaped into its attribute (main.xml has no @@preset_items@@ marker, in Zig too)
 	assert(xml.contains("colors never change where items are.&#10;&#10;Beginner: A first randomizer"));

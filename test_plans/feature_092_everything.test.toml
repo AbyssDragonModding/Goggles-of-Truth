@@ -59,6 +59,9 @@ random_start_items = "off"
 shuffle_freestanding = true
 shuffle_rupees = true
 shuffle_pots = true
+# songs anywhere: Requiem of Spirit and Zelda's Lullaby go in pots, and with songs on song spots the spot a song leaves
+# empty can only take a song, so the fill runs out of room
+shuffle_songs = "anywhere"
 tokensanity = "overworld"
 shopsanity = "4"
 shop_prices = "random"

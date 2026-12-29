@@ -736,6 +736,26 @@ fn bool? PickupCloner.dress_in_model_of(&self, String target, String item_actor)
 	return true;
 }
 
+// ------------------------------------------------------------------------------------------------ basic items
+
+<* The basic items (basic_pickups: the ones got without the item-get scene) by their name without its Obj_, Item_ or
+   TBox_ prefix (world::canon): rupees, hearts, magic jars, ammo and the Gold Skulltula token. *>
+const String[*] BASIC_PICKUP_ITEMS = {
+	"Rupee_Green", "Rupee_Blue", "Rupee_Red", "Rupee_Purple", "Rupee_Gold",
+	"Heart", "Heart_Piece", "Heart_Container", "MagicJar_Small", "MagicJar_Large", "Token_Gold",
+	"ArrowBundle_Small", "ArrowBundle_Medium", "ArrowBundle_Large", "DekuSeedBundle", "ScrubBusinessSeed",
+	"BombBundle_Small", "BombchuBundle_Small", "BombchuBundle_Medium", "BombchuBundle_Large",
+	"DekuStickBundle_Small", "DekuNutBundle",
+};
+
+<* Is the item actor `src` (Item_Shield_Hylian, Obj_Rupee_Red...) one of the basic items? *>
+fn bool is_basic_pickup_source(String src)
+{
+	String name = world::canon(src);
+	foreach (basic : BASIC_PICKUP_ITEMS) if (name == basic) return true;
+	return false;
+}
+
 // ------------------------------------------------------------------------------------------------ pickup sounds
 
 <* A pack whose pouch parameters name a pickup jingle of their own, and the name of that parameter file inside it (a
@@ -1519,6 +1539,16 @@ fn String? PickupCloner.build(&self, String src, String template, String clone_p
 	// a progressive item lying in the world: its item get must play for every copy, as it is what hands over the
 	// next tier (progressive_pickups); a key item's plays once otherwise
 	if (self.world.chain_of_ground_pickup_item(src) != null) pouch.put("PlayGetEventManyTimes", byml::bool_value(true));
+	// any other item that isn't basic, lying in the world: its item get plays every time too, even when Link already
+	// has as many as he can carry. Why: the game plays a pickup's get only for the first of a kind (a second Deku
+	// Shield got none) and never when the pouch is full (Default's IsPlayGetEventPouchMax false: a Hylian Shield
+	// picked up with one on Link's back gave no scene and no fanfare, 0.9.2 in-game test). Basic items keep the
+	// game's own setting: their get is the quick one anyway (basic_pickups).
+	if (!token && !shop && !fairy && !is_basic_pickup_source(src))
+	{
+		pouch.put("PlayGetEventManyTimes", byml::bool_value(true));
+		pouch.put("IsPlayGetEventPouchMax", byml::bool_value(true));
+	}
 	if (token)
 	{
 		pouch.put("PlayGetEventManyTimes", byml::bool_value(true));

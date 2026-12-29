@@ -238,6 +238,15 @@ fn String find_overlay_folder() @local
 	// the start script Install to game writes (play_with_goggles_overlay.sh) names the folder itself
 	String? named = env::tget_var("GOGGLES_OVERLAY_FOLDER");
 	if (try named && named.len > 0 && has_overlay_config(named)) return named;
+	// the profile the Longshot launcher plays (it hands the game LONGSHOT_PROFILE): Install to game puts the overlay
+	// in the profile's own folder too, so a build the launcher made after the install has it as well (started from
+	// the launcher's menu entry, which Install to game switches the overlay on in)
+	String? profile = env::tget_var("LONGSHOT_PROFILE");
+	if (try profile && profile.len > 0)
+	{
+		String profile_overlay_folder = string::tformat("%s/goggles_overlay", profile);
+		if (has_overlay_config(profile_overlay_folder)) return profile_overlay_folder;
+	}
 	// the game folders the overlay may be installed in: next to an AppImage (Triforce on Linux; the program itself is
 	// then inside the mounted image), next to the program, or one folder up (Longshot's program is bin/longshot)
 	String[3] candidates;

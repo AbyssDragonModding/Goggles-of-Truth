@@ -1731,7 +1731,13 @@ fn InstallStatus install_status_texts(alloc::Allocator allocator, InstallReport 
 	}
 	else if (report.start_script.len > 0)
 	{
-		how_to_start = string::format(allocator, "Start the game with Launch Game here, with \"%s with the Goggles of Truth overlay\" in your apps menu, or with %s. Then press %s. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %%command%%", report.kind.display_name(), report.start_script, trackers_key);
+		// the game's own launcher's menu entry starts it with the overlay too (overlayinstall
+		// switch_on_overlay_in_launcher_entries)
+		String launcher_name = report.kind == LONGSHOT_NIGHTLY ? "the Longshot Launcher" : "its launcher";
+		String from_launcher = report.launcher_entries.len > 0
+			? string::format(allocator, " Playing from %s in your apps menu or on your desktop works too (close it first if it's open).", launcher_name)
+			: "";
+		how_to_start = string::format(allocator, "Start the game with Launch Game here, with \"%s with the Goggles of Truth overlay\" in your apps menu, or with %s.%s Then press %s. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %%command%%", report.kind.display_name(), report.start_script, from_launcher, trackers_key);
 	}
 	else
 	{

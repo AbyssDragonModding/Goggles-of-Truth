@@ -439,6 +439,12 @@ fn void the_install_texts_say_how_to_start_the_game() @test => @pool()
 	report.start_script = "/home/u/start.sh";
 	status = checklist_tab::install_status_texts(tmem, report, "F9", OTHER_UNIX);
 	assert(status.log_line.ends_with("Then press F9. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %command% (Longshot and Triforce only)"));
+	assert(!status.label_text.contains("Longshot Launcher"));
+	// the Longshot Launcher's own menu entry starts the game with the overlay too
+	report.kind = LONGSHOT_NIGHTLY;
+	report.launcher_entries = { "/home/u/.local/share/applications/longshot-launcher.desktop" };
+	status = checklist_tab::install_status_texts(tmem, report, "F9", OTHER_UNIX);
+	assert(status.label_text.contains("or with /home/u/start.sh. Playing from the Longshot Launcher in your apps menu or on your desktop works too (close it first if it's open). Then press F9."), "%s", status.label_text);
 }
 
 fn void the_overlay_key_lines_name_the_keys() @test => @pool()

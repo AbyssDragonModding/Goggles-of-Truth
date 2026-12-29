@@ -61,6 +61,19 @@ keep your saves. When a version changes where items go, it gets a new placement 
 - **The overlay could crash the game on Linux as it started.** Not tested in-game yet.
 - **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
   save already has its item. The same goes for Rauru's check when you start as an adult.
+- **Linux: the radial menu shows a mouse pointer you can move.** With a keyboard and mouse, the ring had no pointer
+  until you pressed Alt+Tab, and while the game held the mouse for its camera the pointer didn't move. Install the
+  overlay again to get it. Not tested in-game yet.
+- **Items lying around always show they were found.** A sword, shield or other real item picked up from the ground
+  or a pot now always gets its full item scene and fanfare, even when Link already has one (a second Hylian Shield
+  gave nothing before). Rupees, hearts, ammo and tokens still skip it. Make a new seed (or rebuild yours) to get it.
+  Not tested in-game yet.
+- **Linux: playing from the Longshot Launcher has the overlay.** Install to game now also sets up the Longshot
+  Launcher in your apps menu and its icon on your desktop to start the game with the overlay, so you don't need
+  Launch Game or the start script. Close the launcher and install the overlay again to get it. A Longshot update may undo this; installing again
+  sets it up again. Not tested in-game yet.
+- **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
+  running.
 
 ## 0.9.2 - 2026-12-21
 
