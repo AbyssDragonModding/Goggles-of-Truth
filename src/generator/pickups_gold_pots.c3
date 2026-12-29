@@ -7,11 +7,12 @@
 // broken pieces, Model/Obj_Pot_A.Obj_Pot_A_02_fracture.bfres). Those models are Obj_Pot_A_01's shape with their own
 // material, whose albedo texture is Tex/Rock_Pot_A_02_Alb instead of Tex/Rock_Pot_A_Alb. No parameter holds the color.
 //
-// A gold pot is set up the same way. For pot Obj_Pot_A_0N, actor Obj_Pot_Gold_0N:
+// A gold pot is set up the same way. For pot Obj_Pot_A_0N, actor ActorPotsanityPot_0N (named for Potsanity, so the
+// randomizer's own actor is told apart from the game's Obj_ ones):
 // - its pack: the pot's own, plus an ActorParam whose $parent is the pot's (everything else is the pot's: its AI, its
 //   save key setting, its drop, its physics) overriding ModelInfoRef and DestructionRef, and those two files: the
-//   pot's, loading their models from model project Obj_Pot_Gold instead of Obj_Pot_A;
-// - its two models: the pot's model files copied under that project (Model/Obj_Pot_Gold.<model>.bfres: the game names
+//   pot's, loading their models from model project ActorPotsanityPot instead of Obj_Pot_A;
+// - its two models: the pot's model files copied under that project (Model/ActorPotsanityPot.<model>.bfres: the game names
 //   model files <project>.<model>, as bronze_scale's Bronze Scale relies on), with each pot texture's name (albedo,
 //   normals, roughness: Rock_Pot_A..._Alb, _Nrm, _Rgh) changed to Gold_Pot_A... (the same length: nothing else moves);
 // - those textures: the gold pot's own maps (assets/gold_pot_textures.bin, made by scripts/import_gold_pot_textures
@@ -30,10 +31,10 @@ import std::collections::list;
 
 <* The game's breakable pots' names, before their number (Obj_Pot_A_01 to Obj_Pot_A_08). *>
 const String GAME_POT_PREFIX = "Obj_Pot_A_";
-<* A gold pot's name, before its pot's number (Obj_Pot_A_03 -> Obj_Pot_Gold_03). *>
-const String GOLD_POT_PREFIX = "Obj_Pot_Gold_";
+<* A gold pot's name, before its pot's number (Obj_Pot_A_03 -> ActorPotsanityPot_03). *>
+const String GOLD_POT_PREFIX = "ActorPotsanityPot_";
 <* The model project the gold pots' models are loaded from (the game's pots load from Obj_Pot_A). *>
-const String GOLD_POT_MODEL_PROJECT = "Obj_Pot_Gold";
+const String GOLD_POT_MODEL_PROJECT = "ActorPotsanityPot";
 <* The pots' textures' names start with this; the gold copies' with GOLD_TEXTURE_PREFIX (the same length). *>
 const String GAME_POT_TEXTURE_PREFIX @local = "Rock_Pot_A";
 const String GOLD_TEXTURE_PREFIX @local = "Gold_Pot_A";
