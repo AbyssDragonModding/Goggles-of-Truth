@@ -226,7 +226,8 @@ fn bool is_text_file(String rel) @local => rel.ends_with(".txt") || rel.ends_wit
 <* `text` with the Zig reference's release in place of this one, without the lines of settings added since. *>
 fn String as_zig_wrote_it(String text) @local
 {
-	return zig_release_text::without_new_setting_lines(text).treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
+	String without_new = zig_release_text::without_new_location_lines(zig_release_text::without_new_setting_lines(text));
+	return without_new.treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
 }
 
 <* One SHA-256 over the sorted "<path>  <sha256>\n" lines of every file in `folder` (baseline_corpus.py's output_digest). *>
@@ -242,7 +243,7 @@ fn String folder_digest(String folder) @local
 	{
 		char[] data = fs::read_all(tmem, fs::join(tmem, folder, rel))!!;
 		// the texts (spoiler, settings.txt, ...) as the Zig reference wrote them: its release, without the settings
-		// added since (zig_release_text)
+		// and locations added since (zig_release_text)
 		if (is_text_file(rel)) data = as_zig_wrote_it((String)data);
 		lines.appendf("%s  %s\n", rel, (String)&&hash::hex_lower(hash::sha256_digest(data)));
 	}

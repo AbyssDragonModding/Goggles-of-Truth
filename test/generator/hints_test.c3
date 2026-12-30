@@ -15,6 +15,7 @@ import goggles::logic::logic;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::randomize;
 import goggles::core::progress, goggles::core::rng, goggles::core::fs, goggles::core::seedinfo;
 import goggles::version;
+import goggles::tests::zig_release_text;
 import std::io, std::collections::list;
 
 <* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
@@ -277,6 +278,8 @@ fn void dump_world(World* w, DString* out) @local
 	out.appendf("GossipStone %d %016x -> %d %016x\n", d.data.len, fnv(d.data), flow.len, fnv(flow));
 	foreach (&loc : w.locations)
 	{
+		// the locations added since Zig (Tree Shuffle's trees, after every other location) aren't in its dump
+		if (zig_release_text::is_location_new_since_zig(loc)) continue;
 		String area = hints::area_of(loc);
 		String by_name = hints::area_of_location_name(loc.name);
 		out.appendf("%s\t%s\t%s\t%s\t%d\n", loc.name, area.ptr == null ? "-" : area, by_name.ptr == null ? "-" : by_name,

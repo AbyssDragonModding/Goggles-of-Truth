@@ -19,6 +19,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   shows what each trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up.
   Archipelago seeds don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
 
+- **Tree Shuffle (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest,
+  Hyrule Castle and the Market become checks, 50 in all. A tree holding an item has autumn leaves: roll into it and
+  the item falls out. Once you pick the item up, the tree turns green for good, from the next time you come back. An
+  item you leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once
+  its item is picked up. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game
+  yet.
+
 ### Changed
 
 - **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the

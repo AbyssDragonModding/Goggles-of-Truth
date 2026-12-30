@@ -146,9 +146,10 @@ fn void a_missing_game_fails_with_gamefiles_message() @test
 
 // --------------------------------------------------------------------------------------------- the real game
 
-<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program. *>
-const String ZIG_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
-const sz ZIG_WORLD_DUMP_LINES = 11775;
+<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program,
+   with Tree Shuffle's 50 trees after every other location since 0.9.2 (two dump lines each). *>
+const String ZIG_WORLD_DUMP_SHA256 = "5ef63874b965e5806ab0f82046344c95aa72f83394549cb102ee801bde941beb";
+const sz ZIG_WORLD_DUMP_LINES = 11875;
 
 alias ProgressLines = List{String};
 
@@ -305,7 +306,10 @@ fn void check_world_of(String game_path) @local => @pool()
 	// spot checks, readable when the digest moves
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
-	assert(loaded.locations.len() == 1107);
+	// and Tree Shuffle's trees (0.9.2)
+	assert(loaded.locations.len() == 1157);
+	assert(loaded.location("stage:KokiriForest:8081385000376875395").name == "Kokiri Forest Child Tree 1");
+	assert(loaded.location("stage:Market:15208331741259317796").name == "Hyrule Castle Town Child Tree 1");
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");

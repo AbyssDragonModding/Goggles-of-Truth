@@ -417,7 +417,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			&& !basebags::brings_its_bag(items.name(item))) ? fill::refill_container(items.name(item)) : pickups::NO_NAME;
 		// a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
 		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked)
-		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY) continue;
+		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY
+			&& loc.kind != TREE) continue;
 		if (loc.kind == SHOP && items.is_junk(item)) continue; // junk on a shelf: the shelf keeps its normal goods
 		foreach (r : loc.stage_refs) append_to(&stage_edits, a, r.rel, (StageEdit){ .hash = r.hash, .loc = (usz)index, .item = item });
 		if (loc.stage_refs.len > 0) stage_edited[index] = true;
@@ -597,6 +598,9 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		// here in pot_keys
 		usz first_replaced_pot = (usz)pot_keys.replaced_by_item.len();
 		usz first_saving_pot = (usz)pot_keys.saved_when_item_taken.len();
+		// Tree Shuffle: the green trees that take the shuffled trees' places once their item is taken (patches_trees)
+		List{byml::Value} green_tree_twins;
+		green_tree_twins.init(s);
 		if (try actors = root.get_array("Actors"))
 		{
 			foreach (av : actors.items)
@@ -609,12 +613,16 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 				{
 					if (edit.hash != h) continue;
 					hits++;
+					// copied before patch_actor makes it the autumn tree
+					if (locs[edit.loc].kind == TREE && !quick_vanilla[edit.loc]) green_tree_twins.push(green_tree_twin(s, actor, h));
 					patch_actor(s, a, game_world, plan, &cloner, &shop_presences, &stand_in_needs, &ice_trap_needs, &pot_keys, actor, edit,
 						quick_vanilla[edit.loc], refills, progress)!;
 					if (st.flag(CHEST_SIZE_MATCHES) && locs[edit.loc].kind == CHEST) match_chest_opening_to_size(actor);
 				}
 			}
 			hide_boards_of_sold_shelves(s, actors, edits, game_world, shop_presences.array_view());
+			usz twins = append_green_tree_twins(actors, green_tree_twins.array_view(), rel, progress)!;
+			if (twins > 0) progress.log("Tree Shuffle: %s: %d trees hold an item, each turning green for good once it is taken", rel, twins);
 			usz unlinked = unlink_item_spots_from_pot_resets(actors, pot_keys.replaced_by_item.array_view()[first_replaced_pot..]);
 			if (unlinked > 0) progress.log("Potsanity: %s: %d items lying in a pot's place taken off its pot reset", rel, unlinked);
 			usz unlinked_pots = unlink_item_spots_from_pot_resets(actors, pot_keys.saved_when_item_taken.array_view()[first_saving_pot..]);
@@ -638,6 +646,13 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			permanent_keys.array_view(), pot_keys.coming_back.array_view(), progress)!;
 		progress.log("Potsanity: %d pots come back until their item is taken, %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place (%d save keys kept for good)",
 			pot_keys.saved_when_item_taken.len(), changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
+		patches.end_step();
+	}
+	// Tree Shuffle: each tree holding an item has a saved flag of its own, set once its item is taken (patches_trees)
+	if (pot_keys.shuffled_trees.len() > 0)
+	{
+		usz flags = patch_tree_taken_flags(a, game_world, &patches, pot_keys.shuffled_trees.array_view(), progress)!;
+		progress.log("Tree Shuffle: %d trees hold an item (%d saved flags added)", pot_keys.shuffled_trees.len(), flags);
 		patches.end_step();
 	}
 	// Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
@@ -2037,6 +2052,12 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// its save key, kept for good once set (or added: the grottos' fairies had none), so the item stays gone
 			// once taken and the save shows it taken (gamedata::fountain_fairy_keys_kept_for_good)
 			pot_keys.fountain_fairies.push(edit.hash);
+		case TREE:
+			// Tree Shuffle: the autumn tree dropping its item, green for good once the item is taken (patches_trees)
+			Chain* line = fill::progressive_chain_of(plan, item);
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			patch_shuffled_tree(a, cloner, &pot_keys.shuffled_trees, actor, edit.hash, world_actor)!;
 		case GS:
 			// a token-based pickup: floats like a token, is collected by touch, and sets the Skulltula's save flag when
 			// collected (pickups), consumables included
@@ -2075,6 +2096,8 @@ struct PotSaveKeys @local
 	 kept for good (or added, for the fairies that had none)
 	*>
 	UlongList fountain_fairies;
+	<* Tree Shuffle: the trees holding a random item, whose taken flags are added to the save data (patches_trees) *>
+	UlongList shuffled_trees;
 }
 
 fn void PotSaveKeys.init(&self, Allocator allocator)
@@ -2083,6 +2106,7 @@ fn void PotSaveKeys.init(&self, Allocator allocator)
 	self.coming_back.init(allocator);
 	self.replaced_by_item.init(allocator);
 	self.fountain_fairies.init(allocator);
+	self.shuffled_trees.init(allocator);
 }
 
 <*

@@ -281,6 +281,8 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case GS: return SKULLTULA;
 		case RUPEE: return RUPEE;
 		case POT: return POT;
+		// a tree's item lies at its foot once shaken loose
+		case TREE: return ITEM;
 		case FAIRY: return FAIRY;
 		case FOUNTAIN_FAIRY: return FAIRY;
 		case SHOP: return SHOP;

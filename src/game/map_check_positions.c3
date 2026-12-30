@@ -82,8 +82,8 @@ const MapView[74] MAP_VIEWS = {
 	{ .image_name = "IceCavern_1F", .area = "IceCavern", .age = BOTH, .floor = "1F", .center_x = 11.0f, .center_z = 12.0f, .view_width = 287.0f, .aspect = 1.388889f, .floor_bottom = 65.00f, .floor_top = float::inf },
 };
 
-<* Each check's place on a map: its world X and Z, on MAP_VIEWS[map_index] (949). *>
-const CheckMapSpot[949] CHECK_MAP_SPOTS = {
+<* Each check's place on a map: its world X and Z, on MAP_VIEWS[map_index] (991). *>
+const CheckMapSpot[991] CHECK_MAP_SPOTS = {
 	{ "Bottom of the Well Chest 1 (room 1)", 71, -29.59f, -36.98f, CHEST },
 	{ "Bottom of the Well Chest 2 (room 1)", 72, -12.39f, -10.96f, COMPASS },
 	{ "Bottom of the Well Chest 3 (room 1)", 72, -11.00f, -5.43f, CHEST },
@@ -1033,10 +1033,52 @@ const CheckMapSpot[949] CHECK_MAP_SPOTS = {
 	{ "Zora River Child Fountain Fairy 7", 27, 0.00f, 0.00f, FAIRY },
 	{ "Zora River Adult Fountain Fairy 8", 28, 0.00f, 0.00f, FAIRY },
 	{ "Zora River Child Fountain Fairy 8", 27, 0.00f, 0.00f, FAIRY },
+	{ "Hyrule Castle Child Tree 1", 19, -16.17f, -63.61f, ITEM },
+	{ "Hyrule Castle Child Tree 2", 19, 33.43f, -106.38f, ITEM },
+	{ "Hyrule Field Adult Tree 5", 18, -110.04f, 406.19f, ITEM },
+	{ "Hyrule Field Child Tree 5", 17, -110.04f, 406.19f, ITEM },
+	{ "Hyrule Field Adult Tree 6", 18, -105.90f, 16.63f, ITEM },
+	{ "Hyrule Field Child Tree 6", 17, -105.90f, 16.63f, ITEM },
+	{ "Hyrule Field Adult Tree 7", 18, -95.33f, 146.87f, ITEM },
+	{ "Hyrule Field Child Tree 7", 17, -95.33f, 146.87f, ITEM },
+	{ "Hyrule Field Adult Tree 8", 18, -90.52f, 165.38f, ITEM },
+	{ "Hyrule Field Child Tree 8", 17, -90.52f, 165.38f, ITEM },
+	{ "Hyrule Field Adult Tree 9", 18, -78.72f, 11.54f, ITEM },
+	{ "Hyrule Field Child Tree 9", 17, -78.72f, 11.54f, ITEM },
+	{ "Hyrule Field Adult Tree 10", 18, -68.32f, 173.12f, ITEM },
+	{ "Hyrule Field Child Tree 10", 17, -68.32f, 173.12f, ITEM },
+	{ "Hyrule Field Adult Tree 11", 18, -59.45f, 128.27f, ITEM },
+	{ "Hyrule Field Child Tree 11", 17, -59.45f, 128.27f, ITEM },
+	{ "Hyrule Field Adult Tree 12", 18, -47.79f, 168.80f, ITEM },
+	{ "Hyrule Field Child Tree 12", 17, -47.79f, 168.80f, ITEM },
+	{ "Hyrule Field Adult Tree 13", 18, -31.16f, 217.99f, ITEM },
+	{ "Hyrule Field Child Tree 13", 17, -31.16f, 217.99f, ITEM },
+	{ "Hyrule Field Adult Tree 14", 18, -27.84f, 220.40f, ITEM },
+	{ "Hyrule Field Child Tree 14", 17, -27.84f, 220.40f, ITEM },
+	{ "Hyrule Field Adult Tree 15", 18, 92.16f, 55.53f, ITEM },
+	{ "Hyrule Field Child Tree 15", 17, 92.16f, 55.53f, ITEM },
+	{ "Hyrule Field Child Tree 16", 17, 92.16f, 55.53f, ITEM },
+	{ "Hyrule Field Adult Tree 16", 18, 174.19f, 187.36f, ITEM },
+	{ "Hyrule Field Child Tree 17", 17, 174.19f, 187.36f, ITEM },
+	{ "Hyrule Field Adult Tree 17", 18, 177.84f, 206.98f, ITEM },
+	{ "Hyrule Field Child Tree 18", 17, 177.84f, 206.98f, ITEM },
+	{ "Hyrule Field Adult Tree 18", 18, 181.52f, 213.14f, ITEM },
+	{ "Hyrule Field Child Tree 19", 17, 181.52f, 213.14f, ITEM },
+	{ "Hyrule Field Adult Tree 19", 18, 182.56f, 203.97f, ITEM },
+	{ "Hyrule Field Child Tree 20", 17, 182.56f, 203.97f, ITEM },
+	{ "Kokiri Forest Adult Tree 1", 1, -74.25f, -41.34f, ITEM },
+	{ "Kokiri Forest Child Tree 1", 0, -74.25f, -41.34f, ITEM },
+	{ "Kokiri Forest Adult Tree 2", 1, -70.65f, -48.89f, ITEM },
+	{ "Kokiri Forest Child Tree 2", 0, -70.65f, -48.89f, ITEM },
+	{ "Kokiri Forest Adult Tree 3", 1, -51.99f, -0.08f, ITEM },
+	{ "Kokiri Forest Child Tree 3", 0, -51.99f, -0.08f, ITEM },
+	{ "Kokiri Forest Adult Tree 4", 1, -21.47f, -42.00f, ITEM },
+	{ "Kokiri Forest Child Tree 4", 0, -21.47f, -42.00f, ITEM },
+	{ "Hyrule Castle Town Child Tree 1", 6, -4.96f, 18.61f, ITEM },
 };
 
-<* The checks with no place on any map, and why (274). *>
-const UnplacedCheck[274] UNPLACED_CHECKS = {
+<* The checks with no place on any map, and why (282). *>
+const UnplacedCheck[282] UNPLACED_CHECKS = {
 	{ "Bottom of the Well Pot 41 (room 12)", OFF_THE_DRAWN_MAP },
 	{ "Bottom of the Well Pot 42 (room 12)", OFF_THE_DRAWN_MAP },
 	{ "Death Mountain Crater Chest 1", OFF_THE_DRAWN_MAP },
@@ -1311,6 +1353,14 @@ const UnplacedCheck[274] UNPLACED_CHECKS = {
 	{ "Inside Ganondorf's Castle Fountain Fairy 6 (room 1)", NO_MAP },
 	{ "Inside Ganondorf's Castle Fountain Fairy 7 (room 1)", NO_MAP },
 	{ "Inside Ganondorf's Castle Fountain Fairy 8 (room 1)", NO_MAP },
+	{ "Hyrule Field Adult Tree 1", OUTSIDE_PICTURE },
+	{ "Hyrule Field Child Tree 1", OUTSIDE_PICTURE },
+	{ "Hyrule Field Adult Tree 2", OUTSIDE_PICTURE },
+	{ "Hyrule Field Child Tree 2", OUTSIDE_PICTURE },
+	{ "Hyrule Field Adult Tree 3", OUTSIDE_PICTURE },
+	{ "Hyrule Field Child Tree 3", OUTSIDE_PICTURE },
+	{ "Hyrule Field Adult Tree 4", OFF_THE_DRAWN_MAP },
+	{ "Hyrule Field Child Tree 4", OFF_THE_DRAWN_MAP },
 };
 
 <* The shops' rooms: the middle of each shop's shelves and how far from it is inside (8). *>

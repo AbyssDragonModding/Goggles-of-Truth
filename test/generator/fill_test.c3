@@ -476,6 +476,8 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	out.append('\n');
 	foreach (usz index, item : plan.fixed)
 	{
+		// the locations added since Zig (Tree Shuffle's trees, after every other location) aren't in its dump
+		if (zig_release_text::is_location_new_since_zig(&game_world.locations[(sz)index])) continue;
 		ItemId forced = plan.forced[index];
 		if (item != fill::NO_ITEM || forced != fill::NO_ITEM)
 		{
