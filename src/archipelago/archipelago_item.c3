@@ -25,7 +25,7 @@ import goggles::archipelago::item_model;
 import goggles::formats::bntx, goggles::formats::bfres_mesh, goggles::formats::msbt, goggles::formats::restbl;
 import goggles::game::world, goggles::logic::logic;
 import goggles::generator::patchset, goggles::generator::pickups, goggles::generator::gamedata;
-import goggles::generator::textpatches, goggles::generator::tunic_colors;
+import goggles::generator::textpatches, goggles::generator::tunic_colors, goggles::generator::translations;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list;
 
@@ -204,25 +204,22 @@ fn void? add_flag(World* game_world, PatchSet* patches, Progress* progress) @loc
 	save_data.finish(patches)!;
 }
 
+const ItemPhrases ITEM_TEXTS @local = {
+	translations::ARCHIPELAGO_ITEM_NAME,
+	{ "An item from another world of the multiworld.\nIt has gone to its owner.",
+	  "Un objeto de otro mundo del multimundo.\nYa se ha enviado a su dueño.",
+	  "Un objet d'un autre monde du multimonde.\nIl a été envoyé à son propriétaire." },
+	{ "You found an Archipelago item!", "¡Has encontrado un objeto de Archipelago!", "Vous avez trouvé un objet Archipelago !" },
+	{ "It belongs to another player: it's on its way.", "Pertenece a otro jugador: ya va de camino.", "Il appartient à un autre joueur : il est en route." },
+};
+
 <*
- The item's name, description and get message in every language (English everywhere, like the hints). Never an empty
- get caption: the get window shows it as a second box, and an empty one softlocked the game (progressive_pickups).
+ The item's name, description and get message in every language (Spanish and French in theirs, English in the
+ others). Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the game
+ (progressive_pickups).
 *>
 fn void? add_texts(World* game_world, PatchSet* patches, Progress* progress) @local
 {
-	Allocator a = patches.allocator;
-	String[2][4] pairs = {
-		{ "Name", ITEM_NAME },
-		{ "Caption", "An item from another world of the multiworld.\nIt has gone to its owner." },
-		{ "GetMessage", "You found an Archipelago item!" },
-		{ "GetCaption", "It belongs to another player: it's on its way." },
-	};
-	List{msbt::NewText} texts;
-	texts.init(a);
-	foreach (pair : pairs)
-	{
-		texts.push({ .label = string::format(a, "%s_%s", ITEM_ACTOR, pair[0]), .text = pair[1] });
-	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "Archipelago item", progress)!;
+	usz done = textpatches::add_item_phrases(game_world, patches, ITEM_MESSAGES, ITEM_ACTOR, ITEM_TEXTS, "Archipelago item", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }

@@ -820,7 +820,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			if (!spec.has_named_events()) continue;
 			String[] names = alloc::alloc_array(a, String, spec.events.len);
 			foreach (k, n : spec.events) names[k] = n.event;
-			scrubs.push({ .events = names, .item_name = game_world.item_name_by_id(a, item) });
+			scrubs.push({ .events = names, .item_name = game_world.item_name_by_id(a, item), .item_key = game_world.items.name(item) });
 		}
 	}
 	if (scrubs.len() > 0)

@@ -12,15 +12,29 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ### Added
 
-- **Ice Traps (Items tab, Item Pool): Off, Scarce, Normal or Abundant.** Some junk items become Ice Traps (6, 15 or
-  30). A trap looks like a real item of your seed: its model in a chest, out of a pot or lying on the ground, and its
-  name and price on a shop shelf. Pick it up and Link is frozen and hurt. Traps are only in chests, pots, items lying
-  in the world, Gold Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log
-  shows what each trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up.
-  Archipelago seeds don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
+- **Ice Traps (Items tab, Item Pool): Off, Scarce, Normal, Abundant or Random.** Some junk items become Ice Traps:
+  2%, 4% or 8% of your seed's checks (Random picks a share from 2% to 8%), at most 100, so a seed with more shuffled
+  checks has more traps. Traps only replace junk, so every seed stays beatable. The spoiler log says how many your
+  seed has. A trap looks like a real item of your seed: its model in a chest, out of a pot or lying on the ground,
+  and its name and price on a shop shelf. Pick it up and Link is frozen in a block of ice and hurt, as a child too (with Ice Traps on, other ice
+  attacks can now freeze child Link as well). Traps are only in chests, pots, items lying in the world, Gold
+  Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log shows what each
+  trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up. Archipelago seeds
+  don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
+- **Spanish and French text.** If your game is set to Spanish or French, the randomizer's texts are now in that
+  language too: hint stones, the Temple of Time altar, the Business Scrubs' offers, and the names, descriptions and
+  item-get messages of key rings, boss keys, maps, compasses, the Bronze Scale, the Ladder and progressive items.
+  Item and place names use the game's own words. Other languages still get English. The menu at the start of a new
+  game now names the Spiritual Stones or medallions you start with in Spanish and several other languages too
+  (French and Italian still show the game's own line). The lines characters say when they hand you a reward are
+  still only changed in English. Make a new seed to get them. Not tested in-game yet.
 
 ### Changed
 
+- **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size
+  (before: half to twice). Enemies in dungeons are still never too tall for a doorway, and enemies on walls, ceilings
+  and in water stay close to their normal size. Seeds from older versions keep their old sizes when rebuilt. Not
+  tested in-game yet.
 - **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the
   Slingshot before Dodongo's Cavern and the Spirit Temple, and the Longshot before the Gerudo Training Ground. Before,
   a seed could hide them inside that dungeon or behind it. With a closed Kokiri Forest, the Kokiri Sword and the

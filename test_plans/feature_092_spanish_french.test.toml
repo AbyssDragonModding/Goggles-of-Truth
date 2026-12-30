@@ -1,0 +1,68 @@
+# Spanish and French text: with Longshot's game language set to Spanish or French, the randomizer's own texts are in
+# that language. Item and place names are the game's own words in that language.
+# Set the language first: Longshot's settings (this profile's settings.ini, game_language) to es-ES or es-US for
+# Spanish, fr-FR or fr-CA for French; en-US again afterwards. Every cutscene skip is on.
+# Start: child Link in Kokiri Forest with the Kokiri Sword and Deku Shield. Hints speak without the Mask of Truth.
+#   Kokiri Forest chests 1-6: Key Ring (Forest Temple), Boss Key (Forest Temple), Map (Deku Tree), Compass (Deku
+#     Tree), Progressive Hookshot, Progressive Scale (the Bronze Scale first). LW Deku Scrub Stick Upgrade: Progressive Hookshot; LW Deku Scrub Nut
+#     Upgrade: Map (Dodongo's Cavern). Kokiri Shop shelf 1: Progressive Wallet.
+#
+# Check (in Spanish, then in French):
+# 1. The six chests: each item's get message and caption are in the game's language; its name in the pause menu too
+#    (Key Ring / Boss Key / Map / Compass name the Forest Temple and the Deku Tree as the game does).
+# 2. The Kokiri Shop shelf: the Progressive Wallet's name and description in the game's language; buy it.
+# 3. The two Lost Woods scrubs: their offer is the game's own Piece of Heart line in that language, with the item's
+#    name in place of the Piece of Heart ("Aaah, ¡Gancho progresivo! ..." / "Biii, Grappin progressif, qui brille...");
+#    the price still shows.
+# 4. Gossip Stones (Kokiri Forest, Lost Woods): each hint is a sentence in the game's language naming areas and
+#    items as the game does ("Dicen que el Bosque Perdido esconde este objeto: ...").
+# 5. Temple of Time altar (reach it as child): the Rainbow Bridge status and the barren dungeons page are in the
+#    game's language.
+# 6. English (en-US) still reads as before.
+name = "FEAT092LANG"
+seed = "FEAT092LANG"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+skip_child_zelda = true
+skip_mask_quest = true
+random_start_items = "off"
+logic_rules = "none"
+starting_age = "child"
+open_forest = "open"
+randomize_enemies = false
+randomize_enemy_size = false
+shuffle_kokiri_sword = true
+shuffle_scrubs = true
+shopsanity = "4"
+small_keys = "anywhere"
+key_rings = "all"
+boss_keys = "anywhere"
+maps_compasses = "anywhere"
+barren_dungeons = "2"
+hint_distribution = "balanced"
+gossip_stones = "no_mask"
+rainbow_bridge = "medallions"
+hardcore_swimming_requires_bronze_scale = true
+
+[place]
+"Kokiri Forest Chest 1" = "Key Ring (Forest Temple)"
+"Kokiri Forest Chest 2" = "Boss Key (Forest Temple)"
+"Kokiri Forest Chest 3" = "Map (Deku Tree)"
+"Kokiri Forest Chest 4" = "Compass (Deku Tree)"
+"Kokiri Forest Chest 5" = "Progressive Hookshot"
+"Kokiri Forest Chest 6" = "Progressive Scale"
+"LW Deku Scrub Stick Upgrade" = "Progressive Hookshot"
+"LW Deku Scrub Nut Upgrade" = "Map (Dodongo's Cavern)"
+"Kokiri Shop Item 1" = "Progressive Wallet"
+
+[start]
+age = "child"
+items = ["Kokiri Sword", "Deku Shield"]

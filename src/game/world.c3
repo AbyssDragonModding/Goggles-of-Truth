@@ -966,7 +966,7 @@ fn String? World.find(&self, Allocator allocator, String folder, String prefix)
 <* The English name of region folder `folder`, or the folder itself. *>
 fn String World.region_name(&self, String folder) => self.region_text.get(folder) ?? folder;
 
-const String[8] ITEM_NAME_PREFIXES @private = { "Item_", "Obj_", "Weapon_", "TBox_", "Shop_", "Armor_", "Armor_Adult_", "Armor_Child_" };
+const String[8] ITEM_NAME_PREFIXES = { "Item_", "Obj_", "Weapon_", "TBox_", "Shop_", "Armor_", "Armor_Adult_", "Armor_Child_" };
 
 <*
  The English name of item key `key` ("Dungeon_SmallKey@ForestTemple" -> "Small Key (Forest Temple)"), allocated
@@ -1217,7 +1217,7 @@ fn void World.load_text(&self, Progress* progress)
 }
 
 <* Zig std.ascii.isWhitespace. *>
-fn bool is_ascii_whitespace(char character) @private
+fn bool is_ascii_whitespace(char character)
 {
 	switch (character)
 	{

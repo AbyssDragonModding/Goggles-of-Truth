@@ -33,7 +33,7 @@
 // Not tested in-game yet.
 module goggles::generator::ice_traps;
 import goggles::formats::byml, goggles::formats::sarc, goggles::formats::evfl, goggles::formats::msbt;
-import goggles::formats::ainb;
+import goggles::formats::ainb, goggles::formats::elink;
 import goggles::game::world;
 import goggles::logic::logic, goggles::logic::progressive;
 import goggles::generator::fill, goggles::generator::patchset, goggles::generator::pickups;
@@ -41,6 +41,9 @@ import goggles::generator::gamedata, goggles::generator::flows, goggles::generat
 import goggles::generator::keyitems;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list;
+
+<* item_texts_in: the archive has no text for the item. *>
+excuse NOT_FOUND;
 
 // ------------------------------------------------------------------------------------------------- the traps
 
@@ -52,8 +55,73 @@ const String SPRUNG_PREFIX = "RandoTrapSprung.";
 const String ADDED_PREFIX @local = "RandoTrap";
 const String ISGET_TEMPLATE @local = "IsGet.Item_Medal_Forest";
 const String ITEM_MESSAGES @local = "ActorMsg/PouchContent.msbt";
-const String TRAP_GET_MESSAGE @local = "Too bad, it's an Ice Trap!";
-const String TRAP_GET_CAPTION @local = "Brrr... Link is frozen!";
+
+<* A trap's own get texts in one language: the archive's language code (its name's third and fourth letters,
+   "USes.Product.110.sarc.zs" is "es") and the texts. Languages not listed get English. *>
+struct TrapGetTexts
+{
+	String language;
+	String message;
+	String caption;
+}
+
+const TrapGetTexts[*] TRAP_GET_TEXTS @local = {
+	{ .language = "en", .message = "Too bad, it's an Ice Trap!", .caption = "Brrr... Link is frozen!" },
+	{ .language = "es", .message = "¡Qué mala suerte, es una trampa de hielo!", .caption = "Brrr... ¡Link se ha congelado!" },
+	// (OotrR's French, with the ice added)
+	{ .language = "fr", .message = "Dommage, c'est un piège de glace !", .caption = "Brrr... Link est gelé !" },
+};
+
+<* The get texts for the message archive `archive_name` (English for a language without its own). *>
+fn TrapGetTexts trap_get_texts_for(String archive_name)
+{
+	String language = language_of_archive(archive_name);
+	foreach (texts : TRAP_GET_TEXTS) if (texts.language == language) return texts;
+	return TRAP_GET_TEXTS[0];
+}
+
+// ----------------------------------------------------------------------------- item texts by language (shared)
+//
+// Helpers for any step that writes text per language (the translation of the randomizer's texts builds on them):
+//   - the game keeps one message archive per language: Mals/<region><language>.Product.110.sarc.zs ("USes...": US
+//     Spanish). language_of_archive gives its two-letter language ("en", "es", "fr", ...).
+//   - an item's texts are in each archive's ActorMsg/PouchContent.msbt, under "<base>_Name", "_Caption",
+//     "_GetMessage", "_GetCaption", the base being the item key behind one of ITEM_LABEL_PREFIXES (item_label_in).
+//   - item_texts_in reads an item's name and description from one archive's messages (msbt::raw of the file), as
+//     raw texts with their formatting tags and terminator, ready to go into msbt::add_texts as they are.
+
+<* The language of message archive `archive_name`: its third and fourth letters ("USes.Product.110.sarc.zs" is
+   "es"), or "en" for a name too short to have one. A view into `archive_name`. *>
+fn String language_of_archive(String archive_name)
+{
+	return archive_name.len >= 4 ? archive_name[2:2] : "en";
+}
+
+<* An item's name and description in one language: raw texts (formatting tags and terminator included), views into
+   the message file they were read from. *>
+struct ItemTexts
+{
+	char[] name;
+	char[] caption;
+}
+
+<* The name and description of item `key` in item messages `existing` (msbt::raw of one archive's
+   PouchContent.msbt); NOT_FOUND when the archive has no name for it. A missing description is empty. *>
+fn ItemTexts? item_texts_in(Allocator a, String key, msbt::Raw* existing)
+{
+	String base = item_label_in(a, key, existing);
+	if (base.len == 0) return NOT_FOUND~;
+	return {
+		.name = existing.text(string::format(a, "%s_Name", base)) ?? {},
+		.caption = existing.text(string::format(a, "%s_Caption", base)) ?? {},
+	};
+}
+
+<* The prefixes of an item's labels in the item messages, in the order World.item_name tries them ("Armor_Adult_" +
+   "HeavyBoot": "Armor_Adult_HeavyBoot_Name", "Iron Boots"). *>
+const String[8] ITEM_LABEL_PREFIXES @local = { "Item_", "Obj_", "Weapon_", "TBox_", "Shop_", "Armor_", "Armor_Adult_", "Armor_Child_" };
+<* the caption progressive_pickups gives its stand-in items (so a trap looking like one reads the same on a shelf) *>
+const String PROGRESSIVE_STAND_IN_CAPTION @local = "Becomes the next one you don't have yet.";
 
 <* One placed trap. *>
 struct Trap
@@ -161,6 +229,7 @@ fn usz? build(World* game_world, PatchSet* patches, PickupCloner* cloner, Plan* 
 	add_texts(game_world, patches, plan, needs.traps, progress)!;
 	build_sensor(patches, cloner, progress)!;
 	let_child_link_freeze(patches, cloner, progress)!;
+	give_child_link_the_ice_shell(patches, cloner, progress)!;
 	patchset::Latest original = patches.read(keyitems::ACTION_GUIDE_FLOW)!;
 	char[] hooked = add_hook(a, original.data, needs.traps, progress)!;
 	patches.emit_zs(keyitems::ACTION_GUIDE_FLOW, original, hooked)!;
@@ -196,29 +265,116 @@ fn String got_flag_of(Allocator allocator, String item) => string::format(alloca
 fn String sprung_flag_of(Allocator allocator, String item) => string::format(allocator, "%s%s", SPRUNG_PREFIX, item);
 
 <*
- Each trap's name and description: the name of the item it looks like (a shelf shows it; never an empty text, which
- softlocked the item window, progressive_pickups), and its get texts, which give the trap away.
+ Each trap's texts in every language: its name and description are the look's own in that language, copied from the
+ same archive (a shop shelf shows them, so a trap reads exactly like the real item); a progressive look gets what
+ progressive_pickups gives the line's stand-in. Its get message and caption say it is an Ice Trap (English, Spanish or
+ French, by the archive's language). A look the archive has no text for gets its English name for both.
 
  @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn void? add_texts(World* game_world, PatchSet* patches, Plan* plan, Trap[] traps, Progress* progress) @local
 {
-	Allocator a = patches.allocator;
-	List{msbt::NewText} texts;
-	texts.init(a);
+	String[]? names = game_world.files.list_dir(patches.allocator, "Mals");
+	if (catch failure = names)
+	{
+		if (failure == mem::OUT_OF_MEMORY) return failure~;
+		return world::GAME_FILES~;
+	}
+	usz done = 0;
+	foreach (archive_name : names)
+	{
+		if (!archive_name.ends_with(".sarc.zs")) continue;
+		// one language at a time (textpatches::add_to_archives)
+		DynamicArenaAllocator file_arena = patches.file_arena();
+		defer file_arena.free();
+		Allocator a = &file_arena;
+		String rel = string::format(a, "Mals/%s", archive_name);
+		patchset::Latest original = patches.read_into(a, rel)!;
+		sarc::Entry entry;
+		if (!sarc::find_file(a, original.data, ITEM_MESSAGES, &entry)!) continue;
+		if (!msbt::is_utf8(entry.data))
+		{
+			progress.log("warning: %s Ice Traps text is not UTF-8; skipped for it", archive_name);
+			continue;
+		}
+		msbt::Raw existing = msbt::raw(a, entry.data)!;
+		msbt::NewText[] texts = trap_texts(a, game_world, plan, traps, &existing, trap_get_texts_for(archive_name));
+		char[]? changed = msbt::add_texts(a, entry.data, texts);
+		if (catch failure = changed)
+		{
+			if (failure == mem::OUT_OF_MEMORY) return failure~;
+			return progress.fail(patchset::NOT_AS_EXPECTED, "%s in %s is not as expected", ITEM_MESSAGES, archive_name)~;
+		}
+		sarc::NewFile[1] replaced = { { .name = ITEM_MESSAGES, .data = changed } };
+		char[] archive = sarc::rebuild(a, original.data, &replaced, {})!;
+		patches.emit_zs(rel, original, archive)!;
+		done++;
+	}
+	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
+}
+
+<* The texts of every trap for one language archive whose item messages are `existing`; each ends in the text
+   terminator, as the game's own do (textpatches::terminate_texts). *>
+fn msbt::NewText[] trap_texts(Allocator a, World* game_world, Plan* plan, Trap[] traps, msbt::Raw* existing, TrapGetTexts get_texts) @local
+{
+	List{msbt::NewText} plain;
+	plain.init(a);
+	List{msbt::NewText} copied;
+	copied.init(a);
 	foreach (trap : traps)
 	{
-		String look_name = game_world.item_name_by_id(a, trap.look);
-		String[2][4] pairs = {
-			{ "Name", look_name },
-			{ "Caption", look_name },
-			{ "GetMessage", TRAP_GET_MESSAGE },
-			{ "GetCaption", TRAP_GET_CAPTION },
-		};
-		foreach (pair : pairs) texts.push({ .label = string::format(a, "%s_%s", trap.item, pair[0]), .text = pair[1] });
+		String name_label = string::format(a, "%s_Name", trap.item);
+		String caption_label = string::format(a, "%s_Caption", trap.item);
+		Chain* line = fill::progressive_chain_of(plan, trap.look);
+		char[] look_name;
+		char[] look_caption;
+		if (!line)
+		{
+			if (try own = item_texts_in(a, game_world.items.name(trap.look), existing))
+			{
+				look_name = own.name;
+				look_caption = own.caption;
+			}
+		}
+		// the look's own texts, already terminated; otherwise plain texts terminated below
+		if (look_name.len > 0 && look_caption.len > 0)
+		{
+			copied.push({ .label = name_label, .text = look_name });
+			copied.push({ .label = caption_label, .text = look_caption });
+		}
+		else if (line)
+		{
+			plain.push({ .label = name_label, .text = line.display_name });
+			plain.push({ .label = caption_label, .text = PROGRESSIVE_STAND_IN_CAPTION });
+		}
+		else
+		{
+			String english_name = game_world.item_name_by_id(a, trap.look);
+			plain.push({ .label = name_label, .text = english_name });
+			plain.push({ .label = caption_label, .text = english_name });
+		}
+		plain.push({ .label = string::format(a, "%s_GetMessage", trap.item), .text = get_texts.message });
+		plain.push({ .label = string::format(a, "%s_GetCaption", trap.item), .text = get_texts.caption });
 	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "Ice Traps", progress)!;
-	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
+	foreach (text : textpatches::terminate_texts(a, plain.array_view())) copied.push(text);
+	return copied.array_view();
+}
+
+<* The label base of item `key` in item messages `existing` (the first of ITEM_LABEL_PREFIXES whose "_Name" text is
+   there and not empty: "HeavyBoot" is "Armor_Adult_HeavyBoot"), or "" when it has none. A key with a region
+   ("Dungeon_SmallKey@ForestTemple") is looked up without it. *>
+fn String item_label_in(Allocator a, String key, msbt::Raw* existing)
+{
+	String item = key;
+	if (try at = key.index_of_char('@')) item = key[:at];
+	foreach (prefix : ITEM_LABEL_PREFIXES)
+	{
+		String base = string::format(a, "%s%s", prefix, item);
+		char[]? text = existing.text(string::format(a, "%s_Name", base));
+		// a text of just its terminator is empty
+		if (try text) if (text.len > 1) return base;
+	}
+	return "";
 }
 
 // ------------------------------------------------------------------------------------------------- the sensor
@@ -571,6 +727,52 @@ fn void? let_child_link_freeze(PatchSet* patches, PickupCloner* cloner, Progress
 	{
 		if (data.len > original.data.len) cloner.restbl.set_size(pack_key, size + (uint)(data.len - original.data.len));
 	}
+}
+
+<* the effect-link table the game loads, and its size-table entry *>
+const String EFFECT_LINKS @local = "ELink2/elink2.Product.110.belnk.zs";
+const String EFFECT_LINKS_KEY @local = "ELink2/elink2.Product.110.belnk";
+<* the effect users of adult and child Link (their ELinkParam's UserName) *>
+const String ADULT_EFFECTS @local = "Player_Adult";
+const String CHILD_EFFECTS @local = "Player";
+<* Child Link's frozen calls and the adult trees they get. The adult's Condition_Frozen is a grid over the equipped
+   weapon and its kind, adult items only; child Link's match no cell, so he gets its whole-body branch (全身凍結), the
+   one most adult items pick. The shell is adult-sized: the game has no child one (OotrR's choice). *>
+const String[2] ADULT_FROZEN_SHELL @local = { "Condition_Frozen", "全身凍結" };
+const String[1] ADULT_FROZEN_END @local = { "Condition_Frozen_End" };
+
+<*
+ Child Link frozen shows the ice shell and its shatter: his effect calls Condition_Frozen and Condition_Frozen_End play
+ a blank effect in the game (he is never frozen there), so they get adult Link's trees (elink::graft_call). Without
+ it a frozen child Link stands still with no ice (OotrR's in-game test, and ours). Left out with a warning when the
+ table isn't as expected: the freeze itself still works.
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES
+*>
+fn void? give_child_link_the_ice_shell(PatchSet* patches, PickupCloner* cloner, Progress* progress) @local
+{
+	Allocator a = patches.allocator;
+	if (!patches.world.files.exists(EFFECT_LINKS))
+	{
+		progress.log("warning: Ice Traps: %s is not in the game; child Link freezes without the ice shell", EFFECT_LINKS);
+		return;
+	}
+	patchset::Latest original = patches.read(EFFECT_LINKS)!;
+	char[]? with_shell = elink::graft_call(a, original.data, ADULT_EFFECTS, CHILD_EFFECTS, ADULT_FROZEN_SHELL[0], &ADULT_FROZEN_SHELL);
+	char[]? shelled = with_shell;
+	if (try first = with_shell) shelled = elink::graft_call(a, first, ADULT_EFFECTS, CHILD_EFFECTS, ADULT_FROZEN_END[0], &ADULT_FROZEN_END);
+	if (catch failure = shelled)
+	{
+		if (failure == mem::OUT_OF_MEMORY) return failure~;
+		progress.log("warning: Ice Traps: %s isn't laid out as expected (%s); child Link freezes without the ice shell", EFFECT_LINKS, failure);
+		return;
+	}
+	patches.emit_zs(EFFECT_LINKS, original, shelled)!;
+	if (try size = cloner.restbl.get_size(EFFECT_LINKS_KEY))
+	{
+		cloner.restbl.set_size(EFFECT_LINKS_KEY, size + (uint)(shelled.len - original.data.len));
+	}
+	progress.log("Ice Traps: child Link gets adult Link's ice shell (%d bytes of effect calls added)", shelled.len - original.data.len);
 }
 
 // ------------------------------------------------------------------------------------------------- the hook

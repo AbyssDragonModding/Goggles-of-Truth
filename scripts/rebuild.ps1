@@ -52,9 +52,10 @@ $Kinds = if ($Mode -eq "all") { @("debug", "release") } else { @($Mode) }
 
 # The player's own files in a program folder, kept across rebuilds (build_release.ps1 leaves the same ones alone),
 # and checklist_locations.tsv: the game scan the window writes for the in-game overlay (gone, the overlay has no checks
-# until the window is opened again).
+# until the window is opened again), and the item icons and map pictures Scan Game took from the game (cache\item_icons,
+# cache\map_images: the in-game overlay draws them; gone, its checks and map showed only names until the next scan).
 $PlayerFiles = @("user_settings.toml", "custom_presets.toml", "overlay_settings.toml", "save_backups", "mods", "logs",
-    "checklist_locations.tsv",
+    "checklist_locations.tsv", "cache\item_icons", "cache\map_images",
     "archipelago\*.yaml", "archipelago\last_room.toml")
 
 # A program running from build\ keeps its .exe locked: the clean would fail halfway.

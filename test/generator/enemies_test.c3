@@ -15,7 +15,7 @@ import goggles::generator::enemies, goggles::generator::patchset;
 import goggles::formats::byml, goggles::formats::zstd;
 import goggles::game::world;
 import goggles::core::rng, goggles::core::progress, goggles::core::fs, goggles::core::hash;
-import std::io, std::collections::list, std::collections::set;
+import std::io, std::collections::list, std::collections::set, std::math;
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 const String GAME_NUP = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of TIme.nup";
@@ -86,6 +86,39 @@ fn void enemy_sizes_stay_in_their_range_and_fit_a_dungeons_doorways() @test
 		double factor = enemies::random_size(&size_rng, overworld);
 		assert(factor >= 0.5 && factor <= 2.0);
 	}
+}
+
+fn void since_0_9_2_walkers_and_flyers_go_from_a_quarter_to_three_times_their_size() @test
+{
+	foreach (habitat : (Habitat[]){ GROUND, FLYING })
+	{
+		foreach (in_dungeon : (bool[]){ false, true })
+		{
+			SizeRange wide = enemies::size_range_for(habitat, in_dungeon, true);
+			assert(wide.min == 0.25 && wide.max == 3.0);
+		}
+	}
+	// walls, ceilings and water keep their narrow range
+	SizeRange wall = enemies::size_range_for(WALL, false, true);
+	assert(wall.min == 0.75 && wall.max == 1.25);
+	// a dungeon still caps the height: a 2 m ReDead at most 1.4x
+	double redead = enemies::clamped_size(3.0, enemies::size_range_for(GROUND, true, true), 2.0, true);
+	assert(redead > 1.4 - 1e-9 && redead < 1.4 + 1e-9);
+	// a 0.5 m Keese in the overworld may reach 3x and shrink to a quarter
+	SizeRange overworld = enemies::size_range_for(FLYING, false, true);
+	assert(enemies::clamped_size(3.0, overworld, 0.5, false) == 3.0);
+	assert(enemies::clamped_size(0.1, overworld, 0.5, false) == 0.25);
+	Rng size_rng = rng::from_seed(7);
+	double smallest = 10;
+	double largest = 0;
+	for (int i = 0; i < 400; i++)
+	{
+		double factor = enemies::random_size(&size_rng, overworld);
+		assert(factor >= 0.25 && factor <= 3.0);
+		smallest = math::min(smallest, factor);
+		largest = math::max(largest, factor);
+	}
+	assert(smallest < 0.35 && largest > 2.5);
 }
 
 <* A test stage: an enemy placement (hash, actor, Dynamic room) appended to `actors`. Zig: addTestEnemy. *>

@@ -659,6 +659,12 @@ struct Plan
 	 are placed (choose_ice_trap_looks, fill_ice_traps.c3)
 	*>
 	ItemId[] ice_trap_looks;
+	<* how many junk items became Ice Traps (turn_junk_into_ice_traps; Random draws the number) *>
+	usz ice_traps_made;
+	<* the share of checks the Ice Traps setting asked for, in tenths of a percent (Random draws it; 0 for Off) *>
+	usz ice_trap_share;
+	<* how many checks the pool filled when the traps were made (the share's base) *>
+	usz ice_trap_checks;
 }
 
 fn bool[] new_flags(Allocator allocator, usz count) @private => alloc::new_array(allocator, bool, (sz)count);

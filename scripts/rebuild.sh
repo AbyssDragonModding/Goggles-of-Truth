@@ -52,9 +52,10 @@ if grep -qi microsoft /proc/version 2>/dev/null; then build_folder="$PROJECT_FOL
 relative_build="${build_folder#"$PROJECT_FOLDER"/}"
 if [ "$mode" = "all" ]; then kinds=(debug release); else kinds=("$mode"); fi
 
-# The player's own files in a program folder (paths relative to it; globs allowed).
+# The player's own files in a program folder (paths relative to it; globs allowed), and the item icons and map
+# pictures Scan Game took from the game (the in-game overlay draws them; gone, it showed only names until the next scan).
 player_files=(user_settings.toml custom_presets.toml overlay_settings.toml save_backups mods logs checklist_locations.tsv
-	"archipelago/*.yaml" archipelago/last_room.toml)
+	cache/item_icons cache/map_images "archipelago/*.yaml" archipelago/last_room.toml)
 
 for kind in "${kinds[@]}"; do
 	running_programs="$(pgrep -a -f "^$build_folder/$kind/" || true)"

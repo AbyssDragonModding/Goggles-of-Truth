@@ -51,7 +51,7 @@ import goggles::formats::ainb;
 import goggles::logic::progressive;
 import goggles::game::world;
 import goggles::generator::patchset, goggles::generator::pickups, goggles::generator::gamedata;
-import goggles::generator::textpatches, goggles::generator::tunic_colors;
+import goggles::generator::textpatches, goggles::generator::tunic_colors, goggles::generator::translations;
 import goggles::formats::astc, goggles::formats::bntx, goggles::formats::bc1;
 import std::math;
 import goggles::core::progress, goggles::core::bytes;
@@ -120,29 +120,26 @@ fn void? add_flag(World* game_world, PatchSet* patches, Progress* progress) @loc
 	save_data.finish(patches)!;
 }
 
+const ItemPhrases BRONZE_SCALE_TEXTS @local = {
+	translations::BRONZE_SCALE_NAME,
+	{ "A scale from a Zora. With it, you can swim\nin deep water instead of sinking.",
+	  "Una escama de los zora. Con ella puedes nadar\nen aguas profundas sin hundirte.",
+	  "Une écaille des Zoras. Grâce à elle, vous\npouvez nager en eau profonde sans couler." },
+	{ "You got the Bronze Scale!", "¡Has conseguido la escama de bronce!", "Vous avez obtenu l'écaille de bronze !" },
+	{ "Now you can swim in deep water!", "¡Ya puedes nadar en aguas profundas!", "Vous pouvez nager en eau profonde !" },
+};
+
 <*
- The Bronze Scale's name, description and get message in every language (English everywhere, like the hints).
- Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the game
- (progressive_pickups).
+ The Bronze Scale's name, description and get message in every language (Spanish and French in theirs, English in
+ the others). Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the
+ game (progressive_pickups).
 
  @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn void? add_texts(World* game_world, PatchSet* patches, Progress* progress) @local
 {
-	Allocator a = patches.allocator;
-	String[2][4] pairs = {
-		{ "Name", world::BRONZE_SCALE_NAME },
-		{ "Caption", "A scale from a Zora. With it, you can swim\nin deep water instead of sinking." },
-		{ "GetMessage", "You got the Bronze Scale!" },
-		{ "GetCaption", "Now you can swim in deep water!" },
-	};
-	List{msbt::NewText} texts;
-	texts.init(a);
-	foreach (pair : pairs)
-	{
-		texts.push({ .label = string::format(a, "%s_%s", progressive::BRONZE_SCALE_ACTOR, pair[0]), .text = pair[1] });
-	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "Bronze Scale", progress)!;
+	usz done = textpatches::add_item_phrases(game_world, patches, ITEM_MESSAGES, progressive::BRONZE_SCALE_ACTOR,
+		BRONZE_SCALE_TEXTS, "Bronze Scale", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }
 

@@ -286,9 +286,10 @@ const SettingOption[*] OPTIONS_ITEM_POOL @private = {
 };
 const SettingOption[*] OPTIONS_ICE_TRAPS @private = {
 	{ .value = "off", .label = "Off" },
-	{ .value = "scarce", .label = "Scarce (6 traps, experimental)" },
-	{ .value = "normal", .label = "Normal (15 traps, experimental)" },
-	{ .value = "abundant", .label = "Abundant (30 traps, experimental)" },
+	{ .value = "scarce", .label = "Scarce (2% of checks, experimental)" },
+	{ .value = "normal", .label = "Normal (4% of checks, experimental)" },
+	{ .value = "abundant", .label = "Abundant (8% of checks, experimental)" },
+	{ .value = "random", .label = "Random (2% to 8% of checks, experimental)" },
 };
 const SettingOption[*] OPTIONS_MAPS_COMPASSES @private = {
 	{ .value = "vanilla", .label = "Vanilla" },
@@ -602,9 +603,9 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.label = "Randomize Enemy Size (experimental)",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
-		.tip = "With Randomize Enemies: each of those enemies also gets a random size, from half to twice as big.\n"
-			"Enemies in dungeons, on walls and ceilings, and in water stay closer to their normal size, so they\n"
-			"still fit through doorways and where they live.",
+		.tip = "With Randomize Enemies: each of those enemies also gets a random size, from a quarter to three\n"
+			"times as big. Enemies in dungeons are never too tall for a doorway, and enemies on walls and ceilings\n"
+			"and in water stay closer to their normal size, so they still fit where they live.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -922,7 +923,9 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.tip = "Some junk items become Ice Traps: each one looks like a real item of the seed (its model, and its name\n"
 			"and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,\n"
 			"items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business\n"
-			"Scrubs. Scarce: 6 traps. Normal: 15. Abundant: 30. Fewer when the seed has less junk.",
+			"Scrubs. How many is a share of the seed's checks: Scarce 2%, Normal 4%, Abundant 8%, Random anywhere\n"
+			"from 2% to 8% (chosen by the seed), at most 100. Fewer when the seed has less junk. Traps only take\n"
+			"junk's place, so every seed stays beatable.",
 		.has_own_status_badge = true,
 	},
 	{

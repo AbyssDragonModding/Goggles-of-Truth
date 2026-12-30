@@ -16,43 +16,74 @@ import goggles::settings::settings, goggles::settings::table;
 import goggles::core::rng;
 import goggles::archipelago::archipelago_item;
 
-<* How many junk items each Ice Traps option turns into traps (OotrR: one or two per major item, about 24 or 48). *>
-struct IceTrapAmount @private
+<*
+ What share of the seed's checks each Ice Traps option makes traps, in tenths of a percent (OotrR's options give
+ about 24 or 48 traps in a seed of a few hundred checks). A trap only ever takes a junk item's place, and no route
+ needs junk, so every share leaves the seed beatable; the shares keep traps a surprise rather than every other check.
+*>
+struct IceTrapShare @private
 {
 	String option;
-	usz count;
+	usz tenths_of_percent;
 }
 
-const IceTrapAmount[*] ICE_TRAP_AMOUNTS @private = {
-	{ .option = "scarce", .count = 6 },
-	{ .option = "normal", .count = 15 },
-	{ .option = "abundant", .count = 30 },
+const IceTrapShare[*] ICE_TRAP_SHARES @private = {
+	{ .option = "scarce", .tenths_of_percent = 20 },
+	{ .option = "normal", .tenths_of_percent = 40 },
+	{ .option = "abundant", .tenths_of_percent = 80 },
 };
 
-<* The most traps a seed can have (Abundant): each one is an item of its own in the game files (generator/ice_traps). *>
-const usz MAX_ICE_TRAPS = 30;
+<* Random: any share from Scarce's to Abundant's, in steps of a tenth of a percent, each as likely. *>
+const usz RANDOM_ICE_TRAP_SHARE_FEWEST = 20;
+const usz RANDOM_ICE_TRAP_SHARE_MOST = 80;
+
+<* The most traps a seed can have, whatever its size: each trap is an item of its own in the game files and a check
+   in every item get's end (generator/ice_traps), so a seed with every check shuffled stays reasonable. *>
+const usz MAX_ICE_TRAPS = 100;
 
 <* Junk that never becomes a trap: a shield is worn, so it is the one junk item a player may want. *>
 const String[*] JUNK_KEPT_FROM_ICE_TRAPS @private = { "Shield_Deku", "Shield_Hylian" };
 
-<* How many traps the setting asks for (0 for Off or an unknown option). *>
-fn usz ice_trap_count(Settings* st)
+<* Does the setting ask for a random share of traps? *>
+fn bool ice_trap_share_is_random(Settings* st) => st.choice(ICE_TRAPS) == "random";
+
+<* The share of checks a fixed option makes traps, in tenths of a percent (0 for Off, Random or an unknown option). *>
+fn usz ice_trap_share(Settings* st)
 {
 	String option = st.choice(ICE_TRAPS);
-	foreach (amount : ICE_TRAP_AMOUNTS)
+	foreach (share : ICE_TRAP_SHARES)
 	{
-		if (amount.option == option) return amount.count;
+		if (share.option == option) return share.tenths_of_percent;
 	}
 	return 0;
 }
 
+<* How many traps `tenths_of_percent` of `check_count` checks is: rounded, at least one, at most MAX_ICE_TRAPS. *>
+fn usz ice_traps_for_share(usz tenths_of_percent, usz check_count)
+{
+	if (tenths_of_percent == 0 || check_count == 0) return 0;
+	usz count = (tenths_of_percent * check_count + 500) / 1000;
+	if (count < 1) count = 1;
+	return count < MAX_ICE_TRAPS ? count : MAX_ICE_TRAPS;
+}
+
 <*
- Ice Traps: that many random junk items of the pool become Ice Traps, so the pool still fills every check exactly.
- Fewer when the pool has less junk (shields are kept). Nothing with the setting Off.
+ Ice Traps: the setting's share of the checks the pool fills become Ice Traps, each a random junk item of the pool,
+ so the pool still fills every check exactly. Fewer when the pool has less junk (shields are kept). Nothing with the
+ setting Off.
 *>
 fn void Plan.turn_junk_into_ice_traps(&self)
 {
-	usz wanted = ice_trap_count(self.st);
+	usz share = ice_trap_share(self.st);
+	// Random: the share comes from a stream of its own, so the traps' places are drawn as for a fixed share
+	if (ice_trap_share_is_random(self.st))
+	{
+		Rng share_stream = stream_for("ice_trap_count|", self.seed_key);
+		share = RANDOM_ICE_TRAP_SHARE_FEWEST + share_stream.below(RANDOM_ICE_TRAP_SHARE_MOST - RANDOM_ICE_TRAP_SHARE_FEWEST + 1);
+	}
+	self.ice_trap_share = share;
+	self.ice_trap_checks = (usz)self.pool.len();
+	usz wanted = ice_traps_for_share(share, self.ice_trap_checks);
 	if (wanted == 0) return;
 	ItemTable* items = &self.world.items;
 	IndexList junk_at;
@@ -69,6 +100,7 @@ fn void Plan.turn_junk_into_ice_traps(&self)
 		usz pick = stream.below((usz)junk_at.len());
 		self.pool[(sz)junk_at[(sz)pick]] = trap;
 		junk_at.remove_at((sz)pick);
+		self.ice_traps_made++;
 	}
 }
 

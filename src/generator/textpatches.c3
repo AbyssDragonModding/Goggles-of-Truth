@@ -11,7 +11,7 @@ import goggles::formats::evfl, goggles::formats::sarc, goggles::formats::msbt;
 import goggles::game::world;
 import goggles::settings::settings;
 import goggles::generator::patchset, goggles::generator::flows, goggles::generator::progressive_flows;
-import goggles::generator::gamedata;
+import goggles::generator::gamedata, goggles::generator::translations;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list, std::math;
 
@@ -58,17 +58,39 @@ fn char[]? rebuild_archive(Allocator allocator, char[] archive, String messages,
 }
 
 <*
- Adds `new_texts` to message file `messages` in every UTF-8 language archive. Returns how many archives changed.
- The texts are plain UTF-8 without a terminator; each one gets the terminator every game text ends with. A language
- whose text isn't UTF-8 is skipped with a warning naming `what`. Zig: addToArchives.
+ Adds `new_texts` to message file `messages` in every UTF-8 language archive, the same texts in every language.
+ Returns how many archives changed. The texts are plain UTF-8 without a terminator; each one gets the terminator every
+ game text ends with. A language whose text isn't UTF-8 is skipped with a warning naming `what`. Zig: addToArchives.
 
  @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn usz? add_to_archives(World* game_world, PatchSet* patches, String messages, msbt::NewText[] new_texts, String what, Progress* progress)
+	=> add_texts_in_each_language(game_world, patches, messages, &the_same_texts_in_every_language, &new_texts, what, progress);
+
+fn msbt::NewText[]? the_same_texts_in_every_language(Allocator allocator, LanguageText* language, void* texts) @local
+	=> *(msbt::NewText[]*)texts;
+
+<*
+ Makes the texts to add to one language's archive: plain UTF-8 without a terminator, allocated with `allocator`.
+ `language` names the archive's language and holds its own item and region names (translations).
+*>
+alias TextsInLanguage = fn msbt::NewText[]?(Allocator allocator, LanguageText* language, void* context);
+
+<*
+ Adds the texts `texts_in` makes for each language to message file `messages` in every UTF-8 language archive: Spanish
+ archives get Spanish, French ones French, every other language the English texts (made once). Returns how many
+ archives changed. Each text gets the terminator every game text ends with. A language whose text isn't UTF-8 is
+ skipped with a warning naming `what`.
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
+*>
+fn usz? add_texts_in_each_language(World* game_world, PatchSet* patches, String messages, TextsInLanguage texts_in,
+	void* context, String what, Progress* progress)
 {
 	// why: the game takes a text's length as its size minus the terminator. Without one, a shop shelf's name lost its
 	// last letter ("Progressive Scal", 0.8.3 test report)
-	msbt::NewText[] terminated_texts = terminate_texts(patches.allocator, new_texts);
+	LanguageText english = translations::english();
+	msbt::NewText[] english_texts = terminate_texts(patches.allocator, texts_in(patches.allocator, &english, context)!);
 	usz done = 0;
 	foreach (archive_name : message_archives(patches.allocator, game_world)!)
 	{
@@ -86,6 +108,12 @@ fn usz? add_to_archives(World* game_world, PatchSet* patches, String messages, m
 			progress.log("warning: %s %s text is not UTF-8; skipped for it", archive_name, what);
 			continue;
 		}
+		msbt::NewText[] terminated_texts = english_texts;
+		if (translations::language_of_archive(archive_name) != ENGLISH)
+		{
+			LanguageText language = translations::load(a, original.data, archive_name);
+			terminated_texts = terminate_texts(a, texts_in(a, &language, context)!);
+		}
 		char[]? changed_messages = msbt::add_texts(a, entry.data, terminated_texts);
 		if (catch failure = changed_messages)
 		{
@@ -97,6 +125,49 @@ fn usz? add_to_archives(World* game_world, PatchSet* patches, String messages, m
 		done++;
 	}
 	return done;
+}
+
+<* An item's four texts, in each language: its name, description, get message and get caption. *>
+struct ItemPhrases
+{
+	Phrase name;
+	Phrase caption;
+	Phrase get_message;
+	<* never empty: the get window shows it as a second box, and an empty one softlocked the game (progressive_pickups) *>
+	Phrase get_caption;
+}
+
+struct ItemPhrasesOf @local
+{
+	String actor;
+	ItemPhrases phrases;
+}
+
+fn msbt::NewText[]? item_phrases_in(Allocator allocator, LanguageText* language, void* context) @local
+{
+	ItemPhrasesOf* item = context;
+	String[2][4] pairs = {
+		{ "Name", item.phrases.name.in(language.language) },
+		{ "Caption", item.phrases.caption.in(language.language) },
+		{ "GetMessage", item.phrases.get_message.in(language.language) },
+		{ "GetCaption", item.phrases.get_caption.in(language.language) },
+	};
+	msbt::NewText[] texts = alloc::new_array(allocator, msbt::NewText, pairs.len);
+	foreach (k, pair : pairs) texts[k] = { .label = string::format(allocator, "%s_%s", item.actor, pair[0]), .text = pair[1] };
+	return texts;
+}
+
+<*
+ Adds item `actor`'s four texts (<actor>_Name, _Caption, _GetMessage, _GetCaption) to message file `messages` in
+ every UTF-8 language archive, each language in its own wording. Returns how many archives changed.
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
+*>
+fn usz? add_item_phrases(World* game_world, PatchSet* patches, String messages, String actor, ItemPhrases phrases,
+	String what, Progress* progress)
+{
+	ItemPhrasesOf item = { .actor = actor, .phrases = phrases };
+	return add_texts_in_each_language(game_world, patches, messages, &item_phrases_in, &item, what, progress);
 }
 
 <* Copies of `plain_texts` with the UTF-8 text terminator (one zero byte) added to each. Zig: terminateTexts. *>
@@ -150,8 +221,9 @@ fn usz? first_index_of(char[] haystack, char[] needle) @local
 // scrubs share one line, so each shuffled scrub gets a line of its own: a new label "Rando_Scrub_<event>" in every
 // language's Enemy_Event.msbt, and its purchase calls point at it. The line is the game's English Piece of Heart line
 // with the item swapped in ("Ohhh, <item>! Shimmery glimmery! It's <price> rupees. Wanna buy it?"). It keeps the game's
-// own colour and price tags (the price tag shows the call's Price, so changed prices read right). Like the hint
-// stones, every language gets the English line.
+// own colour and price tags (the price tag shows the call's Price, so changed prices read right). Spanish and French
+// archives get their own language's Piece of Heart line with the item's name in that language (SCRUB_WORDINGS);
+// every other language gets the English line.
 
 const String SCRUB_FLOW @local = "Event/EventFlow/Enemy_Scrub_Business_Common.bfevfl.zs";
 const String SCRUB_MESSAGES @local = "EventFlowMsg/Enemy_Event.msbt";
@@ -167,7 +239,109 @@ struct Scrub
 {
 	<* its purchase events (the first names the new label) *>
 	String[] events;
+	<* the item's English name *>
 	String item_name;
+	<* the item's key, for its name in Spanish and French (empty: the English name in every language) *>
+	String item_key;
+}
+
+<*
+ How a Spanish or French Piece of Heart sale line gets another item: the part `before_item` + the coloured Piece of
+ Heart + `after_item` becomes `new_before` + the coloured item + `new_after` (the line's adjective and article agree
+ with a Piece of Heart only), and `old_ending`, when given, becomes `new_ending`.
+*>
+struct ScrubWording @local
+{
+	Language language;
+	String before_item;
+	String after_item;
+	String new_before;
+	String new_after;
+	String old_ending;
+	String new_ending;
+}
+
+const ScrubWording[2] SCRUB_WORDINGS @local = {
+	// "Aaah, ¡una codiciada <pieza de corazón>! ... ¿Te la quedas, fiiib?" -> "Aaah, ¡<item>! ... ¿Te lo quedas, fiiib?"
+	{ SPANISH, "¡una codiciada ", "!", "¡", "!", "¿Te la quedas", "¿Te lo quedas" },
+	// "Biii, un <fragment de cœur> qui brille de mille feux !" -> "Biii, <item>, qui brille de mille feux !"
+	{ FRENCH, "un ", " qui brille", "", ", qui brille", "", "" },
+};
+
+<*
+ The Spanish or French sale line: `template` (that language's Piece of Heart line) with `item_name` in place of the
+ Piece of Heart, by its SCRUB_WORDINGS row. NOT_FOUND when the line isn't as expected (or the language has no row).
+*>
+fn char[]? translated_sale_line(Allocator allocator, char[] template, String item_name, Language language)
+{
+	foreach (wording : SCRUB_WORDINGS)
+	{
+		if (wording.language != language) continue;
+		String opening = string::format(allocator, "%s%s", wording.before_item, COLOR_ON);
+		if (count_occurrences(template, opening) != 1) return evfl::NOT_FOUND~;
+		usz start = first_index_of(template, opening)!!; // counted once just above
+		usz colour_end = start + opening.len + first_index_of(template[start + opening.len..], COLOR_OFF)!;
+		usz end = colour_end + COLOR_OFF.len;
+		if (end + wording.after_item.len > template.len) return evfl::NOT_FOUND~;
+		if ((String)template[end:wording.after_item.len] != wording.after_item) return evfl::NOT_FOUND~;
+		end += wording.after_item.len;
+		DString line;
+		line.init(allocator);
+		line.append((String)template[:start]);
+		line.append(wording.new_before);
+		line.append(COLOR_ON);
+		foreach (character : item_name) if (character != 0) line.append(character);
+		line.append(COLOR_OFF);
+		line.append(wording.new_after);
+		line.append((String)template[end..]);
+		if (wording.old_ending.len == 0) return line.str_view();
+		char[] translated = line.str_view();
+		if (count_occurrences(translated, wording.old_ending) != 1) return translated;
+		usz at = first_index_of(translated, wording.old_ending)!!; // counted once just above
+		DString ended;
+		ended.init(allocator);
+		ended.append((String)translated[:at]);
+		ended.append(wording.new_ending);
+		ended.append((String)translated[at + wording.old_ending.len..]);
+		return ended.str_view();
+	}
+	return evfl::NOT_FOUND~;
+}
+
+<* What the scrubs' sale lines are made from in each language (write_scrub_text). *>
+struct ScrubLines @local
+{
+	World* game_world;
+	Scrub[] scrubs;
+	<* the English lines, for English and every language without its own *>
+	msbt::NewText[] english_lines;
+}
+
+<*
+ The scrubs' sale lines in one language: Spanish and French from that archive's own Piece of Heart line; the English
+ lines for any other language, and for one whose line isn't as expected.
+*>
+fn msbt::NewText[]? scrub_lines_in(Allocator allocator, LanguageText* language, void* context) @local
+{
+	ScrubLines* lines = context;
+	if (language.language == ENGLISH) return lines.english_lines;
+	sarc::Entry entry;
+	if (!(sarc::find_file(allocator, language.archive, SCRUB_MESSAGES, &entry) ?? false)) return lines.english_lines;
+	msbt::Raw? texts = msbt::raw(allocator, entry.data);
+	if (catch texts) return lines.english_lines;
+	char[]? template = texts.text(SCRUB_TEMPLATE_LABEL);
+	if (catch template) return lines.english_lines;
+	msbt::NewText[] translated = alloc::new_array(allocator, msbt::NewText, lines.scrubs.len);
+	foreach (k, scrub : lines.scrubs)
+	{
+		String item_name = scrub.item_key.len > 0
+			? language.item_name(allocator, lines.game_world, scrub.item_key)
+			: scrub.item_name;
+		char[]? line = translated_sale_line(allocator, template, item_name, language.language);
+		if (catch line) return lines.english_lines;
+		translated[k] = { .label = lines.english_lines[k].label, .text = line };
+	}
+	return translated;
 }
 
 <*
@@ -255,7 +429,8 @@ fn usz? write_scrub_text(World* game_world, PatchSet* patches, Scrub[] scrubs, P
 	}
 	char[] new_flow = flows::write_back(a, &document, "the scrub flow", progress)!;
 
-	usz done = add_to_archives(game_world, patches, SCRUB_MESSAGES, lines.array_view(), "scrub", progress)!;
+	ScrubLines sale_lines = { .game_world = game_world, .scrubs = scrubs, .english_lines = lines.array_view() };
+	usz done = add_texts_in_each_language(game_world, patches, SCRUB_MESSAGES, &scrub_lines_in, &sale_lines, "scrub", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", SCRUB_MESSAGES)~;
 	patches.emit_zs(SCRUB_FLOW, original, new_flow)!;
 	progress.log("Business Scrubs: %d sale lines name their item (%d languages)", scrubs.len, done);
@@ -304,7 +479,8 @@ fn void? point_sale_at_own_line(Allocator a, Flowchart* flowchart, String event_
 // Int flags added to the save data (not saved): Rando_Bridge_Count (medallions or stones owned: +1 for each whose
 // Rando_Have_<item> computed flag is true, the flags the bridge itself reads; or the token count, copied from
 // PouchData.Item_Token_Gold.StockNum), Rando_Bridge_Bow and Rando_Bridge_LightArrows (0 or 1). The message shows an Int
-// with the tag the token message uses. With Vanilla the message only says what Vanilla needs.
+// with the tag the token message uses. With Vanilla the message only says what Vanilla needs. Spanish and French
+// archives get it in their language (the BRIDGE_* Phrases), with the barren dungeons named as that archive names them.
 
 const String BRIDGE_FLOW @local = "Event/EventFlow/DoorOfTime.bfevfl.zs";
 const String BRIDGE_ENTRY @local = "Check_SpiritStoneBase";
@@ -316,6 +492,21 @@ const String BRIDGE_MESSAGE_ID @local = "EventFlowMsg/SignboardWood:" +++ BRIDGE
 const String BRIDGE_EVENT_PREFIX @local = "RandoBridgeStatus";
 <* the inscription path is a straight line of at most this many steps *>
 const usz MAX_INSCRIPTION_STEPS @local = 20;
+
+const Phrase BRIDGE_TITLE @local = {
+	"Rainbow Bridge to Ganon's Castle", "Puente arcoíris al castillo de Ganondorf", "Pont arc-en-ciel du château de Ganondorf" };
+const Phrase BRIDGE_VANILLA @local = {
+	"Finish the Shadow and Spirit Temples, then return\nhere to receive the Light Arrows.",
+	"Supera los templos de las Sombras y del Espíritu\ny vuelve aquí para recibir las flechas de luz.",
+	"Terminez les temples de l'Ombre et de l'Esprit,\npuis revenez ici chercher les flèches de lumière." };
+const Phrase BRIDGE_MEDALLIONS @local = { "Medallions", "Medallones", "Médaillons" };
+const Phrase BRIDGE_MEDALLIONS_AND_STONES @local = { "Medallions & Stones", "Medallones y piedras", "Médaillons et pierres" };
+const Phrase BRIDGE_STONES @local = { "Spiritual Stones", "Piedras espirituales", "Pierres ancestrales" };
+const Phrase BRIDGE_TOKENS @local = { "Gold Skulltula Tokens", "Símbolos de skulltula dorada", "Crânes d'or" };
+const Phrase BRIDGE_BOW @local = { "Bow: ", "Arco: ", "Arc : " };
+const Phrase BRIDGE_LIGHT_ARROWS @local = { "/1    Light Arrows: ", "/1    Flechas de luz: ", "/1    Flèches de lumière : " };
+const Phrase BRIDGE_BARREN_DUNGEON @local = { "Barren Dungeon", "Mazmorra inútil", "Donjon inutile" };
+const Phrase BRIDGE_BARREN_DUNGEONS @local = { "Barren Dungeons", "Mazmorras inútiles", "Donjons inutiles" };
 
 <* A game text tag: 0x0E, group, type, parameter size (u16 little endian each), then the parameters. Zig: tagBytes. *>
 fn char[] tag_bytes(Allocator allocator, ushort group, ushort tag_type, char[] params) @local
@@ -358,7 +549,7 @@ fn String have_flag(Allocator allocator, String item_flag) @local
 <* One line of the altar's requirement. Zig: Requirement (`flags` null: the token count). *>
 struct Requirement @local
 {
-	String what;
+	Phrase what;
 	long needed;
 	<* true: the line shows the token count (no flags to count) *>
 	bool counts_tokens;
@@ -383,19 +574,19 @@ fn Requirement[] requirements(Allocator allocator, Settings* seed_settings) @loc
 		flags.init(allocator);
 		if (needs.has_medallions) foreach (medallion : gamedata::BRIDGE_MEDALLIONS) flags.push(have_flag(allocator, medallion));
 		if (needs.stones) foreach (stone : gamedata::BRIDGE_STONES) flags.push(have_flag(allocator, stone));
-		String what = "Medallions";
+		Phrase what = BRIDGE_MEDALLIONS;
 		if (needs.has_medallions && needs.stones)
 		{
-			what = "Medallions & Stones";
+			what = BRIDGE_MEDALLIONS_AND_STONES;
 		}
 		else if (needs.stones)
 		{
-			what = "Spiritual Stones";
+			what = BRIDGE_STONES;
 		}
 		long needed = (needs.has_medallions ? math::clamp(needs.medallions, 1, 6) : 0) + (needs.stones ? 3 : 0);
 		out.push({ .what = what, .needed = needed, .flags = flags.array_view() });
 	}
-	if (needs.has_tokens) out.push({ .what = "Gold Skulltula Tokens", .needed = needs.tokens, .counts_tokens = true });
+	if (needs.has_tokens) out.push({ .what = BRIDGE_TOKENS, .needed = needs.tokens, .counts_tokens = true });
 	return out.array_view();
 }
 
@@ -404,15 +595,19 @@ fn Requirement[] requirements(Allocator allocator, Settings* seed_settings) @loc
  (`barren`: their names; a page break is the game's own tag 0:4). Zig: bridgeMessage.
 *>
 fn char[] bridge_message(Allocator allocator, Settings* seed_settings, String[] barren)
+	=> bridge_message_in(allocator, seed_settings, barren, ENGLISH);
+
+<* bridge_message in `language` (`barren`: the dungeons' names in that language). *>
+fn char[] bridge_message_in(Allocator allocator, Settings* seed_settings, String[] barren, Language language)
 {
-	char[] status = bridge_status(allocator, seed_settings);
+	char[] status = bridge_status(allocator, seed_settings, language);
 	if (barren.len == 0) return status;
 	DString out;
 	out.init(allocator);
 	out.append((String)status[:status.len - 1]); // without its terminator
 	out.append((String)tag_bytes(allocator, 0, 4, ""));
 	out.append((String)tag_bytes(allocator, 0, 3, "\x00\x00"));
-	out.append(barren.len == 1 ? "Barren Dungeon" : "Barren Dungeons");
+	out.append((barren.len == 1 ? BRIDGE_BARREN_DUNGEON : BRIDGE_BARREN_DUNGEONS).in(language));
 	out.append((String)tag_bytes(allocator, 0, 3, "\xff\xff"));
 	// two names a line, so the box fits up to five dungeons on its three lines
 	foreach (k, name : barren)
@@ -425,31 +620,32 @@ fn char[] bridge_message(Allocator allocator, Settings* seed_settings, String[] 
 }
 
 <* The status page: the title, one line per requirement and the Bow and Light Arrows line. Zig: bridgeStatus. *>
-fn char[] bridge_status(Allocator allocator, Settings* seed_settings) @local
+fn char[] bridge_status(Allocator allocator, Settings* seed_settings, Language language) @local
 {
 	DString out;
 	out.init(allocator);
 	out.append((String)tag_bytes(allocator, 0, 3, "\x00\x00"));
-	out.append("Rainbow Bridge to Ganon's Castle");
+	out.append(BRIDGE_TITLE.in(language));
 	out.append((String)tag_bytes(allocator, 0, 3, "\xff\xff"));
 	out.append('\n');
 	Requirement[] requirement_lines = requirements(allocator, seed_settings);
 	if (requirement_lines.len == 0)
 	{
-		out.append("Finish the Shadow and Spirit Temples, then return\nhere to receive the Light Arrows.\x00");
+		out.append(BRIDGE_VANILLA.in(language));
+		out.append((char)0);
 		return out.str_view();
 	}
 	String[4] ints = gamedata::BRIDGE_STATUS_INTS;
 	foreach (usz k, requirement : requirement_lines)
 	{
-		out.append(requirement.what);
+		out.append(requirement.what.in(language));
 		out.append(": ");
 		out.append((String)number_tag(allocator, count_int_of(k)));
 		out.appendf("/%d\n", requirement.needed);
 	}
-	out.append("Bow: ");
+	out.append(BRIDGE_BOW.in(language));
 	out.append((String)number_tag(allocator, ints[1]));
-	out.append("/1    Light Arrows: ");
+	out.append(BRIDGE_LIGHT_ARROWS.in(language));
 	out.append((String)number_tag(allocator, ints[2]));
 	out.append("/1\x00");
 	return out.str_view();
@@ -643,15 +839,33 @@ fn void? write_bridge_text(World* game_world, PatchSet* patches, Settings* seed_
 	Allocator a = patches.allocator;
 	patchset::Latest original = patches.read(BRIDGE_FLOW)!;
 	char[] new_flow = bridge_flow(a, original.data, seed_settings, progress)!;
-	String[] barren = alloc::new_array(a, String, barren_folders.len);
-	foreach (k, folder : barren_folders) barren[k] = game_world.region_name(folder);
-	char[] line = bridge_message(a, seed_settings, barren);
-	msbt::NewText[1] texts = { { .label = BRIDGE_LABEL, .text = line } };
-	usz done = add_to_archives(game_world, patches, BRIDGE_MESSAGES, &texts, "altar", progress)!;
+	BridgeText bridge = { .game_world = game_world, .seed_settings = seed_settings, .barren_folders = barren_folders };
+	usz done = add_texts_in_each_language(game_world, patches, BRIDGE_MESSAGES, &bridge_text_in, &bridge, "altar", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", BRIDGE_MESSAGES)~;
 	patches.emit_zs(BRIDGE_FLOW, original, new_flow)!;
 	progress.log("Temple of Time altar: shows the Rainbow Bridge requirement%s (%d languages)",
-		barren.len > 0 ? " and the barren dungeons" : "", done);
+		barren_folders.len > 0 ? " and the barren dungeons" : "", done);
+}
+
+<* What the altar's status line is made from (write_bridge_text). *>
+struct BridgeText @local
+{
+	World* game_world;
+	Settings* seed_settings;
+	String[] barren_folders;
+}
+
+<* The altar's status line in one language (bridge_message_in, its terminator kept: the line always had one more,
+   added by add_texts_in_each_language, and English seeds stay the same). *>
+fn msbt::NewText[]? bridge_text_in(Allocator allocator, LanguageText* language, void* context) @local
+{
+	BridgeText* bridge = context;
+	String[] barren = alloc::new_array(allocator, String, bridge.barren_folders.len);
+	foreach (k, folder : bridge.barren_folders) barren[k] = language.region_name(bridge.game_world, folder);
+	char[] line = bridge_message_in(allocator, bridge.seed_settings, barren, language.language);
+	msbt::NewText[] texts = alloc::new_array(allocator, msbt::NewText, 1);
+	texts[0] = { .label = BRIDGE_LABEL, .text = line };
+	return texts;
 }
 
 // ===================================================================================== The medallions menu's line
@@ -731,12 +945,21 @@ fn usz? write_start_reward_text(World* game_world, PatchSet* patches, String[] s
 			continue;
 		}
 		String vanilla_label = string::format(a, "%s_Name", IMPORTANT_MENU_VANILLA_REWARD);
-		char[] vanilla_name = text_without_terminator(&names, vanilla_label) ?? "";
+		// the name without the tags it may open with: Spanish, French and other names start with a grammatical tag
+		// (gender and number) that the menu line's own "Esmeralda de los Kokiri" doesn't have
+		char[] vanilla_name = without_leading_tags(text_without_terminator(&names, vanilla_label) ?? "");
 		usz? at = evfl::NOT_FOUND~;
 		if (vanilla_name.len > 0) at = first_index_of(line, vanilla_name);
 		if (catch at)
 		{
 			progress.log("warning: %s medallions menu line doesn't name the Kokiri Emerald; skipped for it", archive_name);
+			continue;
+		}
+		if (start_rewards.len == 0 && at > 0)
+		{
+			// "Added to Key Items" is the line without its leading name; a language that names the stone mid-line
+			// ("Se ha añadido la Esmeralda de los Kokiri a las reliquias.") has no such line, so it keeps the game's
+			progress.log("warning: %s medallions menu line doesn't start with the Kokiri Emerald; left as it is", archive_name);
 			continue;
 		}
 		DString new_line;
@@ -779,6 +1002,19 @@ fn usz? write_start_reward_text(World* game_world, PatchSet* patches, String[] s
 		done++;
 	}
 	return done;
+}
+
+<* `text` without the game text tags it opens with (0x0E, group, type, parameter size, then the parameters). *>
+fn char[] without_leading_tags(char[] text)
+{
+	usz at = 0;
+	while (at + 7 <= text.len && text[at] == 0x0E)
+	{
+		usz parameter_size = (usz)text[at + 5] | (usz)text[at + 6] << 8;
+		if (at + 7 + parameter_size > text.len) break;
+		at += 7 + parameter_size;
+	}
+	return text[at..];
 }
 
 <* Zig: std.ascii.toUpper (ASCII letters only). *>

@@ -32,7 +32,7 @@ import goggles::formats::evfl, goggles::formats::msbt;
 import goggles::logic::logic;
 import goggles::game::world;
 import goggles::generator::patchset, goggles::generator::pickups, goggles::generator::gamedata;
-import goggles::generator::flows, goggles::generator::textpatches;
+import goggles::generator::flows, goggles::generator::textpatches, goggles::generator::translations;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list;
 
@@ -204,58 +204,86 @@ fn void? add_flags(World* game_world, PatchSet* patches, KeyItem[] items, Progre
 	save_data.finish(patches)!;
 }
 
-<*
- The item's name, description and get message in every language (English everywhere, like the hints). Without them
- the item window has no text and never closes (OotrR). Zig: addTexts.
-
- @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
-*>
-fn void? add_texts(World* game_world, PatchSet* patches, KeyItem[] items, Progress* progress) @local
+<* A key item's four texts (Name, Caption, GetMessage, GetCaption), each with the dungeon's name for %s but the last. *>
+struct KeyItemWording @local
 {
-	Allocator a = patches.allocator;
+	Phrase name;
+	Phrase caption;
+	Phrase get_message;
+	Phrase get_caption;
+}
+
+<* By KeyItemKind: RING, BOSS_KEY, MAP, COMPASS. *>
+const KeyItemWording[4] KEY_ITEM_WORDINGS @local = {
+	{
+		{ "Key Ring: %s", "Llavero: %s", "Trousseau : %s" },
+		{ "Every small key of the %s.", "Todas las llaves pequeñas de esta mazmorra:\n%s.", "Toutes les petites clés de ce donjon :\n%s." },
+		{ "You got the %s key ring!", "¡Has conseguido un llavero (%s)!", "Vous avez obtenu un trousseau de clés (%s) !" },
+		{ "Its locked doors can now open.", "Ya puedes abrir sus puertas cerradas con llave.", "Ses portes verrouillées peuvent maintenant s'ouvrir." },
+	},
+	{
+		{ "Boss Key: %s", "Gran llave: %s", "Grande clé : %s" },
+		{ "The boss key of the %s.", "La gran llave de esta mazmorra:\n%s.", "La grande clé de ce donjon :\n%s." },
+		{ "You got the %s boss key!", "¡Has conseguido una gran llave (%s)!", "Vous avez obtenu une grande clé (%s) !" },
+		{ "It opens the boss door of this temple.", "Abre la puerta del jefe de este templo.", "Elle ouvre la porte du boss de ce temple." },
+	},
+	{
+		{ "Map: %s", "Mapa: %s", "Carte : %s" },
+		{ "The dungeon map of %s.", "El mapa de esta mazmorra:\n%s.", "La carte de ce donjon :\n%s." },
+		{ "You got the %s map!", "¡Has conseguido un mapa (%s)!", "Vous avez obtenu une carte (%s) !" },
+		{ "Its rooms now show on the pause map.", "Sus salas ya aparecen en el mapa\ndel menú de pausa.", "Ses salles apparaissent maintenant\nsur la carte du menu pause." },
+	},
+	{
+		{ "Compass: %s", "Brújula: %s", "Boussole : %s" },
+		{ "The compass of %s.", "La brújula de esta mazmorra:\n%s.", "La boussole de ce donjon :\n%s." },
+		{ "You got the %s compass!", "¡Has conseguido una brújula (%s)!", "Vous avez obtenu une boussole (%s) !" },
+		{ "Its chests and boss now show on the pause map.", "Sus cofres y su jefe ya aparecen\nen el mapa del menú de pausa.", "Ses coffres et son boss apparaissent\nsur la carte du menu pause." },
+	},
+};
+
+<* What the key items' texts are made from (add_texts). *>
+struct KeyItemTexts
+{
+	World* game_world;
+	KeyItem[] items;
+}
+
+<* The key items' texts in one language: the dungeon is named as that language's archive names it (English: the
+   item's own English name). *>
+fn msbt::NewText[]? key_item_texts_in(Allocator a, LanguageText* language, void* context)
+{
+	KeyItemTexts* key_items = context;
 	List{msbt::NewText} texts;
 	texts.init(a);
-	foreach (item : items)
+	foreach (item : key_items.items)
 	{
-		String n = item.name;
-		String[2][4] pairs;
-		switch (item.kind)
-		{
-			case RING:
-				pairs = {
-					{ "Name", string::format(a, "Key Ring: %s", n) },
-					{ "Caption", string::format(a, "Every small key of the %s.", n) },
-					{ "GetMessage", string::format(a, "You got the %s key ring!", n) },
-					{ "GetCaption", "Its locked doors can now open." },
-				};
-			case BOSS_KEY:
-				pairs = {
-					{ "Name", string::format(a, "Boss Key: %s", n) },
-					{ "Caption", string::format(a, "The boss key of the %s.", n) },
-					{ "GetMessage", string::format(a, "You got the %s boss key!", n) },
-					{ "GetCaption", "It opens the boss door of this temple." },
-				};
-			case MAP:
-				pairs = {
-					{ "Name", string::format(a, "Map: %s", n) },
-					{ "Caption", string::format(a, "The dungeon map of %s.", n) },
-					{ "GetMessage", string::format(a, "You got the %s map!", n) },
-					{ "GetCaption", "Its rooms now show on the pause map." },
-				};
-			case COMPASS:
-				pairs = {
-					{ "Name", string::format(a, "Compass: %s", n) },
-					{ "Caption", string::format(a, "The compass of %s.", n) },
-					{ "GetMessage", string::format(a, "You got the %s compass!", n) },
-					{ "GetCaption", "Its chests and boss now show on the pause map." },
-				};
-		}
+		String n = language.language == ENGLISH ? item.name : language.region_name(key_items.game_world, item.folder);
+		KeyItemWording wording = KEY_ITEM_WORDINGS[item.kind.ordinal];
+		String[2][4] pairs = {
+			{ "Name", string::format(a, wording.name.in(language.language), n) },
+			{ "Caption", string::format(a, wording.caption.in(language.language), n) },
+			{ "GetMessage", string::format(a, wording.get_message.in(language.language), n) },
+			{ "GetCaption", wording.get_caption.in(language.language) },
+		};
 		foreach (pair : pairs)
 		{
 			texts.push({ .label = string::format(a, "%s_%s", item.actor, pair[0]), .text = pair[1] });
 		}
 	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "key items", progress)!;
+	return texts.array_view();
+}
+
+<*
+ The item's name, description and get message in every language (Spanish and French in theirs, English in the
+ others). Without them the item window has no text and never closes (OotrR). Zig: addTexts.
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
+*>
+fn void? add_texts(World* game_world, PatchSet* patches, KeyItem[] items, Progress* progress) @local
+{
+	KeyItemTexts key_items = { .game_world = game_world, .items = items };
+	usz done = textpatches::add_texts_in_each_language(game_world, patches, ITEM_MESSAGES, &key_item_texts_in, &key_items,
+		"key items", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }
 

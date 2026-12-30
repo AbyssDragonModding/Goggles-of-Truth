@@ -1210,6 +1210,14 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 		padded(&txt, string::format(a, "%s:", roll.label), 28);
 		txt.appendf(" %s\n", roll.value);
 	}
+	// Ice Traps: how many the seed has, and the share of checks asked for (Random draws it; fewer when the seed has
+	// less junk, MAX_ICE_TRAPS at most)
+	if (plan.ice_traps_made > 0)
+	{
+		txt.appendf("  Ice Traps:                  %d (%s%d.%d%% of %d checks)\n", plan.ice_traps_made,
+			fill::ice_trap_share_is_random(plan.st) ? "Random: " : "", plan.ice_trap_share / 10, plan.ice_trap_share % 10,
+			plan.ice_trap_checks);
+	}
 	if (plan.barren_dungeons.len > 0)
 	{
 		String[] names = alloc::alloc_array(a, String, plan.barren_dungeons.len);

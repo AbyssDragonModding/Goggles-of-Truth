@@ -8,7 +8,7 @@ import goggles::logic::logic;
 import goggles::settings::settings, goggles::settings::table;
 import goggles::generator::ice_traps;
 import goggles::core::progress, goggles::core::fs, goggles::core::seedchecklist;
-import goggles::formats::ainb, goggles::formats::sarc, goggles::formats::zstd;
+import goggles::formats::ainb, goggles::formats::sarc, goggles::formats::zstd, goggles::formats::elink, goggles::formats::msbt;
 import std::io;
 
 const String GAME_ROMFS @local = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs/";
@@ -28,6 +28,56 @@ fn char[] pack_file(Allocator allocator, String actor, String file) @local
 	return entry.data;
 }
 
+<* The game's file `path` (a .zs file, decompressed), or an empty slice without the game. *>
+fn char[] game_zs_file(Allocator allocator, String path) @local
+{
+	String dictionaries_path = GAME_ROMFS.tconcat("Pack/ZsDic.pack.zs");
+	String file_path = GAME_ROMFS.tconcat(path);
+	if (!fs::exists(dictionaries_path) || !fs::exists(file_path)) return {};
+	zstd::Context context;
+	context.init(allocator, fs::read_all(allocator, dictionaries_path)!!)!!;
+	defer context.free();
+	return context.decompress(allocator, fs::read_all(allocator, file_path)!!)!!.data;
+}
+
+fn bool same_keys(String[] a, String[] b) @local
+{
+	if (a.len != b.len) return false;
+	foreach (usz k, key : a) if (key != b[k]) return false;
+	return true;
+}
+
+<*
+ Child Link's frozen effect calls get adult Link's ice shell trees (the whole-body branch, and the shatter); the other
+ users' calls (Navi's) and the adult's stay as they were, and the file still reads.
+*>
+fn void child_link_gets_adult_links_ice_shell() @test => @pool()
+{
+	char[] original = game_zs_file(tmem, "ELink2/elink2.Product.110.belnk.zs");
+	if (!original.ptr) return;
+	String[2] shell = { "Condition_Frozen", "全身凍結" };
+	String[1] shell_end = { "Condition_Frozen_End" };
+	String[1] child_shell = { "Condition_Frozen" };
+	String[] adult_shell_keys = elink::call_tree_keys(tmem, original, "Player_Adult", &shell)!!;
+	String[] adult_end_keys = elink::call_tree_keys(tmem, original, "Player_Adult", &shell_end)!!;
+	// the shell is a tree of poses; the shatter a single effect
+	assert(adult_shell_keys.len > 1 && adult_end_keys.len == 1, "%d %d", adult_shell_keys.len, adult_end_keys.len);
+	assert(!same_keys(elink::call_tree_keys(tmem, original, "Player", &child_shell)!![1..], adult_shell_keys[1..]));
+	String[1] navi_call = { "無し" };
+	String[]? navi_before = elink::call_tree_keys(tmem, original, "Npc_Navi", &navi_call);
+
+	char[] grafted = elink::graft_call(tmem, original, "Player_Adult", "Player", "Condition_Frozen", &shell)!!;
+	grafted = elink::graft_call(tmem, grafted, "Player_Adult", "Player", "Condition_Frozen_End", &shell_end)!!;
+	assert(grafted.len > original.len);
+	(void)elink::parse(grafted)!!;
+	assert(same_keys(elink::call_tree_keys(tmem, grafted, "Player", &child_shell)!![1..], adult_shell_keys[1..]));
+	ulong adult_shatter = elink::asset_record_at(tmem, original, "Player_Adult", &shell_end)!!;
+	assert(elink::asset_record_at(tmem, original, "Player", &shell_end)!! != adult_shatter);
+	assert(elink::asset_record_at(tmem, grafted, "Player", &shell_end)!! == adult_shatter);
+	assert(same_keys(elink::call_tree_keys(tmem, grafted, "Player_Adult", &shell)!!, adult_shell_keys));
+	if (try navi_before) assert(same_keys(elink::call_tree_keys(tmem, grafted, "Npc_Navi", &navi_call)!!, navi_before));
+}
+
 <* The trap's sensor AI: wait, attack a while, die; the command starts at the new sequence, the attack is its child. *>
 fn void the_trap_sensor_waits_attacks_then_dies() @test => @pool()
 {
@@ -45,17 +95,28 @@ fn void the_trap_sensor_waits_attacks_then_dies() @test => @pool()
 	assert(attacking.len == 2 && attacking[0].target_node == 2 && attacking[1].target_node == 0);
 }
 
-fn void each_ice_traps_option_asks_for_its_amount() @test
+fn void each_ice_traps_option_asks_for_its_share_of_the_checks() @test
 {
 	Settings st = settings::defaults();
 	assert(st.choice(ICE_TRAPS) == "off");
-	assert(fill::ice_trap_count(&st) == 0);
+	assert(fill::ice_trap_share(&st) == 0);
 	st.set(ICE_TRAPS, settings::choice_value("scarce"));
-	assert(fill::ice_trap_count(&st) == 6);
+	assert(fill::ice_trap_share(&st) == 20);
 	st.set(ICE_TRAPS, settings::choice_value("normal"));
-	assert(fill::ice_trap_count(&st) == 15);
+	assert(fill::ice_trap_share(&st) == 40);
 	st.set(ICE_TRAPS, settings::choice_value("abundant"));
-	assert(fill::ice_trap_count(&st) == 30);
+	assert(fill::ice_trap_share(&st) == 80);
+	assert(!fill::ice_trap_share_is_random(&st));
+	// Random: the plan draws the share (junk_becomes_ice_traps...)
+	st.set(ICE_TRAPS, settings::choice_value("random"));
+	assert(fill::ice_trap_share(&st) == 0 && fill::ice_trap_share_is_random(&st));
+	// tenths of a percent of the checks, rounded, at least one, at most MAX_ICE_TRAPS
+	assert(fill::ice_traps_for_share(0, 700) == 0);
+	assert(fill::ice_traps_for_share(20, 700) == 14);
+	assert(fill::ice_traps_for_share(40, 412) == 16);
+	assert(fill::ice_traps_for_share(80, 400) == 32);
+	assert(fill::ice_traps_for_share(20, 10) == 1);
+	assert(fill::ice_traps_for_share(80, 5000) == fill::MAX_ICE_TRAPS);
 }
 
 fn void ice_traps_survive_the_settings_string_and_off_leaves_it_unchanged() @test
@@ -72,7 +133,47 @@ fn void ice_traps_survive_the_settings_string_and_off_leaves_it_unchanged() @tes
 		assert(trap_string != default_string);
 		Settings read_back = settings::from_string(tmem, trap_string)!!;
 		assert(read_back.choice(ICE_TRAPS) == "normal");
+		st.set(ICE_TRAPS, settings::choice_value("random"));
+		Settings random_back = settings::from_string(tmem, settings::to_string(tmem, &st))!!;
+		assert(random_back.choice(ICE_TRAPS) == "random");
 	};
+}
+
+fn void a_traps_get_texts_follow_the_archives_language() @test
+{
+	assert(ice_traps::trap_get_texts_for("USen.Product.110.sarc.zs").message == "Too bad, it's an Ice Trap!");
+	assert(ice_traps::trap_get_texts_for("USes.Product.110.sarc.zs").language == "es");
+	assert(ice_traps::trap_get_texts_for("EUes.Product.110.sarc.zs").message.starts_with("¡"));
+	assert(ice_traps::trap_get_texts_for("EUfr.Product.110.sarc.zs").caption == "Brrr... Link est gelé !");
+	assert(ice_traps::trap_get_texts_for("USfr.Product.110.sarc.zs").language == "fr");
+	// a language without its own texts gets English
+	assert(ice_traps::trap_get_texts_for("JPja.Product.110.sarc.zs").language == "en");
+	assert(ice_traps::trap_get_texts_for("x").language == "en");
+}
+
+<* A trap copies its look's own name and description from each language's item messages: the label is found the way
+   World.item_name finds the English name (Iron Boots are Armor_Adult_HeavyBoot). *>
+fn void a_trap_finds_its_looks_own_texts() @test => @pool()
+{
+	String archive_path = GAME_ROMFS.tconcat("Mals/USen.Product.110.sarc.zs");
+	if (!fs::exists(archive_path)) return;
+	String dictionaries_path = GAME_ROMFS.tconcat("Pack/ZsDic.pack.zs");
+	zstd::Context context;
+	context.init(tmem, fs::read_all(tmem, dictionaries_path)!!)!!;
+	defer context.free();
+	char[] archive = context.decompress(tmem, fs::read_all(tmem, archive_path)!!)!!.data;
+	sarc::Entry entry;
+	assert(sarc::find_file(tmem, archive, "ActorMsg/PouchContent.msbt", &entry)!!);
+	msbt::Raw existing = msbt::raw(tmem, entry.data)!!;
+	assert(ice_traps::item_label_in(tmem, "HeavyBoot", &existing) == "Armor_Adult_HeavyBoot");
+	char[] name = existing.text("Armor_Adult_HeavyBoot_Name")!!;
+	assert(((String)name).starts_with("Iron Boots"));
+	assert(existing.text("Armor_Adult_HeavyBoot_Caption")!!.len > 10);
+	assert(ice_traps::item_label_in(tmem, "NoSuchItemAtAll", &existing) == "");
+	ice_traps::ItemTexts boots = ice_traps::item_texts_in(tmem, "HeavyBoot", &existing)!!;
+	assert(((String)boots.name).starts_with("Iron Boots") && boots.caption.len > 10);
+	assert(!@ok(ice_traps::item_texts_in(tmem, "NoSuchItemAtAll", &existing)));
+	assert(ice_traps::language_of_archive("EUfr.Product.110.sarc.zs") == "fr");
 }
 
 fn void the_checklist_shows_the_look_until_the_trap_is_taken() @test
@@ -85,7 +186,7 @@ fn void the_checklist_shows_the_look_until_the_trap_is_taken() @test
 }
 
 <*
- On the real game: each amount turns that many junk items into traps and leaves the rest of the pool alone; Off adds
+ On the real game: each option turns its share of the checks' junk items into traps and leaves the rest of the pool alone; Off adds
  none. A trap goes only where takes_ice_trap says (never a character gift, a scrub or a dig spot), each placed trap
  gets a look worth having, and the spoiler names both.
 *>
@@ -105,9 +206,30 @@ fn void junk_becomes_ice_traps_that_only_go_to_item_gets_and_look_like_real_item
 	Plan* off_plan = fill::plan_init(a, game_world, &st, "0.9.2|TRAPS|test")!!;
 	ItemId trap = game_world.items.intern(world::ICE_TRAP_KEY);
 	foreach (item : off_plan.pool) assert(item != trap);
+	assert(off_plan.ice_traps_made == 0);
+
+	// Random: any share from 2% to 8% of the checks, drawn by the seed; the same seed draws the same share
+	st.set(ICE_TRAPS, settings::choice_value("random"));
+	bool[101] shares_seen;
+	usz different_shares = 0;
+	for (int seed_number = 0; seed_number < 12; seed_number++)
+	{
+		String seed_key = string::format(a, "0.9.2|RANDOMTRAPS%d|test", seed_number);
+		Plan* random_plan = fill::plan_init(a, game_world, &st, seed_key)!!;
+		usz traps = 0;
+		foreach (item : random_plan.pool) if (item == trap) traps++;
+		usz share = random_plan.ice_trap_share;
+		assert(share >= fill::RANDOM_ICE_TRAP_SHARE_FEWEST && share <= fill::RANDOM_ICE_TRAP_SHARE_MOST, "share %d", share);
+		assert(traps == random_plan.ice_traps_made);
+		assert(traps == fill::ice_traps_for_share(share, random_plan.ice_trap_checks), "%d traps for %d", traps, share);
+		assert(fill::plan_init(a, game_world, &st, seed_key)!!.ice_trap_share == share);
+		if (!shares_seen[share]) different_shares++;
+		shares_seen[share] = true;
+	}
+	assert(different_shares >= 3, "only %d different random shares", different_shares);
 
 	String[3] options = { "scarce", "normal", "abundant" };
-	usz[3] amounts = { 6, 15, 30 };
+	usz[3] shares = { 20, 40, 80 };
 	foreach (usz option_index, option : options)
 	{
 		st.set(ICE_TRAPS, settings::choice_value(option));
@@ -124,7 +246,10 @@ fn void junk_becomes_ice_traps_that_only_go_to_item_gets_and_look_like_real_item
 			}
 			assert(item == off_plan.pool[(sz)index]);
 		}
-		assert(traps == amounts[option_index], "%s: %d traps", option, traps);
+		assert(plan.ice_trap_checks == (usz)off_plan.pool.len());
+		usz expected = fill::ice_traps_for_share(shares[option_index], plan.ice_trap_checks);
+		assert(traps == expected, "%s: %d traps of %d checks, expected %d", option, traps, plan.ice_trap_checks, expected);
+		assert(plan.ice_traps_made == traps);
 		assert(plan.is_junk(trap));
 
 		// where a trap may go, and its look

@@ -53,7 +53,7 @@ import goggles::game::world;
 import goggles::logic::logic, goggles::logic::progressive;
 import goggles::generator::fill, goggles::generator::patchset, goggles::generator::pickups;
 import goggles::generator::gamedata, goggles::generator::flows, goggles::generator::textpatches;
-import goggles::generator::keyitems;
+import goggles::generator::keyitems, goggles::generator::translations;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list;
 
@@ -286,33 +286,51 @@ fn String is_get_flag_of(Allocator allocator, String item) @local => string::for
 <* "RandoProgApplied.<item>". Zig: appliedFlagOf. *>
 fn String applied_flag_of(Allocator allocator, String item) @local => string::format(allocator, "%s%s", APPLIED_PREFIX, item);
 
-<*
- The item's name, description and get message in every language (English everywhere, like the hints). Without them
- the item window has no text and never closes (OotrR, keyitems' add_texts). Zig: addTexts.
+const Phrase STAND_IN_CAPTION @local = {
+	"Becomes the next one you don't have yet.",
+	"Se convierte en la siguiente mejora\nque aún no tienes.",
+	"Devient la prochaine amélioration\nque vous n'avez pas encore." };
+const Phrase STAND_IN_GET_MESSAGE @local = { "You got a %s!", "¡Has conseguido: %s!", "Vous avez obtenu : %s !" };
+const Phrase STAND_IN_GET_CAPTION @local = {
+	"It becomes the next one you don't have yet.",
+	"Se convierte en la siguiente mejora\nque aún no tienes.",
+	"Devient la prochaine amélioration\nque vous n'avez pas encore." };
 
- @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
-*>
-fn void? add_texts(World* game_world, PatchSet* patches, StandIn[] stand_ins, Progress* progress) @local
+<* The stand-ins' texts in one language (add_texts; the context is the StandIn[]). *>
+fn msbt::NewText[]? stand_in_texts_in(Allocator a, LanguageText* language, void* context) @local
 {
-	Allocator a = patches.allocator;
+	StandIn[] stand_ins = *(StandIn[]*)context;
 	List{msbt::NewText} texts;
 	texts.init(a);
 	foreach (stand_in : stand_ins)
 	{
+		String name = translations::progressive_name(stand_in.line, language.language);
 		String[2][4] pairs = {
-			{ "Name", stand_in.line.display_name },
-			{ "Caption", "Becomes the next one you don't have yet." },
-			{ "GetMessage", string::format(a, "You got a %s!", stand_in.line.display_name) },
+			{ "Name", name },
+			{ "Caption", STAND_IN_CAPTION.in(language.language) },
+			{ "GetMessage", string::format(a, STAND_IN_GET_MESSAGE.in(language.language), name) },
 			// never empty: the get window shows every item's caption as a second box
 			// (GetPouchContent:DefaultGetMessage), and with an empty one the game softlocked (test report, PROGFINAL1)
-			{ "GetCaption", "It becomes the next one you don't have yet." },
+			{ "GetCaption", STAND_IN_GET_CAPTION.in(language.language) },
 		};
 		foreach (pair : pairs)
 		{
 			texts.push({ .label = string::format(a, "%s_%s", stand_in.item, pair[0]), .text = pair[1] });
 		}
 	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "progressive pickups", progress)!;
+	return texts.array_view();
+}
+
+<*
+ The item's name, description and get message in every language (Spanish and French in theirs, English in the
+ others). Without them the item window has no text and never closes (OotrR, keyitems' add_texts). Zig: addTexts.
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
+*>
+fn void? add_texts(World* game_world, PatchSet* patches, StandIn[] stand_ins, Progress* progress) @local
+{
+	usz done = textpatches::add_texts_in_each_language(game_world, patches, ITEM_MESSAGES, &stand_in_texts_in, &stand_ins,
+		"progressive pickups", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }
 

@@ -1,24 +1,28 @@
-# Ice Traps (new setting, Items tab > Item Pool, here Normal: 15 traps). A trap looks like a real item of the seed
-# (the spoiler log says "Ice Trap (looks like ...)"), and picking it up freezes and hurts Link.
+# Ice Traps (new setting, Items tab > Item Pool, here Normal: 4% of the checks, about 28 traps). A trap looks like a
+# real item of the seed (the spoiler log says "Ice Trap (looks like ...)"), and picking it up freezes and hurts Link.
 # Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and
 # Saria's Song. Pots (Potsanity) and 4 shelves per shop are shuffled.
 #
 #   Ice Traps: Kokiri Forest Chest 2 and Chest 4, Kokiri Forest Child Pot 1 and Pot 3, Kokiri Shop Item 1.
 #   Real items next to them, to compare: Chest 3 Progressive Wallet, Pot 2 Piece of Heart, Kokiri Shop Item 2
-#   Progressive Bomb Bag. The other 10 traps are wherever the fill put them (spoiler log).
+#   Progressive Bomb Bag. The other traps are wherever the fill put them (spoiler log).
+# FEAT092ICETRAP2 (after FEAT092ALL4's test, where traps put no ice on child Link): child Link gets adult Link's ice
+# shell and shatter effects.
 #
 # Check:
 # 1. Each trap shows another item's model: in its chest when opened (the chest's size matches that item), lying out of
 #    its gold pot, and on the shop shelf with that item's name and a price.
-# 2. Picking a trap up: the item-get text says "Too bad, it's an Ice Trap!" and the item is not added. Then Link is
-#    frozen (or at least hurt: about one heart) a moment later. Child Link may show no ice shell; say what you see.
+# 2. Picking a trap up: the item-get text says "Too bad, it's an Ice Trap!" and the item is not added. A moment later
+#    child Link is frozen inside an ice shell (adult Link's, so a bit big for him), takes about one heart, and the
+#    shell shatters when he breaks free. Say what you see: no shell, no freeze, only damage, or nothing at all.
 # 3. Buying the trap on the shelf: rupees are paid, then the same freeze.
 # 4. Each trap freezes once: reopening the chest / leaving and coming back does nothing more.
 # 5. Checklist tab and the overlay's Checks window: before a trap is picked up its check shows the look (the item
 #    name), never "Ice Trap"; after, the spoiler text "Ice Trap (looks like ...)".
-# 6. Nothing else breaks: the real items (Wallet chest, Piece of Heart pot, Bomb Bag shelf) give their item as usual.
-name = "FEAT092ICETRAP"
-seed = "FEAT092ICETRAP1"
+# 6. With Ice Traps on, any ice attack can freeze child Link (the game never froze him), with the same shell.
+# 7. Nothing else breaks: the real items (Wallet chest, Piece of Heart pot, Bomb Bag shelf) give their item as usual.
+name = "FEAT092ICETRAP2"
+seed = "FEAT092ICETRAP2"
 
 [settings]
 # every cutscene skip on (Quality of Life), whatever the base settings say
