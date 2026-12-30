@@ -19,6 +19,15 @@ keep your saves. When a version changes where items go, it gets a new placement 
   shows what each trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up.
   Archipelago seeds don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
 
+- **Rock Shuffle (Items tab, Shuffled Locations; experimental).** The small rocks you can lift in Kokiri Forest,
+  Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail, Death Mountain Crater and the Desert Colossus
+  become checks, each age's rocks their own. A rock holding an item is dark brown: throw it or break it and the item
+  falls out. Until you pick the item up, the rock is back with the item inside each time you return, so throwing it
+  into water doesn't lose the item; after that it stays gone for good. The rocks that hide bugs, the silver boulders
+  and the huge rocks stay as they are. The Checklist tab, the overlay's Checks window and the overlay map show the
+  rocks (a few at the far edge of Death Mountain Crater are off the drawn map). Archipelago seeds leave this setting off for now. Off (the default) changes nothing.
+  Not tested in-game yet.
+
 ### Changed
 
 - **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the

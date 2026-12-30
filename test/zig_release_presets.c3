@@ -88,6 +88,7 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_BEGINNER @local = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_STANDARD @local = {
@@ -171,6 +172,7 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_STANDARD @local = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_EXPERT @local = {
@@ -254,6 +256,7 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_EXPERT @local = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_HELL @local = {
@@ -337,6 +340,7 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_HELL @local = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_RACE @local = {
@@ -420,6 +424,7 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_RACE @local = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 <* The Zig reference's presets, in its order (names only: their tips aren't used by the tests). *>

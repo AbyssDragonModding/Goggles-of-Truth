@@ -277,6 +277,8 @@ fn void dump_world(World* w, DString* out) @local
 	out.appendf("GossipStone %d %016x -> %d %016x\n", d.data.len, fnv(d.data), flow.len, fnv(flow));
 	foreach (&loc : w.locations)
 	{
+		// the small rocks (Rock Shuffle, 0.9.2) are C3-only locations: not in the Zig reference's world.txt
+		if (loc.kind == ROCK) continue;
 		String area = hints::area_of(loc);
 		String by_name = hints::area_of_location_name(loc.name);
 		out.appendf("%s\t%s\t%s\t%s\t%d\n", loc.name, area.ptr == null ? "-" : area, by_name.ptr == null ? "-" : by_name,

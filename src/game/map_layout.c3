@@ -289,6 +289,8 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case SONG: return SONG;
 		case HEART_CONTAINER: return HEART_CONTAINER;
 		case FREESTANDING: return ITEM;
+		// a small rock (Rock Shuffle): its item lies in the world once the rock breaks
+		case ROCK: return ITEM;
 		default: return NPC;
 	}
 }

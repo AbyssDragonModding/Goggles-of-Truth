@@ -153,8 +153,9 @@ fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor()
 		assert(!unplaced_names.has_key(unplaced.location_name), "%s listed twice", unplaced.location_name);
 		unplaced_names.set(unplaced.location_name, true);
 	}
-	// every location of the game scan is in one list or the other (1107 at the time the table was made)
-	assert(spots_by_name.len() + unplaced_names.len() == 1107);
+	// every location of the game scan is in one list or the other (1107, and since 0.9.2 the 154 small rocks of Rock
+	// Shuffle, at the time the table was made)
+	assert(spots_by_name.len() + unplaced_names.len() == 1107 + 154, "%d checks", spots_by_name.len() + unplaced_names.len());
 }
 
 fn void known_spots_land_where_the_game_draws_them() @test

@@ -243,10 +243,12 @@ enum Kind : char
 	EVENT,
 	SHOP,
 	FAIRY,
+	<* a small rock Link can lift (Rock Shuffle) *>
+	ROCK,
 }
 
-<* The Zig tag names, which the stage spots are sorted by (lessMerged). *>
-const String[9] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy" };
+<* The Zig tag names, which the stage spots are sorted by (lessMerged); "rock" is the C3 rewrite's own (0.9.2). *>
+const String[10] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "rock" };
 
 fn String Kind.tag_name(self) => KIND_NAMES[self.ordinal];
 
@@ -274,11 +276,13 @@ enum Category : char
 	DIG,
 	<* a small fairy of a fairy fountain (Shuffle Fountain Fairies; the Great Fairies' gifts are FAIRY) *>
 	FOUNTAIN_FAIRY,
+	<* a small rock Link can lift (Rock Shuffle) *>
+	ROCK,
 }
 
-const String[19] CATEGORY_NAMES = {
+const String[20] CATEGORY_NAMES = {
 	"chest", "freestanding", "heart_container", "gs", "rupee", "event", "shop", "song", "reward", "npc", "fairy",
-	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy",
+	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "rock",
 };
 
 fn String Category.tag_name(self) => CATEGORY_NAMES[self.ordinal];
@@ -513,6 +517,7 @@ fn StageKind? stage_kind(String actor) @private
 	if (actor == "Enemy_Skulltula_Gold") return { .kind = GS, .label = "Gold Skulltula" };
 	if (is_breakable_pot(actor)) return { .kind = POT, .label = "Pot" };
 	if (is_fountain_fairy(actor)) return { .kind = FAIRY, .label = "Fountain Fairy" };
+	if (is_small_lift_rock(actor)) return { .kind = ROCK, .label = "Rock" };
 	return NOT_LISTED~;
 }
 
@@ -525,6 +530,18 @@ fn StageKind? stage_kind(String actor) @private
  the butterflies that turn into fairies, and the bottled fairy on sale.
 *>
 fn bool is_fountain_fairy(String actor) => actor == "Obj_Fairy" || actor == "Obj_Fairy_HidingHole_FairyFountain";
+
+<*
+ The small rocks Link lifts and throws (Rock Shuffle; 0.9.2, written in C3: not in the Zig reference, OotrR or
+ Clawshot). Checked in the dump: Obj_LiftRock_A_01 is the only one, placed 154 times in 11 overworld areas (Kokiri
+ Forest, Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail and Crater, Desert Colossus), each placement
+ with a save key of its own (ResetTypeValue 88), and it drops its placement's Drop__DropActor / Drop__DropTable when
+ broken, as a pot does. Left out: Obj_LiftRock_A_03, the same rock dropping a bug (13 placements: the logic counts on
+ those bugs for the Gold Skulltulas in magic bean soil), Obj_LiftRock_A_02 (one rock that can't be lifted), the
+ silver boulders (Obj_LiftRock_B_01, NoRespawn, Silver Gauntlets), the huge rocks (Obj_LiftRock_C_*) and the bomb
+ flower rocks.
+*>
+fn bool is_small_lift_rock(String actor) => actor == "Obj_LiftRock_A_01";
 
 <* The item a fountain fairy counts as in the item pool: what it does for Link (it fills his hearts). *>
 const String FOUNTAIN_FAIRY_VANILLA = "Heart";
@@ -554,7 +571,11 @@ fn String pot_label(StageKind stage, String folder, Ages ages) @private
 			if (ages.only(true, false)) return "Child Pot";
 			if (ages.only(false, true)) return "Adult Pot";
 			return stage.label;
-		// the same: each age's stage file places the fountain's fairies with hashes of their own
+		// the same for rocks and fountain fairies: each age's stage file places them with hashes of their own
+		case ROCK:
+			if (ages.only(true, false)) return "Child Rock";
+			if (ages.only(false, true)) return "Adult Rock";
+			return stage.label;
 		case FAIRY:
 			if (ages.only(true, false)) return "Child Fountain Fairy";
 			if (ages.only(false, true)) return "Adult Fountain Fairy";
@@ -732,6 +753,7 @@ fn Category kind_category(Kind kind) @private
 		case RUPEE: return Category.RUPEE;
 		case POT: return Category.POT;
 		case FAIRY: return Category.FOUNTAIN_FAIRY;
+		case ROCK: return Category.ROCK;
 		case EVENT: return Category.EVENT;
 		case SHOP: return Category.SHOP;
 	}
@@ -817,6 +839,8 @@ struct World
 	List{Shelf} shelves;
 	<* the fountain fairies scan_stages found, until append_fountain_fairies adds them after every other location *>
 	List{Location} pending_fountain_fairies;
+	<* the small rocks scan_stages found (Rock Shuffle), until append_rocks adds them after the fountain fairies *>
+	List{Location} pending_rocks;
 	<* save-data probes (generator/gamedata), filled on first use *>
 	void* probe;
 	ProbeFreeFn probe_deinit;
@@ -889,6 +913,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.shop_conditional.init(arena);
 	self.shelves.init(arena);
 	self.pending_fountain_fairies.init(arena);
+	self.pending_rocks.init(arena);
 
 	char[]? dictionary_pack = files.read(gpa, "Pack/ZsDic.pack.zs");
 	if (catch dictionary_pack) return progress.fail(GAME_FILES, "Pack/ZsDic.pack.zs couldn't be read from %s.", files.path)~;
@@ -909,6 +934,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.scan_shops();
 	self.intern_constants();
 	self.append_fountain_fairies();
+	self.append_rocks();
 
 	// why: placements and patches find locations by id
 	StringSet seen;
@@ -1381,6 +1407,8 @@ struct StageScan @private
 	MergedList all;
 	<* the fountain fairies, kept apart so they go after every other location (append_fountain_fairies says why) *>
 	MergedList fountain_fairies;
+	<* the small rocks (Rock Shuffle), kept apart for the same reason (append_rocks) *>
+	MergedList rocks;
 	SavedKeySet saved_object_keys;
 	<*
 	 One stage file's decompressed bytes and parsed tree, emptied after each file. Why one arena for every file: its
@@ -1405,6 +1433,7 @@ fn void? World.scan_stages(&self, Progress* progress)
 	scan.merged.init(keep);
 	scan.all.init(keep);
 	scan.fountain_fairies.init(keep);
+	scan.rocks.init(keep);
 	scan.saved_object_keys = self.saved_object_keys(keep, progress)!;
 
 	String[]? banc = self.files.list_dir(keep, "Banc");
@@ -1524,6 +1553,31 @@ fn void? World.scan_stages(&self, Progress* progress)
 			.has_save_key = spot.has_save_key,
 		});
 	}
+
+	// the small rocks (Rock Shuffle): named the same way, added after the fountain fairies (append_rocks)
+	mergesort(scan.rocks.array_view(), &compare_merged, buffer_allocator: keep);
+	foreach (spot : scan.rocks)
+	{
+		String name = self.next_stage_spot_name(&counters, spot);
+		self.pending_rocks.push({
+			.id = string::format(arena, "stage:%s:%d", spot.region, spot.hash),
+			.name = name,
+			.region = spot.region,
+			.dungeon = is_dungeon(spot.region) ? spot.region : NO_TEXT,
+			.kind = spot.kind,
+			.category = kind_category(spot.kind),
+			.ages = spot.ages,
+			// the item id is given in append_rocks
+			.vanilla = 0,
+			.vanilla_actor = spot.vanilla_actor,
+			.stage_refs = spot.refs.array_view(),
+			.presence = spot.presence,
+			.has_room = spot.has_room,
+			.room = spot.room,
+			.pos = spot.pos,
+			.has_save_key = spot.has_save_key,
+		});
+	}
 }
 
 <* "<region name> <label> <n>[ (room r)]": n counts the spots of one region and label in order. *>
@@ -1609,8 +1663,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		// a pot is a check only when the save data keeps its own key: the pot holding an item comes back by it, or
 		// the item lying in its place stays gone by it (generator/gamedata change_pot_key_resets)
 		if (stage.kind == POT && !scan.saved_object_keys.contains(hash)) continue;
+		// the same for a rock (Rock Shuffle): it comes back until its item is taken, by its own key
+		if (stage.kind == ROCK && !scan.saved_object_keys.contains(hash)) continue;
 		if (is_unreachable_spot(hash)) continue;
-		if (stage.kind == POT && has_adult_alternative && ages.adult) continue;
+		if ((stage.kind == POT || stage.kind == ROCK) && has_adult_alternative && ages.adult) continue;
 
 		String vanilla_actor;
 		switch (stage.kind)
@@ -1622,6 +1678,7 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 				vanilla_actor = "Obj_Token_Gold";
 			// the item key itself (canon leaves it as it is)
 			case POT:
+			case ROCK:
 				vanilla_actor = pot_vanilla_item(
 					dynamic ? dynamic.get_string("Drop__DropActor") ?? "" : "",
 					dynamic ? dynamic.get_string("Drop__DropTable") ?? "" : "");
@@ -1670,6 +1727,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 			{
 				scan.fountain_fairies.push(spot);
 			}
+			else if (stage.kind == ROCK)
+			{
+				scan.rocks.push(spot);
+			}
 			else
 			{
 				scan.all.push(spot);
@@ -1700,6 +1761,22 @@ fn void World.append_fountain_fairies(&self)
 		self.locations.push(fountain_fairy);
 	}
 	self.pending_fountain_fairies.clear();
+}
+
+<*
+ Adds the small rocks scanned by scan_stages (Rock Shuffle) after the fountain fairies, with their vanilla item's id
+ (what the rock drops: pot_vanilla_item). Why last: as append_fountain_fairies, so a seed made with Rock Shuffle off
+ places every item as it did before the rocks were scanned.
+*>
+fn void World.append_rocks(&self)
+{
+	foreach (pending : self.pending_rocks)
+	{
+		Location rock = pending;
+		rock.vanilla = self.items.intern(canon(rock.vanilla_actor));
+		self.locations.push(rock);
+	}
+	self.pending_rocks.clear();
 }
 
 alias EventViewCache @private = HashMap{String, View*};
