@@ -2456,6 +2456,12 @@ fn void? Filler.place_group(&self, ItemId[] items, ItemId[] unplaced_rest)
 *>
 fn char sort_rank(Plan* plan, ItemId item) @private
 {
+	// a closed forest's Kokiri Sword and Slingshot have only the forest's few no-item spots (mark_forest_start_spots):
+	// they go first, before other items take those spots (a test seed with most forest spots chosen ran out)
+	if (plan.options.dungeon_needs_0_9_2 && plan.st.is(OPEN_FOREST, "closed") && is_forest_start_item(plan.item_name(item)))
+	{
+		return 0;
+	}
 	Chain* chain = progressive_chain_of(plan, item);
 	if (chain != null && chain.chest_needs_one_copy()) return 0;
 	if (logic::is_progression(item)) return 1;
