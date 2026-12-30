@@ -6,7 +6,7 @@ fn void logic_version_is_the_first_release_with_these_placements()
 {
 	// why: LOGIC_VERSION goes into every seed's random stream. It was the Zig reference's placement_version (0.8.8)
 	// until parity was reached; 0.9.0 changed the placements, so it is 0.9.0 (a change here changes every seed)
-	assert(version::LOGIC_VERSION == "0.9.0");
+	assert(version::LOGIC_VERSION == "0.9.2");
 }
 
 fn void release_and_name_match_the_spoiler_log_header()

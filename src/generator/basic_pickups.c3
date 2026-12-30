@@ -24,6 +24,7 @@
 //          -> a Piece of Heart? (EventQueryIsHeartPiece)                         yes -> quick, with the heart meter
 //          -> a Heart Container? (EventQueryIsMaxLifeUpPouchContent)             yes -> quick, with the heart meter
 //          -> a recovery heart or magic jar? (EventQueryIsRecoverHeartOrMpActor) yes -> quick, with the heart meter
+//          -> the game's small get? (EventQueryPouchContentGetType 0: no GetType)  yes -> quick
 //          -> the got item's name kept (basebags' unsaved String64) and compared with every rupee's and ammo's pouch
 //             item and the randomizer's copies of them (basic_item_names_with_copies)   one of them -> quick
 //          -> as before
@@ -168,6 +169,7 @@ struct QuickGetCalls @local
 	ushort[2] is_heart_piece;
 	ushort[2] is_max_life_up;
 	ushort[2] is_recover;
+	ushort[2] get_type;
 	ushort[2] set_string;
 	ushort[2] is_string;
 	ushort[2] play_animation;
@@ -297,6 +299,7 @@ fn QuickGetCalls? choice_calls(Flowchart* flowchart, Allocator allocator, Progre
 	calls.is_heart_piece = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsHeartPiece", progress)!;
 	calls.is_max_life_up = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsMaxLifeUpPouchContent", progress)!;
 	calls.is_recover = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryIsRecoverHeartOrMpActor", progress)!;
+	calls.get_type = flows::require_query(flowchart, allocator, POUCH_SYSTEM, "EventQueryPouchContentGetType", progress)!;
 	calls.set_string = flows::require_action(flowchart, allocator, "GameDataActor", "EventTriggerSetGameDataString64", progress)!;
 	calls.is_string = flows::require_query(flowchart, allocator, "GameDataActor", "EventQueryIsGameDataString64", progress)!;
 	calls.play_animation = flows::require_action(flowchart, allocator, PERFORMER, "EventPlayAS", progress)!;
@@ -355,8 +358,12 @@ fn ushort add_basic_item_choice(Allocator allocator, Flowchart* flowchart, Quick
 			{ "Value", evfl::argument_param("ActorName") },
 		})));
 	ushort keep_name = clear_kept_name(allocator, flowchart, calls, "ClearGotName", keep_name_only);
+	ushort small_get = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsSmallGet"),
+		calls.get_type, get_type_params(allocator), {
+			{ GET_TYPE_SMALL, quick_start }, { 1, keep_name }, { 2, keep_name }, { 3, keep_name },
+		}));
 	ushort is_recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsRecoverHeartOrMagic"),
-		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, keep_name } }));
+		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, small_get } }));
 	ushort max_life_up = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsHeartContainer"),
 		calls.is_max_life_up, actor_name_params(allocator), { { CASE_TRUE, quick_heart_start }, { CASE_FALSE, is_recover } }));
 	ushort heart_piece = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsHeartPiece"),
@@ -462,8 +469,12 @@ fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, Quick
 			{ "Value", evfl::argument_param("ActorName") },
 		})));
 	ushort keep_name = clear_kept_name(allocator, flowchart, calls, "IsBasic_ClearName", keep_name_only);
+	ushort small_get = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_SmallGet"),
+		calls.get_type, get_type_params(allocator), {
+			{ GET_TYPE_SMALL, basic }, { 1, keep_name }, { 2, keep_name }, { 3, keep_name },
+		}));
 	ushort recover = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_Recover"),
-		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, keep_name } }));
+		calls.is_recover, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, small_get } }));
 	ushort max_life_up = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_HeartContainer"),
 		calls.is_max_life_up, actor_name_params(allocator), { { CASE_TRUE, basic }, { CASE_FALSE, recover } }));
 	ushort heart_piece = flowchart.add_event(allocator, switch_event(allocator, added_name(allocator, "IsBasic_HeartPiece"),
@@ -502,6 +513,24 @@ fn Event return_event(String name, uint value) @local
 
 <* "RandoQuickGet_<what>". *>
 fn String added_name(Allocator allocator, String what) @local => string::format(allocator, "%s_%s", ADDED_PREFIX, what);
+
+<*
+ The get type (PouchSystemActor.EventQueryPouchContentGetType: the pouch item's GetType) of the items the game itself
+ gets the small way: Dm_SY_Get sends type 0 to EventNaviTreasureboxSmall and 1-3 to the big get. Rupees, Deku Sticks,
+ Nuts and Seeds, bombs, arrows and the Business Scrub's seeds have no GetType (0); equipment, bags, bottles, songs'
+ instruments, Pieces of Heart and tokens all name one. Why ask it before the names: the names alone never matched in
+ the game (0.9.2 in-game test: Deku Sticks and Blue and Purple Rupees, from pots too, still had the whole get).
+*>
+const uint GET_TYPE_SMALL @local = 0;
+
+<* { GameDataName: "", ActorName: the get's own ActorName argument }, as Dm_SY_Get asks the get type. *>
+fn evfl::Container* get_type_params(Allocator allocator) @local
+{
+	return evfl::container_from(allocator, {
+		{ "GameDataName", evfl::string_param("") },
+		{ "ActorName", evfl::argument_param("ActorName") },
+	});
+}
 
 <* { ActorName: the get's own ActorName argument }, as the game's own queries and calls in Dm_SY_Get pass it. *>
 fn evfl::Container* actor_name_params(Allocator allocator) @local

@@ -29,7 +29,7 @@
 #    with its name and price), then buy it (green).
 # 7. Gold pots: in Kokiri Forest and the Market, the pots that hold an item are gold, the others plain. A gold pot
 #    looks like its neighbours otherwise (same size, same shape), breaks into gold pieces, can be picked up and thrown
-#    like any pot, and comes back gold on the next visit until its item is owned (rupees and other junk: every visit).
+#    like any pot, and comes back gold with its item each time you return until you pick the item up.
 name = "FIX092POTS"
 seed = "FIX092POTS1"
 

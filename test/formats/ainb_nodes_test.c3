@@ -152,8 +152,9 @@ fn void every_growable_game_ainb_keeps_its_nodes_when_nodes_are_added() @test
 	}
 	io::printfn("ainb_nodes sweep: %d files grown, %d refused", grown_files, refused_files);
 	assert(grown_files + refused_files == 1942, "%d files", grown_files + refused_files);
-	// the writer refuses files with attachments, expressions and the other sections it doesn't move (module comment)
-	assert(grown_files == 988 && refused_files == 954, "%d files grown, %d refused", grown_files, refused_files);
+	// the writer refuses files with attachments, expressions and the other sections it doesn't move (module comment);
+	// since 0.9.2 it grows files with multi links too (988 before)
+	assert(grown_files == 1891 && refused_files == 51, "%d files grown, %d refused", grown_files, refused_files);
 }
 
 <* The writer and the plug and root setters refuse what doesn't exist (the writer is meant for an arena: tmem here). *>

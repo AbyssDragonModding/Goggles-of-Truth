@@ -49,6 +49,8 @@ fn Options random_options(TestRandom* random)
 	foreach (&boss_key : o.boss_key_item) *boss_key = random.chance(50);
 	o.swimming_requires_bronze_scale = random.chance(50);
 	o.climbing_requires_ladder = random.chance(50);
+	// the Archipelago rules are this release's logic (an Archipelago slot's seed always has its logic version)
+	o.dungeon_needs_0_9_2 = true;
 	return o;
 }
 

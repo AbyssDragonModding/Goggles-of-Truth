@@ -155,6 +155,16 @@ fn void basic_pickups_take_the_quick_get_without_the_item_get_scene() @test => @
 	}
 	assert(events[quick_heart_start].name == "RandoQuickGet_VanishHeart");
 
+	// the game's small get (get type 0: rupees, ammo; why: the names alone never matched in the game, 0.9.2 in-game
+	// test) takes the quick get; types 1-3 (equipment, bags, songs' instruments) go on to the names
+	evfl::Event* small_get = events.get_ref(check);
+	assert(step_name(result, small_get) == "EventQueryPouchContentGetType");
+	assert(small_get.switch_event.params.get("ActorName")!!.argument == "ActorName");
+	assert(small_get.switch_event.cases.len() == 4);
+	assert(small_get.switch_event.cases[0].value == 0 && small_get.switch_event.cases[0].event == quick_start);
+	check = small_get.switch_event.cases[1].event;
+	foreach (one_case : small_get.switch_event.cases) if (one_case.value != 0) assert(one_case.event == check);
+
 	// the kept name emptied (why: a song got after a rupee was judged by the rupee's name, 0.9.2 in-game test), the
 	// got item's name kept in basebags' String64, then compared with every rupee's and ammo's name and the
 	// randomizer's copies of them; the last "no" plays the get as before
@@ -249,6 +259,11 @@ fn void the_chests_and_gifts_can_ask_whether_an_item_is_basic() @test => @pool()
 		assert(heart.switch_event.cases[0].event == basic);
 		check = heart.switch_event.cases[1].event;
 	}
+	// the game's small get (get type 0) is basic
+	evfl::Event* small_get = events.get_ref(check);
+	assert(step_name(result, small_get) == "EventQueryPouchContentGetType");
+	assert(small_get.switch_event.cases[0].value == 0 && small_get.switch_event.cases[0].event == basic);
+	check = small_get.switch_event.cases[1].event;
 	// then the item's name (the kept name emptied first): every rupee, ammo and token name and the randomizer's copies
 	// answer "basic", the last "no" answers "not basic"
 	evfl::Event* clear = events.get_ref(check);
@@ -404,6 +419,11 @@ fn void the_game_get_without_link_takes_the_quick_get_too() @test
 		ushort quick_heart_start = events.get_ref(check).switch_event.cases[0].event;
 		assert(events[quick_heart_start].name == "RandoQuickGet_VanishHeart");
 		for (int heart_query = 0; heart_query < 3; heart_query++) check = events.get_ref(check).switch_event.cases[1].event;
+		// the game's small get (get type 0) takes the quick get
+		evfl::Event* small_get = events.get_ref(check);
+		assert(step_name(result, small_get) == "EventQueryPouchContentGetType");
+		assert(small_get.switch_event.cases[0].value == 0 && small_get.switch_event.cases[0].event == quick_start);
+		check = small_get.switch_event.cases[1].event;
 		// the kept name emptied, kept, compared with every basic name; the last "no" plays the get as before
 		check = events.get_ref(events.get_ref(check).action.next).action.next;
 		foreach (name : basic_pickups::basic_item_names_with_copies(tmem))

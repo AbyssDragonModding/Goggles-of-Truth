@@ -271,6 +271,29 @@ fn String find_overlay_folder() @local
 	return "";
 }
 
+<* What dladdr tells of an address: the file of the library holding it (glibc's Dl_info). *>
+struct DlInfo @local
+{
+	ZString file_name;
+	void* file_base;
+	ZString symbol_name;
+	void* symbol_address;
+}
+extern fn CInt dladdr(void* address, DlInfo* info) @local;
+
+<*
+ Keeps this library (libgoggles_overlay.so) loaded until the game ends. Called before the model starts its thread.
+ Why: a game that destroys its Vulkan instance and makes another gets the layer unloaded in between and loaded again;
+ the model's thread kept running in the new copy, without its thread-local scratch memory, and the game aborted
+ (seen on Windows, 0.9.2). RTLD_NODELETE on an already loaded library keeps it from ever being unloaded.
+*>
+fn void keep_library_loaded()
+{
+	DlInfo info;
+	if (!dladdr((void*)&keep_library_loaded, &info) || !info.file_name) return;
+	(void)libc::dlopen(info.file_name, libc::RTLD_NOW | libc::RTLD_NOLOAD | libc::RTLD_NODELETE);
+}
+
 <* The game's goggles_overlay folder, "" when this program has no overlay installed (the layer is loaded into every
    Vulkan program started with GOGGLES_OVERLAY=1: "" means it does nothing). Searched once, kept zero-terminated. *>
 fn ZString overlay_folder()

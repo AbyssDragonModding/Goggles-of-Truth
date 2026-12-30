@@ -74,6 +74,20 @@ fn EquipRequestOutcome ModFolderEquipBridge.request_equip(&self, RadialEquipment
 	return SENT_TO_GAME;
 }
 
+<*
+ Asks the game to load the area Link is in again (the companion mod's world.travel to his map, as through its first
+ entrance): the overlay's Developer button, in its Debug builds only, for testing what a reload brings back (a pot
+ whose item wasn't taken). Not part of EquipBridge: nothing in the radial menu asks it.
+*>
+fn EquipRequestOutcome ModFolderEquipBridge.request_area_reset(&self) => @pool()
+{
+	if (!self.is_connected()) return NOT_CONNECTED;
+	self.last_request_seq++;
+	String text = longshot_radial_mod::request_text(tmem, self.last_request_seq, RESET_AREA, "", "");
+	if (catch longshot_radial_mod::write_request(self.mods_folder, text)) return NOT_WRITTEN;
+	return SENT_TO_GAME;
+}
+
 <* How often the menu state is written again while the menu shows (the mod's camera hold lets go after 1.5 s of none). *>
 const ulong MENU_STATE_BEAT_MS = 500;
 

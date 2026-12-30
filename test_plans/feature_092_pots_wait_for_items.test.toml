@@ -1,0 +1,73 @@
+# Potsanity: every item stays in its gold pot, and the pot comes back each time its area loads until its item is
+# picked up (then it stays gone for good, as a Gold Skulltula once its token is taken). Pots are shuffled; the test
+# pots are Kokiri Forest's four child pots and the first 20 child pots of Hyrule Castle Town (the Market).
+# Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and
+# Saria's Song. Every other check holds whatever the fill put there (the spoiler log and the Checklist tab say where).
+#
+#   Kokiri Forest Child Pot 1: Piece of Heart       Kokiri Forest Child Pot 3: Progressive Strength Upgrade
+#   Kokiri Forest Child Pot 2: Token                Kokiri Forest Child Pot 4: Red Rupee
+#   Market child pots 1-20: listed under [place] below (Pieces of Heart, tokens, an empty bottle, a progressive
+#   Hookshot and Wallet, songs, rupees, hearts and ammo).
+#
+# Check:
+# 1. Break a gold pot and walk away without picking up its item. Leave the area (Kokiri Forest: go into the Lost
+#    Woods; the Market: into the back alley or Hyrule Field) and come back: the gold pot is back, with the item inside.
+# 2. Break it again and pick the item up. Leave and come back: that pot stays gone. Save, quit and load: still gone.
+# 3. Throw a gold pot off a ledge or into water (Kokiri Forest's stream by the Lost Woods bridge) so its item is lost:
+#    come back and the pot is there again with its item.
+# 4. Every kind of item comes out of its pot: Piece of Heart and tokens (count goes up, no scene), the Empty Bottle,
+#    the songs, and the progressive items: the Strength pot gives the Goron's Bracelet, the Market's Hookshot pot the
+#    Hookshot, the Wallet pot the Adult's Wallet.
+# 5. The items still fall out quickly and land where they can be picked up (break one on the floor, throw one at a
+#    wall so it breaks high up).
+# 6. Rupees and hearts in a gold pot: once picked up, the pot stays gone too (it no longer comes back on every visit).
+# 7. Checklist tab with Track save on (and the overlay's Checks window): a pot's check is marked once its item is
+#    picked up, not when the pot breaks.
+name = "FEAT092POTWAIT"
+seed = "FEAT092POTWAIT1"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+random_start_items = "off"
+shuffle_pots = true
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Child Pot 1" = "Piece of Heart"
+"Kokiri Forest Child Pot 2" = "Token"
+"Kokiri Forest Child Pot 3" = "Progressive Strength Upgrade"
+"Kokiri Forest Child Pot 4" = "Red Rupee"
+"Hyrule Castle Town Child Pot 1" = "Piece of Heart"
+"Hyrule Castle Town Child Pot 2" = "Token"
+"Hyrule Castle Town Child Pot 3" = "Empty Bottle"
+"Hyrule Castle Town Child Pot 4" = "Progressive Hookshot"
+"Hyrule Castle Town Child Pot 5" = "Progressive Wallet"
+"Hyrule Castle Town Child Pot 6" = "Zelda's Lullaby"
+"Hyrule Castle Town Child Pot 7" = "Heart Container"
+"Hyrule Castle Town Child Pot 8" = "Purple Rupee"
+"Hyrule Castle Town Child Pot 9" = "Five Bombchus"
+"Hyrule Castle Town Child Pot 10" = "Token"
+"Hyrule Castle Town Child Pot 11" = "Piece of Heart"
+"Hyrule Castle Town Child Pot 12" = "Green Rupee"
+"Hyrule Castle Town Child Pot 13" = "Requiem of Spirit"
+"Hyrule Castle Town Child Pot 14" = "Three Deku Nuts"
+"Hyrule Castle Town Child Pot 15" = "Recovery Heart"
+"Hyrule Castle Town Child Pot 16" = "Blue Rupee"
+"Hyrule Castle Town Child Pot 17" = "Magic Jar"
+"Hyrule Castle Town Child Pot 18" = "Red Rupee"
+"Hyrule Castle Town Child Pot 19" = "Token"
+"Hyrule Castle Town Child Pot 20" = "Boomerang"
+
+[start]
+age = "child"
+time = 9
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Saria's Song"]

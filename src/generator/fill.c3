@@ -170,6 +170,36 @@ const String OPEN_DMT_LETTER_JUNK = "Rupee_Red";
 const String SKIP_ZELDA_EGG_JUNK = "Rupee_Red";
 
 <*
+ Is the logic version a seed key starts with ("0.9.2|<seed>|<settings>") at least `major`.`minor`.`patch`? A key
+ without a readable version counts as this release's.
+*>
+fn bool logic_version_at_least(String seed_key, long major, long minor, long patch)
+{
+	String version = seed_key;
+	if (try bar = seed_key.index_of_char('|')) version = seed_key[:bar];
+	long[3] parts;
+	usz part = 0;
+	bool any_digit = false;
+	foreach (c : version)
+	{
+		if (c == '.')
+		{
+			if (!any_digit || part == 2) return true;
+			part++;
+			any_digit = false;
+			continue;
+		}
+		if (c < '0' || c > '9') return true;
+		parts[part] = parts[part] * 10 + (long)(c - '0');
+		any_digit = true;
+	}
+	if (part != 2 || !any_digit) return true;
+	if (parts[0] != major) return parts[0] > major;
+	if (parts[1] != minor) return parts[1] > minor;
+	return parts[2] >= patch;
+}
+
+<*
  The item that takes `item`'s place in the seed when these settings leave it no use, or a null String when it keeps
  its place: Ruto's Letter with an open Zora's Fountain, Zelda's Letter with an open Death Mountain, the Weird Egg with
  Skip Child Zelda. Zig: replacementForUselessItem.
@@ -574,7 +604,19 @@ struct Plan
 	 (mark_spots_that_need_the_bow)
 	*>
 	bool[] needs_the_bow;
+	<*
+	 Kokiri Forest: Closed: the spots in the forest or the Lost Woods (no dungeon, no shop) that child Link reaches with
+	 only the Starting Inventory: the only spots for the Kokiri Sword and the Slingshot then
+	 (mark_forest_start_spots)
+	*>
+	bool[] forest_start_spot;
 	bool[] start_locs;
+	<*
+	 Logic version 0.9.2 on: a three-tier line's copy may go in any chest that can give a progressive item. Since 0.8.5 a
+	 chest drops the line's stand-in item, which hands over whatever tier is next (patches), so the first tier too; the
+	 older rule (keep_chests_that_need_one_copy) was made for the game's one-check conditional chest
+	*>
+	bool chests_give_every_tier;
 	<* Barren Dungeons: shuffled spots in a barren dungeon, which hold rupees only (barren_refuses) *>
 	bool[] barren;
 	<* the barren dungeons' folders, sorted (for the altar text and the spoiler log) *>
@@ -612,6 +654,11 @@ struct Plan
 	*>
 	Settings* chosen_settings;
 	Roll[] random_rolls;
+	<*
+	 Ice Traps: per location, the item a trap placed there looks like (NO_ITEM where no trap is), chosen once the items
+	 are placed (choose_ice_trap_looks, fill_ice_traps.c3)
+	*>
+	ItemId[] ice_trap_looks;
 }
 
 fn bool[] new_flags(Allocator allocator, usz count) @private => alloc::new_array(allocator, bool, (sz)count);
@@ -661,8 +708,10 @@ fn Plan*? plan_init(Allocator allocator, World* game_world, Settings* st, String
 		.restricted = new_flags(allocator, location_count),
 		.behind_bomb_rock = new_flags(allocator, location_count),
 		.needs_the_bow = new_flags(allocator, location_count),
+		.forest_start_spot = new_flags(allocator, location_count),
 		.start_locs = new_flags(allocator, location_count),
 		.barren = new_flags(allocator, location_count),
+		.ice_trap_looks = new_item_slots(allocator, location_count),
 		.test_placements_text = "",
 	};
 	self.shuffled.init(allocator);
@@ -676,6 +725,9 @@ fn Plan*? plan_init(Allocator allocator, World* game_world, Settings* st, String
 	self.copies.init(allocator);
 	self.owned_flag_actor_cache.init(allocator);
 
+	// a seed of an older logic version (the Zig comparisons' "0.8.8") keeps the dungeon needs it was made with
+	self.options.dungeon_needs_0_9_2 = logic_version_at_least(seed_key, 0, 9, 2);
+	self.chests_give_every_tier = logic_version_at_least(seed_key, 0, 9, 2);
 	self.choose_key_items();
 	self.choose_starting_age();
 	foreach (usz index, &loc : game_world.locations) self.rules[index] = location_rule_for(loc, &game_world.items);
@@ -793,6 +845,7 @@ fn Plan*? plan_init(Allocator allocator, World* game_world, Settings* st, String
 	self.resolve_item_restrictions();
 	self.mark_spots_behind_bomb_rocks();
 	self.mark_spots_that_need_the_bow();
+	self.mark_forest_start_spots();
 	self.choose_barren_dungeons()!;
 	return self;
 }
@@ -928,6 +981,32 @@ fn void Plan.mark_spots_that_need_the_bow(&self)
 	}
 }
 
+<*
+ Closed Kokiri Forest: the Deku Tree needs the Kokiri Sword and the Slingshot, and the forest can't be left before the
+ Deku Tree is done. The logic alone would let either one lie behind other items found in the forest first (a Lost Woods
+ spot behind Saria's Song, say), or in the Deku Tree's Slingshot chest, whose room Link can't leave without the
+ Slingshot (0.9.2 player report). So with a closed forest both go only to spots in the forest or the Lost Woods that
+ child Link reaches with nothing but the Starting Inventory: no dungeon spot, no shop shelf (its price is never sure).
+*>
+fn void Plan.mark_forest_start_spots(&self)
+{
+	if (!self.st.is(OPEN_FOREST, "closed") || !self.options.dungeon_needs_0_9_2) return;
+	State start = logic::new_state(self.allocator, (usz)self.world.items.count(), &self.options);
+	defer start.deinit(self.allocator);
+	foreach (item : self.start_inventory) start.add_keeping_cache(item);
+	start.clear_cache();
+	foreach (index : self.shuffled)
+	{
+		Location* loc = self.location(index);
+		if (loc.has_dungeon() || !loc.has_region() || !logic::is_forest_region(loc.region)) continue;
+		if (loc.kind == Kind.SHOP) continue;
+		if (self.reachable(index, &start)) self.forest_start_spot[index] = true;
+	}
+}
+
+<* The Deku Tree's own needs that a closed forest keeps on its start spots (mark_forest_start_spots). *>
+fn bool is_forest_start_item(String name) => name == Item.SWORD_KOKIRI.key() || name == Item.RANGE_SLING_SHOT.key();
+
 <* Does a new game start with the Bow (Starting Inventory)? Then the magic arrows may go anywhere. *>
 fn bool Plan.starts_with_the_bow(&self)
 {
@@ -986,7 +1065,8 @@ fn void Plan.choose_starting_age(&self)
 
 <*
  Starting Inventory: the chosen items (settings/startinventory) as the logic counts them, and one copy of each out of
- the pool, a Blue Rupee in its place, so the seed doesn't hide a second one. Why a progressive line's item: the logic
+ the pool, a Blue Rupee in its place, so the seed doesn't hide a second one; one the pool doesn't hold leaves its
+ unshuffled spot (clear_one_fixed_copy; before logic version 0.9.2, every unshuffled copy). Why a progressive line's item: the logic
  counts that line by its copies once Progressive Items put it in the pool. A song stays in the pool with Song
  Locations (every song spot needs a song; the start copy is a spare). Nothing happens without a starting inventory, so
  other seeds keep their placements.
@@ -1000,6 +1080,8 @@ fn void Plan.apply_starting_inventory(&self)
 	StartingInventoryCounts counts = startinventory::counts_of(chosen);
 	String[] keys = startinventory::item_keys_of(allocator, &counts);
 	ItemId blue_rupee = self.world.items.intern(REFILL_FALLBACK);
+	// before 0.9.2 every unshuffled copy of a start item was cleared, also when the pool gave one up already
+	bool one_copy_per_start_item = logic_version_at_least(self.seed_key, 0, 9, 2);
 	ItemIdList counted;
 	counted.init(allocator);
 	List{String} unknown;
@@ -1038,17 +1120,51 @@ fn void Plan.apply_starting_inventory(&self)
 		counted.push(item);
 
 		// 1. Remove/replace from shuffled pool
+		bool taken_from_pool = false;
 		if (!is_song(key) || self.st.is(SHUFFLE_SONGS, "anywhere"))
 		{
-			if (try at = self.pool.index_of(item)) self.pool[at] = blue_rupee;
+			if (try at = self.pool.index_of(item))
+			{
+				self.pool[at] = blue_rupee;
+				taken_from_pool = true;
+			}
 		}
 
 		// 2. Clear from fixed / forced arrays so vanilla locations don't double-grant it
+		if (one_copy_per_start_item)
+		{
+			// one copy per start item: a line with copies both in the pool and on unshuffled spots (Progressive
+			// Strength: Darunia's Joy keeps the Goron Bracelet) lost them all, so a start Bracelet left no Golden
+			// Gauntlets in the seed and Ganon's Castle out of reach
+			if (!taken_from_pool) self.clear_one_fixed_copy(item);
+			continue;
+		}
 		foreach (&fixed_item : self.fixed) if (*fixed_item == item) *fixed_item = NO_ITEM;
 		foreach (&forced_item : self.forced) if (*forced_item == item) *forced_item = NO_ITEM;
 	}
 	self.start_inventory = counted.array_view();
 	self.start_inventory_unknown = unknown.array_view();
+}
+
+<*
+ A start item the pool doesn't hold: the first unshuffled spot that gives it gives nothing more (its forced item too),
+ so the vanilla spot doesn't hand over a second copy.
+*>
+fn void Plan.clear_one_fixed_copy(&self, ItemId item)
+{
+	foreach (usz index, fixed_item : self.fixed)
+	{
+		if (fixed_item != item) continue;
+		self.fixed[index] = NO_ITEM;
+		if (self.forced[index] == item) self.forced[index] = NO_ITEM;
+		return;
+	}
+	foreach (&forced_item : self.forced)
+	{
+		if (*forced_item != item) continue;
+		*forced_item = NO_ITEM;
+		return;
+	}
 }
 
 <* Zig's `std.mem.order(u8, a, b)`: byte by byte, a prefix first. *>
@@ -1228,6 +1344,13 @@ fn String? Plan.apply_test_placements(&self, TestPlacement[] requests)
 				"\"%s\" can't hold \"%s\": this big chest or invisible chest can't choose the tier, so it would always give the first one (put progressive items in small chests, items lying in the world, shop shelves or character/event checks)",
 				request.location, request.item);
 		}
+		// why refused: an Ice Trap freezes from its own item get, which a gift or a scrub may skip (takes_ice_trap)
+		if (self.is_ice_trap(item) && !self.takes_ice_trap(location_index))
+		{
+			return string::format(allocator,
+				"\"%s\" can't hold \"%s\": Ice Traps only go in chests, pots, items lying in the world, Gold Skulltula drops and shop shelves",
+				request.location, request.item);
+		}
 		// why refused: a Bomb Bag behind a bombable rock can't be reached without itself, and a test seed with its logic
 		// off softlocked that way (the base rule every seed keeps: mark_spots_behind_bomb_rocks). Unless the game starts
 		// with a bag (Starting Inventory)
@@ -1393,7 +1516,8 @@ fn Location* Plan.location(&self, usz index) => &self.world.locations[(sz)index]
 
 fn String Plan.item_name(&self, ItemId item) => self.world.items.name(item);
 
-fn bool Plan.is_junk(&self, ItemId item) => world::is_junk_name(self.item_name(item));
+<* Junk to the logic and the fill: the junk items and the Ice Traps (world::is_ice_trap_key). *>
+fn bool Plan.is_junk(&self, ItemId item) => world::is_junk_name(self.item_name(item)) || world::is_ice_trap_key(self.item_name(item));
 
 fn usz Plan.count_user_excluded(&self)
 {
@@ -1654,6 +1778,7 @@ fn void? Plan.adjust_pool(&self)
 	}
 	if (st.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE)) self.add_bronze_scale_to_pool()!;
 	if (st.flag(HARDCORE_CLIMBING_REQUIRES_LADDER)) self.add_to_pool_for_junk(logic::Item.LADDER.id())!;
+	self.turn_junk_into_ice_traps();
 	self.make_lines_progressive();
 }
 
@@ -2010,6 +2135,8 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 	// Skip Child Zelda's start checks take any item except own-dungeon items: one a save default can hold is set in the
 	// new save, any other is handed over when the game starts (faststart giveAtStart)
 	if (self.start_locs[index] && own_dungeon) return false;
+	// an Ice Trap freezes Link at the end of an item get: only where its own item is got (takes_ice_trap)
+	if (world::is_ice_trap_key(name)) return !self.start_locs[index] && self.takes_ice_trap(index);
 	Chain* chain = self.world.chain_of_progressive_item(name);
 	if (chain != null)
 	{
@@ -2017,7 +2144,8 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 		if (!can_give_progressive(st, loc)) return false;
 		// without logic nothing makes sure a three-tier line's chest copy is opened with one copy owned (the fill's
 		// chest rule, Filler.keep_chests_that_need_one_copy)
-		if (chain.chest_needs_one_copy() && loc.kind == Kind.CHEST && st.is(LOGIC_RULES, "none")) return false;
+		if (chain.chest_needs_one_copy() && loc.kind == Kind.CHEST && st.is(LOGIC_RULES, "none")
+			&& !self.chests_give_every_tier) return false;
 	}
 	if (try key_item = logic::key_item_of(name))
 	{
@@ -2050,9 +2178,15 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 	{
 		return false;
 	}
-	if (name == "Range_SlingShot" && st.is(OPEN_FOREST, "closed"))
+	if (st.is(OPEN_FOREST, "closed") && self.options.dungeon_needs_0_9_2)
 	{
-		// the Deku Tree needs it and a closed forest cannot be left before the Deku Tree is done
+		// a closed forest keeps the Kokiri Sword and the Slingshot on its start spots (mark_forest_start_spots)
+		if (is_forest_start_item(name) && !self.forest_start_spot[index]) return false;
+	}
+	else if (name == "Range_SlingShot" && st.is(OPEN_FOREST, "closed"))
+	{
+		// (an older logic version's rule) the Deku Tree needs it and a closed forest cannot be left before the Deku
+		// Tree is done
 		bool forest = loc.has_region() && logic::is_forest_region(loc.region);
 		if (!is_deku_slingshot_chest(loc, &self.world.items) && (loc.has_dungeon() || !forest)) return false;
 	}
@@ -2073,7 +2207,10 @@ fn bool? Plan.allowed(&self, usz index, ItemId item)
 <* A rupee item (Rupee_Green, Rupee_Blue, Rupee_Red, Rupee_Purple, Rupee_Gold...): what a barren dungeon holds. *>
 fn bool is_rupee_name(String name) @private => name.starts_with("Rupee_");
 
-<* The Deku Tree's own Slingshot chest (room 2), opened before the Slingshot is ever needed. *>
+<*
+ The Deku Tree's own Slingshot chest (room 2). Its room can't be left without the Slingshot, so the logic counts it
+ only with the Slingshot (logic DEKU_SLINGSHOT_CHEST).
+*>
 fn bool is_deku_slingshot_chest(Location* loc, ItemTable* items)
 {
 	if (!loc.has_dungeon()) return false;
@@ -2375,7 +2512,7 @@ fn void? Filler.place_group_once(&self, ItemId[] group, ItemId[] unplaced_rest)
 			Chain* chain = progressive_chain_of(plan, item);
 			if (chain != null)
 			{
-				if (chain.chest_needs_one_copy() && candidates.len() > 0)
+				if (chain.chest_needs_one_copy() && candidates.len() > 0 && !plan.chests_give_every_tier)
 				{
 					self.keep_chests_that_need_one_copy(&candidates, &result.state, item, chain)!;
 				}
@@ -2420,7 +2557,9 @@ fn void Filler.keep_spots_child_reaches(&self, IndexList* candidates, ItemId[] b
  A three-tier line's chest copy: the chest's one check ("own tier 2 -> tier 3, else tier 2") gives the right tier only
  to a player who owns the first one. So of the candidate chests only those the logic can't reach without one copy of
  the line stay (`state`: the assumed-fill state); event hand-overs branch on every tier and all stay. (Before
- progressive items, the same rule kept a stronger tier where the weaker one was needed.)
+ progressive items, the same rule kept a stronger tier where the weaker one was needed.) Only for seeds before logic
+ version 0.9.2: chests drop the line's stand-in item since 0.8.5, which is exact for every tier
+ (Plan.chests_give_every_tier).
 *>
 fn void? Filler.keep_chests_that_need_one_copy(&self, IndexList* candidates, State* state, ItemId item, Chain* chain)
 {

@@ -83,11 +83,14 @@ enum RadialRequestKind : char (String name)
 	EQUIP { "equip" },
 	<* items.selectNativeItem(item): the item on the Quick Select button *>
 	QUICK_SELECT_ITEM { "item" },
+	<* world.travel(the map Link is on): the area loads again, as through its first entrance (the overlay's debug-only
+	   Developer button, for testing what comes back on a reload: a pot's item not taken). No slot or item. *>
+	RESET_AREA { "reset_area" },
 }
 
 <*
  The request file's text: `{"seq":<seq>,"kind":"equip","slot":"boots","item":"Armor_Adult_HoverBoot"}` (no "slot" for
- a Quick Select item). `seq` must be bigger than the last request's: the mod carries out only a request newer than the
+ a Quick Select item or an area reset, whose "item" is ""). `seq` must be bigger than the last request's: the mod carries out only a request newer than the
  one it saw last. In `allocator`.
 *>
 fn String request_text(Allocator allocator, ulong seq, RadialRequestKind kind, String slot, String actor_name) => @pool()

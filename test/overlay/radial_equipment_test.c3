@@ -220,6 +220,9 @@ fn void a_request_names_its_kind_slot_and_item() @test => @pool()
 		== "{\"seq\":42,\"kind\":\"equip\",\"slot\":\"boots\",\"item\":\"Armor_Adult_HoverBoot\"}\n");
 	assert(longshot_radial_mod::request_text(tmem, 43, QUICK_SELECT_ITEM, "", "Item_DinFire")
 		== "{\"seq\":43,\"kind\":\"item\",\"item\":\"Item_DinFire\"}\n");
+	// the Debug overlay's Reset area: no slot, no item
+	assert(longshot_radial_mod::request_text(tmem, 44, RESET_AREA, "", "")
+		== "{\"seq\":44,\"kind\":\"reset_area\",\"item\":\"\"}\n");
 }
 
 fn void install_to_game_puts_the_companion_mod_in_the_profile_and_switches_it_on() @test => @pool()
@@ -269,6 +272,10 @@ fn void the_mod_folder_bridge_writes_numbered_requests_once_the_mod_is_installed
 	}
 	request = (String)fs::read_all(tmem, request_path)!!;
 	assert(request == longshot_radial_mod::request_text(tmem, first_seq + 1, QUICK_SELECT_ITEM, "", "Item_DinFire"));
+	// the Debug overlay's Reset area goes the same way, numbered after the last request
+	assert(mod_bridge.request_area_reset() == SENT_TO_GAME);
+	request = (String)fs::read_all(tmem, request_path)!!;
+	assert(request == longshot_radial_mod::request_text(tmem, first_seq + 2, RESET_AREA, "", ""));
 	// the bridge made from no mods folder is never connected
 	ModFolderEquipBridge unknown = equip_bridge::new_mod_folder_bridge("");
 	assert(!unknown.is_connected());

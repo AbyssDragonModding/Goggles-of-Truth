@@ -438,6 +438,9 @@ struct AutoRow
 	String src;
 	<* an actor whose memory the copy needs at least too (the big tier chest runs the small tier chest's AI); null: none *>
 	String memory_from;
+	<* the copy plays none of its source's effects: its row has no ELinkUserName (ice_traps: the trap's sensor, a copy
+	   of the Sun's Song's) *>
+	bool without_effects;
 }
 
 <* An existing actor (`actor`) given the model of `model_actor`. Zig: Restyled. *>
@@ -943,7 +946,9 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	String table_path = NO_NAME;
 	if (try table_ref = resolved_components(a, files, param_path)!.get_string("GameParameterTableRef")) table_path = ref_file(table_ref);
 	bool falls_faster = !self.zig_pot_drops && @ok(drop_bound_bytes) && table_path.ptr != null && files.has(table_path);
-	if (!lowers_body && !falls_faster) return NO_NAME;
+	// saving its pot's key once taken (pickups_pot_saves): every drop, but the Zig reference's
+	bool saves_its_pot = !self.zig_pot_drops;
+	if (!lowers_body && !falls_faster && !saves_its_pot) return NO_NAME;
 	usz tail_at;
 	if (base.starts_with("Obj_RandoAuto_"))
 	{
@@ -971,6 +976,11 @@ fn String? PickupCloner.build_pot_drop(&self, String base)
 	entries.init(a);
 	if (lowers_body) self.add_lowered_body(&add, &entries, files, components, clone, lift)!;
 	if (falls_faster) self.add_faster_fall(&add, &entries, files, components, clone, table_path, drop_bound_bytes!!)!;
+	if (saves_its_pot)
+	{
+		bool saves = self.add_pot_drop_save_parts(&add, &entries, files, resolved_components(a, files, param_path)!, components, clone)!;
+		if (!saves && !lowers_body && !falls_faster) return NO_NAME;
+	}
 	// the ActorParam: the pickup's, with the new physics and parameter table
 	char[] new_param = dump_like(a, param, param_bytes)!;
 	String new_param_path = param_of(a, clone);

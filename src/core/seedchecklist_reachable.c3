@@ -235,6 +235,8 @@ fn SeedLogic SeedChecklist.seed_logic(&self) => @pool()
 	options.start_adult = self.seed_key.len > 0
 		? fill::starts_as_adult(&seed_settings, self.seed_key)
 		: seed_settings.is(STARTING_AGE, "adult");
+	// the dungeon needs of the logic version the seed was made with (a log without a random key: this release's)
+	if (self.seed_key.len > 0) options.dungeon_needs_0_9_2 = fill::logic_version_at_least(self.seed_key, 0, 9, 2);
 	if (fill::boss_key_item_mode(&seed_settings))
 	{
 		foreach (usz index, dungeon : logic::KEY_DUNGEONS) options.boss_key_item[index] = dungeon.has_boss_key;

@@ -373,6 +373,11 @@ struct Options
 	// Climbing Requires the Ladder: Link can't climb (ladders, vines, climbable walls and fences) before he owns the
 	// Ladder, so every place the logic counts as needing a climb waits for it (climb)
 	bool climbing_requires_ladder;
+	// Logic version 0.9.2's dungeon needs (checked against the in-game requirement list): the Slingshot for Dodongo's
+	// Cavern and the Spirit Temple, the Longshot for the Gerudo Training Ground, and the Deku Tree's Slingshot chest
+	// only with the Slingshot. Off for seeds of an older logic version (the Plan and the checklist set it from the
+	// seed's logic version), so their placements and reachable checks stay as they were made; off in Zig's Options{}.
+	bool dungeon_needs_0_9_2;
 }
 
 <* Zig's `Options{}`: every field at its Zig default. *>
@@ -430,6 +435,8 @@ fn Options options_from_settings(Settings* seed_settings)
 	options.skip_mask_quest = seed_settings.flag(SKIP_MASK_QUEST);
 	options.swimming_requires_bronze_scale = seed_settings.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE);
 	options.climbing_requires_ladder = seed_settings.flag(HARDCORE_CLIMBING_REQUIRES_LADDER);
+	// this release's logic; the Plan turns it off for a seed of an older logic version (fill.plan_init)
+	options.dungeon_needs_0_9_2 = true;
 	// start_adult, child_only, key_ring and boss_key_item: the Plan sets them (Zig leaves them at their defaults)
 	options.start_adult = false;
 	options.child_only = false;
@@ -830,7 +837,9 @@ fn bool eval_derived(State* s, Derived derived)
 			// King Dodongo is beaten with bombs thrown into his mouth (OotrR and Clawshot: has_explosives), so a Bomb
 			// Bag is needed before the dungeon, not only the bracelet that opens it
 			// (its ladders: a climb)
-			return s.is(DMT_CHILD) && entry && child_bombs(s) && climb(s);
+			// and the Slingshot (0.9.2, the in-game requirement list: without it, a 250-seed check found it inside
+			// the cavern or behind adult spots in 19 seeds)
+			return s.is(DMT_CHILD) && entry && child_bombs(s) && climb(s) && (!o.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case JABU_DONE:
 			// (its climbable walls: a climb)
 			return s.is(ZF_CHILD) && bottle(s) && s.has(BOOMERANG) && swim(s) && climb(s);
@@ -866,15 +875,17 @@ fn bool eval_derived(State* s, Derived derived)
 				&& swim(s) && climb(s);
 		case SPIRIT_DONE:
 			// * Spirit: Zelda's Lullaby (the boss key chest, the statue room and compass chests).
+			// (0.9.2: and child Link's Slingshot for the child side, as in the in-game list)
 			return s.is(COLOSSUS_ADULT) && song(s, MELODY_SPIRIT_REQUIEM) && str2(s) && hookshot(s) && bombs(s)
 				&& lens(s) && s.has(SHIELD_MIRROR) && bow(s) && s.has(BOOMERANG) && song(s, MELODY_ZELDA_LULLABY)
-				&& dungeon_keys(s, 4) && climb(s);
+				&& dungeon_keys(s, 4) && climb(s) && (!o.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case ICE_DONE:
 			// * Ice Cavern: the remake's block puzzle chest needs the Song of Time.
 			return s.is(ZF_ADULT) && bottle(s) && song(s, MELODY_TIME_SONG) && swim(s);
 		case GTG_DONE:
-			// * Gerudo Training Ground: the Zora Tunic for the underwater room.
-			return s.is(GF_ADULT) && s.is(CARD) && bow(s) && hookshot(s) && lens(s) && s.has(HEAVY_BOOT)
+			// * Gerudo Training Ground: the Zora Tunic for the underwater room; the Longshot, not just the Hookshot
+			//   (0.9.2, the in-game list: the Hookshot alone let the second copy lie inside it)
+			return s.is(GF_ADULT) && s.is(CARD) && bow(s) && (o.dungeon_needs_0_9_2 ? longshot(s) : hookshot(s)) && lens(s) && s.has(HEAVY_BOOT)
 				&& s.has(HAMMER) && str2(s) && song(s, MELODY_TIME_SONG) && bombs(s) && s.is(ZORA_TUNIC)
 				&& dungeon_keys(s, 6) && swim(s) && climb(s);
 
@@ -1404,7 +1415,7 @@ enum LocationRuleKind : char
 	SPECIAL,
 	// the six blue rupees at the bottom of the Zora's Domain pool
 	ZORA_DOMAIN_POOL,
-	// the Deku Tree's own Slingshot chest (room 2), opened before the Slingshot is ever needed
+	// the Deku Tree's own Slingshot chest (room 2): its room can't be left without the Slingshot
 	DEKU_SLINGSHOT_CHEST,
 	// The castle grounds' Gold Skulltula is on the Castle Town side of the rainbow bridge, by the Great Fairy, as in
 	// the original game: adult Link only. (Before 0.6.1 it needed all of Ganon's Castle, so 100 tokens could never
@@ -1548,7 +1559,9 @@ fn bool check(State* s, LocationRule rule)
 				&& ((s.is(ZD_CHILD) && child_bombs(s)) || (s.is(ZD_ADULT) && (bombs(s) || s.has(HAMMER))));
 		case DEKU_SLINGSHOT_CHEST:
 			// (Climbing Requires the Ladder: up the lobby's vines)
-			return s.has(SWORD_KOKIRI) && climb(s);
+			// The chest's room can't be left without the Slingshot (0.9.2 player report): whatever it holds, Link
+			// needs the Slingshot to get back out, so it counts only with the Slingshot (as the rest of the tree).
+			return s.has(SWORD_KOKIRI) && climb(s) && (!s.options.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case ADULT_ONLY:
 			return s.is(ADULT);
 		case GV_SILVER_BOULDER_CHEST:

@@ -831,6 +831,16 @@ const String BRONZE_SCALE_NAME = "Bronze Scale";
 <* The Ladder of Climbing Requires the Ladder (logic::Item.LADDER): its name, and the actor generator/ladder makes. *>
 const String LADDER_NAME = "Ladder";
 const String LADDER_ACTOR = "Item_Ladder";
+<*
+ Ice Traps (settings ICE_TRAPS): the item key of a trap in the item pool, and its name. A trap is junk to the logic
+ (fill Plan.is_junk); each placed copy looks like another item of the seed (fill Plan.ice_trap_looks), and freezes
+ Link when he gets it (generator/ice_traps). Not in JUNK: a trap on a shop shelf is sold there, and the spoiler log
+ names it.
+*>
+const String ICE_TRAP_KEY = "IceTrap";
+const String ICE_TRAP_NAME = "Ice Trap";
+
+fn bool is_ice_trap_key(String key) => key == ICE_TRAP_KEY;
 
 <* The progressive lines of the seed being made (progressive.lines). *>
 fn Chain[] World.progressive_lines(&self) => progressive::lines(self.bronze_scale_line);
@@ -976,6 +986,7 @@ fn String World.item_name(&self, Allocator allocator, String key)
 	// the Bronze Scale and the Ladder are the generator's too (generator/bronze_scale, generator/ladder)
 	if (key == progressive::BRONZE_SCALE_KEY) return BRONZE_SCALE_NAME.copy(allocator);
 	if (key == logic::Item.LADDER.key()) return LADDER_NAME.copy(allocator);
+	if (key == ICE_TRAP_KEY) return ICE_TRAP_NAME.copy(allocator);
 	// the Archipelago item standing in for another player's (archipelago/archipelago_item; Debug builds only)
 	$if $feat(GOGGLES_ARCHIPELAGO):
 		if (key == archipelago_item::ITEM_KEY) return archipelago_item::ITEM_NAME.copy(allocator);

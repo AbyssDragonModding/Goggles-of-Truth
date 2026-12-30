@@ -210,6 +210,149 @@ fn void magic_arrows_are_the_items_that_wait_for_the_bow() @test
 	foreach (name : fill::MAGIC_ARROWS) assert(name != "Range_Bow");
 }
 
+fn void logic_version_at_least_reads_the_seed_keys_version() @test
+{
+	assert(fill::logic_version_at_least("0.9.2|ABC|eJx", 0, 9, 2));
+	assert(fill::logic_version_at_least("0.10.0|ABC|eJx", 0, 9, 2));
+	assert(fill::logic_version_at_least("1.0.0|ABC|eJx", 0, 9, 2));
+	assert(!fill::logic_version_at_least("0.9.0|ABC|eJx", 0, 9, 2));
+	assert(!fill::logic_version_at_least("0.8.8|ABC|eJx", 0, 9, 2));
+	// a key without a readable version: this release's
+	assert(fill::logic_version_at_least("", 0, 9, 2));
+	assert(fill::logic_version_at_least("seed|x", 0, 9, 2));
+}
+
+<*
+ Closed Kokiri Forest (logic version 0.9.2 on): the Kokiri Sword and the Slingshot only go to spots in the forest or
+ the Lost Woods that child Link reaches with nothing, never the Deku Tree's Slingshot chest (its room can't be left
+ without the Slingshot). A seed of an older logic version keeps the old Slingshot rule, which allowed that chest.
+*>
+fn void a_closed_forest_keeps_the_kokiri_sword_and_slingshot_on_its_no_item_spots() @test
+{
+	if (!fs::exists(GAME_ROMFS)) return;
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	DynamicArenaAllocator arena_state;
+	arena_state.init(mem, 1024 * 1024);
+	defer arena_state.free();
+	Allocator a = &arena_state;
+
+	Settings st = settings::defaults();
+	st.set(OPEN_FOREST, settings::choice_value("closed"));
+	st.set(STARTING_AGE, settings::choice_value("child"));
+	st.set(SHUFFLE_KOKIRI_SWORD, settings::boolean_value(true));
+	Plan* plan = fill::plan_init(a, game_world, &st, "0.9.2|FOREST|test")!!;
+	assert(plan.options.dungeon_needs_0_9_2);
+	ItemId sword = Item.SWORD_KOKIRI.id();
+	ItemId slingshot = Item.RANGE_SLING_SHOT.id();
+	State start = logic::new_state(a, (usz)game_world.items.count(), &plan.options);
+	foreach (item : plan.start_inventory) start.add_keeping_cache(item);
+	start.clear_cache();
+	usz spots = 0;
+	foreach (index : plan.shuffled)
+	{
+		Location* loc = plan.location(index);
+		bool sword_allowed = plan.allowed(index, sword)!!;
+		assert(sword_allowed == plan.allowed(index, slingshot)!!, "%s", loc.name);
+		if (fill::is_deku_slingshot_chest(loc, &game_world.items)) assert(!sword_allowed);
+		if (!sword_allowed) continue;
+		spots++;
+		assert(!loc.has_dungeon() && logic::is_forest_region(loc.region) && loc.kind != Kind.SHOP, "%s", loc.name);
+		assert(plan.reachable(index, &start), "%s", loc.name);
+	}
+	assert(spots >= 2, "%d no-item forest spots", spots);
+
+	Plan* old_plan = fill::plan_init(a, game_world, &st, "0.9.0|FOREST|test")!!;
+	assert(!old_plan.options.dungeon_needs_0_9_2);
+	bool chest_takes_slingshot = false;
+	foreach (index : old_plan.shuffled)
+	{
+		if (!fill::is_deku_slingshot_chest(old_plan.location(index), &game_world.items)) continue;
+		chest_takes_slingshot = old_plan.allowed(index, slingshot)!!;
+	}
+	assert(chest_takes_slingshot);
+}
+
+<*
+ A start item takes one copy out of the seed (logic version 0.9.2 on): from the pool when it has one, else from its
+ unshuffled spot. A start Goron Bracelet with NPC rewards unshuffled (Darunia's Joy keeps a Progressive Strength) used to
+ clear Darunia's copy as well, so the seed had no Golden Gauntlets and Ganon's Castle was out of reach. An older seed
+ keeps the old way.
+*>
+fn void a_start_item_takes_one_copy_out_of_the_seed() @test
+{
+	if (!fs::exists(GAME_ROMFS)) return;
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	DynamicArenaAllocator arena_state;
+	arena_state.init(mem, 1024 * 1024);
+	defer arena_state.free();
+	Allocator a = &arena_state;
+
+	Settings st = settings::defaults();
+	st.set(SHUFFLE_NPC, settings::boolean_value(false));
+	String[1] start_items = { "Gauntlet_Goron" };
+	st.set(STARTING_INVENTORY, settings::list_value(&start_items));
+	ItemId strength = Item.PROGRESSIVE_STRENGTH.id();
+
+	Plan* plan = fill::plan_init(a, game_world, &st, "0.9.2|START|test")!!;
+	usz copies = 0;
+	foreach (item : plan.pool) if (item == strength) copies++;
+	foreach (item : plan.fixed) if (item == strength) copies++;
+	foreach (item : plan.start_inventory) if (item == strength) copies++;
+	assert(copies == 3, "%d copies of Progressive Strength", copies);
+
+	Plan* old_plan = fill::plan_init(a, game_world, &st, "0.9.0|START|test")!!;
+	usz old_fixed = 0;
+	foreach (item : old_plan.fixed) if (item == strength) old_fixed++;
+	assert(old_fixed == 0, "%d unshuffled copies", old_fixed);
+}
+
+<*
+ Closed Forest with Swimming Requires Bronze Scale and nothing in the forest shuffled but chests and pots: the Bronze
+ Scale (the scale line's first tier) has to be found in the forest's free chests. A chest gives the line's stand-in
+ item, which hands over the next tier, so that works (logic version 0.9.2 on); the older rule kept a three-tier copy out
+ of such chests and no seed could be made (250-seed check, DCHK0041).
+*>
+fn void a_closed_forest_finds_the_bronze_scale_in_a_chest() @test
+{
+	if (!fs::exists(GAME_ROMFS)) return;
+	Progress quiet = progress::silent();
+	World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
+	defer game_world.free();
+	DynamicArenaAllocator arena_state;
+	arena_state.init(mem, 1024 * 1024);
+	defer arena_state.free();
+	Allocator a = &arena_state;
+
+	Settings st = settings::defaults();
+	st.set(OPEN_FOREST, settings::choice_value("closed"));
+	st.set(STARTING_AGE, settings::choice_value("child"));
+	st.set(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, settings::boolean_value(true));
+	st.set(SHUFFLE_NPC, settings::boolean_value(false));
+	st.set(SHUFFLE_SCRUBS, settings::boolean_value(false));
+	st.set(SHUFFLE_OCARINAS, settings::boolean_value(false));
+	st.set(SHUFFLE_FREESTANDING, settings::boolean_value(false));
+	st.set(SHOPSANITY, settings::choice_value("off"));
+	st.set(TOKENSANITY, settings::choice_value("off"));
+	st.set(SHUFFLE_POTS, settings::boolean_value(true));
+	String seed_key = "0.9.2|BRONZE|test";
+	Plan* plan = fill::plan_init(a, game_world, &st, seed_key)!!;
+	assert(plan.chests_give_every_tier);
+	Rng stream = rng::from_text(seed_key);
+	bool made = false;
+	for (usz attempt = 0; attempt < 40 && !made; attempt++)
+	{
+		Filler filler = fill::filler_init(a, plan, stream.next(), &quiet);
+		if (catch failure = filler.run()) continue;
+		made = filler.sweep({}, filler.contents()).state.is(WIN);
+	}
+	assert(made, "no beatable seed: %s", quiet.failure_message());
+	assert(!fill::plan_init(a, game_world, &st, "0.9.0|BRONZE|test")!!.chests_give_every_tier);
+}
+
 // ------------------------------------------------------------------------------- compared with the Zig program
 
 fn ulong fnv1a(char[] data) @local

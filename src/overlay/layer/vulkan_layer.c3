@@ -577,6 +577,8 @@ fn VkResult hooked_create_instance(VkInstanceCreateInfo* create_info, void* allo
 		overlay_installed_here = folder.len() > 0;
 		overlay_installed_known = true;
 	}
+	// pinned before the model's thread starts: the loader unloads a layer between two instances (keep_library_loaded)
+	if (overlay_installed_here) overlay_platform::keep_library_loaded();
 	if (overlay_installed_here && overlay_library::goggles_overlay_model_start(folder))
 	{
 		log_line("the game made a Vulkan instance (API %d.%d)", vk::api_version_major(dispatch.api_version), vk::api_version_minor(dispatch.api_version));

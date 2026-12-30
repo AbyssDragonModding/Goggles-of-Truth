@@ -29,8 +29,9 @@ fn String for_this_release(String zig_text)
 	return adjusted.str_view();
 }
 
-<* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder). *>
-const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER };
+<* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
+   0.9.2: Ice Traps). *>
+const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS };
 
 fn bool is_new_since_zig(SettingKey key)
 {

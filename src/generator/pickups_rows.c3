@@ -688,6 +688,7 @@ fn void? PickupCloner.finish(&self)
 			{
 				if (try project = self.model_projects.get(r.clone)) row.put("ModelProjectName", byml::string_value(project));
 			}
+			if (r.without_effects) (void)row.remove("ELinkUserName");
 			if (r.memory_from.ptr != null && t.name == "ActorInfo")
 			{
 				Dict* donor = find_row(t.rows, r.memory_from);

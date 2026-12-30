@@ -132,6 +132,11 @@
 					<Checkbox Name="set_chest_size_matches" Style="Switch" Text="Chest Size Matches Contents" OnChanged="set.chest_size_matches" Slot.Fill="1" Tooltip="Chests show what they hold, as in the classic randomizer: key items are in big chests, everything else&#10;in small ones. Key items are what the logic can need (weapons, tools, songs, the Spiritual Stones and&#10;Medallions, bottles, progressive upgrades...) and every Small Key, Key Ring and Boss Key; Gold&#10;Skulltula Tokens, hearts, maps, compasses, rupees and refills are small. A big chest that gives the&#10;next tier of a progressive item is one the randomizer makes for this. Invisible chests keep their look."/>
 					<TestingBadge Name="badge_chest_size_matches" LabelName="badgelab_chest_size_matches"/>
 				</HBox>
+				<HBox Spacing="12">
+					<Label Text="Ice Traps" TextSize="14" Slot.Fill="1" Slot.VAlign="Center" Tooltip="Some junk items become Ice Traps: each one looks like a real item of the seed (its model, and its name&#10;and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,&#10;items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business&#10;Scrubs. Scarce: 6 traps. Normal: 15. Abundant: 30. Fewer when the seed has less junk."/>
+					<ComboBox Name="set_ice_traps" OnChanged="set.ice_traps" Slot.Fill="0.9" Items="Off|Scarce (6 traps)|Normal (15 traps)|Abundant (30 traps)" Tooltip="Some junk items become Ice Traps: each one looks like a real item of the seed (its model, and its name&#10;and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,&#10;items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business&#10;Scrubs. Scarce: 6 traps. Normal: 15. Abundant: 30. Fewer when the seed has less junk."/>
+					<StableBadge Name="badge_ice_traps" LabelName="badgelab_ice_traps"/>
+				</HBox>
 			</VBox>
 		</Border>
 	</VBox>

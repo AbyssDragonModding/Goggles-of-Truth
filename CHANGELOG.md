@@ -10,7 +10,32 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ## Unreleased
 
+### Added
+
+- **Ice Traps (Items tab, Item Pool): Off, Scarce, Normal or Abundant.** Some junk items become Ice Traps (6, 15 or
+  30). A trap looks like a real item of your seed: its model in a chest, out of a pot or lying on the ground, and its
+  name and price on a shop shelf. Pick it up and Link is frozen and hurt. Traps are only in chests, pots, items lying
+  in the world, Gold Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log
+  shows what each trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up.
+  Archipelago seeds don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
+
 ### Changed
+
+- **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the
+  Slingshot before Dodongo's Cavern and the Spirit Temple, and the Longshot before the Gerudo Training Ground. Before,
+  a seed could hide them inside that dungeon or behind it. With a closed Kokiri Forest, the Kokiri Sword and the
+  Slingshot are always somewhere in the forest or the Lost Woods that you can reach without any items. The Deku
+  Tree's Slingshot chest no longer holds an item you need to get back out of its room. Items go in new places with
+  this: make a new seed. To rebuild an older seed, use the version it was made with. Not tested in-game yet.
+
+- **With Potsanity, every item is in its pot, and the pot waits for you to pick the item up.** A pot holding an item
+  comes back with the item inside each time you return, until you pick the item up. After that it stays gone for good,
+  like a Gold Skulltula once you take its token. This covers everything in a pot. Pieces of Heart, tokens, keys,
+  bottles and progressive items used to lie on the ground where their pot was; now they're in the pot too. An item
+  hops out of its pot, lands and spins on the ground like any dropped item. Rupees and other small stuff in a gold pot
+  vanish as soon as you pick them up, and don't come back. A pot thrown into water, lava or off
+  the map comes back with its item the next time you return. The Checklist tab's Track save marks a pot once its item
+  is picked up. Make a new seed (or rebuild yours) to get it. Not tested in-game yet.
 
 - **A Docker image of the command-line tool.** Each release can now also be used as a Docker image, for making seeds
   on a server or in scripts without downloading the program. It runs on Linux, and on Windows and macOS through
@@ -58,6 +83,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
 
 ### Fixed
 
+- **Some settings couldn't make a seed.** Starting with an upgrade item, such as the Goron Bracelet or a scale, from
+  Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
+  Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri
+  Forest with Swimming Requires Bronze Scale also failed when nothing in the forest was shuffled but chests and pots:
+  the Bronze Scale can now be in a forest chest. Make a new seed. Not tested in-game yet.
 - **The overlay could crash the game on Linux as it started.** Not tested in-game yet.
 - **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
   save already has its item. The same goes for Rauru's check when you start as an adult.
@@ -74,10 +104,14 @@ keep your saves. When a version changes where items go, it gets a new placement 
   sets it up again. Not tested in-game yet.
 - **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
   running.
+- **Deku Sticks and Blue and Purple Rupees no longer stop the game**, from pots too. Link still held them up with a
+  text box. They now just show the small count in the corner, like the other basic items. Rebuild your seed or make a
+  new one to get it. Not tested in-game yet.
 
 ## 0.9.2 - 2026-12-21
 
-Items go in the same places as in 0.9.1, so you can rebuild a 0.9.1 or 0.9.0 seed and keep your saves.
+Items go in new places (see the dungeon items change under Unreleased): make a new seed. A 0.9.1 or 0.9.0 seed
+needs the version it was made with to rebuild.
 
 ### Changed
 

@@ -440,6 +440,20 @@ fn bool carry_out_own_window_requests(void* this_library) @local
 fn uint own_window_thread(void* this_library) @local
 {
 	if (render_thread_dpi_awareness) win32_set_thread_dpi_awareness_context(render_thread_dpi_awareness);
+	// why: C3 makes scratch memory (tmem) by itself only on a program's main thread, and this is a thread of our own
+	// in the game's process: without it the first scratch use aborted the game ("Use '@pool_init()'...", a window
+	// put back outside the game at the start). Made and freed here, as the thread ends below by exiting itself.
+	@pool_init(mem, 64 * 1024)
+	{
+		own_windows_until_none_left(this_library);
+	};
+	win32_free_library_and_exit_thread(this_library, 0);
+	return 0;
+}
+
+<* The window thread's work: carries out the requests and passes the windows' messages on until no window is left. *>
+fn void own_windows_until_none_left(void* this_library) @local
+{
 	while (true)
 	{
 		bool windows_left = carry_out_own_window_requests(this_library);
@@ -461,8 +475,6 @@ fn uint own_window_thread(void* this_library) @local
 		}
 		win32_msg_wait_for_multiple_objects_ex(1, &own_window_wake, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
 	}
-	win32_free_library_and_exit_thread(this_library, 0);
-	return 0;
 }
 
 <* Wakes the window thread, starting one if none runs. Holding `own_lock`. *>

@@ -59,6 +59,7 @@ extern fn uint win32_get_module_file_name_w(void* module_handle, Char16* buffer,
 
 const CInt GWLP_WNDPROC @private = -4;
 const uint INVALID_FILE_ATTRIBUTES @private = uint::max;
+const uint GET_MODULE_HANDLE_EX_FLAG_PIN @private = 0x1;
 const uint GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT @private = 0x2;
 const uint GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS @private = 0x4;
 const uint TME_LEAVE @private = 0x2;
@@ -345,6 +346,20 @@ fn VkResult hooked_create_win32_surface(VkInstance instance, VkWin32SurfaceCreat
 	VkResult result = next(instance, create_info, allocator, surface);
 	if (result == vk::SUCCESS) remember_surface(*surface, create_info.hwnd);
 	return result;
+}
+
+<*
+ Keeps this library (goggles_overlay.dll) loaded until the game ends. Called before the model starts its thread.
+ Why: the game makes a Vulkan instance, destroys it and makes another, and the Vulkan loader unloads the layer in
+ between and loads it again (often at the same address). The model's thread, started with the first instance, kept
+ running in the new copy, whose thread-local memory knew nothing of it: its scratch memory was gone and the game
+ aborted ("Use '@pool_init()'...", 0.9.2 in-game test). Pinned, the library and the thread stay as they were.
+*>
+fn void keep_library_loaded()
+{
+	void* this_library;
+	(void)win32_get_module_handle_ex_w(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+		(void*)&keep_library_loaded, &this_library);
 }
 
 <* The folder holding this library (goggles_overlay.dll), UTF-8, "" when unknown. *>

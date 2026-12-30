@@ -93,7 +93,25 @@ fn usz SeedChecklist.mark_shop_seen(&self, String shop_name)
 <* Does the check show its item before it's done: a shop shelf seen and not bought yet? *>
 fn bool Check.shows_seen_item(self) => self.seen && !self.done;
 
-<* What a seen shelf shows: its item, or "normal shop goods" for junk (the shelf sells what it always does). *>
-fn String Check.seen_item_text(self) => self.normal_shop_goods ? NORMAL_SHOP_GOODS_TEXT : self.shown_item_name();
+<*
+ What a seen shelf shows: its item, or "normal shop goods" for junk (the shelf sells what it always does). An Ice
+ Trap shows the item it looks like, as the shelf does (look_before_taken).
+*>
+fn String Check.seen_item_text(self) => self.normal_shop_goods ? NORMAL_SHOP_GOODS_TEXT : look_before_taken(self.shown_item_name());
+
+<* How the spoiler log names an Ice Trap: "Ice Trap (looks like Hookshot)" (generator fill Plan.spoiler_item_text). *>
+const String ICE_TRAP_LOOK_START = "Ice Trap (looks like ";
+
+<*
+ What an item looks like before it is taken: the item an Ice Trap looks like ("Hookshot" for "Ice Trap (looks like
+ Hookshot)"), so nothing shown before the trap is sprung gives it away; any other item as it is. A view into
+ `item_name`.
+*>
+fn String look_before_taken(String item_name)
+{
+	if (!item_name.starts_with(ICE_TRAP_LOOK_START) || !item_name.ends_with(")")) return item_name;
+	if (item_name.len <= ICE_TRAP_LOOK_START.len + 1) return item_name;
+	return item_name[ICE_TRAP_LOOK_START.len : item_name.len - ICE_TRAP_LOOK_START.len - 1];
+}
 
 const String NORMAL_SHOP_GOODS_TEXT = "normal shop goods";

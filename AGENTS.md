@@ -122,8 +122,11 @@ This document outlines the mandatory architecture, coding standards, performance
 - **`logic_version`:** Zig's `placement_version` is called `logic_version` in C3, everywhere (code, comments, docs, settings
   text). It keeps the same value and meaning: it goes into every seed's random stream, and changes only when placements change.
   During the rewrite it stayed equal to the Zig reference's `placement_version` ("0.8.8") so seeds matched byte for byte;
-  since 0.9.0 it is "0.9.0", because 0.9.0's changes need new placements. Seeds no longer match the Zig reference or the
-  baseline corpus: tests that compare whole seeds with Zig's pin "0.8.8" for themselves.
+  since 0.9.0 it is "0.9.0", because 0.9.0's changes need new placements, and since 0.9.2 it is "0.9.2" (new dungeon
+  needs). Seeds no longer match the Zig reference or the baseline corpus: tests that compare whole seeds with Zig's pin
+  "0.8.8" for themselves. A rule change that moves placements is switched by the seed's logic version
+  (`fill.logic_version_at_least`, e.g. logic `Options.dungeon_needs_0_9_2`), so older seeds and the Zig comparisons keep
+  their placements.
 - **Translation order and status:** `docs/TRANSLATION_PROGRESS.md`. Workflow: `docs/ZIG_TO_C3_TRANSLATION.md`.
 - **Raven** (the GUI library) is in `vendor/raven.c3l`, already listed in `project.json`.
 - **Raven's shared library** (`raven.dll` / `libraven.so` / `libraven.dylib`) is in `vendor/raven.c3l/linked-libs/<platform>/`.

@@ -14,7 +14,7 @@ import goggles::game::world, goggles::game::gamecheck;
 import goggles::logic::logic;
 import goggles::generator::fill, goggles::generator::hints, goggles::generator::patches, goggles::generator::patchset;
 import goggles::generator::bunny_hood_speed, goggles::generator::hardcore, goggles::generator::filecache;
-import goggles::generator::teststart, goggles::generator::progressive_pickups;
+import goggles::generator::teststart, goggles::generator::progressive_pickups, goggles::generator::ice_traps;
 import goggles::platform::env, goggles::platform::hardcoresaves, goggles::platform::longshot;
 import goggles::platform::modsfolders, goggles::platform::saves, goggles::platform::updater;
 import goggles::core::fs, goggles::core::bytes, goggles::core::rng, goggles::core::progress, goggles::core::seedinfo;
@@ -292,6 +292,9 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	*rolled_st = rolled.settings;
 	foreach (roll : rolled.rolls) progress.log("Random: %s is %s", roll.label, roll.value);
 	Roll[] random_rolls = rolled.rolls;
+	// Ice Traps stay out of Archipelago slots (archipelago slot_plan does the same, so the room and the seed agree):
+	// another player's world can't send one, and a trap is an item no other world knows
+	if (request.is_archipelago_slot) rolled_st.set(ICE_TRAPS, settings::choice_value("off"));
 	// Starting Age: Adult always has an Open Kokiri Forest. An adult start begins past the forest's opening (the Forest
 	// quest at Step02), which moves Mido aside, but his blocker flag stays set unless the forest is Open: child Link met
 	// an invisible wall on the way to the Deku Tree (player report, 0.8.5). Closed and Closed Deku are for child starts
@@ -429,6 +432,24 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 			return progress.fail(GENERATION_FAILED, "could not place items after 40 attempts: %s - %d locations are excluded; the items that have to be placed (progression, dungeon items) may not fit in the rest, or not where they can be reached in time. Exclude fewer locations.", last_error, user_excluded)~;
 		}
 		return progress.fail(GENERATION_FAILED, "could not place items after 40 attempts: %s", last_error)~;
+	}
+
+	// Ice Traps: what each placed trap looks like (nothing without traps)
+	{
+		ItemId[] holding = alloc::alloc_array(a, ItemId, plan.forced.len);
+		foreach (index, &slot : holding)
+		{
+			*slot = placed_filler.placed[index] != fill::NO_ITEM ? placed_filler.placed[index] : plan.forced[index];
+		}
+		plan.choose_ice_trap_looks(holding);
+		usz trap_count = 0;
+		foreach (index, item : holding)
+		{
+			if (!plan.is_ice_trap(item)) continue;
+			if (plan.ice_trap_looks[index] == fill::NO_ITEM) return progress.fail(GENERATION_FAILED, "Ice Traps: the seed has no item a trap could look like")~;
+			trap_count++;
+		}
+		if (trap_count > 0) progress.log("Ice Traps: %d placed, each looking like an item of the seed", trap_count);
 	}
 
 	Hint[] hint_list = {};
@@ -586,7 +607,7 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 		return progress.fail(GENERATION_FAILED, "couldn't write settings.txt (%s)", zig_error_name(failure))~;
 	}
 	// the shuffled shop shelves' bought flags, for the Checklist's Track save (core/seedchecklist_shops.c3)
-	if (catch failure = write_shop_shelf_flags(a, game_world, to_patch, mod_root))
+	if (catch failure = write_shop_shelf_flags(a, game_world, plan, to_patch, mod_root))
 	{
 		return progress.fail(GENERATION_FAILED, "couldn't write %s (%s)", seedchecklist::SHOP_SHELF_FLAGS_FILE_NAME, zig_error_name(failure))~;
 	}
@@ -949,12 +970,14 @@ fn String placement_mismatch_message(Allocator allocator, String seed_name, Seed
  Writes shop_shelf_flags.tsv (core/seedchecklist_shops.c3): each shuffled shop shelf and the save flag that shows it
  bought. As patches builds the shelves (patch_actor's SHOP case): a shelf holding an item that isn't junk becomes a
  Shop_Rando_ shelf hidden once IsGet.<its item's event actor> is set, a progressive item's being the shelf's own
- stand-in item (progressive_pickups); junk leaves the shelf's normal goods, with no flag. `placed`: what was patched
- (per location, fill::NO_ITEM for none). No file when the seed has no such shelf.
+ stand-in item (progressive_pickups), an Ice Trap's its own trap item (ice_traps); junk leaves the shelf's normal
+ goods, with no flag. `placed`: what was patched (per location, fill::NO_ITEM for none). No file when the seed has no
+ such shelf.
 *>
-fn void? write_shop_shelf_flags(Allocator a, World* game_world, ItemId[] placed, String mod_root) @local
+fn void? write_shop_shelf_flags(Allocator a, World* game_world, Plan* plan, ItemId[] placed, String mod_root) @local
 {
 	progressive_pickups::Needs stand_in_needs = progressive_pickups::needs_of(a, game_world, placed)!;
+	ice_traps::Needs ice_trap_needs = ice_traps::needs_of(a, plan, placed);
 	List{ShopShelfFlag} rows;
 	rows.init(a);
 	foreach (usz index, item : placed)
@@ -963,6 +986,7 @@ fn void? write_shop_shelf_flags(Allocator a, World* game_world, ItemId[] placed,
 		Location* location = &game_world.locations[(sz)index];
 		if (location.kind != world::Kind.SHOP || game_world.items.is_junk(item)) continue;
 		String event_actor = stand_in_needs.shelf_item_at(index);
+		if (event_actor.ptr == null) event_actor = ice_trap_needs.actor_at(index);
 		if (event_actor.ptr == null) event_actor = game_world.handed_out_actor_for_id(a, item, EVENT);
 		// why skipped: patches fails the seed for an item with no actor, so a seed that got here has none
 		if (event_actor.ptr == null) continue;
@@ -1110,7 +1134,7 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 			ItemId item = contents[index];
 			if (logic::is_progression(item) && filler.placed[index] != fill::NO_ITEM)
 			{
-				progression.push({ locs[index].name, game_world.item_name_by_id(a, item) });
+				progression.push({ locs[index].name, plan.spoiler_item_text(a, index, item) });
 			}
 		}
 		if (progression.len() > 0)
@@ -1137,7 +1161,7 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 		Location* loc = &locs[index];
 		String region = loc.has_region() ? game_world.region_name(loc.region) : "Events";
 		ItemId item = plan.forced[index] != fill::NO_ITEM ? plan.forced[index] : contents[index];
-		String item_text = game_world.item_name_by_id(a, item);
+		String item_text = plan.spoiler_item_text(a, index, item);
 		if (loc.kind == world::Kind.SHOP)
 		{
 			if (item == loc.vanilla || game_world.items.is_junk(item))
@@ -1286,7 +1310,7 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 	foreach (index, item : contents)
 	{
 		if (item == fill::NO_ITEM) continue;
-		all.push({ locs[index].name, game_world.item_name_by_id(a, item) });
+		all.push({ locs[index].name, plan.spoiler_item_text(a, (usz)index, item) });
 	}
 	mergesort(all.array_view(), &compare_rows, buffer_allocator: a);
 	foreach (index, row : all)

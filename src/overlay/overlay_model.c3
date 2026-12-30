@@ -486,6 +486,20 @@ fn EquipRequestOutcome OverlayModel.request_radial_equip(&self, usz item_index)
 	return outcome;
 }
 
+<* Asks the game to load Link's area again through the companion mod (the Debug builds' Developer button), and logs it
+   (the view's lock is held). *>
+fn EquipRequestOutcome OverlayModel.request_area_reset(&self)
+{
+	EquipRequestOutcome outcome = self.radial_bridge.request_area_reset();
+	switch (outcome)
+	{
+		case SENT_TO_GAME: self.log("developer: reload of the area sent to the game's companion mod (Longshot's log says what became of it)");
+		case NOT_CONNECTED: self.log("developer: the area isn't reloaded: the companion mod isn't in %s (press Install to game in the randomizer)", self.mods_folder);
+		case NOT_WRITTEN: self.log("developer: the area isn't reloaded: the request couldn't be written into the companion mod's folder");
+	}
+	return outcome;
+}
+
 <* New settings from the Settings window (the view's lock is held). Zig: changeSettings. *>
 fn void OverlayModel.change_settings(&self, OverlaySettings settings)
 {

@@ -25,8 +25,9 @@
 // the last body, each new property or input/output entry at the end of its type's table, the new query list entries
 // at the list's end, new strings at the end of the pool), and every absolute offset past the growth moves with it.
 // Nothing an existing node refers to moves within its table, so the existing nodes are untouched. Files with parts
-// whose inner offsets this code doesn't know (attachments, expressions, multi links, transitions, enum fixes) are
-// refused untouched (bytes::INVALID_DATA): none of them is in the files patched.
+// whose inner offsets this code doesn't know (attachments, expressions, transitions, enum fixes) are refused untouched
+// (bytes::INVALID_DATA): none of them is in the files patched. Multi links hold no offsets (a source node and output,
+// and flags, 8 bytes each: Obj_Pot.root's MultiBool queries), so their section only moves.
 //
 // What the game writes, copied here (all found in the game's files, 0.9.0 research):
 // - an input read from another node's output names it in a Generic plug (kind 0) of the reading node: 8 bytes
@@ -584,8 +585,10 @@ fn void? check_growable(char[] data) @local
 	uint transitions = bytes::u32_at(data, TRANSITIONS_FIELD)!;
 	uint section_0x50 = bytes::u32_at(data, SECTION_0X50_FIELD)!;
 	uint queries = bytes::u32_at(data, QUERIES_FIELD)!;
-	// the sections between the input/output table and the query list hold entries this code doesn't move: empty only
-	if (multi_links != transitions || transitions != section_0x50 || section_0x50 != queries) return bytes::INVALID_DATA~;
+	// the sections between the input/output table and the query list: the multi links may hold entries (each a source
+	// node and output, and flags: no offsets, so the section moves whole, as the pots' MultiBool queries need), the
+	// transitions and section 0x50 hold entries this code doesn't move: empty only
+	if (multi_links > transitions || transitions != section_0x50 || section_0x50 != queries) return bytes::INVALID_DATA~;
 	if (bytes::u32_at(data, (sz)bytes::u32_at(data, ENUM_FIXES_FIELD)!)! != 0) return bytes::INVALID_DATA~;
 	if (data[^1] != 0) return bytes::INVALID_DATA~;
 	// the new bodies go where the attachments start

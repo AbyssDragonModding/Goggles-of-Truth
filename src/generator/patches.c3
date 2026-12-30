@@ -33,6 +33,7 @@ import goggles::generator::bronze_scale;
 import goggles::generator::ladder;
 import goggles::generator::basic_pickups;
 import goggles::generator::basic_item_scenes;
+import goggles::generator::ice_traps;
 import goggles::generator::enemies, goggles::generator::hardcore, goggles::generator::progressive_flows;
 import goggles::launcher_splash_model;
 import std::collections::list, std::collections::map, std::sort, std::math;
@@ -527,6 +528,12 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		progress.log("Progressive items: %d stand-in items for copies on the ground, in chests and on shop shelves (%d shelves)",
 			stand_ins, stand_in_needs.shelves.len);
 	}
+	// Ice Traps: each placed trap's item, the freezing sensor and the ActionGuide checks (after the stand-ins: both add
+	// to ActionGuide), before the pickups and shelves below are cloned from the trap items
+	ice_traps::Needs ice_trap_needs = ice_traps::needs_of(a, plan, placed);
+	usz trap_count = ice_traps::build(game_world, &patches, &cloner, plan, ice_trap_needs, progress)!;
+	patches.end_step();
+	if (trap_count > 0) progress.log("Ice Traps: %d trap items, each freezing Link once it is got", trap_count);
 	// every seed: the Slingshot and the Bow bring their base seed bag and quiver (basebags), checked at the end of
 	// every item get, as the key items and progressive pickups are
 	{
@@ -586,8 +593,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		if (catch maybe_root) return bytes::INVALID_DATA~;
 		byml::Dict* root = maybe_root;
 		usz hits = 0;
-		// this stage file's pots replaced by their item start here in pot_keys.replaced_by_item
+		// this stage file's pots replaced by their item, and its pots kept for good once their item is taken, start
+		// here in pot_keys
 		usz first_replaced_pot = (usz)pot_keys.replaced_by_item.len();
+		usz first_saving_pot = (usz)pot_keys.saved_when_item_taken.len();
 		if (try actors = root.get_array("Actors"))
 		{
 			foreach (av : actors.items)
@@ -600,7 +609,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 				{
 					if (edit.hash != h) continue;
 					hits++;
-					patch_actor(s, a, game_world, plan, &cloner, &shop_presences, &stand_in_needs, &pot_keys, actor, edit,
+					patch_actor(s, a, game_world, plan, &cloner, &shop_presences, &stand_in_needs, &ice_trap_needs, &pot_keys, actor, edit,
 						quick_vanilla[edit.loc], refills, progress)!;
 					if (st.flag(CHEST_SIZE_MATCHES) && locs[edit.loc].kind == CHEST) match_chest_opening_to_size(actor);
 				}
@@ -608,6 +617,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			hide_boards_of_sold_shelves(s, actors, edits, game_world, shop_presences.array_view());
 			usz unlinked = unlink_item_spots_from_pot_resets(actors, pot_keys.replaced_by_item.array_view()[first_replaced_pot..]);
 			if (unlinked > 0) progress.log("Potsanity: %s: %d items lying in a pot's place taken off its pot reset", rel, unlinked);
+			usz unlinked_pots = unlink_item_spots_from_pot_resets(actors, pot_keys.saved_when_item_taken.array_view()[first_saving_pot..]);
+			if (unlinked_pots > 0) progress.log("Potsanity: %s: %d pots holding an item taken off its pot reset", rel, unlinked_pots);
 			if (st.flag(CHEST_SIZE_MATCHES)) remember_chest_spots(a, &chest_spots, rel, actors);
 		}
 		if (hits != edits.len) return progress.fail(patchset::NOT_AS_EXPECTED, "%s: expected %d actors, patched %d", rel, edits.len, hits)~;
@@ -616,12 +627,17 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	}
 	// Potsanity: the pots holding items come back each time their area is entered again; the pickups lying in a pot's
 	// place stay gone for good once taken (gamedata::change_pot_key_resets says why)
-	if (pot_keys.coming_back.len() > 0 || pot_keys.replaced_by_item.len() > 0)
+	if (pot_keys.coming_back.len() > 0 || pot_keys.replaced_by_item.len() > 0 || pot_keys.saved_when_item_taken.len() > 0)
 	{
+		// kept for good once set: the pots saved when their item is taken, and the items lying in a pot's place
+		UlongList permanent_keys;
+		permanent_keys.init(a);
+		permanent_keys.push_all(pot_keys.saved_when_item_taken.array_view());
+		permanent_keys.push_all(pot_keys.replaced_by_item.array_view());
 		gamedata::PotKeyResets changed = gamedata::change_pot_key_resets(game_world, &patches,
-			pot_keys.replaced_by_item.array_view(), pot_keys.coming_back.array_view(), progress)!;
-		progress.log("Potsanity: %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place",
-			changed.made_area_entry, pot_keys.until_owned, changed.made_permanent);
+			permanent_keys.array_view(), pot_keys.coming_back.array_view(), progress)!;
+		progress.log("Potsanity: %d pots come back until their item is taken, %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place (%d save keys kept for good)",
+			pot_keys.saved_when_item_taken.len(), changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
 		patches.end_step();
 	}
 	// Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
@@ -1798,15 +1814,19 @@ fn String? checking_chest_of(PickupCloner* cloner, String original_chest, ChestS
  The edit of one placement: a chest's drop, a shelf's actor, a Skulltula's drop or a world pickup. `a` is the stage
  file's scratch memory (the actor tree's edits); `keep` holds the shop flag names, which outlive the stage file.
  `stand_in_needs`: the stand-in items of the progressive copies on shelves (progressive_pickups). `pot_keys`
- (Potsanity): the save keys of the pots holding items, changed after the stage files. Zig: patchActor.
+ (Potsanity): the save keys of the pots holding items, changed after the stage files. `ice_trap_needs`: the trap
+ items (ice_traps): a trap's spot is built from its trap item, which looks like another item, as a progressive copy's
+ is from its stand-in. Zig: patchActor.
 *>
 fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan, PickupCloner* cloner,
-	List{gamedata::ShopPresence}* shop_presences, progressive_pickups::Needs* stand_in_needs, PotSaveKeys* pot_keys,
-	byml::Dict* actor, StageEdit edit, bool quick_vanilla, bool refills, Progress* progress) @local
+	List{gamedata::ShopPresence}* shop_presences, progressive_pickups::Needs* stand_in_needs, ice_traps::Needs* ice_trap_needs,
+	PotSaveKeys* pot_keys, byml::Dict* actor, StageEdit edit, bool quick_vanilla, bool refills, Progress* progress) @local
 {
 	Location* loc = &game_world.locations[(sz)edit.loc];
 	ItemId item = edit.item;
 	String name = game_world.items.name(item);
+	// an Ice Trap: its own trap item (a null String for any other item)
+	String trap_actor = ice_trap_needs.actor_at(edit.loc);
 	switch (loc.kind)
 	{
 		case CHEST:
@@ -1814,7 +1834,9 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// Chest Size Matches Contents: the size the item asks for; otherwise the chest's own
 			ChestSize own_size = world::chest_size_of(original_chest);
 			bool size_matches = plan.st.flag(CHEST_SIZE_MATCHES);
-			ChestSize wanted_size = (size_matches && own_size != NONE) ? chest_size_for(plan, item) : own_size;
+			// (an Ice Trap's chest is sized for the item it looks like)
+			ItemId sized_for = trap_actor.ptr != null ? ice_trap_needs.look_at(edit.loc) : item;
+			ChestSize wanted_size = (size_matches && own_size != NONE) ? chest_size_for(plan, sized_for) : own_size;
 			if (edit.resize_only)
 			{
 				String sized = world::chest_of_size(original_chest, wanted_size);
@@ -1837,11 +1859,12 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// House chest gave the Fairy Ocarina again (0.8.5 test report, seed XYYQ7WMQZV), and it could only
 			// choose between two tiers. The stand-in is exact for every tier.
 			Chain* chain = fill::progressive_chain_of(plan, item);
-			if (chain)
+			if (chain || trap_actor.ptr != null)
 			{
+				// (an Ice Trap: its trap item, dropped as a stand-in is)
 				String sized = world::chest_of_size(original_chest, wanted_size);
 				if (sized.ptr != null && sized != original_chest) actor.put("Gyaml", byml::string_value(sized));
-				dynamic.put("Drop__DropActor", byml::string_value(chain.ground_pickup_item));
+				dynamic.put("Drop__DropActor", byml::string_value(chain ? chain.ground_pickup_item : trap_actor));
 				(void)dynamic.remove("Drop__CheckActor");
 				(void)dynamic.remove("Drop__DropActor_Substitute");
 				return;
@@ -1876,6 +1899,7 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// a progressive item: the shelf's own stand-in item, whose purchase hands over the next tier and whose
 			// IsGet flag hides the shelf once bought (progressive_pickups)
 			String event_actor = stand_in_needs.shelf_item_at(edit.loc);
+			if (event_actor.ptr == null) event_actor = trap_actor;
 			if (event_actor.ptr == null) event_actor = require_actor(a, game_world, item, EVENT, progress)!;
 			String shelf_actor = cloner.shop_actor(event_actor, plan.shop_prices[edit.loc])!;
 			// a big item (a Heart Container, a permanent upgrade) at half size on the shelf (pickups shop_shelf_scale)
@@ -1937,17 +1961,35 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			}
 			actor.put("Presence", byml::dict_value(presence));
 		case POT:
-			// Potsanity, by item (0.8.7, the player's choice after a pot thrown into water, lava or off the map took
-			// its item with it): an item there is one of stays in its pot, which comes back until the item is owned;
-			// junk stays in its pot, which comes back on every visit as a plain pot does; any other item (a Piece of
-			// Heart, a token, a key, a bottle) lies in the pot's place instead of the pot. Why not those in a pot:
-			// what a pot drops keeps no save flag of its own, and owning a Piece of Heart, a token or a key doesn't say
-			// which copy was picked up, so a pot that came back would hand those out again on every visit.
+			// Potsanity (0.9.2): every item stays in its pot, a gold copy of it that comes back each time its area
+			// loads until its item is picked up, as a Gold Skulltula comes back until its token is
+			// (pickups_pot_saves). The pot drops the item as a world pickup that falls to the ground like a rupee
+			// and is collected by walking into it (pickups pot_drop_actor); the pickup saves the pot's key at the end
+			// of its item get, and the key is made permanent and taken off the area's pot resets (after the stage
+			// files: gamedata::change_pot_key_resets, unlink_item_spots_from_pot_resets), so the pot stays gone once
+			// its item is taken. A progressive item is its line's pickup, which gives the next tier
+			// (progressive_pickups). The Checklist tab follows the pot's key.
 			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String world_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
 			// the pot's drop table goes: it would drop its hearts or rupees next to the item
 			(void)dynamic.remove("Drop__DropTable");
+			String saving_pot = cloner.saving_gold_pot_actor(actor.get_string("Gyaml") ?? "")!;
+			if (saving_pot.ptr != null)
+			{
+				actor.put("Gyaml", byml::string_value(saving_pot));
+				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
+				pot_keys.saved_when_item_taken.push(edit.hash);
+				return;
+			}
+			// No such gold copy (the pot's files aren't as expected: logged): by item, as before 0.9.2 (0.8.7, the
+			// player's choice after a pot thrown into water, lava or off the map took its item with it): an item
+			// there is one of stays in its pot, which comes back until the item is owned; junk stays in its pot,
+			// which comes back on every visit as a plain pot does; any other item (a Piece of Heart, a token, a key, a
+			// bottle) lies in the pot's place instead of the pot. Why not those in a pot: the game pot saves its own
+			// key when it breaks, and owning a Piece of Heart, a token or a key doesn't say which copy was picked up,
+			// so a pot that came back would hand those out again on every visit.
 			String owned_flag = pot_owned_once_flag(a, plan, actor, item)!;
 			if (owned_flag.ptr != null || plan.is_junk(item))
 			{
@@ -2002,13 +2044,15 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// a progressive item: its line's own pickup item, whose item get hands over the next tier
 			// (progressive_pickups)
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String event_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, EVENT, progress)!;
+			String event_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, EVENT, progress)!;
 			dynamic.put("Drop__DropActor", byml::string_value(cloner.token_actor(event_actor)!));
 		default:
 			// an unchanged vanilla pickup keeps its own actor (and its own A/walk-over behaviour); a progressive item
 			// is its line's own pickup item, whose item get hands over the next tier (progressive_pickups)
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String world_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
 			String placed_actor = cloner.world_actor(world_actor, item != loc.vanilla)!;
 			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;
 			actor.put("Gyaml", byml::string_value(placed_actor));
@@ -2018,6 +2062,8 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 <* Potsanity: the save keys (placement hashes) of the pots holding a random item. Zig: PotSaveKeys. *>
 struct PotSaveKeys @local
 {
+	<* gold pots that come back until their item is taken, whose key is then kept for good (pickups_pot_saves) *>
+	UlongList saved_when_item_taken;
 	<* pots that come back on entering their area again (junk on every visit, an item there is one of until owned) *>
 	UlongList coming_back;
 	<* how many of those are gone once their item is owned (pot_owned_once_flag) *>
@@ -2033,6 +2079,7 @@ struct PotSaveKeys @local
 
 fn void PotSaveKeys.init(&self, Allocator allocator)
 {
+	self.saved_when_item_taken.init(allocator);
 	self.coming_back.init(allocator);
 	self.replaced_by_item.init(allocator);
 	self.fountain_fairies.init(allocator);

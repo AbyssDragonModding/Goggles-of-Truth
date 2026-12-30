@@ -796,6 +796,18 @@ fn CInt goggles_overlay_radial_request_equip(usz item_index) @export("goggles_ov
 	return (CInt)model.request_radial_equip(item_index).ordinal;
 }
 
+<*
+ Asks the game to load the area Link is in again (through the companion Longshot mod): the Settings window's Developer
+ button, in Debug builds only. Returns what became of it (equip_bridge::EquipRequestOutcome's number). Between view_begin
+ and view_end.
+*>
+fn CInt goggles_overlay_request_area_reset() @export("goggles_overlay_request_area_reset")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return (CInt)EquipRequestOutcome.NOT_CONNECTED.ordinal;
+	return (CInt)model.request_area_reset().ordinal;
+}
+
 <* Can the radial menu be used here (the game runs under Longshot)? Outside Longshot it and its settings don't show. *>
 fn bool goggles_overlay_radial_available() @export("goggles_overlay_radial_available")
 {

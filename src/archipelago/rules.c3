@@ -351,7 +351,7 @@ fn Rule* RuleSet.derived_rule(&self, Derived derived)
 			return self.all_of(self.derived(ZD_ADULT), self.any_of(self.all_of(self.derived(ZF_ADULT), self.bottle()), self.giant_wallet()));
 		case DODONGO_DONE:
 			Rule* entry = self.any_of(self.child_str1(), self.all_of(self.option(DODONGO_BAG_BOMBS), self.child_bombs()));
-			return self.all_of(self.derived(DMT_CHILD), entry, self.child_bombs(), self.climb());
+			return self.all_of(self.derived(DMT_CHILD), entry, self.child_bombs(), self.climb(), self.has(RANGE_SLING_SHOT));
 		case JABU_DONE:
 			return self.all_of(self.derived(ZF_CHILD), self.bottle(), self.has(BOOMERANG), self.swim(), self.climb());
 		case BOTW_DONE:
@@ -374,11 +374,11 @@ fn Rule* RuleSet.derived_rule(&self, Derived derived)
 		case SPIRIT_DONE:
 			return self.all_of(self.derived(COLOSSUS_ADULT), self.song(MELODY_SPIRIT_REQUIEM), self.str2(), self.hookshot(),
 				self.bombs(), self.lens(), self.has(SHIELD_MIRROR), self.bow(), self.has(BOOMERANG), self.song(MELODY_ZELDA_LULLABY),
-				self.dungeon_keys(4), self.climb());
+				self.dungeon_keys(4), self.climb(), self.has(RANGE_SLING_SHOT));
 		case ICE_DONE:
 			return self.all_of(self.derived(ZF_ADULT), self.bottle(), self.song(MELODY_TIME_SONG), self.swim());
 		case GTG_DONE:
-			return self.all_of(self.derived(GF_ADULT), self.derived(CARD), self.bow(), self.hookshot(), self.lens(), self.has(HEAVY_BOOT),
+			return self.all_of(self.derived(GF_ADULT), self.derived(CARD), self.bow(), self.longshot(), self.lens(), self.has(HEAVY_BOOT),
 				self.has(HAMMER), self.str2(), self.song(MELODY_TIME_SONG), self.bombs(), self.derived(ZORA_TUNIC),
 				self.dungeon_keys(6), self.swim(), self.climb());
 		case BRIDGE:
@@ -656,7 +656,7 @@ fn Rule* RuleSet.location_rule_unresolved(&self, LocationRule rule)
 			return self.all_of(self.song(MELODY_STORM_SONG), self.swim(),
 				self.any_of(self.all_of(self.derived(ZD_CHILD), self.child_bombs()), self.all_of(self.derived(ZD_ADULT), self.any_of(self.bombs(), self.has(HAMMER)))));
 		case DEKU_SLINGSHOT_CHEST:
-			return self.all_of(self.has(SWORD_KOKIRI), self.climb());
+			return self.all_of(self.has(SWORD_KOKIRI), self.climb(), self.has(RANGE_SLING_SHOT));
 		case ADULT_ONLY:
 			return self.derived(ADULT);
 		case GV_SILVER_BOULDER_CHEST:

@@ -17,7 +17,7 @@ module goggles::version;
 
 const String RELEASE_VERSION = "0.9.2";
 <* The release whose placements this one makes (see above). *>
-const String LOGIC_VERSION = "0.9.0";
+const String LOGIC_VERSION = "0.9.2";
 <* an OoT (2026 remake) randomizer mod. *>
 const String RANDOMIZER_NAME = "Goggles of Truth Randomizer";
 

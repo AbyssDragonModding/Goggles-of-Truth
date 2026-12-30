@@ -8,7 +8,8 @@
 // change, and a reload undoes the gear the mod changed but the game hasn't saved yet. With the entry in dist/, the
 // watch skips src/, so a new request never reloads the mod.
 //
-// A request: {"seq": <number, bigger each time>, "kind": "equip" | "item", "slot": "<EquipmentSlot>", "item": "<actor>"}
+// A request: {"seq": <number, bigger each time>, "kind": "equip" | "item" | "reset_area", "slot": "<EquipmentSlot>",
+// "item": "<actor>"}
 //   equip: items.setEquipment(slot, item), and boots or a mask put on (assigning alone may leave them off). Chosen
 //          again while Link wears it, it comes off: boots and the accessory (a mask, the Lens) are taken off and stay
 //          assigned, a tunic goes back to his own Kokiri Tunic; a sword or shield stays on. The Kokiri Tunic
@@ -18,6 +19,9 @@
 //          Item_Bottle_RedPotion..., Item_Bottle when empty), so its contents are read now (game.flags.enumValue of
 //          PlayerStatus.AssignableItem.BottleInfo.BottleA.BottleItem) and that name selected. Two bottles holding the
 //          same thing share a name: the game then picks one of them itself.
+//   reset_area: world.travel(the map Link is on), so the area loads again as through its first entrance (the overlay's
+//          Developer button, in its Debug builds only: for testing what a reload brings back, such as a pot whose item
+//          wasn't taken). The game takes one travel every 8 s.
 // What became of each one is written to Longshot's log: "request <seq>: ...".
 //
 // The camera while the menu shows: the overlay writes src/menu.json ({"beat": n, "open": bool, "by": "keyboard" |
@@ -33,6 +37,7 @@ import camera from "longshot/camera";
 import * as input from "longshot/input";
 import game, { update, flags } from "longshot/game";
 import * as items from "longshot/items";
+import * as world from "longshot/world";
 import files from "longshot/files";
 import log from "longshot/log";
 import { every } from "longshot/time";
@@ -249,6 +254,16 @@ function carry_out(request) {
     assigned[request.slot] = request.item;
     if (request.slot === "boots" || request.slot === "accessory") items.setEquipmentWorn(request.slot, true);
     return "ok";
+  }
+  if (request.kind === "reset_area") {
+    if (!has("world.travel")) return "this Longshot build can't reload the area";
+    const map = game.state().map;
+    if (map === null) return "refused (no map)";
+    // (the travel settles later: its outcome gets its own log line)
+    world.travel(map, { whileHere: true }).then(
+      (result) => log.info(`request ${request.seq}: reload of ${map}: ${result.done ? "taken" : `not taken (${result.why})`}`),
+      (error) => log.warn(`request ${request.seq}: reload of ${map} failed: ${String(error)}`));
+    return `asked to reload ${map}`;
   }
   return `unknown kind "${request.kind}"`;
 }

@@ -1258,9 +1258,38 @@ fn void draw_settings_window(Context* ctx) @local
 						.show(bindings, &draw_radial_menu_bindings);
 				});
 			}
+			// Debug builds only, under Longshot (the companion mod does it): tools for testing
+			if (OVERLAY_DEBUG_BUILD && radial_menu_available()) draw_developer_tools(ui);
 			ui.add_space(4.0f);
 			ui.colored_label(muted_color(), "Saved in overlay_settings.toml in the randomizer's folder.");
 		});
+}
+
+<* A Debug / Safe build of the overlay (`overlay-debug`), never released: the Settings window shows its Developer tools. *>
+const bool OVERLAY_DEBUG_BUILD @local = env::COMPILER_SAFE_MODE && env::COMPILER_OPT_LEVEL == O0;
+
+<* What became of the last Reset area press (equip_bridge::EquipRequestOutcome's number; -1: not pressed yet). *>
+CInt last_area_reset_outcome @local = -1;
+
+<*
+ The Settings window's Developer tools (Debug builds only): Reset area, which loads the area Link is in again, as
+ through its first entrance (Longshot's world.travel, through the companion mod), so what comes back on a reload (a
+ pot whose item wasn't taken) can be tested without walking out and back. The game takes one every 8 seconds.
+*>
+fn void draw_developer_tools(Ui* ui) @local
+{
+	ui.add_space(6.0f);
+	ui.colored_label(heading_color(), "Developer (Debug build only)");
+	if (ui.button("Reset area").clicked()) last_area_reset_outcome = overlay_library::goggles_overlay_request_area_reset();
+	String status;
+	switch (last_area_reset_outcome)
+	{
+		case 0: status = "Sent: the area loads again once the game can (one every 8 seconds).";
+		case 1: status = "Not sent: the companion mod isn't installed (press Install to game in the randomizer).";
+		case 2: status = "Not sent: the request couldn't be written into the companion mod's folder.";
+		default: status = "Loads the area Link is in again, as through its first entrance.";
+	}
+	ui.colored_label(muted_color(), status);
 }
 
 <* One name in the Settings form's left column. *>

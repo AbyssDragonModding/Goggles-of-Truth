@@ -20,6 +20,7 @@
 *>
 module goggles::overlay::overlay_platform @feat(GOGGLES_OVERLAY_LAYER & WIN32);
 import std::thread;
+import std::core::mem::allocators;
 
 extern fn void* win32_create_file_w(Char16* file_name, uint desired_access, uint share_mode, void* security_attributes,
 	uint creation_disposition, uint flags_and_attributes, void* template_file) @cname("CreateFileW") @local;
@@ -143,6 +144,9 @@ struct OpenSonyPad @local
 <* The reader thread: finds a controller, reads its reports until it goes away, and looks again. Never ends. *>
 fn int read_hid_pads_thread(void* unused) @local
 {
+	// why: C3 makes scratch memory (tmem) by itself only on a program's main thread; this thread of our own in the
+	// game's process makes it when it first needs it (it never ends, so nothing is left to free)
+	allocators::auto_create_temp = true;
 	char[1024] report;
 	while (true)
 	{

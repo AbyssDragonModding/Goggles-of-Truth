@@ -320,6 +320,11 @@ items = ["Hookshot", "Fairy Bow"]
 // 88d9e969..., b9586082...). Potsanity with colors re-pinned again for the gold pots' own textures (the artist's
 // colour, normal and roughness maps instead of the tinted clay; before: 0214296b...). Re-pinned again for the quick get
 // in the get without Link's pose too (Dm_SY_Get_WithoutPlayer), every seed (before: 0728c11b..., 49bd46e1..., 59e2346b...).
-const String ZIG_DIGEST_1074 = "5aa178e3dcd0c05cf90d2eadcdd15ef5148e311ecf9efe7cd5e0dfda5ee28dc6";
-const String ZIG_DIGEST_POTS_COLORS = "010ad21b6b8620c491920760eca7fcc87a49924d1cb2d1e189bb092d8d4725b9";
-const String ZIG_DIGEST_TEST_START = "0ef000583bc70a98afc1ef873443d31140fa97b02bf31ce48e13b1a36aec8f5b";
+// Re-pinned again for the items that aren't basic playing their item get every time (pickups PlayGetEventManyTimes,
+// every seed's pickup copies) and the Potsanity pots that come back until their item is taken (pickups_pot_saves:
+// the gold pots' AI, death procedures and save setting, the drops' AI, the pots' save keys; before: 5aa178e3...,
+// 010ad21b..., 0ef00058...). Re-pinned again for the quick get asking the game's get type first and the pot drops
+// spinning and saving on any pickup (before: 58b017c1..., 2854366c..., a9439df0...).
+const String ZIG_DIGEST_1074 = "29ec4e5cdb39d8e96ac6c12fcdf36fb16fb0a7297813c18f3a97293457062568";
+const String ZIG_DIGEST_POTS_COLORS = "ad81d20d210e82e139ccac8986def8470a5b56c7aac20449bf5490c20d71c6f0";
+const String ZIG_DIGEST_TEST_START = "5c46bc0ef55a07e8033f89c1337e9b4cd0de4edaddca3c071e2991571f3fe9ad";

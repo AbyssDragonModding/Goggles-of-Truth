@@ -54,6 +54,7 @@ enum SettingKey : char
 	ITEM_POOL,
 	REFILL_NEEDS_ITEM,
 	CHEST_SIZE_MATCHES,
+	ICE_TRAPS,
 	MAPS_COMPASSES,
 	SMALL_KEYS,
 	KEY_RINGS,
@@ -99,7 +100,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 82;
+const usz KEY_COUNT = 83;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -143,6 +144,7 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"item_pool",
 	"refill_needs_item",
 	"chest_size_matches",
+	"ice_traps",
 	"maps_compasses",
 	"small_keys",
 	"key_rings",
@@ -281,6 +283,12 @@ const SettingOption[*] OPTIONS_ITEM_POOL @private = {
 	{ .value = "balanced", .label = "Balanced" },
 	{ .value = "scarce", .label = "Scarce (experimental)" },
 	{ .value = "minimal", .label = "Minimal (experimental)" },
+};
+const SettingOption[*] OPTIONS_ICE_TRAPS @private = {
+	{ .value = "off", .label = "Off" },
+	{ .value = "scarce", .label = "Scarce (6 traps, experimental)" },
+	{ .value = "normal", .label = "Normal (15 traps, experimental)" },
+	{ .value = "abundant", .label = "Abundant (30 traps, experimental)" },
 };
 const SettingOption[*] OPTIONS_MAPS_COMPASSES @private = {
 	{ .value = "vanilla", .label = "Vanilla" },
@@ -901,6 +909,20 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"Medallions, bottles, progressive upgrades...) and every Small Key, Key Ring and Boss Key; Gold\n"
 			"Skulltula Tokens, hearts, maps, compasses, rupees and refills are small. A big chest that gives the\n"
 			"next tier of a progressive item is one the randomizer makes for this. Invisible chests keep their look.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps",
+		.kind = CHOICE,
+		.options = &OPTIONS_ICE_TRAPS,
+		.default_value = { .kind = CHOICE, .choice = "off" },
+		.tip = "Some junk items become Ice Traps: each one looks like a real item of the seed (its model, and its name\n"
+			"and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,\n"
+			"items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business\n"
+			"Scrubs. Scarce: 6 traps. Normal: 15. Abundant: 30. Fewer when the seed has less junk.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1560,6 +1582,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
@@ -1642,6 +1665,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
@@ -1724,6 +1748,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
@@ -1806,6 +1831,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
@@ -1888,6 +1914,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
 };
 
 <* The presets (Zig: table.presets), in the window's order. Every one has the same time savers (every cutscene skip,

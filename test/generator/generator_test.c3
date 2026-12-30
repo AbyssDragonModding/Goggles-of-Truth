@@ -127,10 +127,14 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    c1cfd79a..., b350d38a..., ecacb48b...). Re-pinned again for the Blue Rupee and the chests' rupees picked up with
    the plain chime too (five more packs) and the quick get asking the Business Scrub's seeds and the TBox_ names'
    copies (before: 08ed2269..., 90d6a395..., 5b8dff84...). Re-pinned again for the quick get in the get without
-   Link's pose too, Dm_SY_Get_WithoutPlayer (before: 83c90764..., 954b7740..., b894d51d...). *>
-const String ZIG_DIGEST_1001 = "65678c7c825a79a6b98120d0343a1d306c972204acd5acb3d1d2a77e46934403";
-const String ZIG_DIGEST_1070 = "87e28947884da1b5245d29e71cb2c9d4fffe8a0e84bfbd4dc8d4878a7e782ea9";
-const String ZIG_DIGEST_1073 = "2b764b53c0162fdb47cb6629161b4762d00bb198f3e56aa5c8b6b0ab335b5a66";
+   Link's pose too, Dm_SY_Get_WithoutPlayer (before: 83c90764..., 954b7740..., b894d51d...). Re-pinned again for the
+   items that aren't basic playing their item get every time (pickups PlayGetEventManyTimes, every seed's pickup
+   copies) and the Potsanity pots that come back until their item is taken (pickups_pot_saves) (before: 65678c7c...,
+   87e28947..., 2b764b53...). Re-pinned again for the quick get asking the game's get type first (the game's small
+   get) and the pot drops spinning and saving on any pickup (before: c66357ee..., b53bfda9..., 627c9b34...). *>
+const String ZIG_DIGEST_1001 = "c765676be374da0e5e49e168ea1c8aafdec6b8002b002704ca8102a083645b58";
+const String ZIG_DIGEST_1070 = "45a5db8d832f9a109a12a28cef936b79e86d09c6b31e292f1f25f66979e649e8";
+const String ZIG_DIGEST_1073 = "d8b9d1b604e53811ed8435c8552a89e5566484012049e97d607a0b8f1f6b7cfe";
 
 fn void keep_progress_line(void* context, String line) @local
 {

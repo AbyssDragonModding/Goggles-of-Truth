@@ -19,7 +19,9 @@
 //   from the artist's Substance maps on the pot's UV layout; every pot type shares it), each written into a copy of a
 //   game pot texture of the same size, mip count and name length (`gold_texture_template`), renamed. Some pots name
 //   textures the game doesn't have (Obj_Pot_A_01's Rock_Pot_A_Rgh); their gold copies exist all the same;
-// - its RSDB rows: the pot's, with its own model project (pickups_rows' walk-over copies).
+// - its RSDB rows: the pot's, with its own model project (pickups_rows' walk-over copies);
+// - its AI, death procedures and save setting, which keep it coming back until its item is taken
+//   (pickups_pot_saves).
 // The pot types with an item in them are built once each, when the first one is asked for.
 //
 // Not tested in-game yet.
@@ -66,6 +68,21 @@ fn String? PickupCloner.gold_pot_actor(&self, String pot)
 	if (!self.made.has_key(made_key)) self.made.set(made_key, self.build_gold_pot(pot)!);
 	return self.made_for(made_key);
 }
+
+<*
+ The gold copy of pot `pot` when it comes back until its item is taken (pickups_pot_saves), built the first time it
+ is asked for; NO_NAME when it doesn't (no gold copy, or one with the pot's own behaviour: logged).
+
+ @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
+*>
+fn String? PickupCloner.saving_gold_pot_actor(&self, String pot)
+{
+	if (self.gold_pot_actor(pot)!.ptr == null) return NO_NAME;
+	return self.made_for(self.key_of(SAVING_GOLD_POT_KIND, pot));
+}
+
+<* The `made` kind of the gold pots that come back until their item is taken. *>
+const String SAVING_GOLD_POT_KIND @local = "saving gold pot";
 
 <* Builds gold_pot_actor's copy of `pot` (see the top of this file); NO_NAME, logged, when it can't. *>
 fn String? PickupCloner.build_gold_pot(&self, String pot) @private
@@ -135,6 +152,11 @@ fn String? PickupCloner.build_gold_pot(&self, String pot) @private
 	Dict* gold_components = gold_param.ensure_dict("Components");
 	gold_components.put("DestructionRef", byml::string_value(string::format(a, "?%s", gold_destruction_path)));
 	gold_components.put("ModelInfoRef", byml::string_value(string::format(a, "?%s", gold_model_info_path)));
+	// and the parts that keep it coming back until its item is taken (pickups_pot_saves)
+	if (self.add_pot_save_parts(&add, &entries, files, components, gold_components, pot, gold)!)
+	{
+		self.made.set(self.key_of(SAVING_GOLD_POT_KIND, pot), gold);
+	}
 	char[] gold_param_bytes = dump_like(a, gold_param, pot_param_bytes)!;
 	String gold_param_path = param_of(a, gold);
 	add.push({ .name = gold_param_path, .data = gold_param_bytes });
