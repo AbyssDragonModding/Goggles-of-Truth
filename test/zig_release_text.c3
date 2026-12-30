@@ -30,8 +30,9 @@ fn String for_this_release(String zig_text)
 }
 
 <* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
-   0.9.2: Ice Traps). *>
-const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS };
+   0.9.2: Ice Traps, Rock Shuffle). *>
+const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS,
+	SHUFFLE_ROCKS };
 
 fn bool is_new_since_zig(SettingKey key)
 {
@@ -86,8 +87,14 @@ fn SettingSpec[] zig_specs()
 	return specs.array_view();
 }
 
-<* `text` without its lines that name a setting added since the Zig reference (its key or its label), and with the
-   Zig reference's labels for the settings renamed since. In scratch memory. *>
+<* Whether `line` names a location added since the Zig reference (0.9.2: the small rocks of Rock Shuffle, named
+   "<area> Child Rock <n>" / "<area> Adult Rock <n>"; the spoiler lists them with their vanilla items even when the
+   setting is off). *>
+fn bool names_location_new_since_zig(String line) => line.contains(" Child Rock ") || line.contains(" Adult Rock ");
+
+<* `text` without its lines that name a setting added since the Zig reference (its key or its label) or a location
+   added since (names_location_new_since_zig), and with the Zig reference's labels for the settings renamed since. In
+   scratch memory. *>
 fn String without_new_setting_lines(String text)
 {
 	DString kept = dstring::temp();
@@ -99,7 +106,7 @@ fn String without_new_setting_lines(String text)
 			if (!is_new_since_zig(spec.key)) continue;
 			if (line.contains(spec.key.name()) || line.contains(spec.label)) names_new_setting = true;
 		}
-		if (!names_new_setting) kept.appendf("%s\n", line);
+		if (!names_new_setting && !names_location_new_since_zig(line)) kept.appendf("%s\n", line);
 	}
 	// every piece got a line break, the last one too ("a\nb" and "a\nb\n" split into 2 and 3 pieces): take it off
 	foreach (renamed : LABELS_RENAMED_SINCE_ZIG) kept.replace(renamed.label, renamed.zig_label);

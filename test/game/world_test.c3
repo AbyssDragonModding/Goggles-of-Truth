@@ -219,9 +219,11 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("regiontext %d\n", region_labels.len);
 	foreach (label : region_labels) dump.appendf("R %s\t%s\t%s\n", label, loaded.region_text.get(label)!!, loaded.region_name(label));
 
-	dump.appendf("locations %d\n", loaded.locations.len());
+	// the small rocks (Rock Shuffle, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
+	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
+		if (location.kind == ROCK) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -275,6 +277,14 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	return dump.str_view();
 }
 
+<* How many of `loaded`'s locations the Zig reference had: all but the small rocks of Rock Shuffle (C3-only, last). *>
+fn usz zig_location_count(World* loaded) @local
+{
+	usz count = 0;
+	foreach (&location : loaded.locations) if (location.kind != ROCK) count++;
+	return count;
+}
+
 fn void check_world_of(String game_path) @local => @pool()
 {
 	if (!fs::exists(game_path))
@@ -305,7 +315,8 @@ fn void check_world_of(String game_path) @local => @pool()
 	// spot checks, readable when the digest moves
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
-	assert(loaded.locations.len() == 1107);
+	assert(zig_location_count(loaded) == 1107);
+	assert(loaded.locations.len() == 1107 + 154, "%d locations", loaded.locations.len());
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");

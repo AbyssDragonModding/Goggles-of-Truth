@@ -29,6 +29,15 @@ keep your saves. When a version changes where items go, it gets a new placement 
   (French and Italian still show the game's own line). The lines characters say when they hand you a reward are
   still only changed in English. Make a new seed to get them. Not tested in-game yet.
 
+- **Rock Shuffle (Items tab, Shuffled Locations; experimental).** The small rocks you can lift in Kokiri Forest,
+  Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail, Death Mountain Crater and the Desert Colossus
+  become checks, each age's rocks their own. A rock holding an item is dark brown: throw it or break it and the item
+  falls out. Until you pick the item up, the rock is back with the item inside each time you return, so throwing it
+  into water doesn't lose the item; after that it stays gone for good. The rocks that hide bugs, the silver boulders
+  and the huge rocks stay as they are. The Checklist tab, the overlay's Checks window and the overlay map show the
+  rocks (a few at the far edge of Death Mountain Crater are off the drawn map). Archipelago seeds leave this setting off for now. Off (the default) changes nothing.
+  Not tested in-game yet.
+
 ### Changed
 
 - **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size

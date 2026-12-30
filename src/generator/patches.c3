@@ -416,8 +416,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		String needs = (refills && world::chest_can_check_owned(loc, st.flag(CHEST_SIZE_MATCHES))
 			&& !basebags::brings_its_bag(items.name(item))) ? fill::refill_container(items.name(item)) : pickups::NO_NAME;
 		// a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
-		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked)
-		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY) continue;
+		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked); so is a
+		// shuffled rock (Rock Shuffle), so every check of it is brown and saved once its item is taken
+		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY
+			&& loc.kind != ROCK) continue;
 		if (loc.kind == SHOP && items.is_junk(item)) continue; // junk on a shelf: the shelf keeps its normal goods
 		foreach (r : loc.stage_refs) append_to(&stage_edits, a, r.rel, (StageEdit){ .hash = r.hash, .loc = (usz)index, .item = item });
 		if (loc.stage_refs.len > 0) stage_edited[index] = true;
@@ -636,8 +638,9 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		permanent_keys.push_all(pot_keys.replaced_by_item.array_view());
 		gamedata::PotKeyResets changed = gamedata::change_pot_key_resets(game_world, &patches,
 			permanent_keys.array_view(), pot_keys.coming_back.array_view(), progress)!;
+		if (pot_keys.brown_rocks > 0) progress.log("Rock Shuffle: %d brown rocks come back until their item is taken", pot_keys.brown_rocks);
 		progress.log("Potsanity: %d pots come back until their item is taken, %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place (%d save keys kept for good)",
-			pot_keys.saved_when_item_taken.len(), changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
+			(usz)pot_keys.saved_when_item_taken.len() - pot_keys.brown_rocks, changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
 		patches.end_step();
 	}
 	// Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
@@ -2024,6 +2027,35 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 				actor.put("Gyaml", byml::string_value(placed_actor));
 				pot_keys.replaced_by_item.push(edit.hash);
 			}
+		case ROCK:
+			// Rock Shuffle (0.9.2): the rock becomes a dark brown copy of itself (pickups brown_rock_actor) that comes
+			// back each time its area loads until its item is picked up, as a Potsanity pot does (pickups_rocks,
+			// pickups_pot_saves): thrown or broken, it drops the item as a world pickup that falls to the ground
+			// (pickups pot_drop_actor), which saves the rock's key at the end of its item get; the key is made
+			// permanent and taken off the area's resets with the pots' (after the stage files:
+			// gamedata::change_pot_key_resets). Not tested in-game yet.
+			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
+			Chain* line = fill::progressive_chain_of(plan, item);
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			// the rock's drop table goes: it would drop its bombs or hearts next to the item
+			(void)dynamic.remove("Drop__DropTable");
+			String brown_rock = cloner.saving_brown_rock_actor(actor.get_string("Gyaml") ?? "")!;
+			if (brown_rock.ptr != null)
+			{
+				actor.put("Gyaml", byml::string_value(brown_rock));
+				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
+				pot_keys.saved_when_item_taken.push(edit.hash);
+				pot_keys.brown_rocks++;
+				return;
+			}
+			// No brown copy (the rock's files aren't as expected: logged): the item lies in the rock's place as a
+			// walk-over pickup, saved for good under the rock's own key, as a pot's item did before 0.9.2
+			(void)dynamic.remove("Drop__DropActor");
+			String placed_actor = cloner.world_actor(world_actor, true)!;
+			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;
+			actor.put("Gyaml", byml::string_value(placed_actor));
+			pot_keys.replaced_by_item.push(edit.hash);
 		case FAIRY:
 			// Shuffle Fountain Fairies: the fairy becomes its item flying about as the fairy did (pickups fairy_actor:
 			// a copy of the fairy that shows the item and gives it when touched), where the fairy was. The fountain's
@@ -2068,6 +2100,8 @@ struct PotSaveKeys @local
 	UlongList coming_back;
 	<* how many of those are gone once their item is owned (pot_owned_once_flag) *>
 	usz until_owned;
+	<* Rock Shuffle: how many of saved_when_item_taken are brown rocks, not gold pots *>
+	usz brown_rocks;
 	<* pots replaced by their item, which stays gone for good once taken *>
 	UlongList replaced_by_item;
 	<*
