@@ -44,6 +44,7 @@ enum SettingKey : char
 	SHUFFLE_FOUNTAIN_FAIRIES,
 	SHUFFLE_ROCKS,
 	SHUFFLE_GRASS,
+	SHUFFLE_TREES,
 	SHUFFLE_NPC,
 	SHUFFLE_QUEST,
 	SHUFFLE_SCRUBS,
@@ -102,7 +103,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 84;
+const usz KEY_COUNT = 86;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -136,6 +137,7 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"shuffle_fountain_fairies",
 	"shuffle_rocks",
 	"shuffle_grass",
+	"shuffle_trees",
 	"shuffle_npc",
 	"shuffle_quest",
 	"shuffle_scrubs",
@@ -763,6 +765,9 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"brown; throw it or break it and its item falls to the ground. Until you pick the item up, the rock is\n"
 			"back each time you enter its area again, so a lost item isn't gone. The rocks that hide bugs, the silver\n"
 			"boulders and the huge rocks are left out.",
+		.has_own_status_badge = true,
+	},
+	{
 		.key = SHUFFLE_GRASS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
@@ -774,6 +779,19 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"A bush that holds a random item is dry and yellow-brown; cut it and its item falls to the ground. It\n"
 			"grows back each time you come back until you pick its item up, then stays cut for good. Child Link\n"
 			"needs the Kokiri Sword or bombs to count on them. The bushes of adult Kakariko are left out.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_TREES,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Tree Shuffle (experimental)",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become\n"
+			"checks. A tree that holds a random item has autumn leaves; roll into it and its item falls out. Once\n"
+			"you pick the item up, the tree turns green for good. An item you leave behind is back in its tree the\n"
+			"next time you come.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1564,6 +1582,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1649,6 +1668,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1734,6 +1754,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1819,6 +1840,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1904,6 +1926,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },

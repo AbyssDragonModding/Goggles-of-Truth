@@ -299,6 +299,7 @@ fn bool category_shuffled(Settings* st, Location* loc)
 		case FOUNTAIN_FAIRY: return st.flag(SHUFFLE_FOUNTAIN_FAIRIES);
 		case ROCK: return st.flag(SHUFFLE_ROCKS);
 		case GRASS: return st.flag(SHUFFLE_GRASS);
+		case TREE: return st.flag(SHUFFLE_TREES);
 		case CHEST: return true;
 		default: return false;
 	}
@@ -337,6 +338,7 @@ fn bool is_ground_spot(Location* loc)
 		case FAIRY:
 		case ROCK:
 		case GRASS:
+		case TREE: // a tree drops its item as a pot does (patches_trees)
 			return true;
 		case CHEST:
 		case EVENT:

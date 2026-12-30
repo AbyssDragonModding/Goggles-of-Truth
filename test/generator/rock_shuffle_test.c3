@@ -165,15 +165,18 @@ fn void the_game_scan_finds_the_rocks_after_every_other_location() @test
 	defer game_world.free();
 	usz rocks = 0;
 	sz first_rock = game_world.locations.len();
+	sz last_rock = 0;
 	foreach (index, &location : game_world.locations)
 	{
 		if (location.kind != ROCK)
 		{
-			// the rocks come last, so a seed with Rock Shuffle off places every item as before
-			assert(rocks == 0, "%s after a rock", location.name);
+			// the rocks come after every location Zig knew, so a seed with Rock Shuffle off places every item as
+			// before; only the other 0.9.2 spots (grass bushes, trees) come after them
+			assert(rocks == 0 || location.kind == GRASS || location.kind == TREE, "%s after a rock", location.name);
 			continue;
 		}
 		if (rocks == 0) first_rock = index;
+		last_rock = index;
 		rocks++;
 		assert(location.category == ROCK && !location.has_dungeon() && location.stage_refs.len > 0);
 		// overworld rocks: each age's file places its own, named like the pots
@@ -182,5 +185,5 @@ fn void the_game_scan_finds_the_rocks_after_every_other_location() @test
 	}
 	assert(rocks == 154, "%d rocks", rocks);
 	assert(game_world.locations[first_rock].name == "Death Mountain Crater Adult Rock 1");
-	assert(game_world.locations[game_world.locations.len() - 1].name == "Zora River Child Rock 8");
+	assert(game_world.locations[last_rock].name == "Zora River Child Rock 8");
 }

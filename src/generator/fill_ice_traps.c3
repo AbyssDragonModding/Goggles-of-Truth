@@ -125,6 +125,7 @@ fn bool Plan.takes_ice_trap(&self, usz index)
 		case POT:
 		case ROCK:
 		case GRASS:
+		case TREE:
 		case SHOP:
 			return true;
 		case EVENT:

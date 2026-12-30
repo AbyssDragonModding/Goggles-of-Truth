@@ -45,6 +45,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   checks and map, and the spoiler log list the bushes by area and number. Off (the default) changes nothing. Make a
   new seed to get it. Not tested in-game yet.
 
+- **Tree Shuffle (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest,
+  Hyrule Castle and the Market become checks, 50 in all. A tree holding an item has autumn leaves: roll into it and
+  the item falls out. Once you pick the item up, the tree turns green for good, from the next time you come back. An
+  item you leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once
+  its item is picked up. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game
+  yet.
+
 ### Changed
 
 - **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size

@@ -173,12 +173,6 @@ fn char[]? ai_handing_its_save_key_on_beside(Allocator allocator, char[] ai, uin
 alias SaveKeyAiChange = fn char[]?(Allocator allocator, char[] ai);
 
 <*
- The death procedures table a DeathParam names when it names none: the game's default (Default_AlwaysRespawn's
- $parent; the bushes' DeathParam leaves it out, and their _Respawn copies name Default_AlwaysRespawn over it).
-*>
-const String DEFAULT_DEATH_PROCEDURES @local = "Work/System/CombinationDataTableData/Default_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml";
-
-<*
  The Gold Skulltula token's AI `token_ai` (Item_Token_Gold.root) for a pot's drop:
  - its posture keeping (TOKEN_POSTURE_NODE, the first child of a sequence under its root) gives way to a dropped item's
    own moves, as DropItem.root runs them: the fall and hop (DROP_FALL_NODE) beside the spin (OneShotASPlay

@@ -15,6 +15,7 @@
 module goggles::game::world;
 import goggles::game::gamefiles;
 import goggles::game::event_locations;
+import goggles::game::tree_spots;
 import goggles::formats::zstd;
 import goggles::formats::sarc;
 import goggles::formats::byml;
@@ -248,10 +249,12 @@ enum Kind : char
 	<* a cuttable grass bush (Grass Patch Shuffle, 0.9.2: written in C3, not in the Zig reference); last, so the other
 	   kinds keep their numbers *>
 	GRASS,
+	<* a tree Link rolls into to shake its item loose (Tree Shuffle, game/tree_spots) *>
+	TREE,
 }
 
-<* The Zig tag names, which the stage spots are sorted by (lessMerged); "rock" and "grass" are the C3 rewrite's own (0.9.2). *>
-const String[11] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "rock", "grass" };
+<* The Zig tag names, which the stage spots are sorted by (lessMerged); "rock", "grass" and "tree" are the C3 rewrite's own (0.9.2). *>
+const String[12] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "rock", "grass", "tree" };
 
 fn String Kind.tag_name(self) => KIND_NAMES[self.ordinal];
 
@@ -283,11 +286,13 @@ enum Category : char
 	ROCK,
 	<* a cuttable grass bush (Grass Patch Shuffle) *>
 	GRASS,
+	<* a tree Link rolls into (Tree Shuffle) *>
+	TREE,
 }
 
-const String[21] CATEGORY_NAMES = {
+const String[22] CATEGORY_NAMES = {
 	"chest", "freestanding", "heart_container", "gs", "rupee", "event", "shop", "song", "reward", "npc", "fairy",
-	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "rock", "grass",
+	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "rock", "grass", "tree",
 };
 
 fn String Category.tag_name(self) => CATEGORY_NAMES[self.ordinal];
@@ -524,6 +529,7 @@ fn StageKind? stage_kind(String actor) @private
 	if (is_fountain_fairy(actor)) return { .kind = FAIRY, .label = "Fountain Fairy" };
 	if (is_small_lift_rock(actor)) return { .kind = ROCK, .label = "Rock" };
 	if (is_cuttable_grass(actor)) return { .kind = GRASS, .label = "Grass" };
+	if (tree_spots::is_shuffled_tree(actor)) return { .kind = TREE, .label = "Tree" };
 	return NOT_LISTED~;
 }
 
@@ -603,6 +609,11 @@ fn String pot_label(StageKind stage, String folder, Ages ages) @private
 		case FAIRY:
 			if (ages.only(true, false)) return "Child Fountain Fairy";
 			if (ages.only(false, true)) return "Adult Fountain Fairy";
+			return stage.label;
+		// and its trees
+		case TREE:
+			if (ages.only(true, false)) return "Child Tree";
+			if (ages.only(false, true)) return "Adult Tree";
 			return stage.label;
 		default:
 			return stage.label;
@@ -779,6 +790,7 @@ fn Category kind_category(Kind kind) @private
 		case FAIRY: return Category.FOUNTAIN_FAIRY;
 		case ROCK: return Category.ROCK;
 		case GRASS: return Category.GRASS;
+		case TREE: return Category.TREE;
 		case EVENT: return Category.EVENT;
 		case SHOP: return Category.SHOP;
 	}
@@ -868,6 +880,8 @@ struct World
 	List{Location} pending_rocks;
 	<* the grass bushes scan_stages found, until append_grass_patches adds them after the fountain fairies *>
 	List{Location} pending_grass_patches;
+	<* the trees scan_stages found (Tree Shuffle), until append_trees adds them after the fountain fairies *>
+	List{Location} pending_trees;
 	<* save-data probes (generator/gamedata), filled on first use *>
 	void* probe;
 	ProbeFreeFn probe_deinit;
@@ -942,6 +956,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.pending_fountain_fairies.init(arena);
 	self.pending_rocks.init(arena);
 	self.pending_grass_patches.init(arena);
+	self.pending_trees.init(arena);
 
 	char[]? dictionary_pack = files.read(gpa, "Pack/ZsDic.pack.zs");
 	if (catch dictionary_pack) return progress.fail(GAME_FILES, "Pack/ZsDic.pack.zs couldn't be read from %s.", files.path)~;
@@ -964,6 +979,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.append_fountain_fairies();
 	self.append_rocks();
 	self.append_grass_patches();
+	self.append_trees();
 
 	// why: placements and patches find locations by id
 	StringSet seen;
@@ -1440,6 +1456,8 @@ struct StageScan @private
 	MergedList rocks;
 	<* the grass bushes, kept apart the same way (append_grass_patches) *>
 	MergedList grass_patches;
+	<* the trees, kept apart so they go after the fountain fairies (append_trees) *>
+	MergedList trees;
 	SavedKeySet saved_object_keys;
 	<*
 	 One stage file's decompressed bytes and parsed tree, emptied after each file. Why one arena for every file: its
@@ -1466,6 +1484,7 @@ fn void? World.scan_stages(&self, Progress* progress)
 	scan.fountain_fairies.init(keep);
 	scan.rocks.init(keep);
 	scan.grass_patches.init(keep);
+	scan.trees.init(keep);
 	scan.saved_object_keys = self.saved_object_keys(keep, progress)!;
 
 	String[]? banc = self.files.list_dir(keep, "Banc");
@@ -1634,6 +1653,29 @@ fn void? World.scan_stages(&self, Progress* progress)
 			.has_save_key = spot.has_save_key,
 		});
 	}
+	// the trees: named the same way, added after the fountain fairies (append_trees)
+	mergesort(scan.trees.array_view(), &compare_merged, buffer_allocator: keep);
+	foreach (spot : scan.trees)
+	{
+		String name = self.next_stage_spot_name(&counters, spot);
+		self.pending_trees.push({
+			.id = string::format(arena, "stage:%s:%d", spot.region, spot.hash),
+			.name = name,
+			.region = spot.region,
+			.dungeon = NO_TEXT,
+			.kind = spot.kind,
+			.category = kind_category(spot.kind),
+			.ages = spot.ages,
+			// the item id is given in append_trees
+			.vanilla = 0,
+			.vanilla_actor = spot.vanilla_actor,
+			.stage_refs = spot.refs.array_view(),
+			.presence = spot.presence,
+			.has_room = spot.has_room,
+			.room = spot.room,
+			.pos = spot.pos,
+		});
+	}
 }
 
 <* "<region name> <label> <n>[ (room r)]": n counts the spots of one region and label in order. *>
@@ -1724,6 +1766,7 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		if (is_supply_object && !scan.saved_object_keys.contains(hash)) continue;
 		if (is_unreachable_spot(hash)) continue;
 		if (is_supply_object && has_adult_alternative && ages.adult) continue;
+		if (stage.kind == TREE && !is_tree_check(dynamic, presence, has_adult_alternative && ages.adult)) continue;
 
 		String vanilla_actor;
 		switch (stage.kind)
@@ -1743,6 +1786,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 					dynamic ? dynamic.get_string("Drop__DropTable") ?? "" : "");
 			case FAIRY:
 				vanilla_actor = FOUNTAIN_FAIRY_VANILLA;
+			// the item key itself, as a pot's: its placement's own drop, else its drop table's usual rupee
+			case TREE:
+				String tree_drop = dynamic ? dynamic.get_string("Drop__DropActor") ?? "" : "";
+				vanilla_actor = tree_drop.len > 0 ? pot_vanilla_item(tree_drop, "") : tree_spots::TREE_VANILLA_ITEM;
 			default:
 				vanilla_actor = gyaml;
 		}
@@ -1789,9 +1836,14 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 			else if (stage.kind == ROCK)
 			{
 				scan.rocks.push(spot);
+			}
 			else if (stage.kind == GRASS)
 			{
 				scan.grass_patches.push(spot);
+			}
+			else if (stage.kind == TREE)
+			{
+				scan.trees.push(spot);
 			}
 			else
 			{
@@ -1855,6 +1907,35 @@ fn void World.append_grass_patches(&self)
 		self.locations.push(grass_patch);
 	}
 	self.pending_grass_patches.clear();
+}
+
+<*
+ Adds the trees scanned by scan_stages after the fountain fairies, with their vanilla item's id. Why last: as for the
+ fountain fairies (append_fountain_fairies), a seed made with Tree Shuffle off places every item as it did before the
+ trees were scanned.
+*>
+fn void World.append_trees(&self)
+{
+	foreach (pending : self.pending_trees)
+	{
+		Location tree = pending;
+		tree.vanilla = self.items.intern(tree.vanilla_actor);
+		self.locations.push(tree);
+	}
+	self.pending_trees.clear();
+}
+
+<*
+ Is a tree placement (one of game/tree_spots' trees) a check? Not when it drops nothing (its Drop__DropTable is None),
+ when it only shows under a story condition of its own (a Presence: none in the game, but the generator's own green
+ copy reads one), or when it is in an adult area with a second version (`in_adult_alternative_area`: the logic doesn't
+ know which version is loaded, as for the pots).
+*>
+fn bool is_tree_check(Dict* dynamic, Dict* presence, bool in_adult_alternative_area) @private
+{
+	if (presence || in_adult_alternative_area) return false;
+	if (!dynamic) return true;
+	return (dynamic.get_string("Drop__DropTable") ?? "") != tree_spots::NO_DROP_TABLE;
 }
 
 alias EventViewCache @private = HashMap{String, View*};

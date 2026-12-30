@@ -131,10 +131,11 @@ const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe2
    items that aren't basic playing their item get every time (pickups PlayGetEventManyTimes, every seed's pickup
    copies) and the Potsanity pots that come back until their item is taken (pickups_pot_saves) (before: 65678c7c...,
    87e28947..., 2b764b53...). Re-pinned again for the quick get asking the game's get type first (the game's small
-   get) and the pot drops spinning and saving on any pickup (before: c66357ee..., b53bfda9..., 627c9b34...). *>
-const String ZIG_DIGEST_1001 = "c765676be374da0e5e49e168ea1c8aafdec6b8002b002704ca8102a083645b58";
-const String ZIG_DIGEST_1070 = "45a5db8d832f9a109a12a28cef936b79e86d09c6b31e292f1f25f66979e649e8";
-const String ZIG_DIGEST_1073 = "d8b9d1b604e53811ed8435c8552a89e5566484012049e97d607a0b8f1f6b7cfe";
+   get) and the pot drops spinning and saving on any pickup (before: c66357ee..., b53bfda9..., 627c9b34...). Re-pinned again for the Spanish and French texts
+   (translations: the .nup's Spanish and French message archives) (before: c765676b..., 45a5db8d..., d8b9d1b6...). *>
+const String ZIG_DIGEST_1001 = "64a2dd0f129b56c2a05183c91e56488d9d0d3eb129c176632bf4b48a9e4d63db";
+const String ZIG_DIGEST_1070 = "d676a1f978a4169477bc6d35516ef72e76eb8167e097cf4cfd142b730c7ba87c";
+const String ZIG_DIGEST_1073 = "214cb50fa3c6743563ddbd5f36ee1ecb7c458cd1aa77c5076d9187c717248805";
 
 fn void keep_progress_line(void* context, String line) @local
 {
@@ -226,7 +227,8 @@ fn bool is_text_file(String rel) @local => rel.ends_with(".txt") || rel.ends_wit
 <* `text` with the Zig reference's release in place of this one, without the lines of settings added since. *>
 fn String as_zig_wrote_it(String text) @local
 {
-	return zig_release_text::without_new_setting_lines(text).treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
+	String without_new = zig_release_text::without_new_location_lines(zig_release_text::without_new_setting_lines(text));
+	return without_new.treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
 }
 
 <* One SHA-256 over the sorted "<path>  <sha256>\n" lines of every file in `folder` (baseline_corpus.py's output_digest). *>
@@ -242,7 +244,7 @@ fn String folder_digest(String folder) @local
 	{
 		char[] data = fs::read_all(tmem, fs::join(tmem, folder, rel))!!;
 		// the texts (spoiler, settings.txt, ...) as the Zig reference wrote them: its release, without the settings
-		// added since (zig_release_text)
+		// and locations added since (zig_release_text)
 		if (is_text_file(rel)) data = as_zig_wrote_it((String)data);
 		lines.appendf("%s  %s\n", rel, (String)&&hash::hex_lower(hash::sha256_digest(data)));
 	}

@@ -101,8 +101,8 @@ fn void window_xml_is_pinned() @test
 	if (layout::DEBUG_BUILD)
 	{
 		String debug_xml = without_archipelago_page(xml);
-		assert(debug_xml.len == 149306, "window XML length %d", debug_xml.len);
-		assert(fnv1a(debug_xml) == 0x32621c749984e072, "window XML hash %x", fnv1a(debug_xml));
+		assert(debug_xml.len == 149340, "window XML length %d", debug_xml.len);
+		assert(fnv1a(debug_xml) == 0x683fc4cdd1026643, "window XML hash %x", fnv1a(debug_xml));
 		assert(xml.contains("Name=\"ts_seed\""), "no Test Seeds tab in a Debug build");
 		assert(xml.contains("Name=\"debug_tabs\""), "no Debug tab in a Debug build");
 		assert(!layout::ARCHIPELAGO_TAB || xml.contains("Name=\"ap_export\""), "no Archipelago developer card in a Debug build");

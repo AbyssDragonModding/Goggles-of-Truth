@@ -156,7 +156,8 @@ fn void a_missing_game_fails_with_gamefiles_message() @test
 
 // --------------------------------------------------------------------------------------------- the real game
 
-<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program. *>
+<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program,
+   with Tree Shuffle's 50 trees after every other location since 0.9.2 (two dump lines each). *>
 const String ZIG_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
 const sz ZIG_WORLD_DUMP_LINES = 11775;
 
@@ -233,7 +234,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
-		if (location.kind == ROCK || location.kind == GRASS) continue;
+		if (location.kind == ROCK || location.kind == GRASS || location.kind == TREE) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -292,7 +293,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 fn usz zig_location_count(World* loaded) @local
 {
 	usz count = 0;
-	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS) count++;
+	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS && location.kind != TREE) count++;
 	return count;
 }
 
@@ -338,7 +339,7 @@ fn void check_world_of(String game_path) @local => @pool()
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
 	assert(zig_location_count(loaded) == 1107);
-	assert(loaded.locations.len() == 1107 + 154 + 121, "%d locations", loaded.locations.len());
+	assert(loaded.locations.len() == 1107 + 154 + 121 + 50, "%d locations", loaded.locations.len());
 	// the grass patches: last (after the rocks), named by their area and a number like the pots
 	assert(grass_patch_count(loaded) == 121, "%d grass patches", grass_patch_count(loaded));
 	assert(loaded.locations[1107 + 154].kind == GRASS);
@@ -351,6 +352,9 @@ fn void check_world_of(String game_path) @local => @pool()
 		if (location.name == "Kokiri Forest Child Grass 1") named_grass++;
 	}
 	assert(named_grass == 1);
+	// and Tree Shuffle's trees (0.9.2)
+	assert(loaded.location("stage:KokiriForest:8081385000376875395").name == "Kokiri Forest Child Tree 1");
+	assert(loaded.location("stage:Market:15208331741259317796").name == "Hyrule Castle Town Child Tree 1");
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");
