@@ -73,8 +73,10 @@ fn LocationRule random_location_rule(TestRandom* random)
 		case SPECIAL:
 			return logic::special_rule(Special::from_ordinal(random.below(Special::values.len)));
 		case DUNGEON:
-			return logic::dungeon_location_rule(Derived::from_ordinal(random.below(Derived::values.len)),
+			LocationRule dungeon = logic::dungeon_location_rule(Derived::from_ordinal(random.below(Derived::values.len)),
 				GsTool::from_ordinal(random.below(3)));
+			dungeon.dungeon.needs_grass_cutter = random.chance(20);
+			return dungeon;
 		case OVERWORLD:
 			return logic::overworld_rule({
 				.region = Region::from_ordinal(random.below(Region::values.len)),
@@ -85,6 +87,7 @@ fn LocationRule random_location_rule(TestRandom* random)
 				.bean_gs = random.chance(30),
 				.in_storms_grotto = random.chance(20),
 				.needs_lens = random.chance(20),
+				.needs_grass_cutter = random.chance(20),
 			});
 		case FOUNTAIN_FAIRY:
 			return logic::fountain_fairy_rule(FairyFountain::from_ordinal(random.below(FairyFountain::values.len)),

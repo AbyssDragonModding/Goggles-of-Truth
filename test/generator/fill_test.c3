@@ -476,6 +476,8 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	out.append('\n');
 	foreach (usz index, item : plan.fixed)
 	{
+		// the grass patches came after Zig (Grass Patch Shuffle, last, off here: they keep their vanilla drops)
+		if (game_world.locations[(sz)index].kind == GRASS) continue;
 		ItemId forced = plan.forced[index];
 		if (item != fill::NO_ITEM || forced != fill::NO_ITEM)
 		{

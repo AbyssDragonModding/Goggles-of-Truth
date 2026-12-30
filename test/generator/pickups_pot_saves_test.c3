@@ -56,6 +56,27 @@ fn void every_pot_hands_its_save_key_to_its_drop() @test => @pool()
 	}
 }
 
+fn void a_shuffled_grass_bush_hands_its_save_key_to_its_drop() @test => @pool()
+{
+	// both cuttable bushes run the same AI (the bug bush is a child of the plain one)
+	char[] grass_ai = pack_file(tmem, "Obj_Plant_Grass_A_01", "AI/Plant_Grass.root.ainb");
+	if (!grass_ai.ptr) return;
+	usz before = ainb::node_count(grass_ai)!!;
+	char[] changed = pickups::grass_ai_handing_its_save_key_on(tmem, grass_ai)!!;
+	assert(ainb::node_count(changed)!! == before + 4);
+	assert(ainb::node_type_name(changed, before)!! == "QueryGenericMakeOverwriteParam");
+	assert(ainb::node_type_name(changed, before + 1)!! == "QueryBlackboardOverwriteParamAddNoRespawnGmdHash");
+	assert(ainb::node_type_name(changed, before + 2)!! == "OneShotDropSetOverWriteParam");
+	// the grass has no ExecutePot: the new Simultaneous becomes the Root command's root, beside the old root
+	uint old_root = ainb::command_root_node(grass_ai, "Root")!!;
+	uint new_root = ainb::command_root_node(changed, "Root")!!;
+	assert(new_root == before + 3);
+	assert(ainb::node_type(changed, new_root)!! == ainb::NODE_TYPE_SIMULTANEOUS);
+	assert(child_of(changed, new_root, 0) == old_root && child_of(changed, new_root, 1) == before + 2);
+	// once only
+	assert(@catch(pickups::grass_ai_handing_its_save_key_on(tmem, changed)) == bytes::INVALID_DATA);
+}
+
 fn void a_pot_drop_saves_its_pot_and_falls() @test => @pool()
 {
 	char[] token_ai = pack_file(tmem, "Obj_Token_Gold", "AI/Item_Token_Gold.root.ainb");

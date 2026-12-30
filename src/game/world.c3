@@ -243,10 +243,13 @@ enum Kind : char
 	EVENT,
 	SHOP,
 	FAIRY,
+	<* a cuttable grass bush (Grass Patch Shuffle, 0.9.2: written in C3, not in the Zig reference); last, so the other
+	   kinds keep their numbers *>
+	GRASS,
 }
 
 <* The Zig tag names, which the stage spots are sorted by (lessMerged). *>
-const String[9] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy" };
+const String[10] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "grass" };
 
 fn String Kind.tag_name(self) => KIND_NAMES[self.ordinal];
 
@@ -274,11 +277,13 @@ enum Category : char
 	DIG,
 	<* a small fairy of a fairy fountain (Shuffle Fountain Fairies; the Great Fairies' gifts are FAIRY) *>
 	FOUNTAIN_FAIRY,
+	<* a cuttable grass bush (Grass Patch Shuffle) *>
+	GRASS,
 }
 
-const String[19] CATEGORY_NAMES = {
+const String[20] CATEGORY_NAMES = {
 	"chest", "freestanding", "heart_container", "gs", "rupee", "event", "shop", "song", "reward", "npc", "fairy",
-	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy",
+	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "grass",
 };
 
 fn String Category.tag_name(self) => CATEGORY_NAMES[self.ordinal];
@@ -513,8 +518,21 @@ fn StageKind? stage_kind(String actor) @private
 	if (actor == "Enemy_Skulltula_Gold") return { .kind = GS, .label = "Gold Skulltula" };
 	if (is_breakable_pot(actor)) return { .kind = POT, .label = "Pot" };
 	if (is_fountain_fairy(actor)) return { .kind = FAIRY, .label = "Fountain Fairy" };
+	if (is_cuttable_grass(actor)) return { .kind = GRASS, .label = "Grass" };
 	return NOT_LISTED~;
 }
+
+<*
+ The cuttable grass bushes that can hold an item (Grass Patch Shuffle). Checked in the dump (0.9.2): Obj_Plant_Grass_A_01
+ (the plain bush: cut, burnt, blown up or lifted, it breaks and drops what its placement names) and Obj_Plant_Grass_A_03
+ (the same bush with a bug in it: its ActorParam is A_01's with another AI and drop) stand in Kokiri Forest, the Lost
+ Woods, Sacred Forest Meadow, Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of
+ the Well, each placement with a save key of its own (ResetTypeValue 88: the pots' supply reset). Left out: the
+ _Respawn copies (no save key: the Deku Tree's and the Well's bushes that always grow back, and the boss-rush
+ DreamWorld's), Obj_Plant_Grass_A_04 (the stump a bush leaves, linked from each bush) and the fields' foliage grass
+ (Obj_Plant_DestructibleGrass_Base and the Land_*_Foliage patches: no placements of their own).
+*>
+fn bool is_cuttable_grass(String actor) => actor == "Obj_Plant_Grass_A_01" || actor == "Obj_Plant_Grass_A_03";
 
 <*
  The small fairies of the fairy fountains (Shuffle Fountain Fairies). Checked in the dump: `Obj_Fairy` is placed only
@@ -553,6 +571,11 @@ fn String pot_label(StageKind stage, String folder, Ages ages) @private
 		case POT:
 			if (ages.only(true, false)) return "Child Pot";
 			if (ages.only(false, true)) return "Adult Pot";
+			return stage.label;
+		// the same for the bushes (Grass Patch Shuffle)
+		case GRASS:
+			if (ages.only(true, false)) return "Child Grass";
+			if (ages.only(false, true)) return "Adult Grass";
 			return stage.label;
 		// the same: each age's stage file places the fountain's fairies with hashes of their own
 		case FAIRY:
@@ -732,6 +755,7 @@ fn Category kind_category(Kind kind) @private
 		case RUPEE: return Category.RUPEE;
 		case POT: return Category.POT;
 		case FAIRY: return Category.FOUNTAIN_FAIRY;
+		case GRASS: return Category.GRASS;
 		case EVENT: return Category.EVENT;
 		case SHOP: return Category.SHOP;
 	}
@@ -817,6 +841,8 @@ struct World
 	List{Shelf} shelves;
 	<* the fountain fairies scan_stages found, until append_fountain_fairies adds them after every other location *>
 	List{Location} pending_fountain_fairies;
+	<* the grass bushes scan_stages found, until append_grass_patches adds them after the fountain fairies *>
+	List{Location} pending_grass_patches;
 	<* save-data probes (generator/gamedata), filled on first use *>
 	void* probe;
 	ProbeFreeFn probe_deinit;
@@ -889,6 +915,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.shop_conditional.init(arena);
 	self.shelves.init(arena);
 	self.pending_fountain_fairies.init(arena);
+	self.pending_grass_patches.init(arena);
 
 	char[]? dictionary_pack = files.read(gpa, "Pack/ZsDic.pack.zs");
 	if (catch dictionary_pack) return progress.fail(GAME_FILES, "Pack/ZsDic.pack.zs couldn't be read from %s.", files.path)~;
@@ -909,6 +936,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.scan_shops();
 	self.intern_constants();
 	self.append_fountain_fairies();
+	self.append_grass_patches();
 
 	// why: placements and patches find locations by id
 	StringSet seen;
@@ -1381,6 +1409,8 @@ struct StageScan @private
 	MergedList all;
 	<* the fountain fairies, kept apart so they go after every other location (append_fountain_fairies says why) *>
 	MergedList fountain_fairies;
+	<* the grass bushes, kept apart the same way (append_grass_patches) *>
+	MergedList grass_patches;
 	SavedKeySet saved_object_keys;
 	<*
 	 One stage file's decompressed bytes and parsed tree, emptied after each file. Why one arena for every file: its
@@ -1405,6 +1435,7 @@ fn void? World.scan_stages(&self, Progress* progress)
 	scan.merged.init(keep);
 	scan.all.init(keep);
 	scan.fountain_fairies.init(keep);
+	scan.grass_patches.init(keep);
 	scan.saved_object_keys = self.saved_object_keys(keep, progress)!;
 
 	String[]? banc = self.files.list_dir(keep, "Banc");
@@ -1524,6 +1555,31 @@ fn void? World.scan_stages(&self, Progress* progress)
 			.has_save_key = spot.has_save_key,
 		});
 	}
+
+	// the grass bushes: named the same way, added after the fountain fairies (append_grass_patches)
+	mergesort(scan.grass_patches.array_view(), &compare_merged, buffer_allocator: keep);
+	foreach (spot : scan.grass_patches)
+	{
+		String dungeon = is_dungeon(spot.region) ? spot.region : NO_TEXT;
+		self.pending_grass_patches.push({
+			.id = string::format(arena, "stage:%s:%d", spot.region, spot.hash),
+			.name = self.next_stage_spot_name(&counters, spot),
+			.region = spot.region,
+			.dungeon = dungeon,
+			.kind = spot.kind,
+			.category = kind_category(spot.kind),
+			.ages = spot.ages,
+			// the item id is given in append_grass_patches
+			.vanilla = 0,
+			.vanilla_actor = spot.vanilla_actor,
+			.stage_refs = spot.refs.array_view(),
+			.presence = spot.presence,
+			.has_room = spot.has_room,
+			.room = spot.room,
+			.pos = spot.pos,
+			.has_save_key = spot.has_save_key,
+		});
+	}
 }
 
 <* "<region name> <label> <n>[ (room r)]": n counts the spots of one region and label in order. *>
@@ -1607,10 +1663,12 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		if (stage.kind == RUPEE && flag_name.starts_with(SCRUB_DROP_FLAG)) continue;
 
 		// a pot is a check only when the save data keeps its own key: the pot holding an item comes back by it, or
-		// the item lying in its place stays gone by it (generator/gamedata change_pot_key_resets)
-		if (stage.kind == POT && !scan.saved_object_keys.contains(hash)) continue;
+		// the item lying in its place stays gone by it (generator/gamedata change_pot_key_resets); a grass bush the
+		// same way, and for the same reason left out of the stages with an adult version
+		bool is_supply_object = stage.kind == POT || stage.kind == GRASS;
+		if (is_supply_object && !scan.saved_object_keys.contains(hash)) continue;
 		if (is_unreachable_spot(hash)) continue;
-		if (stage.kind == POT && has_adult_alternative && ages.adult) continue;
+		if (is_supply_object && has_adult_alternative && ages.adult) continue;
 
 		String vanilla_actor;
 		switch (stage.kind)
@@ -1620,8 +1678,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 				vanilla_actor = drop.len > 0 ? drop : "Obj_Rupee_Green";
 			case GS:
 				vanilla_actor = "Obj_Token_Gold";
-			// the item key itself (canon leaves it as it is)
+			// the item key itself (canon leaves it as it is); a bush's drop names its bug (Animal_Insect) or nothing,
+			// so it counts as a Green Rupee as most pots do
 			case POT:
+			case GRASS:
 				vanilla_actor = pot_vanilla_item(
 					dynamic ? dynamic.get_string("Drop__DropActor") ?? "" : "",
 					dynamic ? dynamic.get_string("Drop__DropTable") ?? "" : "");
@@ -1670,6 +1730,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 			{
 				scan.fountain_fairies.push(spot);
 			}
+			else if (stage.kind == GRASS)
+			{
+				scan.grass_patches.push(spot);
+			}
 			else
 			{
 				scan.all.push(spot);
@@ -1700,6 +1764,22 @@ fn void World.append_fountain_fairies(&self)
 		self.locations.push(fountain_fairy);
 	}
 	self.pending_fountain_fairies.clear();
+}
+
+<*
+ Adds the grass bushes scanned by scan_stages after the fountain fairies, with their vanilla item's id, for the same
+ reason (append_fountain_fairies): a seed made with Grass Patch Shuffle off places every item as it did before the
+ bushes were scanned.
+*>
+fn void World.append_grass_patches(&self)
+{
+	foreach (pending : self.pending_grass_patches)
+	{
+		Location grass_patch = pending;
+		grass_patch.vanilla = self.items.intern(canon(grass_patch.vanilla_actor));
+		self.locations.push(grass_patch);
+	}
+	self.pending_grass_patches.clear();
 }
 
 alias EventViewCache @private = HashMap{String, View*};

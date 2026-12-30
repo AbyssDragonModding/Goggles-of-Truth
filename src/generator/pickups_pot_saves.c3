@@ -77,7 +77,38 @@ fn char[]? pot_ai_handing_its_save_key_on(Allocator allocator, char[] pot_ai)
 	}
 	if (main_node == NOT_A_NODE) return bytes::INVALID_DATA~;
 	ChildPlace parent = parent_of(pot_ai, main_node)!;
+	return ai_handing_its_save_key_on_beside(allocator, pot_ai, main_node, &parent);
+}
 
+<*
+ Grass Patch Shuffle (0.9.2): bush AI `grass_ai` (Plant_Grass.root) with the Gold Skulltula's three nodes that hand
+ its save key to what it drops. The bush's AI has no long-running node like the pot's ExecutePot under a parent
+ (its Root command starts at an Element_SplitTiming that runs as long as the bush stands), so the new Simultaneous
+ takes the root's place, with the old root and the three nodes as children. Refuses (bytes::INVALID_DATA) a file
+ with no Root command, or one already changed.
+
+ @return? bytes::INVALID_DATA
+*>
+fn char[]? grass_ai_handing_its_save_key_on(Allocator allocator, char[] grass_ai)
+{
+	uint node_total = ainb::node_count(grass_ai)!;
+	for (usz node = 0; node < node_total; node++)
+	{
+		if (ainb::node_type_name(grass_ai, node)! == "OneShotDropSetOverWriteParam") return bytes::INVALID_DATA~;
+	}
+	ushort root = ainb::command_root_node(grass_ai, AI_ROOT_COMMAND)!;
+	return ai_handing_its_save_key_on_beside(allocator, grass_ai, root, null);
+}
+
+<*
+ AI `ai` with the three save-key nodes run beside node `main_node`: a new Simultaneous with both takes `main_node`'s
+ place, in child plug `parent` or, when `parent` is null, as the Root command's root.
+
+ @return? bytes::INVALID_DATA
+*>
+fn char[]? ai_handing_its_save_key_on_beside(Allocator allocator, char[] ai, uint main_node, ChildPlace* parent) @local
+{
+	uint node_total = ainb::node_count(ai)!;
 	ushort first = (ushort)node_total;
 	ushort make_param = first;
 	ushort add_save_key = first + 1;
@@ -126,10 +157,26 @@ fn char[]? pot_ai_handing_its_save_key_on(Allocator allocator, char[] pot_ai)
 		},
 		.guid = pot_save_node_guid(3),
 	};
-	char[] changed = ainb::append_nodes(allocator, pot_ai, &nodes)!;
-	ainb::set_plug_target_at(changed, parent.node, ainb::PLUG_KIND_CHILD, parent.place, beside)!;
+	char[] changed = ainb::append_nodes(allocator, ai, &nodes)!;
+	if (parent)
+	{
+		ainb::set_plug_target_at(changed, parent.node, ainb::PLUG_KIND_CHILD, parent.place, beside)!;
+	}
+	else
+	{
+		ainb::set_command_root_node(changed, AI_ROOT_COMMAND, beside)!;
+	}
 	return changed;
 }
+
+<* How a supply object's AI is changed to hand its save key on (pot_ai_handing_its_save_key_on, grass_ai_...). *>
+alias SaveKeyAiChange = fn char[]?(Allocator allocator, char[] ai);
+
+<*
+ The death procedures table a DeathParam names when it names none: the game's default (Default_AlwaysRespawn's
+ $parent; the bushes' DeathParam leaves it out, and their _Respawn copies name Default_AlwaysRespawn over it).
+*>
+const String DEFAULT_DEATH_PROCEDURES @local = "Work/System/CombinationDataTableData/Default_game__death__DeathReasonProcedures.pp__CombinationDataTableData.gyml";
 
 <*
  The Gold Skulltula token's AI `token_ai` (Item_Token_Gold.root) for a pot's drop:
@@ -352,7 +399,7 @@ fn String[]? death_reasons_of(PickupCloner* self, String table_file, String* tab
  @return? world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn bool? PickupCloner.add_pot_save_parts(&self, NewFileList* add, SizeEntryList* entries, PackFiles files, Dict* pot_components,
-	Dict* gold_components, String pot, String gold) @private
+	Dict* gold_components, String pot, String gold, SaveKeyAiChange change_ai = &pot_ai_handing_its_save_key_on) @private
 {
 	Allocator a = self.patches.allocator;
 	// the AI: the pot's, through its AIInfo
@@ -367,8 +414,8 @@ fn bool? PickupCloner.add_pot_save_parts(&self, NewFileList* add, SizeEntryList*
 	String pot_ai_path = ai_file_of_root_ref(a, root_ai_ref);
 	char[]? pot_ai = files.get(pot_ai_path);
 	if (catch pot_ai) return self.pot_saves_skipped(pot, "has no AI file");
-	char[]? gold_ai = pot_ai_handing_its_save_key_on(a, pot_ai);
-	if (catch gold_ai) return self.pot_saves_skipped(pot, "has an AI laid out unlike the plain pot's");
+	char[]? gold_ai = change_ai(a, pot_ai);
+	if (catch gold_ai) return self.pot_saves_skipped(pot, "has an AI laid out otherwise");
 	String gold_ai_path = string::format(a, "AI/%s.root.ainb", gold);
 	add.push({ .name = gold_ai_path, .data = gold_ai });
 	entries.push({ .path = gold_ai_path, .size = self.new_param_size(gold_ai_path, pot_ai_path, gold_ai.len, pot_ai.len) });
@@ -386,8 +433,8 @@ fn bool? PickupCloner.add_pot_save_parts(&self, NewFileList* add, SizeEntryList*
 	char[]? death_bytes = files.get(death_path);
 	if (catch death_bytes) return self.pot_saves_skipped(pot, "has no DeathParam file");
 	Dict* death = byml::load_dict(a, death_bytes)!;
-	String? procedures_ref = death.get_string("DeathProcedures");
-	if (catch procedures_ref) return self.pot_saves_skipped(pot, "names no death procedures");
+	// (none named: the game's default table, inherited through the DeathParam's $parent)
+	String procedures_ref = death.get_string("DeathProcedures") ?? DEFAULT_DEATH_PROCEDURES;
 	String procedures_file = pack_path_of_work(a, procedures_ref);
 	if (procedures_file.ptr == null || !procedures_file.starts_with("System/CombinationDataTableData/"))
 	{

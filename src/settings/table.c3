@@ -42,6 +42,7 @@ enum SettingKey : char
 	SHUFFLE_POTS,
 	SHUFFLE_DAMPE_DIG_SPOTS,
 	SHUFFLE_FOUNTAIN_FAIRIES,
+	SHUFFLE_GRASS,
 	SHUFFLE_NPC,
 	SHUFFLE_QUEST,
 	SHUFFLE_SCRUBS,
@@ -100,7 +101,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 83;
+const usz KEY_COUNT = 84;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -132,6 +133,7 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"shuffle_pots",
 	"shuffle_dampe_dig_spots",
 	"shuffle_fountain_fairies",
+	"shuffle_grass",
 	"shuffle_npc",
 	"shuffle_quest",
 	"shuffle_scrubs",
@@ -745,6 +747,20 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"fountain in the Graveyard's Shield grave, the Desert Colossus oasis (play the Song of Storms there)\n"
 			"and the one in Ganon's Castle. An item stays gone once taken. The Great Fairies' gifts are Shuffle\n"
 			"Great Fairy Rewards.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_GRASS,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Grass Patch Shuffle (experimental)",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,\n"
+			"Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of the Well.\n"
+			"A bush that holds a random item is dry and yellow-brown; cut it and its item falls to the ground. It\n"
+			"grows back each time you come back until you pick its item up, then stays cut for good. Child Link\n"
+			"needs the Kokiri Sword or bombs to count on them. The bushes of adult Kakariko are left out.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1531,6 +1547,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1614,6 +1631,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1697,6 +1715,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1780,6 +1799,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1863,6 +1883,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },

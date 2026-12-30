@@ -1,0 +1,67 @@
+# Grass Patch Shuffle: the cuttable bushes become checks. Every shuffled bush is dry and yellow-brown, whatever it
+# holds (junk too); cut it and its item falls out. The bush grows back each time its area loads until its item is
+# picked up, then stays cut for good (as a gold Potsanity pot). The test bushes are Kokiri Forest's nine child
+# bushes and the Lost Woods' first five child bushes.
+# Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and
+# Saria's Song. Every other check holds whatever the fill put there (the spoiler log and the Checklist tab say where).
+#
+#   Kokiri Forest Child Grass 1: Piece of Heart     Kokiri Forest Child Grass 6: Green Rupee
+#   Kokiri Forest Child Grass 2: Token              Kokiri Forest Child Grass 7: Recovery Heart
+#   Kokiri Forest Child Grass 3: Progressive Strength Upgrade
+#   Kokiri Forest Child Grass 4: Empty Bottle       Kokiri Forest Child Grass 8: Five Bombchus
+#   Kokiri Forest Child Grass 5: Zelda's Lullaby    Kokiri Forest Child Grass 9: Boomerang
+#   Lost Woods Child Grass 1-5: a Piece of Heart, a Progressive Wallet, a token, a Red Rupee, three Deku Nuts.
+#
+# Check:
+# 1. The shuffled bushes look dry and yellow-brown, up close and from far away; bushes that are no check (the ones
+#    the game always grows back) stay green.
+#    Cut pieces of a dry bush are yellow-brown too.
+# 2. Cut a dry bush with the sword: its item falls out and can be picked up by walking into it. Lift and throw one,
+#    and blow one up with a Bombchu: the item comes out the same way.
+# 3. Cut one and walk away without picking up its item. Go into the Lost Woods and come back: the dry bush is back,
+#    with the item inside.
+# 4. Cut it again and pick the item up. Leave and come back: that bush stays cut. Save, quit and load: still cut.
+# 5. Every kind of item comes out: the Piece of Heart and tokens (count goes up, no scene), the Empty Bottle, the
+#    song, and the progressive items: the Strength bush gives the Goron's Bracelet, the Wallet bush the Adult's Wallet.
+# 6. The green bushes left still drop their usual rupees, hearts and bugs, and grow back as before. A dry bush whose
+#    item is a Green Rupee or a Recovery Heart (Grass 6 and 7) also stays cut once it is picked up.
+# 7. Checklist tab with Track save on (and the overlay's Checks window and map): a bush's check is marked once its
+#    item is picked up, not when the bush is cut. The overlay's map shows the bushes with a grass icon.
+name = "FEAT092GRASS"
+seed = "FEAT092GRASS1"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+random_start_items = "off"
+shuffle_grass = true
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Child Grass 1" = "Piece of Heart"
+"Kokiri Forest Child Grass 2" = "Token"
+"Kokiri Forest Child Grass 3" = "Progressive Strength Upgrade"
+"Kokiri Forest Child Grass 4" = "Empty Bottle"
+"Kokiri Forest Child Grass 5" = "Zelda's Lullaby"
+"Kokiri Forest Child Grass 6" = "Green Rupee"
+"Kokiri Forest Child Grass 7" = "Recovery Heart"
+"Kokiri Forest Child Grass 8" = "Five Bombchus"
+"Kokiri Forest Child Grass 9" = "Boomerang"
+"Lost Woods Child Grass 1" = "Piece of Heart"
+"Lost Woods Child Grass 2" = "Progressive Wallet"
+"Lost Woods Child Grass 3" = "Token"
+"Lost Woods Child Grass 4" = "Red Rupee"
+"Lost Woods Child Grass 5" = "Three Deku Nuts"
+
+[start]
+age = "child"
+time = 9
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Saria's Song"]

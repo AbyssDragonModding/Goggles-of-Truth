@@ -96,7 +96,7 @@ fn void the_icon_is_the_vanilla_items_then_the_checks() @test
 	assert(map_layout::icon_for("Arrow_Fire", FREESTANDING) == ITEM);
 	assert(map_layout::icon_for("WeirdEgg", EGG) == NPC);
 	// every kind has its legend name
-	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.NPC.ordinal + 1);
+	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.GRASS.ordinal + 1);
 }
 
 fn void a_view_says_its_area_and_age_or_floor() @test
@@ -153,8 +153,8 @@ fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor()
 		assert(!unplaced_names.has_key(unplaced.location_name), "%s listed twice", unplaced.location_name);
 		unplaced_names.set(unplaced.location_name, true);
 	}
-	// every location of the game scan is in one list or the other (1107 at the time the table was made)
-	assert(spots_by_name.len() + unplaced_names.len() == 1107);
+	// every location of the game scan is in one list or the other (1107, and the 121 grass patches of Grass Patch Shuffle)
+	assert(spots_by_name.len() + unplaced_names.len() == 1107 + 121);
 }
 
 fn void known_spots_land_where_the_game_draws_them() @test

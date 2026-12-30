@@ -2024,6 +2024,35 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 				actor.put("Gyaml", byml::string_value(placed_actor));
 				pot_keys.replaced_by_item.push(edit.hash);
 			}
+		case GRASS:
+			// Grass Patch Shuffle (0.9.2): the bush becomes a dry, yellow-brown copy of itself (pickups_dead_grass) that
+			// comes back each time its area loads until its item is picked up, as a gold pot does: cut (or lifted,
+			// burnt, blown up) it drops the item as a world pickup that falls to the ground (pickups pot_drop_actor),
+			// which saves the bush's key at the end of its item get; the key is made permanent and taken off the
+			// area's resets after the stage files (gamedata::change_pot_key_resets, unlink_item_spots_from_pot_resets),
+			// so the bush stays cut once its item is taken. The Checklist tab follows the bush's key. Not tested
+			// in-game yet.
+			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
+			Chain* line = fill::progressive_chain_of(plan, item);
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			// the bush's own drop goes: its bug (Animal_Insect) or a drop table would come out next to the item
+			(void)dynamic.remove("Drop__DropTable");
+			String saving_grass = cloner.saving_dead_grass_actor(actor.get_string("Gyaml") ?? "")!;
+			if (saving_grass.ptr != null)
+			{
+				actor.put("Gyaml", byml::string_value(saving_grass));
+				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
+				pot_keys.saved_when_item_taken.push(edit.hash);
+				return;
+			}
+			// No dead copy (the bush's files aren't as expected: logged): the item lies in the bush's place, as an
+			// item in a pot's place does (the POT case's last branch), saved for good under the bush's own key.
+			(void)dynamic.remove("Drop__DropActor");
+			String placed_actor = cloner.world_actor(world_actor, true)!;
+			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;
+			actor.put("Gyaml", byml::string_value(placed_actor));
+			pot_keys.replaced_by_item.push(edit.hash);
 		case FAIRY:
 			// Shuffle Fountain Fairies: the fairy becomes its item flying about as the fairy did (pickups fairy_actor:
 			// a copy of the fairy that shows the item and gives it when touched), where the fairy was. The fountain's

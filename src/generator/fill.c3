@@ -297,6 +297,7 @@ fn bool category_shuffled(Settings* st, Location* loc)
 		case POT: return st.flag(SHUFFLE_POTS);
 		case DIG: return st.flag(SHUFFLE_DAMPE_DIG_SPOTS);
 		case FOUNTAIN_FAIRY: return st.flag(SHUFFLE_FOUNTAIN_FAIRIES);
+		case GRASS: return st.flag(SHUFFLE_GRASS);
 		case CHEST: return true;
 		default: return false;
 	}
@@ -333,6 +334,7 @@ fn bool is_ground_spot(Location* loc)
 		case GS:
 		case POT:
 		case FAIRY:
+		case GRASS:
 			return true;
 		case CHEST:
 		case EVENT:
@@ -2232,6 +2234,7 @@ fn LocationRule location_rule_for(Location* loc, ItemTable* items)
 		if (catch done) return logic::plain_rule(NEVER);
 		GsTool gs_tool = NONE;
 		if (loc.kind == Kind.GS) gs_tool = loc.ages.only(true, false) ? GsTool.BOOMERANG : GsTool.HOOKSHOT;
+		if (loc.kind == Kind.GRASS) return logic::dungeon_grass_rule(done);
 		return logic::dungeon_location_rule(done, gs_tool);
 	}
 	if (loc.category == FOUNTAIN_FAIRY)
@@ -2256,6 +2259,7 @@ fn LocationRule location_rule_for(Location* loc, ItemTable* items)
 		.bean_gs = loc.presence.contains("MagicBeanSoil"),
 		.in_storms_grotto = is_storms_grotto_spot(loc.id),
 		.needs_lens = is_invisible_chest(loc.id),
+		.needs_grass_cutter = loc.kind == Kind.GRASS,
 	});
 }
 

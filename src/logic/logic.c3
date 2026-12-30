@@ -1381,6 +1381,9 @@ struct DungeonLocation
 {
 	Derived done;
 	GsTool gs;
+	<* a grass bush (Grass Patch Shuffle): something that cuts it (can_cut_grass_at, child Link's: the bushes stand in
+	   child dungeons) *>
+	bool needs_grass_cutter;
 }
 
 <* Zig: LocationRule.FountainFairy. *>
@@ -1406,6 +1409,8 @@ struct OverworldLocation
 	bool in_storms_grotto;
 	// an invisible chest (Obj_TBox_GlassTruth): only the Lens of Truth shows it
 	bool needs_lens;
+	// a grass bush (Grass Patch Shuffle): something that cuts it at the age (can_cut_grass_at)
+	bool needs_grass_cutter;
 }
 
 <* Which kind of rule a LocationRule is (Zig: the tag of union(enum) LocationRule). *>
@@ -1454,6 +1459,8 @@ struct LocationRule
 
 fn LocationRule special_rule(Special key) => { .kind = SPECIAL, .special = key };
 fn LocationRule dungeon_location_rule(Derived done, GsTool gs) => { .kind = DUNGEON, .dungeon = { .done = done, .gs = gs } };
+<* A grass bush in a dungeon (Grass Patch Shuffle): the whole dungeon, then something that cuts it. *>
+fn LocationRule dungeon_grass_rule(Derived done) => { .kind = DUNGEON, .dungeon = { .done = done, .needs_grass_cutter = true } };
 fn LocationRule overworld_rule(OverworldLocation overworld) => { .kind = OVERWORLD, .overworld = overworld };
 fn LocationRule fountain_fairy_rule(FairyFountain fountain, bool child, bool adult)
 	=> { .kind = FOUNTAIN_FAIRY, .fountain_fairy = { .fountain = fountain, .child = child, .adult = adult } };
@@ -1531,9 +1538,19 @@ fn bool fountain_fairy_reachable(State* s, FairyFountain fountain, Age age)
 	}
 }
 
+<*
+ Can Link cut a grass bush at `age` (Grass Patch Shuffle)? Adult Link always holds a sword (the Master Sword); child
+ Link needs the Kokiri Sword, or bombs to blow it up. Deku Sticks and the Boomerang cut grass too, but the logic counts
+ neither (sticks aren't one of its items; the remake's bushes weren't checked against the Boomerang), so a bush never
+ needs them. Lifting a bush breaks it as well, and isn't counted for the same reason.
+*>
+fn bool can_cut_grass_at(State* s, Age age) => age == ADULT || s.has(SWORD_KOKIRI) || child_bombs(s);
+
 fn bool overworld_check(State* s, OverworldLocation o, Age age) @private
 {
 	if (!region_access(s, o.region, age)) return false;
+	// before kf_free: a bush in the forest still needs something that cuts it
+	if (o.needs_grass_cutter && !can_cut_grass_at(s, age)) return false;
 	if (o.kf_free) return true;
 	if (o.in_storms_grotto && !song(s, MELODY_STORM_SONG)) return false;
 	if (o.needs_lens && !lens(s)) return false;
@@ -1568,6 +1585,7 @@ fn bool check(State* s, LocationRule rule)
 			return s.is(GV_ADULT) && str2(s) && s.has(HEAVY_BOOT) && swim(s);
 		case DUNGEON:
 			if (!s.is(rule.dungeon.done)) return false;
+			if (rule.dungeon.needs_grass_cutter && !can_cut_grass_at(s, CHILD)) return false;
 			switch (rule.dungeon.gs)
 			{
 				case NONE: return true;

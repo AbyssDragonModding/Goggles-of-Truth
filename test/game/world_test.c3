@@ -33,6 +33,16 @@ fn void breakable_pots_and_their_vanilla_drops() @test
 	assert(world::pot_vanilla_item("", "None") == "Rupee_Green");
 }
 
+fn void the_cuttable_grass_bushes() @test
+{
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_01"));
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_03"));
+	// the stump left behind, the respawning copies and the gold pot are not grass patches
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_04"));
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_01_Respawn"));
+	assert(!world::is_cuttable_grass("Obj_Pot_A_01"));
+}
+
 fn void chest_sizes() @test
 {
 	assert(world::chest_size_of("Obj_TBox_A_06_NoBake") == SMALL);
@@ -219,9 +229,11 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("regiontext %d\n", region_labels.len);
 	foreach (label : region_labels) dump.appendf("R %s\t%s\t%s\n", label, loaded.region_text.get(label)!!, loaded.region_name(label));
 
-	dump.appendf("locations %d\n", loaded.locations.len());
+	// the grass patches came after Zig (they are the last locations, so the others keep their numbers)
+	dump.appendf("locations %d\n", loaded.locations.len() - grass_patch_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
+		if (location.kind == GRASS) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -275,6 +287,17 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	return dump.str_view();
 }
 
+<* How many locations are cuttable grass patches (Grass Patch Shuffle, added after the Zig release). *>
+fn sz grass_patch_count(World* loaded) @local
+{
+	sz count = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind == GRASS) count++;
+	}
+	return count;
+}
+
 fn void check_world_of(String game_path) @local => @pool()
 {
 	if (!fs::exists(game_path))
@@ -305,7 +328,19 @@ fn void check_world_of(String game_path) @local => @pool()
 	// spot checks, readable when the digest moves
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
-	assert(loaded.locations.len() == 1107);
+	assert(loaded.locations.len() - grass_patch_count(loaded) == 1107);
+	// the grass patches: last, named by their area and a number like the pots
+	assert(grass_patch_count(loaded) == 121, "%d grass patches", grass_patch_count(loaded));
+	assert(loaded.locations[1107].kind == GRASS);
+	usz named_grass = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind != GRASS) continue;
+		assert(location.category == Category.GRASS);
+		assert(location.name.contains(" Grass "), "%s", location.name);
+		if (location.name == "Kokiri Forest Child Grass 1") named_grass++;
+	}
+	assert(named_grass == 1);
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");

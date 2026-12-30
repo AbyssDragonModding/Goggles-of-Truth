@@ -533,17 +533,29 @@ fn String size_key_of(String rel) @local => rel.ends_with(".zs") ? rel[:rel.len 
 
  @return? bytes::INVALID_DATA
 *>
-fn char[]? tinted_texture(Allocator allocator, char[] original)
+fn char[]? tinted_texture(Allocator allocator, char[] original) => texture_tinted(allocator, original, BRONZE_COLOR, BRONZE_BRIGHTNESS);
+
+<*
+ The single-texture BNTX file `original` (an ASTC, BC1 or BC3 sRGB texture) tinted `color`: each texel `color` times
+ its brightness times `brightness`, its alpha kept, as tinted_texture says (Bronze Scale; Grass Patch Shuffle's dead
+ grass, pickups_dead_grass).
+
+ @return? bytes::INVALID_DATA
+*>
+fn char[]? texture_tinted(Allocator allocator, char[] original, float[3] color, float brightness)
 {
 	Texture texture = bntx::texture_at(original, 0)!;
 	if (texture.channel_sources != bntx::DEFAULT_CHANNEL_SOURCES) return bytes::INVALID_DATA~;
 	if ((texture.format & 0xFF) != SRGB_FORMAT_VARIANT) return bytes::INVALID_DATA~;
-	Picture picture = decode_astc_with_alpha(allocator, original, texture)!;
+	// a BC1 or BC3 texture (the dead grass's far-away billboard is BC1) as the tunic colors read it, see-through
+	// texels and alpha kept; the game's ASTC ones with their alpha
+	bool is_block_compressed = texture.format == bntx::FORMAT_BC1_SRGB || texture.format == bntx::FORMAT_BC3_SRGB;
+	Picture picture = is_block_compressed ? tunic_colors::decode_level_zero(allocator, original)! : decode_astc_with_alpha(allocator, original, texture)!;
 	foreach (&texel : picture.texels)
 	{
-		float[3] color = { tunic_colors::unit_of((*texel)[0]), tunic_colors::unit_of((*texel)[1]), tunic_colors::unit_of((*texel)[2]) };
-		float brightness = tunic_colors::luminosity_of(color) * BRONZE_BRIGHTNESS;
-		for (usz channel = 0; channel < 3; channel++) (*texel)[channel] = tunic_colors::byte_of(BRONZE_COLOR[channel] * brightness);
+		float[3] texel_color = { tunic_colors::unit_of((*texel)[0]), tunic_colors::unit_of((*texel)[1]), tunic_colors::unit_of((*texel)[2]) };
+		float texel_brightness = tunic_colors::luminosity_of(texel_color) * brightness;
+		for (usz channel = 0; channel < 3; channel++) (*texel)[channel] = tunic_colors::byte_of(color[channel] * texel_brightness);
 	}
 	return tunic_colors::rebuilt_with_picture(allocator, original, picture);
 }

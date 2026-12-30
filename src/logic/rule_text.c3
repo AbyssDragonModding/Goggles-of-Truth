@@ -6,10 +6,11 @@
 // The text is the rule kind's name, then its payload after ":" separators, by the names this module already gives
 // them:
 //   special:<SPECIAL_NAMES>                  "special:song_saria"
-//   dungeon:<DERIVED_NAMES>:<GS_TOOL_NAMES>  "dungeon:forest_done:hookshot"
+//   dungeon:<DERIVED_NAMES>:<GS_TOOL_NAMES>[:<flags>]  "dungeon:forest_done:hookshot" (flags as overworld's: x
+//                                            needs_grass_cutter; left out when none is on)
 //   overworld:<REGION_NAMES>:<flags>        "overworld:KokiriForest:cg" (one letter per flag that is on, in any order:
 //                                            c child, a adult, f kf_free, g is_gs, b bean_gs, s in_storms_grotto,
-//                                            l needs_lens)
+//                                            l needs_lens, x needs_grass_cutter)
 //   fountain_fairy:<FAIRY_FOUNTAIN_NAMES>:<flags>   (c child, a adult)
 //   zora_domain_pool, deku_slingshot_chest, adult_only, gv_silver_boulder_chest, never   (no payload)
 // Nothing here goes into a seed: placements never read it.
@@ -41,6 +42,7 @@ fn void LocationRule.append_text(&self, DString* out)
 			out.append(self.dungeon.done.name());
 			out.append_char(':');
 			out.append(GS_TOOL_NAMES[self.dungeon.gs.ordinal]);
+			if (self.dungeon.needs_grass_cutter) out.append(":x");
 		case OVERWORLD:
 			OverworldLocation o = self.overworld;
 			out.append_char(':');
@@ -53,6 +55,7 @@ fn void LocationRule.append_text(&self, DString* out)
 			if (o.bean_gs) out.append_char('b');
 			if (o.in_storms_grotto) out.append_char('s');
 			if (o.needs_lens) out.append_char('l');
+			if (o.needs_grass_cutter) out.append_char('x');
 		case FOUNTAIN_FAIRY:
 			FountainFairyLocation f = self.fountain_fairy;
 			out.append_char(':');
@@ -111,10 +114,12 @@ fn LocationRule? rule_from_text(String text)
 			if (part_count != 2) return UNKNOWN_RULE_TEXT~;
 			return special_rule(Special::from_ordinal(index_of_name(SPECIAL_NAMES[..], parts[1])!));
 		case DUNGEON:
-			if (part_count != 3) return UNKNOWN_RULE_TEXT~;
+			if (part_count != 3 && part_count != 4) return UNKNOWN_RULE_TEXT~;
 			Derived done = Derived::from_ordinal(index_of_name(DERIVED_NAMES[..], parts[1])!);
 			GsTool gs = GsTool::from_ordinal(index_of_name(GS_TOOL_NAMES[..], parts[2])!);
-			return dungeon_location_rule(done, gs);
+			LocationRule dungeon = dungeon_location_rule(done, gs);
+			if (part_count == 4) dungeon.dungeon.needs_grass_cutter = has_flag(parts[3], 'x');
+			return dungeon;
 		case OVERWORLD:
 			if (part_count != 3) return UNKNOWN_RULE_TEXT~;
 			Region region = region_by_name(parts[1])!;
@@ -128,6 +133,7 @@ fn LocationRule? rule_from_text(String text)
 				.bean_gs = has_flag(flags, 'b'),
 				.in_storms_grotto = has_flag(flags, 's'),
 				.needs_lens = has_flag(flags, 'l'),
+				.needs_grass_cutter = has_flag(flags, 'x'),
 			});
 		case FOUNTAIN_FAIRY:
 			if (part_count != 3) return UNKNOWN_RULE_TEXT~;

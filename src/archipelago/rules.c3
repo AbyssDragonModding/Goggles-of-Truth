@@ -597,6 +597,12 @@ fn Rule* RuleSet.can_blast_or_smash_at(&self, Age age)
 	return age == CHILD ? self.child_bombs() : self.any_of(self.bombs(), self.has(HAMMER));
 }
 
+<* Grass Patch Shuffle: something that cuts a bush at `age` (logic::can_cut_grass_at). *>
+fn Rule* RuleSet.can_cut_grass_at(&self, Age age)
+{
+	return age == ADULT ? self.yes() : self.any_of(self.has(SWORD_KOKIRI), self.child_bombs());
+}
+
 fn Rule* RuleSet.fountain_fairy_reachable(&self, FairyFountain fountain, Age age)
 {
 	switch (fountain)
@@ -614,10 +620,12 @@ fn Rule* RuleSet.fountain_fairy_reachable(&self, FairyFountain fountain, Age age
 fn Rule* RuleSet.overworld_check(&self, OverworldLocation o, Age age)
 {
 	Rule* reach = self.region(o.region, age);
-	if (o.kf_free) return reach;
+	// before kf_free: a bush in the forest still needs something that cuts it
+	if (o.kf_free) return o.needs_grass_cutter ? self.all_of(reach, self.can_cut_grass_at(age)) : reach;
 	List{Rule*} needs;
 	needs.tinit();
 	needs.push(reach);
+	if (o.needs_grass_cutter) needs.push(self.can_cut_grass_at(age));
 	if (o.in_storms_grotto) needs.push(self.song(MELODY_STORM_SONG));
 	if (o.needs_lens) needs.push(self.lens());
 	if (o.is_gs)
@@ -663,6 +671,7 @@ fn Rule* RuleSet.location_rule_unresolved(&self, LocationRule rule)
 			return self.all_of(self.derived(GV_ADULT), self.str2(), self.has(HEAVY_BOOT), self.swim());
 		case DUNGEON:
 			Rule* done = self.derived(rule.dungeon.done);
+			if (rule.dungeon.needs_grass_cutter) done = self.all_of(done, self.can_cut_grass_at(CHILD));
 			switch (rule.dungeon.gs)
 			{
 				case NONE: return done;
