@@ -2034,23 +2034,34 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// (pickups pot_drop_actor), which saves the rock's key at the end of its item get; the key is made
 			// permanent and taken off the area's resets with the pots' (after the stage files:
 			// gamedata::change_pot_key_resets). Not tested in-game yet.
+		case GRASS:
+			// Grass Patch Shuffle (0.9.2): the bush becomes a dry, yellow-brown copy of itself (pickups_dead_grass) that
+			// comes back each time its area loads until its item is picked up, as a gold pot does: cut (or lifted,
+			// burnt, blown up) it drops the item as a world pickup that falls to the ground (pickups pot_drop_actor),
+			// which saves the bush's key at the end of its item get; the key is made permanent and taken off the
+			// area's resets after the stage files (gamedata::change_pot_key_resets, unlink_item_spots_from_pot_resets),
+			// so the bush stays cut once its item is taken. The Checklist tab follows the bush's key. Not tested
+			// in-game yet.
 			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
 			Chain* line = fill::progressive_chain_of(plan, item);
 			String world_actor = trap_actor.ptr != null ? trap_actor
 				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
-			// the rock's drop table goes: it would drop its bombs or hearts next to the item
+			// the rock's drop table, or the bush's own drop (its bug, Animal_Insect, or a drop table), goes: it would
+			// come out next to the item
 			(void)dynamic.remove("Drop__DropTable");
-			String brown_rock = cloner.saving_brown_rock_actor(actor.get_string("Gyaml") ?? "")!;
-			if (brown_rock.ptr != null)
+			bool is_rock = loc.kind == ROCK;
+			String original_gyaml = actor.get_string("Gyaml") ?? "";
+			String saving_copy = is_rock ? cloner.saving_brown_rock_actor(original_gyaml)! : cloner.saving_dead_grass_actor(original_gyaml)!;
+			if (saving_copy.ptr != null)
 			{
-				actor.put("Gyaml", byml::string_value(brown_rock));
+				actor.put("Gyaml", byml::string_value(saving_copy));
 				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
 				pot_keys.saved_when_item_taken.push(edit.hash);
-				pot_keys.brown_rocks++;
+				if (is_rock) pot_keys.brown_rocks++;
 				return;
 			}
-			// No brown copy (the rock's files aren't as expected: logged): the item lies in the rock's place as a
-			// walk-over pickup, saved for good under the rock's own key, as a pot's item did before 0.9.2
+			// No brown or dry copy (the rock's or bush's files aren't as expected: logged): the item lies in its place
+			// as a walk-over pickup, saved for good under the rock's or bush's own key, as a pot's item did before 0.9.2
 			(void)dynamic.remove("Drop__DropActor");
 			String placed_actor = cloner.world_actor(world_actor, true)!;
 			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;

@@ -587,3 +587,29 @@ fn void logic_0_9_2_dungeon_needs_only_with_their_option() @test
 	new_gtg.add(Item.PROGRESSIVE_HOOKSHOT.id());
 	assert(logic::eval_derived(&new_gtg, GTG_DONE));
 }
+
+fn void a_shuffled_grass_bush_needs_something_that_cuts_it() @test
+{
+	Options options = logic::default_options();
+	State s = logic::new_state(mem, logic::ITEM_COUNT, &options);
+	defer s.deinit(mem);
+	// adult Link always has his sword; child Link needs the Kokiri Sword or bombs (sticks and the Boomerang don't count)
+	assert(logic::can_cut_grass_at(&s, ADULT));
+	assert(!logic::can_cut_grass_at(&s, CHILD));
+	LocationRule kokiri_forest_grass = logic::overworld_rule({
+		.region = KOKIRI_FOREST, .child = true, .kf_free = true, .needs_grass_cutter = true,
+	});
+	LocationRule kokiri_forest_spot = logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true });
+	assert(logic::check(&s, kokiri_forest_spot));
+	assert(!logic::check(&s, kokiri_forest_grass));
+	s.add(Item.BOOMERANG.id());
+	s.clear_cache();
+	assert(!logic::can_cut_grass_at(&s, CHILD));
+	assert(!logic::check(&s, kokiri_forest_grass));
+	s.add(Item.SWORD_KOKIRI.id());
+	s.clear_cache();
+	assert(logic::can_cut_grass_at(&s, CHILD));
+	assert(logic::check(&s, kokiri_forest_grass));
+	// a dungeon's bush: the whole dungeon, then a cutter (Kokiri Sword here)
+	assert(logic::check(&s, logic::dungeon_grass_rule(DEKU_DONE)) == logic::check(&s, logic::dungeon_location_rule(DEKU_DONE, NONE)));
+}

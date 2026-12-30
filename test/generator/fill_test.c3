@@ -479,6 +479,8 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 		// the small rocks (Rock Shuffle, 0.9.2) are the C3 rewrite's own locations, after every one the Zig program
 		// knows: left as in the game, they'd only add their own fixed rows
 		if (game_world.locations[(sz)index].kind == ROCK) continue;
+		// the grass patches came after Zig (Grass Patch Shuffle, last, off here: they keep their vanilla drops)
+		if (game_world.locations[(sz)index].kind == GRASS) continue;
 		ItemId forced = plan.forced[index];
 		if (item != fill::NO_ITEM || forced != fill::NO_ITEM)
 		{

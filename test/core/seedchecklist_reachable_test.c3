@@ -277,7 +277,9 @@ fn void every_rule_kind_comes_back_from_its_text() @test => @pool()
 		logic::special_rule(SONG_SARIA),
 		logic::dungeon_location_rule(FOREST_DONE, HOOKSHOT),
 		logic::dungeon_location_rule(DEKU_DONE, BOOMERANG),
+		logic::dungeon_grass_rule(WATER_DONE),
 		logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true }),
+		logic::overworld_rule({ .region = LOST_WOOD, .child = true, .adult = true, .needs_grass_cutter = true }),
 		logic::overworld_rule({ .region = GERUDO_VALLEY, .adult = true, .in_storms_grotto = true, .needs_lens = true }),
 		logic::overworld_rule({ .region = HOUNTED_WASTELAND, .child = true, .adult = true, .is_gs = true, .bean_gs = true }),
 		logic::fountain_fairy_rule(DESERT_COLOSSUS, false, true),
@@ -298,6 +300,10 @@ fn void every_rule_kind_comes_back_from_its_text() @test => @pool()
 	assert(logic::dungeon_location_rule(FOREST_DONE, HOOKSHOT).to_text(tmem) == "dungeon:forest_done:hookshot");
 	assert(logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true }).to_text(tmem) == "overworld:KokiriForest:cf");
 	assert(logic::plain_rule(NEVER).to_text(tmem) == "never");
+	// a grass bush (Grass Patch Shuffle) marks its cutter: a fourth dungeon part, an overworld flag
+	assert(logic::dungeon_grass_rule(WATER_DONE).to_text(tmem).ends_with(":x"));
+	assert(logic::overworld_rule({ .region = LOST_WOOD, .child = true, .needs_grass_cutter = true }).to_text(tmem).ends_with("x"));
+	assert(logic::rule_from_text("dungeon:water_done:none:x")!!.dungeon.needs_grass_cutter);
 	LocationRule storms = logic::rule_from_text("overworld:GerudoValley:las")!!;
 	assert(storms.overworld.region == GERUDO_VALLEY && storms.overworld.adult && storms.overworld.in_storms_grotto
 		&& storms.overworld.needs_lens && !storms.overworld.child);

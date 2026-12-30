@@ -86,12 +86,14 @@ enum MapIconKind : char
 	SCRUB,
 	ITEM,
 	NPC,
+	<* a grass bush (Grass Patch Shuffle); last, so the overlay's numbers for the others stay *>
+	GRASS,
 }
 
 <* The names the overlay's legend shows, in MapIconKind's order. *>
-const String[17] MAP_ICON_KIND_NAMES = {
+const String[18] MAP_ICON_KIND_NAMES = {
 	"Chest", "Small key", "Boss key", "Dungeon map", "Compass", "Piece of Heart", "Heart Container", "Gold Skulltula",
-	"Song", "Rupee", "Pot", "Fairy", "Shop", "Dig spot", "Business Scrub", "Item", "Gift",
+	"Song", "Rupee", "Pot", "Fairy", "Shop", "Dig spot", "Business Scrub", "Item", "Gift", "Grass",
 };
 
 <* A check drawn on a map: its world X and Z, on map `map_index` of MAP_VIEWS. *>
@@ -281,6 +283,7 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case GS: return SKULLTULA;
 		case RUPEE: return RUPEE;
 		case POT: return POT;
+		case GRASS: return GRASS;
 		case FAIRY: return FAIRY;
 		case FOUNTAIN_FAIRY: return FAIRY;
 		case SHOP: return SHOP;

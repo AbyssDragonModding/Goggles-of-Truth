@@ -27,6 +27,8 @@ const CInt MAP_ICON_SHOP @local = 12;
 const CInt MAP_ICON_DIG @local = 13;
 const CInt MAP_ICON_SCRUB @local = 14;
 const CInt MAP_ICON_ITEM @local = 15;
+// (16 is a gift: the default below)
+const CInt MAP_ICON_GRASS @local = 17;
 
 const CInt MAP_FOLLOW_LINK @local = 0;
 const String[3] MAP_FOLLOW_NAMES @local = { "Link", "Last check", "Nothing" };
@@ -235,6 +237,16 @@ fn void draw_map_icon(Painter* painter, Pos2 center, float size, CInt icon, floa
 			}
 			for (int corner = 0; corner < 10; corner++) fill_triangle(painter, center, points[corner], points[(corner + 1) % 10], color_of(250, 250, 235, alpha));
 			draw_closed_outline(painter, points[..], outline, 1.5f);
+		case MAP_ICON_GRASS:
+			// three dry blades from a low tuft
+			Color32 straw = color_of(196, 160, 72, alpha);
+			Pos2 root = { center.x, center.y + half * 0.8f };
+			Pos2[3] tips = {
+				{ center.x - half * 0.75f, center.y - half * 0.45f }, { center.x, center.y - half },
+				{ center.x + half * 0.75f, center.y - half * 0.45f },
+			};
+			foreach (tip : tips) draw_thick_line(painter, root, tip, outline, 4.5f);
+			foreach (tip : tips) draw_thick_line(painter, root, tip, straw, 2.5f);
 		default:
 			// a gift: a speech bubble
 			Pos2 bubble_top_left = { center.x - half, center.y - half * 0.8f };

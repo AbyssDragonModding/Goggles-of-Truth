@@ -33,6 +33,16 @@ fn void breakable_pots_and_their_vanilla_drops() @test
 	assert(world::pot_vanilla_item("", "None") == "Rupee_Green");
 }
 
+fn void the_cuttable_grass_bushes() @test
+{
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_01"));
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_03"));
+	// the stump left behind, the respawning copies and the gold pot are not grass patches
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_04"));
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_01_Respawn"));
+	assert(!world::is_cuttable_grass("Obj_Pot_A_01"));
+}
+
 fn void chest_sizes() @test
 {
 	assert(world::chest_size_of("Obj_TBox_A_06_NoBake") == SMALL);
@@ -219,11 +229,11 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("regiontext %d\n", region_labels.len);
 	foreach (label : region_labels) dump.appendf("R %s\t%s\t%s\n", label, loaded.region_text.get(label)!!, loaded.region_name(label));
 
-	// the small rocks (Rock Shuffle, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
+	// the small rocks and grass patches (Rock and Grass Patch Shuffle, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
 	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
-		if (location.kind == ROCK) continue;
+		if (location.kind == ROCK || location.kind == GRASS) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -277,11 +287,23 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	return dump.str_view();
 }
 
-<* How many of `loaded`'s locations the Zig reference had: all but the small rocks of Rock Shuffle (C3-only, last). *>
+<* How many of `loaded`'s locations the Zig reference had: all but the small rocks and grass patches
+   (Rock and Grass Patch Shuffle: C3-only, last). *>
 fn usz zig_location_count(World* loaded) @local
 {
 	usz count = 0;
-	foreach (&location : loaded.locations) if (location.kind != ROCK) count++;
+	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS) count++;
+	return count;
+}
+
+<* How many locations are cuttable grass patches (Grass Patch Shuffle, added after the Zig release). *>
+fn sz grass_patch_count(World* loaded) @local
+{
+	sz count = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind == GRASS) count++;
+	}
 	return count;
 }
 
@@ -316,7 +338,19 @@ fn void check_world_of(String game_path) @local => @pool()
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
 	assert(zig_location_count(loaded) == 1107);
-	assert(loaded.locations.len() == 1107 + 154, "%d locations", loaded.locations.len());
+	assert(loaded.locations.len() == 1107 + 154 + 121, "%d locations", loaded.locations.len());
+	// the grass patches: last (after the rocks), named by their area and a number like the pots
+	assert(grass_patch_count(loaded) == 121, "%d grass patches", grass_patch_count(loaded));
+	assert(loaded.locations[1107 + 154].kind == GRASS);
+	usz named_grass = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind != GRASS) continue;
+		assert(location.category == Category.GRASS);
+		assert(location.name.contains(" Grass "), "%s", location.name);
+		if (location.name == "Kokiri Forest Child Grass 1") named_grass++;
+	}
+	assert(named_grass == 1);
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");

@@ -38,6 +38,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   rocks (a few at the far edge of Death Mountain Crater are off the drawn map). Archipelago seeds leave this setting off for now. Off (the default) changes nothing.
   Not tested in-game yet.
 
+- **Grass Patch Shuffle (Items tab, Shuffled Locations, experimental).** The bushes you can cut or lift, in the
+  overworld and in dungeons, hold items. A bush with an item is dry and yellow-brown, so you can tell it apart. Cut it
+  and the item pops out; the bush grows back each time you return until you pick the item up, and then stays cut for
+  good. Child Link needs the Kokiri Sword or bombs for a bush to count in logic. The Checklist tab, the overlay's
+  checks and map, and the spoiler log list the bushes by area and number. Off (the default) changes nothing. Make a
+  new seed to get it. Not tested in-game yet.
+
 ### Changed
 
 - **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size
