@@ -1,4 +1,4 @@
-// Rock Shuffle: brown rocks (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). Every small rock
+// Rocksanity: brown rocks (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). Every small rock
 // holding a random item (game/world is_small_lift_rock: Obj_LiftRock_A_01) is a dark brown copy of the rock that comes
 // back each time its area loads until its item is picked up, as a Potsanity gold pot does.
 //
@@ -7,7 +7,7 @@
 // albedo, Tex/MT_Rock_LiftRock_A_01_Alb (an ASTC texture, 341x341). No parameter holds the color.
 //
 // A brown rock is set up as a gold pot (pickups_gold_pots). For rock Obj_LiftRock_A_01, actor
-// ActorRockShuffleRock_A_01 (named for Rock Shuffle, so the randomizer's own actor is told apart from the game's):
+// ActorRockShuffleRock_A_01 (named for Rocksanity, so the randomizer's own actor is told apart from the game's):
 // - its pack: the rock's own, plus an ActorParam whose $parent is the rock's (its lifting, throwing, physics and drop
 //   stay the rock's) overriding ModelInfoRef and DestructionRef, and those two files: the rock's, loading their models
 //   from model project ActorRockShuffleRock instead of Obj_Rock_A;

@@ -55,7 +55,7 @@ fn Plan*? make_plan(Allocator arena, World* game_world, Settings* chosen, String
 	}
 	// Ice Traps stay out of Archipelago slots, as in the slot's seed (generator.c3 generate)
 	rolled_settings.set(ICE_TRAPS, settings::choice_value("off"));
-	// so does Rock Shuffle (0.9.2): the apworld doesn't know the rocks' checks yet
+	// so does Rocksanity (0.9.2): the apworld doesn't know the rocks' checks yet
 	rolled_settings.set(SHUFFLE_ROCKS, settings::boolean_value(false));
 	// and Cowsanity (0.9.2), for the same reason
 	rolled_settings.set(SHUFFLE_COWS, settings::boolean_value(false));

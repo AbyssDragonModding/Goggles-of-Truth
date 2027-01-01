@@ -1,4 +1,4 @@
-// Dead grass: Grass Patch Shuffle's tell (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A bush
+// Dead grass: Grasssanity's tell (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A bush
 // that holds a random item is a dry, yellow-brown copy of its bush, made the way a gold pot is made of its pot
 // (pickups_gold_pots), and it comes back until its item is taken as a gold pot does (pickups_pot_saves).
 //

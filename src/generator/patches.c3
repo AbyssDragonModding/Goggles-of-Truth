@@ -447,8 +447,8 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			&& !basebags::brings_its_bag(items.name(item))) ? fill::refill_container(items.name(item)) : pickups::NO_NAME;
 		// a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
 		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked); so is a
-		// shuffled rock (Rock Shuffle), so every check of it is brown and saved once its item is taken;
-		// and a tree (Tree Shuffle), which turns autumn until its item is taken
+		// shuffled rock (Rocksanity), so every check of it is brown and saved once its item is taken;
+		// and a tree (Treesanity), which turns autumn until its item is taken
 		// a cow (Cowsanity) is changed by its flow, its own Recovery Heart included (so its first song is still a
 		// check, saved as the others are): patch_cowsanity below
 		if (loc.kind == COW)
@@ -636,7 +636,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		// here in pot_keys
 		usz first_replaced_pot = (usz)pot_keys.replaced_by_item.len();
 		usz first_saving_pot = (usz)pot_keys.saved_when_item_taken.len();
-		// Tree Shuffle: the green trees that take the shuffled trees' places once their item is taken (patches_trees)
+		// Treesanity: the green trees that take the shuffled trees' places once their item is taken (patches_trees)
 		List{byml::Value} green_tree_twins;
 		green_tree_twins.init(s);
 		if (try actors = root.get_array("Actors"))
@@ -660,7 +660,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			}
 			hide_boards_of_sold_shelves(s, actors, edits, game_world, shop_presences.array_view());
 			usz twins = append_green_tree_twins(actors, green_tree_twins.array_view(), rel, progress)!;
-			if (twins > 0) progress.log("Tree Shuffle: %s: %d trees hold an item, each turning green for good once it is taken", rel, twins);
+			if (twins > 0) progress.log("Treesanity: %s: %d trees hold an item, each turning green for good once it is taken", rel, twins);
 			usz unlinked = unlink_item_spots_from_pot_resets(actors, pot_keys.replaced_by_item.array_view()[first_replaced_pot..]);
 			if (unlinked > 0) progress.log("Potsanity: %s: %d items lying in a pot's place taken off its pot reset", rel, unlinked);
 			usz unlinked_pots = unlink_item_spots_from_pot_resets(actors, pot_keys.saved_when_item_taken.array_view()[first_saving_pot..]);
@@ -682,16 +682,16 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		permanent_keys.push_all(pot_keys.replaced_by_item.array_view());
 		gamedata::PotKeyResets changed = gamedata::change_pot_key_resets(game_world, &patches,
 			permanent_keys.array_view(), pot_keys.coming_back.array_view(), progress)!;
-		if (pot_keys.brown_rocks > 0) progress.log("Rock Shuffle: %d brown rocks come back until their item is taken", pot_keys.brown_rocks);
+		if (pot_keys.brown_rocks > 0) progress.log("Rocksanity: %d brown rocks come back until their item is taken", pot_keys.brown_rocks);
 		progress.log("Potsanity: %d pots come back until their item is taken, %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place (%d save keys kept for good)",
 			(usz)pot_keys.saved_when_item_taken.len() - pot_keys.brown_rocks, changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
 		patches.end_step();
 	}
-	// Tree Shuffle: each tree holding an item has a saved flag of its own, set once its item is taken (patches_trees)
+	// Treesanity: each tree holding an item has a saved flag of its own, set once its item is taken (patches_trees)
 	if (pot_keys.shuffled_trees.len() > 0)
 	{
 		usz flags = patch_tree_taken_flags(a, game_world, &patches, pot_keys.shuffled_trees.array_view(), progress)!;
-		progress.log("Tree Shuffle: %d trees hold an item (%d saved flags added)", pot_keys.shuffled_trees.len(), flags);
+		progress.log("Treesanity: %d trees hold an item (%d saved flags added)", pot_keys.shuffled_trees.len(), flags);
 		patches.end_step();
 	}
 	// Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
@@ -2088,14 +2088,14 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			}
 		case ROCK:
 		case GRASS:
-			// Rock Shuffle (0.9.2): the rock becomes a dark brown copy of itself (pickups brown_rock_actor) that comes
+			// Rocksanity (0.9.2): the rock becomes a dark brown copy of itself (pickups brown_rock_actor) that comes
 			// back each time its area loads until its item is picked up, as a Potsanity pot does (pickups_rocks,
 			// pickups_pot_saves): thrown or broken, it drops the item as a world pickup that falls to the ground
 			// (pickups pot_drop_actor), which saves the rock's key at the end of its item get; the key is made
 			// permanent and taken off the area's resets with the pots' (after the stage files:
 			// gamedata::change_pot_key_resets). Not tested in-game yet.
 			//
-			// Grass Patch Shuffle (0.9.2): the bush becomes a dry, yellow-brown copy of itself (pickups_dead_grass) that
+			// Grasssanity (0.9.2): the bush becomes a dry, yellow-brown copy of itself (pickups_dead_grass) that
 			// comes back each time its area loads until its item is picked up, as a gold pot does: cut (or lifted,
 			// burnt, blown up) it drops the item as a world pickup that falls to the ground (pickups pot_drop_actor),
 			// which saves the bush's key at the end of its item get; the key is made permanent and taken off the
@@ -2141,7 +2141,7 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// once taken and the save shows it taken (gamedata::fountain_fairy_keys_kept_for_good)
 			pot_keys.fountain_fairies.push(edit.hash);
 		case TREE:
-			// Tree Shuffle: the autumn tree dropping its item, green for good once the item is taken (patches_trees)
+			// Treesanity: the autumn tree dropping its item, green for good once the item is taken (patches_trees)
 			Chain* line = fill::progressive_chain_of(plan, item);
 			String world_actor = trap_actor.ptr != null ? trap_actor
 				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
@@ -2177,7 +2177,7 @@ struct PotSaveKeys @local
 	UlongList coming_back;
 	<* how many of those are gone once their item is owned (pot_owned_once_flag) *>
 	usz until_owned;
-	<* Rock Shuffle: how many of saved_when_item_taken are brown rocks, not gold pots *>
+	<* Rocksanity: how many of saved_when_item_taken are brown rocks, not gold pots *>
 	usz brown_rocks;
 	<* pots replaced by their item, which stays gone for good once taken *>
 	UlongList replaced_by_item;
@@ -2186,7 +2186,7 @@ struct PotSaveKeys @local
 	 kept for good (or added, for the fairies that had none)
 	*>
 	UlongList fountain_fairies;
-	<* Tree Shuffle: the trees holding a random item, whose taken flags are added to the save data (patches_trees) *>
+	<* Treesanity: the trees holding a random item, whose taken flags are added to the save data (patches_trees) *>
 	UlongList shuffled_trees;
 }
 

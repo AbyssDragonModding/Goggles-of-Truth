@@ -765,7 +765,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_ROCKS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Rock Shuffle (experimental)",
+		.label = "Rocksanity (experimental)",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The small rocks you can lift in the overworld become checks. A rock that holds a random item is dark\n"
@@ -778,7 +778,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_GRASS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Grass Patch Shuffle (experimental)",
+		.label = "Grasssanity (experimental)",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,\n"
@@ -792,7 +792,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_TREES,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Tree Shuffle (experimental)",
+		.label = "Treesanity (experimental)",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become\n"

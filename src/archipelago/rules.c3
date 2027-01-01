@@ -597,7 +597,7 @@ fn Rule* RuleSet.can_blast_or_smash_at(&self, Age age)
 	return age == CHILD ? self.child_bombs() : self.any_of(self.bombs(), self.has(HAMMER));
 }
 
-<* Grass Patch Shuffle: something that cuts a bush at `age` (logic::can_cut_grass_at). *>
+<* Grasssanity: something that cuts a bush at `age` (logic::can_cut_grass_at). *>
 fn Rule* RuleSet.can_cut_grass_at(&self, Age age)
 {
 	return age == ADULT ? self.yes() : self.any_of(self.has(SWORD_KOKIRI), self.child_bombs());

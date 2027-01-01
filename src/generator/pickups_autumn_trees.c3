@@ -1,4 +1,4 @@
-// Tree Shuffle's tell (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A tree holding a random item
+// Treesanity's tell (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A tree holding a random item
 // (game/tree_spots) is an autumn copy of itself: its leaves orange and red instead of green.
 //
 // How the game colors its trees. Obj_Tree_A_01, Obj_Tree_A_02 and Obj_Tree_Tutorial_A_01 all show model Obj_Tree_A_01 of
@@ -7,7 +7,7 @@
 // billboard far away (Mt_Billboard_A_01: one picture of the whole tree, Tex/Obj_Tree_A_Billboard_01_Alb). No parameter
 // holds the leaves' color: it is in those two albedo textures.
 //
-// An autumn tree, for tree Obj_Tree_X, is actor ActorTreeShuffleTree_X (named for Tree Shuffle, so the randomizer's own
+// An autumn tree, for tree Obj_Tree_X, is actor ActorTreeShuffleTree_X (named for Treesanity, so the randomizer's own
 // actor is told apart from the game's Obj_ ones), made as Potsanity's gold pots are (pickups_gold_pots):
 // - its pack: the tree's own, plus an ActorParam whose $parent is the tree's (everything else is the tree's: its AI,
 //   its shaking, its drop, its physics) overriding ModelInfoRef, and that ModelInfo: the tree's, loading its model from
@@ -238,7 +238,7 @@ const float AUTUMN_BRIGHTNESS_BOOST @local = 1.15f;
  `texel` with its green turned to an autumn color: a green texel's hue is moved along the green range to between
  orange-yellow and red (so the leaves' own shades of green become a mix of autumn colors), its saturation and
  brightness raised a little; texels of other hues and grey ones keep their color, and the ones at the range's edges
- blend between. Written in C3 for Tree Shuffle; the hue math is tunic_colors'.
+ blend between. Written in C3 for Treesanity; the hue math is tunic_colors'.
 *>
 fn bc1::Rgb8 autumn_texel(bc1::Rgb8 texel)
 {

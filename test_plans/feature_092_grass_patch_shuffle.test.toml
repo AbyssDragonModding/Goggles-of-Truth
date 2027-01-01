@@ -1,4 +1,4 @@
-# Grass Patch Shuffle: the cuttable bushes become checks. Every shuffled bush is dry and yellow-brown, whatever it
+# Grasssanity: the cuttable bushes become checks. Every shuffled bush is dry and yellow-brown, whatever it
 # holds (junk too); cut it and its item falls out. The bush grows back each time its area loads until its item is
 # picked up, then stays cut for good (as a gold Potsanity pot). The test bushes are Kokiri Forest's nine child
 # bushes and the Lost Woods' first five child bushes.

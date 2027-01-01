@@ -245,12 +245,12 @@ enum Kind : char
 	EVENT,
 	SHOP,
 	FAIRY,
-	<* a small rock Link can lift (Rock Shuffle) *>
+	<* a small rock Link can lift (Rocksanity) *>
 	ROCK,
-	<* a cuttable grass bush (Grass Patch Shuffle, 0.9.2: written in C3, not in the Zig reference); last, so the other
+	<* a cuttable grass bush (Grasssanity, 0.9.2: written in C3, not in the Zig reference); last, so the other
 	   kinds keep their numbers *>
 	GRASS,
-	<* a tree Link rolls into to shake its item loose (Tree Shuffle, game/tree_spots) *>
+	<* a tree Link rolls into to shake its item loose (Treesanity, game/tree_spots) *>
 	TREE,
 	<* a cow that gives its item the first time Link plays Epona's Song to it (Cowsanity, game/cow_spots) *>
 	COW,
@@ -285,11 +285,11 @@ enum Category : char
 	DIG,
 	<* a small fairy of a fairy fountain (Shuffle Fountain Fairies; the Great Fairies' gifts are FAIRY) *>
 	FOUNTAIN_FAIRY,
-	<* a small rock Link can lift (Rock Shuffle) *>
+	<* a small rock Link can lift (Rocksanity) *>
 	ROCK,
-	<* a cuttable grass bush (Grass Patch Shuffle) *>
+	<* a cuttable grass bush (Grasssanity) *>
 	GRASS,
-	<* a tree Link rolls into (Tree Shuffle) *>
+	<* a tree Link rolls into (Treesanity) *>
 	TREE,
 	<* a cow Link plays Epona's Song to (Cowsanity) *>
 	COW,
@@ -543,7 +543,7 @@ fn StageKind? stage_kind(String actor) @private
 }
 
 <*
- The cuttable grass bushes that can hold an item (Grass Patch Shuffle). Checked in the dump (0.9.2): Obj_Plant_Grass_A_01
+ The cuttable grass bushes that can hold an item (Grasssanity). Checked in the dump (0.9.2): Obj_Plant_Grass_A_01
  (the plain bush: cut, burnt, blown up or lifted, it breaks and drops what its placement names) and Obj_Plant_Grass_A_03
  (the same bush with a bug in it: its ActorParam is A_01's with another AI and drop) stand in Kokiri Forest, the Lost
  Woods, Sacred Forest Meadow, Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of
@@ -565,7 +565,7 @@ fn bool is_cuttable_grass(String actor) => actor == "Obj_Plant_Grass_A_01" || ac
 fn bool is_fountain_fairy(String actor) => actor == "Obj_Fairy" || actor == "Obj_Fairy_HidingHole_FairyFountain";
 
 <*
- The small rocks Link lifts and throws (Rock Shuffle; 0.9.2, written in C3: not in the Zig reference, OotrR or
+ The small rocks Link lifts and throws (Rocksanity; 0.9.2, written in C3: not in the Zig reference, OotrR or
  Clawshot). Checked in the dump: Obj_LiftRock_A_01 is the only one, placed 154 times in 11 overworld areas (Kokiri
  Forest, Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail and Crater, Desert Colossus), each placement
  with a save key of its own (ResetTypeValue 88), and it drops its placement's Drop__DropActor / Drop__DropTable when
@@ -609,7 +609,7 @@ fn String pot_label(StageKind stage, String folder, Ages ages) @private
 			if (ages.only(true, false)) return "Child Rock";
 			if (ages.only(false, true)) return "Adult Rock";
 			return stage.label;
-		// the same for the bushes (Grass Patch Shuffle)
+		// the same for the bushes (Grasssanity)
 		case GRASS:
 			if (ages.only(true, false)) return "Child Grass";
 			if (ages.only(false, true)) return "Adult Grass";
@@ -891,11 +891,11 @@ struct World
 	List{Shelf} shelves;
 	<* the fountain fairies scan_stages found, until append_fountain_fairies adds them after every other location *>
 	List{Location} pending_fountain_fairies;
-	<* the small rocks scan_stages found (Rock Shuffle), until append_rocks adds them after the fountain fairies *>
+	<* the small rocks scan_stages found (Rocksanity), until append_rocks adds them after the fountain fairies *>
 	List{Location} pending_rocks;
 	<* the grass bushes scan_stages found, until append_grass_patches adds them after the fountain fairies *>
 	List{Location} pending_grass_patches;
-	<* the trees scan_stages found (Tree Shuffle), until append_trees adds them after the fountain fairies *>
+	<* the trees scan_stages found (Treesanity), until append_trees adds them after the fountain fairies *>
 	List{Location} pending_trees;
 	<* the cows scan_stages found (Cowsanity), until append_cows adds them after the trees *>
 	List{Location} pending_cows;
@@ -1471,7 +1471,7 @@ struct StageScan @private
 	MergedList all;
 	<* the fountain fairies, kept apart so they go after every other location (append_fountain_fairies says why) *>
 	MergedList fountain_fairies;
-	<* the small rocks (Rock Shuffle), kept apart for the same reason (append_rocks) *>
+	<* the small rocks (Rocksanity), kept apart for the same reason (append_rocks) *>
 	MergedList rocks;
 	<* the grass bushes, kept apart the same way (append_grass_patches) *>
 	MergedList grass_patches;
@@ -1627,7 +1627,7 @@ fn void? World.scan_stages(&self, Progress* progress)
 		});
 	}
 
-	// the small rocks (Rock Shuffle): named the same way, added after the fountain fairies (append_rocks)
+	// the small rocks (Rocksanity): named the same way, added after the fountain fairies (append_rocks)
 	mergesort(scan.rocks.array_view(), &compare_merged, buffer_allocator: keep);
 	foreach (spot : scan.rocks)
 	{
@@ -1803,7 +1803,7 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		if (stage.kind == RUPEE && flag_name.starts_with(SCRUB_DROP_FLAG)) continue;
 
 		// a pot is a check only when the save data keeps its own key: the pot holding an item comes back by it, or
-		// the item lying in its place stays gone by it (generator/gamedata change_pot_key_resets); a rock (Rock Shuffle)
+		// the item lying in its place stays gone by it (generator/gamedata change_pot_key_resets); a rock (Rocksanity)
 		// and a grass bush the same way, by their own keys, and for the same reason left out of the stages with an
 		// adult version
 		bool is_supply_object = stage.kind == POT || stage.kind == ROCK || stage.kind == GRASS;
@@ -1930,8 +1930,8 @@ fn void World.append_fountain_fairies(&self)
 }
 
 <*
- Adds the small rocks scanned by scan_stages (Rock Shuffle) after the fountain fairies, with their vanilla item's id
- (what the rock drops: pot_vanilla_item). Why last: as append_fountain_fairies, so a seed made with Rock Shuffle off
+ Adds the small rocks scanned by scan_stages (Rocksanity) after the fountain fairies, with their vanilla item's id
+ (what the rock drops: pot_vanilla_item). Why last: as append_fountain_fairies, so a seed made with Rocksanity off
  places every item as it did before the rocks were scanned.
 *>
 fn void World.append_rocks(&self)
@@ -1947,7 +1947,7 @@ fn void World.append_rocks(&self)
 
 <*
  Adds the grass bushes scanned by scan_stages after the fountain fairies, with their vanilla item's id, for the same
- reason (append_fountain_fairies): a seed made with Grass Patch Shuffle off places every item as it did before the
+ reason (append_fountain_fairies): a seed made with Grasssanity off places every item as it did before the
  bushes were scanned.
 *>
 fn void World.append_grass_patches(&self)
@@ -1963,7 +1963,7 @@ fn void World.append_grass_patches(&self)
 
 <*
  Adds the trees scanned by scan_stages after the fountain fairies, with their vanilla item's id. Why last: as for the
- fountain fairies (append_fountain_fairies), a seed made with Tree Shuffle off places every item as it did before the
+ fountain fairies (append_fountain_fairies), a seed made with Treesanity off places every item as it did before the
  trees were scanned.
 *>
 fn void World.append_trees(&self)

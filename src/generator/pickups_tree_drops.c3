@@ -1,4 +1,4 @@
-// Tree Shuffle: what a tree holding a random item drops (0.9.2, written in C3: not in the Zig reference, OotrR or
+// Treesanity: what a tree holding a random item drops (0.9.2, written in C3: not in the Zig reference, OotrR or
 // Clawshot). A shuffled tree turns green for good once its item is taken (patches_trees), so its drop has to say when
 // that is: it sets the tree's own taken flag (game/tree_spots) at the end of its pickup.
 //

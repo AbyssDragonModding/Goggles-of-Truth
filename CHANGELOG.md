@@ -31,7 +31,7 @@ keep your saves. When a version changes where items go, it gets a new placement 
   (French and Italian still show the game's own line). The lines characters say when they hand you a reward are
   still only changed in English. Make a new seed to get them. Not tested in-game yet.
 
-- **Rock Shuffle (Items tab, Shuffled Locations; experimental).** The small rocks you can lift in Kokiri Forest,
+- **Rocksanity (Items tab, Shuffled Locations; experimental).** The small rocks you can lift in Kokiri Forest,
   Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail, Death Mountain Crater and the Desert Colossus
   become checks, each age's rocks their own. A rock holding an item is dark brown: throw it or break it and the item
   falls out. Until you pick the item up, the rock is back with the item inside each time you return, so throwing it
@@ -40,14 +40,14 @@ keep your saves. When a version changes where items go, it gets a new placement 
   rocks (a few at the far edge of Death Mountain Crater are off the drawn map). Archipelago seeds leave this setting off for now. Off (the default) changes nothing.
   Not tested in-game yet.
 
-- **Grass Patch Shuffle (Items tab, Shuffled Locations, experimental).** The bushes you can cut or lift, in the
+- **Grasssanity (Items tab, Shuffled Locations, experimental).** The bushes you can cut or lift, in the
   overworld and in dungeons, hold items. A bush with an item is dry and yellow-brown, so you can tell it apart. Cut it
   and the item pops out; the bush grows back each time you return until you pick the item up, and then stays cut for
   good. Child Link needs the Kokiri Sword or bombs for a bush to count in logic. The Checklist tab, the overlay's
   checks and map, and the spoiler log list the bushes by area and number. Off (the default) changes nothing. Make a
   new seed to get it. Not tested in-game yet.
 
-- **Tree Shuffle (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest,
+- **Treesanity (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest,
   Hyrule Castle and the Market become checks, 50 in all. A tree holding an item has autumn leaves: roll into it and
   the item falls out. Once you pick the item up, the tree turns green for good, from the next time you come back. An
   item you leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once
@@ -131,13 +131,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   unmarks it and brings it back to the list. Install the overlay again to get it.
 - **Shop shelves selling their normal goods are no longer checks.** With shops shuffled, a shelf that keeps what the
   shop always sells isn't listed in the Checklist tab, the overlay's Checks window or its map any more.
-- **Map icons for rocks, bushes and trees.** The overlay's map shows Rock, Grass Patch and Tree Shuffle checks with
+- **Map icons for rocks, bushes and trees.** The overlay's map shows Rock, Grass Patch and Treesanity checks with
   icons of their own. Install the overlay again to get it.
 
 ### Fixed
 
-- **The game crashed when starting a new game with Grass Patch Shuffle on.** Make a new seed. Not tested in-game yet.
-- **Far-away autumn trees looked like rainbow noise** with Tree Shuffle on. They now show autumn leaves from every
+- **The game crashed when starting a new game with Grasssanity on.** Make a new seed. Not tested in-game yet.
+- **Far-away autumn trees looked like rainbow noise** with Treesanity on. They now show autumn leaves from every
   side. Make a new seed.
 - **Gold Skulltula tokens found in bushes, rocks, trees and pots no longer play the big item-get scene**, just like
   rupees and other small items. Make a new seed. Not tested in-game yet.

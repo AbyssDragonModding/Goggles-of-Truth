@@ -1,4 +1,4 @@
-// Tree Shuffle's stage edits (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A tree holding a
+// Treesanity's stage edits (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot). A tree holding a
 // random item has autumn leaves until its item is taken, then the game's green leaves for good.
 //
 // How the swap works (the method chosen, and why):
@@ -117,7 +117,7 @@ fn usz? append_green_tree_twins(byml::Array* actors, byml::Value[] twins, String
 			{
 				if ((dict.get_int("Hash") ?? -1) == twin_hash)
 				{
-					return progress.fail(patchset::NOT_AS_EXPECTED, "Tree Shuffle: %s already has a placement %d", rel, twin_hash)~;
+					return progress.fail(patchset::NOT_AS_EXPECTED, "Treesanity: %s already has a placement %d", rel, twin_hash)~;
 				}
 			}
 		}

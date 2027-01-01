@@ -71,15 +71,15 @@
 						<ExperimentalBadge Name="badge_shuffle_fountain_fairies" LabelName="badgelab_shuffle_fountain_fairies"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_shuffle_rocks" Style="Switch" Text="Rock Shuffle" OnChanged="set.shuffle_rocks" Slot.Fill="1" Tooltip="The small rocks you can lift in the overworld become checks. A rock that holds a random item is dark&#10;brown; throw it or break it and its item falls to the ground. Until you pick the item up, the rock is&#10;back each time you enter its area again, so a lost item isn't gone. The rocks that hide bugs, the silver&#10;boulders and the huge rocks are left out."/>
+						<Checkbox Name="set_shuffle_rocks" Style="Switch" Text="Rocksanity" OnChanged="set.shuffle_rocks" Slot.Fill="1" Tooltip="The small rocks you can lift in the overworld become checks. A rock that holds a random item is dark&#10;brown; throw it or break it and its item falls to the ground. Until you pick the item up, the rock is&#10;back each time you enter its area again, so a lost item isn't gone. The rocks that hide bugs, the silver&#10;boulders and the huge rocks are left out."/>
 						<ExperimentalBadge Name="badge_shuffle_rocks" LabelName="badgelab_shuffle_rocks"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_shuffle_grass" Style="Switch" Text="Grass Patch Shuffle" OnChanged="set.shuffle_grass" Slot.Fill="1" Tooltip="The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,&#10;Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of the Well.&#10;A bush that holds a random item is dry and yellow-brown; cut it and its item falls to the ground. It&#10;grows back each time you come back until you pick its item up, then stays cut for good. Child Link&#10;needs the Kokiri Sword or bombs to count on them. The bushes of adult Kakariko are left out."/>
+						<Checkbox Name="set_shuffle_grass" Style="Switch" Text="Grasssanity" OnChanged="set.shuffle_grass" Slot.Fill="1" Tooltip="The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,&#10;Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of the Well.&#10;A bush that holds a random item is dry and yellow-brown; cut it and its item falls to the ground. It&#10;grows back each time you come back until you pick its item up, then stays cut for good. Child Link&#10;needs the Kokiri Sword or bombs to count on them. The bushes of adult Kakariko are left out."/>
 						<ExperimentalBadge Name="badge_shuffle_grass" LabelName="badgelab_shuffle_grass"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_shuffle_trees" Style="Switch" Text="Tree Shuffle" OnChanged="set.shuffle_trees" Slot.Fill="1" Tooltip="The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become&#10;checks. A tree that holds a random item has autumn leaves; roll into it and its item falls out. Once&#10;you pick the item up, the tree turns green for good. An item you leave behind is back in its tree the&#10;next time you come."/>
+						<Checkbox Name="set_shuffle_trees" Style="Switch" Text="Treesanity" OnChanged="set.shuffle_trees" Slot.Fill="1" Tooltip="The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become&#10;checks. A tree that holds a random item has autumn leaves; roll into it and its item falls out. Once&#10;you pick the item up, the tree turns green for good. An item you leave behind is back in its tree the&#10;next time you come."/>
 						<ExperimentalBadge Name="badge_shuffle_trees" LabelName="badgelab_shuffle_trees"/>
 					</HBox>
 					<HBox Spacing="12">

@@ -1,4 +1,4 @@
-# Rock Shuffle: the small rocks Link lifts become checks. A rock holding an item is dark brown, and it comes back each
+# Rocksanity: the small rocks Link lifts become checks. A rock holding an item is dark brown, and it comes back each
 # time its area loads until its item is picked up (then it stays gone for good, as a Potsanity pot). The test rocks
 # are the first 10 child rocks of Kokiri Forest and the first 6 child rocks of Hyrule Field.
 # Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and

@@ -534,7 +534,7 @@ fn char[]? tinted_texture(Allocator allocator, char[] original) => texture_tinte
 
 <*
  The single-texture BNTX file `original` (an ASTC, BC1 or BC3 sRGB texture) tinted `color`: each texel `color` times
- its brightness times `brightness`, its alpha kept, as tinted_texture says (Bronze Scale; Grass Patch Shuffle's dead
+ its brightness times `brightness`, its alpha kept, as tinted_texture says (Bronze Scale; Grasssanity's dead
  grass, pickups_dead_grass).
 
  @return? bytes::INVALID_DATA

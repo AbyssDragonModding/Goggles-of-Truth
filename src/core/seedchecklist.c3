@@ -1432,7 +1432,7 @@ fn bool save_shows_check_done(GameSave* save, String location_name, ulong[] obje
 		if (save.object_removed(key)) return true;
 		char[CHEST_OPENED_FLAG_BUFFER_LEN] flag_name_buffer;
 		if (save.flag(chest_opened_flag_name(&flag_name_buffer, key))) return true;
-		// Tree Shuffle: a tree's own flag, set once its item is taken (the tree's placement saves nothing)
+		// Treesanity: a tree's own flag, set once its item is taken (the tree's placement saves nothing)
 		char[tree_spots::TREE_TAKEN_FLAG_BUFFER_LEN] tree_flag_buffer;
 		if (save.flag(tree_spots::tree_taken_flag_name(&tree_flag_buffer, key))) return true;
 		// Cowsanity: a cow's own flag, set once it has given its item (the cow saves nothing of its own)

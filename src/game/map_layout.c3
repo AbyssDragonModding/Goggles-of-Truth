@@ -86,11 +86,11 @@ enum MapIconKind : char
 	SCRUB,
 	ITEM,
 	NPC,
-	<* a grass bush (Grass Patch Shuffle); the shuffles' kinds come last, so the overlay's numbers for the others stay *>
+	<* a grass bush (Grasssanity); the shuffles' kinds come last, so the overlay's numbers for the others stay *>
 	GRASS,
-	<* a small rock (Rock Shuffle) *>
+	<* a small rock (Rocksanity) *>
 	ROCK,
-	<* a tree (Tree Shuffle) *>
+	<* a tree (Treesanity) *>
 	TREE,
 	<* a cow (Cowsanity), after the others for the same reason *>
 	COW,

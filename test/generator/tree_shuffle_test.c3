@@ -1,4 +1,4 @@
-// Tree Shuffle (0.9.2): which trees are checks and their taken flags (src/game/tree_spots.c3), the autumn leaves
+// Treesanity (0.9.2): which trees are checks and their taken flags (src/game/tree_spots.c3), the autumn leaves
 // (src/generator/pickups_autumn_trees.c3), the tree drop's AI (src/generator/pickups_tree_drops.c3), the green twin's
 // hash (src/generator/patches_trees.c3) and the setting's switch in the fill. The tests on the game's files are skipped
 // without the extracted game.

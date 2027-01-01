@@ -159,7 +159,7 @@ fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor()
 		unplaced_names.set(unplaced.location_name, true);
 	}
 	// every location of the game scan is in one list or the other (1107, and since 0.9.2 the 154 small rocks of Rock
-	// Shuffle, the 121 grass patches of Grass Patch Shuffle, the 50 trees of Tree Shuffle and the 12 cows of Cowsanity)
+	// Shuffle, the 121 grass patches of Grasssanity, the 50 trees of Treesanity and the 12 cows of Cowsanity)
 	assert(spots_by_name.len() + unplaced_names.len() == 1107 + 154 + 121 + 50 + 12, "%d checks", spots_by_name.len() + unplaced_names.len());
 }
 

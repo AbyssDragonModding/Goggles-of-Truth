@@ -157,7 +157,7 @@ fn void a_missing_game_fails_with_gamefiles_message() @test
 // --------------------------------------------------------------------------------------------- the real game
 
 <* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world) at release 0.9.1 (the
-   Zig program's too): the locations added since (Rock, Grass Patch and Tree Shuffle's, after every other location) and
+   Zig program's too): the locations added since (Rock, Grass Patch and Treesanity's, after every other location) and
    the items are left out of the dump. *>
 const String RELEASE_0_9_1_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
 const sz RELEASE_0_9_1_WORLD_DUMP_LINES = 11775;
@@ -231,7 +231,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("regiontext %d\n", region_labels.len);
 	foreach (label : region_labels) dump.appendf("R %s\t%s\t%s\n", label, loaded.region_text.get(label)!!, loaded.region_name(label));
 
-	// the small rocks and grass patches (Rock and Grass Patch Shuffle, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
+	// the small rocks and grass patches (Rock and Grasssanity, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
 	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
@@ -290,7 +290,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 }
 
 <* How many of `loaded`'s locations the Zig reference had: all but the small rocks and grass patches
-   (Rock and Grass Patch Shuffle: C3-only, last). *>
+   (Rock and Grasssanity: C3-only, last). *>
 fn usz zig_location_count(World* loaded) @local
 {
 	usz count = 0;
@@ -298,7 +298,7 @@ fn usz zig_location_count(World* loaded) @local
 	return count;
 }
 
-<* How many locations are cuttable grass patches (Grass Patch Shuffle, added after the Zig release). *>
+<* How many locations are cuttable grass patches (Grasssanity, added after the Zig release). *>
 fn sz grass_patch_count(World* loaded) @local
 {
 	sz count = 0;
@@ -353,7 +353,7 @@ fn void check_world_of(String game_path) @local => @pool()
 		if (location.name == "Kokiri Forest Child Grass 1") named_grass++;
 	}
 	assert(named_grass == 1);
-	// and Tree Shuffle's trees (0.9.2)
+	// and Treesanity's trees (0.9.2)
 	assert(loaded.location("stage:KokiriForest:8081385000376875395").name == "Kokiri Forest Child Tree 1");
 	assert(loaded.location("stage:Market:15208331741259317796").name == "Hyrule Castle Town Child Tree 1");
 	assert(loaded.location("event:Song from Impa") != null);

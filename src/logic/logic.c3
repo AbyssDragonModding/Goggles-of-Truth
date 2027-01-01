@@ -1381,7 +1381,7 @@ struct DungeonLocation
 {
 	Derived done;
 	GsTool gs;
-	<* a grass bush (Grass Patch Shuffle): something that cuts it (can_cut_grass_at, child Link's: the bushes stand in
+	<* a grass bush (Grasssanity): something that cuts it (can_cut_grass_at, child Link's: the bushes stand in
 	   child dungeons) *>
 	bool needs_grass_cutter;
 }
@@ -1409,7 +1409,7 @@ struct OverworldLocation
 	bool in_storms_grotto;
 	// an invisible chest (Obj_TBox_GlassTruth): only the Lens of Truth shows it
 	bool needs_lens;
-	// a grass bush (Grass Patch Shuffle): something that cuts it at the age (can_cut_grass_at)
+	// a grass bush (Grasssanity): something that cuts it at the age (can_cut_grass_at)
 	bool needs_grass_cutter;
 	// a cow (Cowsanity): it gives its item for Epona's Song, played on an ocarina
 	bool needs_epona_song;
@@ -1463,7 +1463,7 @@ struct LocationRule
 
 fn LocationRule special_rule(Special key) => { .kind = SPECIAL, .special = key };
 fn LocationRule dungeon_location_rule(Derived done, GsTool gs) => { .kind = DUNGEON, .dungeon = { .done = done, .gs = gs } };
-<* A grass bush in a dungeon (Grass Patch Shuffle): the whole dungeon, then something that cuts it. *>
+<* A grass bush in a dungeon (Grasssanity): the whole dungeon, then something that cuts it. *>
 fn LocationRule dungeon_grass_rule(Derived done) => { .kind = DUNGEON, .dungeon = { .done = done, .needs_grass_cutter = true } };
 fn LocationRule overworld_rule(OverworldLocation overworld) => { .kind = OVERWORLD, .overworld = overworld };
 fn LocationRule fountain_fairy_rule(FairyFountain fountain, bool child, bool adult)
@@ -1543,7 +1543,7 @@ fn bool fountain_fairy_reachable(State* s, FairyFountain fountain, Age age)
 }
 
 <*
- Can Link cut a grass bush at `age` (Grass Patch Shuffle)? Adult Link always holds a sword (the Master Sword); child
+ Can Link cut a grass bush at `age` (Grasssanity)? Adult Link always holds a sword (the Master Sword); child
  Link needs the Kokiri Sword, or bombs to blow it up. Deku Sticks and the Boomerang cut grass too, but the logic counts
  neither (sticks aren't one of its items; the remake's bushes weren't checked against the Boomerang), so a bush never
  needs them. Lifting a bush breaks it as well, and isn't counted for the same reason.

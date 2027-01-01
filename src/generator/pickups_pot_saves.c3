@@ -81,7 +81,7 @@ fn char[]? pot_ai_handing_its_save_key_on(Allocator allocator, char[] pot_ai)
 }
 
 <*
- Grass Patch Shuffle (0.9.2): bush AI `grass_ai` (Plant_Grass.root) with the Gold Skulltula's three nodes that hand
+ Grasssanity (0.9.2): bush AI `grass_ai` (Plant_Grass.root) with the Gold Skulltula's three nodes that hand
  its save key to what it drops. The bush's AI has no long-running node like the pot's ExecutePot under a parent
  (its Root command starts at an Element_SplitTiming that runs as long as the bush stands), so the new Simultaneous
  takes the root's place, with the old root and the three nodes as children. Refuses (bytes::INVALID_DATA) a file

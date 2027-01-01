@@ -1,4 +1,4 @@
-// Rock Shuffle (game/world is_small_lift_rock, generator/pickups_rocks.c3, the fill's ROCK category): the setting, the
+// Rocksanity (game/world is_small_lift_rock, generator/pickups_rocks.c3, the fill's ROCK category): the setting, the
 // rocks the game scan finds, the brown rock's AI and texture. The tests that read the game return early without the
 // extracted romfs.
 module goggles::tests::generator::rock_shuffle;
@@ -170,7 +170,7 @@ fn void the_game_scan_finds_the_rocks_after_every_other_location() @test
 	{
 		if (location.kind != ROCK)
 		{
-			// the rocks come after every location Zig knew, so a seed with Rock Shuffle off places every item as
+			// the rocks come after every location Zig knew, so a seed with Rocksanity off places every item as
 			// before; only the other 0.9.2 spots (grass bushes, trees) come after them
 			assert(rocks == 0 || location.kind == GRASS || location.kind == TREE || location.kind == COW, "%s after a rock", location.name);
 			continue;

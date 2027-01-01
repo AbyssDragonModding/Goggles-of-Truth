@@ -1,4 +1,4 @@
-// Tree Shuffle (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot): which of the game's trees are checks,
+// Treesanity (0.9.2, written in C3: not in the Zig reference, OotrR or Clawshot): which of the game's trees are checks,
 // and the saved flag that says a tree's item was taken. The game scan (game/world), the generator (patches, the tree
 // actors and their drops) and the Checklist tab's Track save (core/seedchecklist) all read it here.
 //
@@ -22,10 +22,10 @@
 module goggles::game::tree_spots;
 import std::io;
 
-<* The trees that are checks with Tree Shuffle on (see above). *>
+<* The trees that are checks with Treesanity on (see above). *>
 const String[*] SHUFFLED_TREE_ACTORS = { "Obj_Tree_A_01", "Obj_Tree_A_02", "Obj_Tree_Tutorial_A_01" };
 
-<* Is `actor` one of the trees Tree Shuffle makes checks of? *>
+<* Is `actor` one of the trees Treesanity makes checks of? *>
 fn bool is_shuffled_tree(String actor)
 {
 	foreach (tree : SHUFFLED_TREE_ACTORS)

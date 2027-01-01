@@ -300,7 +300,7 @@ fn void every_rule_kind_comes_back_from_its_text() @test => @pool()
 	assert(logic::dungeon_location_rule(FOREST_DONE, HOOKSHOT).to_text(tmem) == "dungeon:forest_done:hookshot");
 	assert(logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true }).to_text(tmem) == "overworld:KokiriForest:cf");
 	assert(logic::plain_rule(NEVER).to_text(tmem) == "never");
-	// a grass bush (Grass Patch Shuffle) marks its cutter: a fourth dungeon part, an overworld flag
+	// a grass bush (Grasssanity) marks its cutter: a fourth dungeon part, an overworld flag
 	assert(logic::dungeon_grass_rule(WATER_DONE).to_text(tmem).ends_with(":x"));
 	assert(logic::overworld_rule({ .region = LOST_WOOD, .child = true, .needs_grass_cutter = true }).to_text(tmem).ends_with("x"));
 	assert(logic::rule_from_text("dungeon:water_done:none:x")!!.dungeon.needs_grass_cutter);
