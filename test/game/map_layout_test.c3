@@ -99,8 +99,9 @@ fn void the_icon_is_the_vanilla_items_then_the_checks() @test
 	assert(map_layout::icon_for("Rupee_Green", GRASS) == GRASS);
 	assert(map_layout::icon_for("Rupee_Green", ROCK) == ROCK);
 	assert(map_layout::icon_for("Rupee_Green", TREE) == TREE);
-	// every kind has its legend name (TREE is the last kind since Rock and Tree Shuffle's icons came after GRASS)
-	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.TREE.ordinal + 1);
+	// every kind has its legend name (COW is the last kind: Rock, Tree and Cow icons came after GRASS)
+	assert(map_layout::icon_for("Heart", COW) == COW);
+	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.COW.ordinal + 1);
 }
 
 fn void a_view_says_its_area_and_age_or_floor() @test
@@ -158,8 +159,8 @@ fn void no_check_is_both_placed_and_unplaced_and_a_dungeon_check_has_one_floor()
 		unplaced_names.set(unplaced.location_name, true);
 	}
 	// every location of the game scan is in one list or the other (1107, and since 0.9.2 the 154 small rocks of Rock
-	// Shuffle, the 121 grass patches of Grass Patch Shuffle and the 50 trees of Tree Shuffle)
-	assert(spots_by_name.len() + unplaced_names.len() == 1107 + 154 + 121 + 50, "%d checks", spots_by_name.len() + unplaced_names.len());
+	// Shuffle, the 121 grass patches of Grass Patch Shuffle, the 50 trees of Tree Shuffle and the 12 cows of Cowsanity)
+	assert(spots_by_name.len() + unplaced_names.len() == 1107 + 154 + 121 + 50 + 12, "%d checks", spots_by_name.len() + unplaced_names.len());
 }
 
 fn void known_spots_land_where_the_game_draws_them() @test

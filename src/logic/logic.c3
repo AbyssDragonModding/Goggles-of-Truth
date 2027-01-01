@@ -1411,6 +1411,10 @@ struct OverworldLocation
 	bool needs_lens;
 	// a grass bush (Grass Patch Shuffle): something that cuts it at the age (can_cut_grass_at)
 	bool needs_grass_cutter;
+	// a cow (Cowsanity): it gives its item for Epona's Song, played on an ocarina
+	bool needs_epona_song;
+	// the cow in Link's house (Cowsanity): it is only there once Malon's horse race record is beaten, on Epona
+	bool needs_horse_race;
 }
 
 <* Which kind of rule a LocationRule is (Zig: the tag of union(enum) LocationRule). *>
@@ -1551,6 +1555,8 @@ fn bool overworld_check(State* s, OverworldLocation o, Age age) @private
 	if (!region_access(s, o.region, age)) return false;
 	// before kf_free: a bush in the forest still needs something that cuts it
 	if (o.needs_grass_cutter && !can_cut_grass_at(s, age)) return false;
+	if (o.needs_epona_song && !song(s, MELODY_EPONA_SONG)) return false;
+	if (o.needs_horse_race && !s.is(EPONA)) return false;
 	if (o.kf_free) return true;
 	if (o.in_storms_grotto && !song(s, MELODY_STORM_SONG)) return false;
 	if (o.needs_lens && !lens(s)) return false;

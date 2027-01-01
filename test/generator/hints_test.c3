@@ -278,7 +278,7 @@ fn void dump_world(World* w, DString* out) @local
 	out.appendf("GossipStone %d %016x -> %d %016x\n", d.data.len, fnv(d.data), flow.len, fnv(flow));
 	foreach (&loc : w.locations)
 	{
-		// the locations added since 0.9.1 (Rock, Grass Patch and Tree Shuffle's spots, after every other location) aren't in its dump
+		// the locations added since 0.9.1 (Rock, Grass Patch and Tree Shuffle's spots, Cowsanity's cows, after every other location) aren't in its dump
 		if (zig_release_text::is_location_new_since_zig(loc)) continue;
 		String area = hints::area_of(loc);
 		String by_name = hints::area_of_location_name(loc.name);

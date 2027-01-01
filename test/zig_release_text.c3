@@ -32,7 +32,7 @@ fn String for_this_release(String zig_text)
 <* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
    0.9.2: Ice Traps, Rock Shuffle, Grass Patch Shuffle, Tree Shuffle). *>
 const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS,
-	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, ICE_TRAPS_PERCENT_FEWEST, ICE_TRAPS_PERCENT_MOST };
+	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, ICE_TRAPS_PERCENT_FEWEST, ICE_TRAPS_PERCENT_MOST, SHUFFLE_COWS };
 
 fn bool is_new_since_zig(SettingKey key)
 {
@@ -54,7 +54,7 @@ fn usz zig_item_id(usz item) => item >= logic::ITEM_COUNT ? item - (logic::ITEM_
 
 <* Whether location `location` was added since the Zig reference (0.9.2: Tree Shuffle's trees, after every other
    location, so the ones before keep Zig's numbers). *>
-fn bool is_location_new_since_zig(world::Location* location) => location.kind == ROCK || location.kind == GRASS || location.kind == TREE;
+fn bool is_location_new_since_zig(world::Location* location) => location.kind == ROCK || location.kind == GRASS || location.kind == TREE || location.kind == COW;
 
 <* A setting whose label changed since the Zig reference: the label now, and the Zig reference's. *>
 struct RenamedLabel

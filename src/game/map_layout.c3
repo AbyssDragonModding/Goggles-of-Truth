@@ -92,13 +92,15 @@ enum MapIconKind : char
 	ROCK,
 	<* a tree (Tree Shuffle) *>
 	TREE,
+	<* a cow (Cowsanity), after the others for the same reason *>
+	COW,
 }
 
 <* The names the overlay's legend shows, in MapIconKind's order. *>
-const String[20] MAP_ICON_KIND_NAMES = {
+const String[21] MAP_ICON_KIND_NAMES = {
 	"Chest", "Small key", "Boss key", "Dungeon map", "Compass", "Piece of Heart", "Heart Container", "Gold Skulltula",
 	"Song", "Rupee", "Pot", "Fairy", "Shop", "Dig spot", "Business Scrub", "Item", "Gift", "Grass",
-	"Rock", "Tree",
+	"Rock", "Tree", "Cow",
 };
 
 <* A check drawn on a map: its world X and Z, on map `map_index` of MAP_VIEWS. *>
@@ -290,6 +292,7 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case POT: return POT;
 		case GRASS: return GRASS;
 		case TREE: return TREE;
+		case COW: return COW;
 		case FAIRY: return FAIRY;
 		case FOUNTAIN_FAIRY: return FAIRY;
 		case SHOP: return SHOP;

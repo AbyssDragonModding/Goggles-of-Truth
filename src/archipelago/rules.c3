@@ -621,11 +621,14 @@ fn Rule* RuleSet.overworld_check(&self, OverworldLocation o, Age age)
 {
 	Rule* reach = self.region(o.region, age);
 	// before kf_free: a bush in the forest still needs something that cuts it
-	if (o.kf_free) return o.needs_grass_cutter ? self.all_of(reach, self.can_cut_grass_at(age)) : reach;
 	List{Rule*} needs;
 	needs.tinit();
 	needs.push(reach);
 	if (o.needs_grass_cutter) needs.push(self.can_cut_grass_at(age));
+	// a cow (Cowsanity, off in Archipelago slots): Epona's Song, and for Link's house's cow the horse race
+	if (o.needs_epona_song) needs.push(self.song(MELODY_EPONA_SONG));
+	if (o.needs_horse_race) needs.push(self.derived(EPONA));
+	if (o.kf_free) return needs.len() == 1 ? reach : self.all_of(...needs.array_view());
 	if (o.in_storms_grotto) needs.push(self.song(MELODY_STORM_SONG));
 	if (o.needs_lens) needs.push(self.lens());
 	if (o.is_gs)

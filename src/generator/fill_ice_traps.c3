@@ -145,6 +145,7 @@ fn bool Plan.takes_ice_trap(&self, usz index)
 			return true;
 		case EVENT:
 		case FAIRY:
+		case COW: // handed over by the cow's event (patches_cows)
 			return false;
 	}
 }

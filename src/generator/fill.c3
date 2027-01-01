@@ -13,7 +13,7 @@
 // Memory: like Zig's generation arena, everything a Plan or a Filler makes lives in the allocator given to
 // `plan_init` / `filler_init` and is never freed one by one. Pass an arena (the generator's DynamicArenaAllocator).
 module goggles::generator::fill;
-import goggles::game::world, goggles::game::event_locations;
+import goggles::game::world, goggles::game::event_locations, goggles::game::cow_spots;
 import goggles::logic::logic, goggles::logic::progressive;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::startinventory;
 import goggles::settings::randomize;
@@ -300,6 +300,7 @@ fn bool category_shuffled(Settings* st, Location* loc)
 		case ROCK: return st.flag(SHUFFLE_ROCKS);
 		case GRASS: return st.flag(SHUFFLE_GRASS);
 		case TREE: return st.flag(SHUFFLE_TREES);
+		case COW: return st.flag(SHUFFLE_COWS);
 		case CHEST: return true;
 		default: return false;
 	}
@@ -317,7 +318,7 @@ fn bool can_give_progressive(Settings* st, Location* loc)
 	// Dampé's dig spots: their hand-over is made by the tour's flow edit (qol.dampePrizeAtShieldGrave), after the
 	// progressive hand-overs are branched, so it can only give one item
 	if (loc.category == DIG) return false;
-	return loc.kind == Kind.EVENT || loc.kind == Kind.SHOP || is_ground_spot(loc)
+	return loc.kind == Kind.EVENT || loc.kind == Kind.SHOP || loc.kind == Kind.COW || is_ground_spot(loc)
 		|| world::chest_can_check_owned(loc, st.flag(CHEST_SIZE_MATCHES));
 }
 
@@ -343,6 +344,7 @@ fn bool is_ground_spot(Location* loc)
 		case CHEST:
 		case EVENT:
 		case SHOP:
+		case COW: // a cow hands its item over in its event (patches_cows), as a character's gift
 			return false;
 	}
 }
@@ -2270,6 +2272,8 @@ fn LocationRule location_rule_for(Location* loc, ItemTable* items)
 		.in_storms_grotto = is_storms_grotto_spot(loc.id),
 		.needs_lens = is_invisible_chest(loc.id),
 		.needs_grass_cutter = loc.kind == Kind.GRASS,
+		.needs_epona_song = loc.kind == Kind.COW,
+		.needs_horse_race = loc.kind == Kind.COW && loc.presence == cow_spots::HORSE_RACE_RECORD_FLAG,
 	});
 }
 

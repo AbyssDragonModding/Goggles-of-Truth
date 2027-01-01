@@ -1,0 +1,61 @@
+# Cowsanity: every cow is a check. The first time Link plays Epona's Song next to a cow, the cow gives its item
+# (Link holds it up) instead of milk; every later time it fills an empty bottle with milk as before. The cows: Lon Lon
+# Ranch (two as a child, two as an adult; their names say Hyrule Field, the ranch's stage), Kakariko (child, Impa's
+# house), the grottos of Hyrule Field and Death Mountain Trail (both ages), Gerudo Valley (child), the Gerudo Fortress
+# (adult) and Link's house (adult, once Malon's horse race is won). The adult Kakariko cows are left out.
+# Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina,
+# Epona's Song, a Bomb Bag and an Empty Bottle. Every other check holds whatever the fill put there (the spoiler log
+# and the Checklist tab say where).
+#
+#   Hyrule Field Child Cow 2 (ranch): Piece of Heart      Hyrule Field Child Cow 3 (ranch): Progressive Hookshot
+#   Kakariko Village Child Cow 1: Zelda's Lullaby         Hyrule Field Child Cow 1 (grotto): Token
+#   Death Mountain Trail Child Cow 1 (grotto): Boomerang  Gerudo Valley Child Cow 1: Purple Rupee
+#   Adult cows: listed under [place] below.
+#
+# Check:
+# 1. Play Epona's Song next to a cow: it moos, then Link holds up its item. No milk, and no empty bottle is needed.
+# 2. Play it again: the cow gives milk as before (with an empty bottle), and no item.
+# 3. Save, quit and load: the cow still gives milk, not the item again.
+# 4. Any other song next to a cow does nothing, as before.
+# 5. Every kind of item comes out: Piece of Heart and token (count goes up), the progressive items (the Hookshot cow
+#    gives the Hookshot), songs, rupees.
+# 6. Both ranch cows (child) each give their own item, not the other's; so do the adult ranch cows.
+# 7. The Gerudo Valley and Gerudo Fortress cows, and Link's house cow after the horse race, give their items too.
+# 8. Checklist tab with Track save on (and the overlay's Checks window): a cow's check is marked once its item is
+#    given. The overlay's map shows a cow icon where each cow is.
+name = "FEAT092COWS"
+seed = "FEAT092COWS1"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+random_start_items = "off"
+shuffle_cows = true
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Hyrule Field Child Cow 2" = "Piece of Heart"
+"Hyrule Field Child Cow 3" = "Progressive Hookshot"
+"Kakariko Village Child Cow 1" = "Zelda's Lullaby"
+"Hyrule Field Child Cow 1" = "Token"
+"Death Mountain Trail Child Cow 1" = "Boomerang"
+"Gerudo Valley Child Cow 1" = "Purple Rupee"
+"Hyrule Field Adult Cow 2" = "Piece of Heart"
+"Hyrule Field Adult Cow 3" = "Progressive Strength Upgrade"
+"Hyrule Field Adult Cow 1" = "Red Rupee"
+"Death Mountain Trail Adult Cow 1" = "Token"
+"Gerudo Fortress Adult Cow 1" = "Blue Rupee"
+"Kokiri Forest Adult Cow 1" = "Piece of Heart"
+
+[start]
+age = "child"
+time = 9
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Epona's Song", "Bomb Bag", "Empty Bottle"]

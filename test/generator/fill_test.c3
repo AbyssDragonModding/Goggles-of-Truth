@@ -476,7 +476,7 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	out.append('\n');
 	foreach (usz index, item : plan.fixed)
 	{
-		// the locations added since 0.9.1 (Rock, Grass Patch and Tree Shuffle's spots, after every other location) aren't in its dump
+		// the locations added since 0.9.1 (Rock, Grass Patch and Tree Shuffle's spots, Cowsanity's cows, after every other location) aren't in its dump
 		if (zig_release_text::is_location_new_since_zig(&game_world.locations[(sz)index])) continue;
 		ItemId forced = plan.forced[index];
 		if (item != fill::NO_ITEM || forced != fill::NO_ITEM)
