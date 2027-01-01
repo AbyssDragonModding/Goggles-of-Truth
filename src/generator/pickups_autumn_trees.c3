@@ -16,7 +16,7 @@
 //   its two leaf albedo textures' names changed to the autumn copies' (AUTUMN_TEXTURES, the same lengths: nothing else
 //   moves);
 // - those textures: the game's, each green texel turned to an autumn color (autumn_texel), written as BC1 (BC3 where
-//   the leaves' cut-outs need alpha) by tunic_colors' writer, every mip level made again from the recolored picture;
+//   the leaves' cut-outs need alpha) by tunic_colors' writer, every mip level of every array layer made again from the recolored pictures;
 // - its RSDB rows: the tree's, with its own model project (pickups_rows' walk-over copies).
 // The tree types with an item in them are built once each, when the first one is asked for; the model and textures
 // once for all of them.
@@ -30,7 +30,7 @@
 // Not tested in-game yet.
 module goggles::generator::pickups;
 import goggles::generator::patchset, goggles::generator::tunic_colors;
-import goggles::formats::byml, goggles::formats::bc1;
+import goggles::formats::byml, goggles::formats::bc1, goggles::formats::bntx;
 import goggles::core::bytes, goggles::game::world, goggles::game::tree_spots;
 import std::math;
 
@@ -205,9 +205,16 @@ fn bool? PickupCloner.autumn_tree_texture(&self, AutumnTexture texture) @private
 *>
 fn char[]? autumn_leaves_texture(Allocator allocator, char[] original, AutumnTexture texture)
 {
-	tunic_colors::Picture picture = tunic_colors::decode_level_zero(allocator, original)!;
-	foreach (&texel : picture.texels) *texel = autumn_texel(*texel);
-	char[] rebuilt = tunic_colors::rebuilt_with_picture(allocator, original, picture)!;
+	// every array layer: the billboard is a texture array of the tree seen from 4 sides, and a layer not written
+	// again would be drawn from whatever follows the first (rainbow noise on far-away trees, test report)
+	uint layer_count = bntx::texture_at(original, 0)!.layer_count;
+	tunic_colors::Picture[] layer_pictures = alloc::alloc_array(allocator, tunic_colors::Picture, layer_count);
+	foreach (layer, &picture : layer_pictures)
+	{
+		*picture = tunic_colors::decode_layer_level_zero(allocator, original, (uint)layer)!;
+		foreach (&texel : picture.texels) *texel = autumn_texel(*texel);
+	}
+	char[] rebuilt = tunic_colors::rebuilt_with_layer_pictures(allocator, original, layer_pictures)!;
 	// the copy's texture is named like its file (the same length: nothing else moves)
 	if (tunic_colors::rename_in_place(rebuilt, texture.game_name, texture.autumn_name) == 0) return bytes::INVALID_DATA~;
 	return rebuilt;

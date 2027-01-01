@@ -708,10 +708,16 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	unlisted_item_names.init(tmem);
 	foreach (pair : spoiler.pairs)
 	{
-		if (keeps_only_shuffled && !shuffled_names.has_key(pair.location_name))
+		if (keeps_only_shuffled)
 		{
-			unlisted_item_names.push(pair.item_name.copy(arena));
-			continue;
+			bool? is_check = shuffled_names.get(pair.location_name);
+			if (catch is_check)
+			{
+				unlisted_item_names.push(pair.item_name.copy(arena));
+				continue;
+			}
+			// a shop shelf selling its normal goods
+			if (!is_check) continue;
 		}
 		String area_key;
 		if (location_areas)
@@ -766,6 +772,9 @@ const String SPOILER_LOG_LOCATIONS_HEADING @local = "\nLocations:\n";
  A row is "    <location> <item>", the location padded with spaces to 55 characters: the row's location is the
  longest of `pairs`' names that starts it and is followed by a space.
 
+ A shop shelf whose row says "(normal shop goods)" (junk on it: the shelf sells what it always does) is set `false`:
+ not a check, and not in the Checklist at all.
+
  Returns false when `spoiler_log_text` has no Locations list (no spoiler.txt): every location is then a check.
 *>
 const String SPOILER_LOG_TEST_PLACEMENTS_LABEL @local = "Test placements: ";
@@ -802,10 +811,15 @@ fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, Ha
 			if (character != ' ' || end == 0) continue;
 			if (spoiler_json_names.has_key(row[:end])) row_location = row[:end];
 		}
-		if (row_location.len > 0) out.set(row_location, true);
+		// a shelf holding junk keeps its normal goods: nothing to find there, so it is no check (`false`: left out
+		// altogether, its junk isn't one of the items found elsewhere either)
+		if (row_location.len > 0) out.set(row_location, !row.ends_with(SPOILER_LOG_NORMAL_SHOP_GOODS));
 	}
 	return true;
 }
+
+<* A shop shelf holding junk in spoiler.txt's Locations list (generator.write_spoiler): it keeps its normal goods. *>
+const String SPOILER_LOG_NORMAL_SHOP_GOODS @local = "(normal shop goods)";
 
 <*
  The highest level of each tracker entry for this seed: tiers count their names; small keys are the seed's key ring

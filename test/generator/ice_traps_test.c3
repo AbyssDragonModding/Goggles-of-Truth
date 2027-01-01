@@ -110,6 +110,20 @@ fn void each_ice_traps_option_asks_for_its_share_of_the_checks() @test
 	// Random: the plan draws the share (junk_becomes_ice_traps...)
 	st.set(ICE_TRAPS, settings::choice_value("random"));
 	assert(fill::ice_trap_share(&st) == 0 && fill::ice_trap_share_is_random(&st));
+	usz[2] random_range = fill::random_ice_trap_share_range(&st);
+	assert(random_range[0] == 20 && random_range[1] == 80);
+	// Custom Range: the two percentages, either way round, in tenths of a percent
+	st.set(ICE_TRAPS, settings::choice_value("custom"));
+	assert(fill::ice_trap_share(&st) == 0 && fill::ice_trap_share_is_random(&st));
+	usz[2] default_range = fill::random_ice_trap_share_range(&st);
+	assert(default_range[0] == 20 && default_range[1] == 80);
+	st.set(ICE_TRAPS_PERCENT_FEWEST, settings::int_value(15));
+	st.set(ICE_TRAPS_PERCENT_MOST, settings::int_value(5));
+	usz[2] swapped_range = fill::random_ice_trap_share_range(&st);
+	assert(swapped_range[0] == 50 && swapped_range[1] == 150);
+	st.set(ICE_TRAPS_PERCENT_FEWEST, settings::int_value(2));
+	st.set(ICE_TRAPS_PERCENT_MOST, settings::int_value(8));
+	st.set(ICE_TRAPS, settings::choice_value("random"));
 	// tenths of a percent of the checks, rounded, at least one, at most MAX_ICE_TRAPS
 	assert(fill::ice_traps_for_share(0, 700) == 0);
 	assert(fill::ice_traps_for_share(20, 700) == 14);
@@ -227,6 +241,22 @@ fn void junk_becomes_ice_traps_that_only_go_to_item_gets_and_look_like_real_item
 		shares_seen[share] = true;
 	}
 	assert(different_shares >= 3, "only %d different random shares", different_shares);
+
+	// Custom Range: every share between the two percentages, drawn by the seed
+	st.set(ICE_TRAPS, settings::choice_value("custom"));
+	st.set(ICE_TRAPS_PERCENT_FEWEST, settings::int_value(10));
+	st.set(ICE_TRAPS_PERCENT_MOST, settings::int_value(12));
+	for (int seed_number = 0; seed_number < 6; seed_number++)
+	{
+		String seed_key = string::format(a, "0.9.2|CUSTOMTRAPS%d|test", seed_number);
+		Plan* custom_plan = fill::plan_init(a, game_world, &st, seed_key)!!;
+		usz share = custom_plan.ice_trap_share;
+		assert(share >= 100 && share <= 120, "custom share %d", share);
+		assert(custom_plan.ice_traps_made > 0);
+	}
+	// the same percentage twice: exactly that share
+	st.set(ICE_TRAPS_PERCENT_MOST, settings::int_value(10));
+	assert(fill::plan_init(a, game_world, &st, "0.9.2|CUSTOMTRAPS|test")!!.ice_trap_share == 100);
 
 	String[3] options = { "scarce", "normal", "abundant" };
 	usz[3] shares = { 20, 40, 80 };

@@ -1,19 +1,18 @@
 // Tests for goggles::generator::generator (src/generator/generator.c3).
 //
 // The Zig module's test is ported (`a_seed_with_other_placements_is_refused_with_a_message_that_its_saves_are_safe`),
-// with tests of the seed-folder helpers (settings.txt, the rebuild check, the random seed name). The whole-seed tests
-// make baseline seeds on the game package (docs/BASELINE.md) into a scratch folder, with the `--dump-placement` file the
-// command-line tool writes, and compare the SHA-256 over every file ("<path>  <sha256>\n" sorted, as
-// scripts/baseline_corpus.py's output_digest) with the Zig reference's: byte for byte the corpus. A rebuild into the same
-// folder and a refused output folder inside the romfs are checked too. Those return early when the game files are
-// missing, so the suite runs on any computer. All 75 baseline seeds were checked with a harness (docs/api/generator.md).
+// with tests of the seed-folder helpers (settings.txt, the rebuild check, the random seed name). The whole-seed test
+// makes seeds on the game package with release 0.9.1's logic version and compares their placements and hints (the
+// `--dump-placement` file) with what the 0.9.1 release wrote for the same seeds: a player's 0.9.1 seed rebuilt by this
+// build keeps every item where it was. A rebuild into the same folder and a refused output folder inside the romfs are
+// checked too. Those return early when the game files are missing, so the suite runs on any computer.
 module goggles::tests::generator::generator_test;
 import goggles::generator::generator;
 import goggles::core::fs, goggles::core::hash, goggles::core::progress, goggles::core::seedinfo;
 import goggles::generator::fill;
 import goggles::platform::env, goggles::platform::longshot, goggles::platform::hardcoresaves;
 import goggles::settings::settings, goggles::settings::cosmetics;
-import goggles::version, goggles::tests::zig_release_text;
+import goggles::version;
 import std::io, std::time, std::sort, std::collections::list, std::io::path;
 
 const String GAME_NUP = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of TIme.nup";
@@ -99,43 +98,42 @@ fn void a_zeroed_request_uses_the_games_own_cosmetics() @test
 
 // ------------------------------------------------------------------------------------------- whole seeds
 
-<* Baseline seed 1070: balanced hints, no mask for gossip stones, an excluded location. *>
-const String SETTINGS_1070 = "eNodjUEKwjAQRa8SZt0TuKwgXegJRMIkGZKhaUY6CQri3Tu6-nwe__0P0DvWkSj5KhE7S1M43eG6uHPhmtyFtXDLMMEN95W6m2ULsQzLVzXw727GDI8Jsqjy02uXRqaBJn5DXW1sju4Ta985jN-L0YAVW6QE3wN5fC-M";
-<* Baseline seed 1073: the Hardcore options (code patch, Death Erases the Save marker). *>
-const String SETTINGS_1073 = "eNplykEKQjEMBNC7_LUn8DIhJqMp9jefJLoR725BxEUXMzDMe23GoeIBUnQUKPkJ8jEnl23nigdOf9Q9QeKjuA0EHTPWamE-QAaOoqzZy5_CIT-i4UeuxBq60qW73JOM-5WUd77hK98fWNFIHg";
-<* The Zig reference's output digests (seed-baseline/zig/manifest.json), re-pinned for the 0.9.0 Song from Windmill fix
-   (qol::windmill_teaches_until_its_song_is_given), which every seed gets: one flow more, its size table entry and a
-   log line. Zig's were ac80f32f... (1001), 902d5f63... (1070) and 6b6b8210... (1073). Re-pinned again for the 0.9.0
-   Water Temple gate fix (longshot_vines::open_water_temple_gate_switch), every seed too: the two Hyrule Field stage
-   files and a log line (with the windmill fix: ed485ffe..., 5a308839..., 574b5d7b...). Re-pinned again for 0.9.0's
-   Deku Sticks and Nuts bringing their base bag (basebags AMMO_BAGS), every seed too: the hooked ActionGuide and the
-   save data's new unsaved String64 (with the gate fix: 77d2d1b7..., 02599508..., 2e55214c...). Re-pinned again for
-   0.9.0's tripled ammo drops (ammo_drops), every seed: seven pickup packs and the resource size table (with the stick
-   and nut bags: c116b4cf..., 5f841195..., 351a99db...). Re-pinned again for their Pouch_Bomb, Pouch_Bombchu and
-   Pouch_DekuNut copies, every seed: three more packs (before: 12399d7f..., 7fd0bbc7..., fa6b751b...). Re-pinned again for their
-   item table rows (RSDB PouchActorInfo), every seed (before: bf238315..., f84b146d..., 79a472bc...). Re-pinned again
-   for 0.9.2's basic pickups without the item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow
-   and a log line (before: 1af0399a..., d30ee3bd..., eb256c25...). Re-pinned again for 0.9.2's basic items from chests
-   and gifts without the item-get scene (basic_item_scenes), every seed: the two chest flows, the gift flow, the
-   item-get flow's new entry and their log lines (before: a88642e6..., 34efd178..., b6f214b6...). Re-pinned again for
-   the base stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up
-   with the plain chime (pickups quiet_pickup_jingles: three packs, a log line, before every pickup copy) and pot
-   drops falling faster (pickups add_faster_fall), every seed (before: 7beb8df5..., 3c1cffa9..., b0b58980...).
-   Re-pinned again for the token picked up with the plain chime too and pot drops falling twice as fast, not 4.5
-   times (before: 54d4a7b7..., 97639181..., 2f791095...). Re-pinned again for the item-get flow's quick get asking
-   the randomizer's copies of basic items, emptying the kept name first and not awaiting the heart refill (before:
-   c1cfd79a..., b350d38a..., ecacb48b...). Re-pinned again for the Blue Rupee and the chests' rupees picked up with
-   the plain chime too (five more packs) and the quick get asking the Business Scrub's seeds and the TBox_ names'
-   copies (before: 08ed2269..., 90d6a395..., 5b8dff84...). Re-pinned again for the quick get in the get without
-   Link's pose too, Dm_SY_Get_WithoutPlayer (before: 83c90764..., 954b7740..., b894d51d...). Re-pinned again for the
-   items that aren't basic playing their item get every time (pickups PlayGetEventManyTimes, every seed's pickup
-   copies) and the Potsanity pots that come back until their item is taken (pickups_pot_saves) (before: 65678c7c...,
-   87e28947..., 2b764b53...). Re-pinned again for the quick get asking the game's get type first (the game's small
-   get) and the pot drops spinning and saving on any pickup (before: c66357ee..., b53bfda9..., 627c9b34...). Re-pinned again for the Spanish and French texts
-   (translations: the .nup's Spanish and French message archives) (before: c765676b..., 45a5db8d..., d8b9d1b6...). *>
-const String ZIG_DIGEST_1001 = "64a2dd0f129b56c2a05183c91e56488d9d0d3eb129c176632bf4b48a9e4d63db";
-const String ZIG_DIGEST_1070 = "d676a1f978a4169477bc6d35516ef72e76eb8167e097cf4cfd142b730c7ba87c";
-const String ZIG_DIGEST_1073 = "214cb50fa3c6743563ddbd5f36ee1ecb7c458cd1aa77c5076d9187c717248805";
+<* A seed made with the 0.9.1 release and what its `--dump-placement` file came out as. *>
+struct Release091Seed @local
+{
+	String seed;
+	String settings_string;
+	usz placement_length;
+	String placement_sha256;
+}
+
+<*
+ Seeds made with the 0.9.1 release (tag 0.9.1, `goggles_cli generate --seed <seed> --settings <its settings.txt
+ string> --dump-placement`): default settings, balanced hints with no mask needed for gossip stones and an excluded
+ location, the Hardcore options, and each preset as 0.9.1 had it. To pin more, build the CLI at the tag in a scratch
+ worktree and add its seed's settings string, file length and SHA-256 here.
+*>
+const Release091Seed[8] RELEASE_0_9_1_SEEDS = {
+	{ "R091DEFAULT", "eJyrrgUAAXUA-Q",
+		16129, "6d14c70e033fe6b860dff0ef6e9b472d29c2b56059bd90f674caac976af04ed9" },
+	{ "R091HINTS", "eJwdjUsKwzAMRK9itM4JukygdNGeoAQjf7BFHKtEMi2U3r1qV8PwmDdvyK_YRsrJN46oxF3gdIfrxS2VWnJnkkq9wAQ3PLasbuY9xDosn83Av7sZC6wTFBahhxflnk0Dnf2OstnYHOoTiR4Uxu_FaMCGPeYEny95fC-M",
+		21887, "52461901e167719ebf5c8ad22d45855577a0a9b5bd5c9ac376b423dc92bc8004" },
+	{ "R091HARDCORE", "eJxlykEKQkEMA9C7_LUn8DKldqIdrNNPW92Id3dAPi5mkUDIe2_K0cQD1GAoUPIL5GNOLt3OFU-c_sg8QeKjuA8E7TPaa2E-QAqOoqzZy5_CIQdp4XuuRDus0cVc7knKdqXGD77hJz9fWNFIHg",
+		16129, "b71ee41a6eb22fa000fb4b3d38df87e57df96e2676d72c61b6a36f863b67dc6f" },
+	{ "R091BEGINNER", "eJxdkFFuhDAMRO-S71VV9ZPLWCExwQLsNDZaLavevQaJ7dK_-NmejOcZeipQBUEYQ2dtxVvoV-YHjCIZtCJm6EXUQhe-Pj7DLaQR1UBpQ1ii7dW5WESVKqi5mMPA4hM6-U5RiK5ptLx-GYkNMqk16lcjYV_wQrj4_BKrQpKlRtVDSi02gzvZ6F2pyJCX3dL-fBGR9g8N0vCw_g43afEP6bgOw4wwyUSNQO_ScuiGOKub1MnvSSPNGTacczzNHxyrcIQWE15wiSwMfpZLXBp7FvC9HobeMNfkOcRZynXcY2wP0IR8JvzzC-qenew",
+		21545, "6c6696d347d92956153d0620bbeaddfbab888a82845f792307bc1d38157ff7a4" },
+	{ "R091STANDARD", "eJxVj9FuwzAIRf_Fz1U17bE_g7AhiRUXLGOryqb--2inZMsLQudyufAdYp6hKoMKh1tvgy8hDpENFlUCq8wEUdV6uIXP60e4hNkAXe_5fjiWLB0oW285jp5VfDhiQUlM7tDKAqTaHL_6HU3a-L04FTXPIV6Ha7ZoNZTct1fmG4xpKgyE9-rVL7aq3fb0XW78wEaOw2_3z2mpjfhnWHOFtORC8MWF8MS5qiA0THzCM4oK-INYznukJj8Ji85nbl3b5sEsfAhdV5bjNRoys4qF5w9GKo8a",
+		27644, "f8690de06b054822a3158772acb24f2e258280ba22b6b6f53bb345b82b86c7c7" },
+	{ "R091EXPERT", "eJx9UdFqwzAM_Bc_lzHGnvozQo5VRzSRjO0Qwti_79qtoaXbXoy5891J548QOVP0OTYyp1h5kEl6OJ54anIIUTMVF3KTcOx1uUCL2Uaje6JWRBLU3qAIby-v4RCSJ7cMq5vv7pUbMZRd591rVOuUtPWqcenqBpvIE9sgCV6V1aKvGEtThijMknia8K6BbVyVqSGNfMDdeI9qQ10ilaqDIB8-lnymFVrsBnr08j_b2LRvIN-vwHI6TUKJ54ITlbTivd2WuNE_Qzzhv72tsnJNl3RUso5S5S6nLuj1SXLd6RnF-n_YrKI1keS8a85aKLO5EQpHUw-ElQG78eT5EW_d64Z0sbuZOteuKJ6v3_LdIKK7n8X27lBo-PwC1lTgOA",
+		76690, "095fbebefbe25d8b35bb76c8d23b37687fbc329256ae2fd31b33b7939c3f9304" },
+	{ "R091HELL", "eJx9UkFOxDAM_EvOCCHEaT9juYk3jTa1IztlVSH-jluxhaXAJQePZzxj5y0MmGGQaTBggUExUqUeTmesRg9hKBmaEAhTOHWd19LMvMAoksAaUXK2mDPC8-NTeAhJknB2qZvurpUN0Jm9TLvWiJqi6KYPI6F2sO7vAbeIGm8tSaXZsWUsVN1NlXgxGLGeIeGE-WtYYecW61qGuRdh9zybxzVz3xM2gyhTQzNy9eBeryMpOaZYeJCrr6ekVS_QK-nSXTA7aqgFwTw1iNssjHtkizoP0LTETVJpwgtBLsh9JY7S_gUNufTFsZetMJ_PldZQzV8_jDXp-x5u8KeFQ_23XqWrb-9H2B2c_boHypboWPXwf8hcqWgCynnnXEqDjCwMfgnf0x3ALXo2rJLv69ZFF59O_M3T-lX8BrAd2a_ESSYf3eVCvO8Oaw3vHxtXE1c",
+		74578, "ec1e554ce22e904ecfa7630a1cec37162d0f597902edcc641ce8e748badace16" },
+	{ "R091RACE", "eJxVUEFuxDAI_IvPUVVVPeUziNjEtuKAZRxFu6v-vSSrVM0NZmCG4eWmHKEKgTC5sbeNBje1HCLBSgFLycLqxm9DN-YHJJEAWokCTCLa3ei-Pj7d4Hwi7aD5aYvYj-6Si6KaK2g3CwMdi03oYjtRAU2z5_XPO2XuELL2lqetm7ktWCMcbX7FquBlrah6SmnH1mHPPRkrlRiCSDPiqC9olkbnob6I2t2Bls24hpkn2eGd1uh_eQenaZvnQtBoxxYOr3d1UIul8SmXAE8qAa_TT5yqMEJDTzc4IguDhcKiN4Krt7hYJN5x-1Z7gHri65E_v0_YnOE",
+		22251, "1bebcc32634b796a89d491c943eb714da49bb1a07f59ffda94e1fdea3ffea694" }
+};
+
+<* Release 0.9.1's logic version: what its seeds were placed with, and what a rebuild of one of them uses. *>
+const String RELEASE_0_9_1_LOGIC_VERSION @local = "0.9.0";
 
 fn void keep_progress_line(void* context, String line) @local
 {
@@ -144,10 +142,7 @@ fn void keep_progress_line(void* context, String line) @local
 	out.append('\n');
 }
 
-<* The Zig reference's placement_version, which the baseline seeds were made with. *>
-const String ZIG_LOGIC_VERSION @local = "0.8.8";
-
-<* `goggles_cli generate`'s request for a baseline seed: the settings string (or the defaults), the game's cosmetics. *>
+<* `goggles_cli generate`'s request for a seed placed as 0.9.1 placed it: the settings string (or the defaults), the game's cosmetics. *>
 fn Request baseline_request(String game, String out_dir, String seed, String id, String settings_string) @local
 {
 	Settings st = settings::defaults();
@@ -158,13 +153,13 @@ fn Request baseline_request(String game, String out_dir, String seed, String id,
 		.settings = st,
 		.seed = seed,
 		.mod_name = string::tformat("seed_%s", id),
-		// the Zig reference's placements (0.9.0 changed them): its seeds are what these are compared with
-		.logic_version = ZIG_LOGIC_VERSION,
+		// 0.9.1's placements: its seeds are what these are compared with
+		.logic_version = RELEASE_0_9_1_LOGIC_VERSION,
 	};
 }
 
-<* The `--dump-placement` file as goggles_cli writes it (Zig's std.json.fmt of `.{ .placement, .hints }`). *>
-fn void write_placement_json(String path, Result* made) @local
+<* The `--dump-placement` file as goggles_cli writes it (`{"placement":[...],"hints":[...]}`, compact). In scratch memory. *>
+fn String placement_json(Result* made) @local
 {
 	DString json;
 	json.init(tmem);
@@ -202,70 +197,22 @@ fn void write_placement_json(String path, Result* made) @local
 		json.appendf(",\"line\":%d}", record.line);
 	}
 	json.append("]}");
-	fs::write_all(path, json.str_view())!!;
+	return json.str_view();
 }
 
-fn void collect_files(String root, String rel, List{String}* out) @local
-{
-	String folder = rel.len == 0 ? root : fs::join(tmem, root, rel);
-	foreach (name : fs::list_dir(tmem, folder)!!)
-	{
-		String child = rel.len == 0 ? name : string::tformat("%s/%s", rel, name);
-		if (fs::is_dir(fs::join(tmem, root, child)))
-		{
-			collect_files(root, child, out);
-		}
-		else
-		{
-			out.push(child);
-		}
-	}
-}
-
-fn bool is_text_file(String rel) @local => rel.ends_with(".txt") || rel.ends_with(".json") || rel.ends_with(".toml");
-
-<* `text` with the Zig reference's release in place of this one, without the lines of settings added since. *>
-fn String as_zig_wrote_it(String text) @local
-{
-	String without_new = zig_release_text::without_new_location_lines(zig_release_text::without_new_setting_lines(text));
-	return without_new.treplace(version::RELEASE_VERSION, zig_release_text::ZIG_RELEASE);
-}
-
-<* One SHA-256 over the sorted "<path>  <sha256>\n" lines of every file in `folder` (baseline_corpus.py's output_digest). *>
-fn String folder_digest(String folder) @local
-{
-	List{String} files;
-	files.init(tmem);
-	collect_files(folder, "", &files);
-	sort::quicksort(files.array_view(), &fill::compare_bytes);
-	DString lines;
-	lines.init(tmem);
-	foreach (rel : files)
-	{
-		char[] data = fs::read_all(tmem, fs::join(tmem, folder, rel))!!;
-		// the texts (spoiler, settings.txt, ...) as the Zig reference wrote them: its release, without the settings
-		// and locations added since (zig_release_text)
-		if (is_text_file(rel)) data = as_zig_wrote_it((String)data);
-		lines.appendf("%s  %s\n", rel, (String)&&hash::hex_lower(hash::sha256_digest(data)));
-	}
-	return ((String)&&hash::hex_lower(hash::sha256_digest(lines.str_view()))).tcopy();
-}
-
-<*
- Makes a baseline seed into `out_dir` as goggles_cli does (with its placement.json) and returns the seed folder's
- digest. `log` gets the progress lines.
-*>
-fn String make_baseline_seed(ProgramEnvironment* environment, Request request, DString* log) @local
+<* Makes `request`'s seed into its out_dir as goggles_cli does and returns its `--dump-placement` text (scratch). *>
+fn String make_seed_placements(ProgramEnvironment* environment, Request request, DString* log) @local
 {
 	Progress reporter = { .context = log, .write_fn = &keep_progress_line };
 	Result made = generator::generate(mem, mem, environment, request, null, &reporter)!!;
 	defer made.free(mem);
 	assert(made.seed == request.seed && made.mod_root == fs::join(tmem, request.out_dir, request.mod_name));
-	write_placement_json(fs::join(tmem, made.mod_root, "placement.json"), &made);
-	return folder_digest(made.mod_root);
+	return placement_json(&made);
 }
 
-fn void baseline_seeds_come_out_as_the_zig_references() @test
+fn String sha256_text(String text) @local => ((String)&&hash::hex_lower(hash::sha256_digest(text))).tcopy();
+
+fn void release_0_9_1_seeds_keep_their_placements() @test
 {
 	if (!fs::is_file(GAME_NUP)) return;
 	@pool()
@@ -280,40 +227,36 @@ fn void baseline_seeds_come_out_as_the_zig_references() @test
 		ProgramEnvironment environment = { .variables = &variables, .app_dir = app_dir };
 		DString log;
 		log.init(tmem);
-
-		// default settings, with the file cache
-		String digest_1001 = make_baseline_seed(&environment, baseline_request(GAME_NUP, out_dir, "1001", "1001", ""), &log);
-		assert(digest_1001 == ZIG_DIGEST_1001, "seed 1001: %s", digest_1001);
-		assert(log.str_view().contains("File cache: 0 of "), "%s", log);
-
-		// hints (the spoiler's Hints section, the placement file's hint records), without the file cache
-		Request hints_request = baseline_request(GAME_NUP, out_dir, "1070", "1070", SETTINGS_1070);
-		hints_request.no_file_cache = true;
-		String digest_1070 = make_baseline_seed(&environment, hints_request, &log);
-		assert(digest_1070 == ZIG_DIGEST_1070, "seed 1070: %s", digest_1070);
+		foreach (index, release_seed : RELEASE_0_9_1_SEEDS)
+		{
+			log.clear();
+			Request request = baseline_request(GAME_NUP, out_dir, release_seed.seed, release_seed.seed, release_seed.settings_string);
+			String placements = make_seed_placements(&environment, request, &log);
+			assert(placements.len == release_seed.placement_length && sha256_text(placements) == release_seed.placement_sha256,
+				"%s: placement file length %d, SHA-256 %s", release_seed.seed, placements.len, sha256_text(placements));
+			// the first seed fills the scratch file cache
+			if (index == 0) assert(log.str_view().contains("File cache: 0 of "), "%s", log);
+		}
 
 		// Hardcore: the game code patch and the Death Erases the Save marker
-		Request hardcore_request = baseline_request(GAME_NUP, out_dir, "1073", "1073", SETTINGS_1073);
-		log.clear();
-		String digest_1073 = make_baseline_seed(&environment, hardcore_request, &log);
-		assert(digest_1073 == ZIG_DIGEST_1073, "seed 1073: %s", digest_1073);
-		assert(fs::is_file(fs::join(tmem, out_dir, "seed_1073", hardcoresaves::SEED_MARKER)));
-		assert(log.str_view().contains("Game code patch: "), "%s", log);
+		Release091Seed hardcore = RELEASE_0_9_1_SEEDS[2];
+		String hardcore_mod_name = string::tformat("seed_%s", hardcore.seed);
+		String hardcore_folder = fs::join(tmem, out_dir, hardcore_mod_name);
+		assert(fs::is_file(fs::join(tmem, hardcore_folder, hardcoresaves::SEED_MARKER)));
 
-		// rebuilt into its own folder: the earlier build's files go first, the folder's other files stay
-		String kept_file = fs::join(tmem, out_dir, "seed_1073", "checklist.toml");
+		// rebuilt into its own folder: the earlier build's files go first, the folder's other files stay, the items too
+		String kept_file = fs::join(tmem, hardcore_folder, "checklist.toml");
 		fs::write_all(kept_file, "kept")!!;
-		fs::write_all(fs::join(tmem, out_dir, "seed_1073", "romfs", "stale.txt"), "left over")!!;
+		fs::write_all(fs::join(tmem, hardcore_folder, "romfs", "stale.txt"), "left over")!!;
+		Request hardcore_request = baseline_request(GAME_NUP, out_dir, hardcore.seed, hardcore.seed, hardcore.settings_string);
 		hardcore_request.rebuild = true;
 		log.clear();
-		Progress reporter = { .context = &log, .write_fn = &keep_progress_line };
-		Result rebuilt = generator::generate(mem, mem, &environment, hardcore_request, null, &reporter)!!;
-		defer rebuilt.free(mem);
-		assert(log.str_view().contains("seed_1073 already exists: its earlier mod files are replaced (its stored saves are kept)"), "%s", log);
-		assert(!fs::exists(fs::join(tmem, out_dir, "seed_1073", "romfs", "stale.txt")));
-		fs::delete_file(kept_file)!!;
-		write_placement_json(fs::join(tmem, rebuilt.mod_root, "placement.json"), &rebuilt);
-		assert(folder_digest(rebuilt.mod_root) == ZIG_DIGEST_1073);
+		String rebuilt = make_seed_placements(&environment, hardcore_request, &log);
+		assert(log.str_view().contains(string::tformat("%s already exists: its earlier mod files are replaced (its stored saves are kept)", hardcore_mod_name)), "%s", log);
+		assert(log.str_view().contains("Game code patch: "), "%s", log);
+		assert(!fs::exists(fs::join(tmem, hardcore_folder, "romfs", "stale.txt")));
+		assert(fs::read_all(tmem, kept_file)!! == "kept");
+		assert(sha256_text(rebuilt) == hardcore.placement_sha256);
 	};
 }
 

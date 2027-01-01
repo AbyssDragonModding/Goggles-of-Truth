@@ -14,7 +14,7 @@
 // picture (95.8% of neighbouring empty blocks alike, the Switch's 90.3%), and blocks written with the Switch's order
 // showed as broken letters (test report, 0.8.4). A compressed texture's "pixels" here are its 4x4 blocks (16 bytes
 // each for ASTC 4x4).
-// Only what the title-screen edit needs is supported: 2D textures, one array layer, mip level 0.
+// Reading supports 2D textures, mip level 0 (of any array layer: `Texture.layer_data_offset`).
 //
 // Malformed files give bytes::INVALID_DATA (Zig: error.InvalidData). Where Zig would stop on an overflowing offset
 // (an address above sz::max, an image block before the start of the file), this returns INVALID_DATA instead.
@@ -76,6 +76,7 @@ struct Texture
 	uint height;
 	uint block_height_gobs; // GOBs per block (2^block_height_log2)
 	uint mip_count;
+	uint layer_count; // array layers (BRTI 0x30): 1 but for texture arrays, such as a tree billboard's 4 views
 	usz data_offset; // absolute offset of mip level 0 in the file
 	usz data_size;
 	// Where each output channel (R, G, B, A) comes from: 0 = zero, 1 = one, 2..5 = the stored R, G, B, A (the game's
@@ -83,6 +84,12 @@ struct Texture
 	char[4] channel_sources;
 	usz info_offset; // absolute offset of its BRTI (texture info), for `set_format_in_place`
 }
+
+<*
+ Where array layer `layer` (below `layer_count`) of the texture starts: the layers' mip chains are the same size and
+ one after another, so each takes an equal share of the image.
+*>
+fn usz Texture.layer_data_offset(self, uint layer) => self.data_offset + (usz)layer * (self.data_size / self.layer_count);
 
 <* The texture's width in compression blocks (4x4 for ASTC 4x4). *>
 fn uint Texture.blocks_wide(self) => (self.width + 3) / 4;
@@ -155,6 +162,7 @@ fn Texture? texture_at(char[] data, uint index)
 		.height = bytes::u32_at(data, info + 0x28)!,
 		.block_height_gobs = (uint)1 << (bytes::u32_at(data, info + 0x34)! & 7),
 		.mip_count = bytes::u16_at(data, info + 0x16)!,
+		.layer_count = max(bytes::u32_at(data, info + 0x30)!, 1u),
 		.data_offset = (usz)file_address_at(data, mip_table)!,
 		.data_size = bytes::u32_at(data, info + 0x50)!,
 		.info_offset = (usz)info,
@@ -168,7 +176,10 @@ fn Texture? texture_at(char[] data, uint index)
 <*
  A copy of single-texture BNTX file `original` whose image is `level_images` (every mip level, each already block
  linear with one-GOB blocks and padded to whole GOBs: `level_size_with_one_gob_blocks`) in format `new_format`. The
- texture keeps its name, size, mip count and channels. What moves: the image's size (BRTI 0x50), the mip offsets, the
+ texture keeps its name, size, mip count, array layers and channels. A texture array's images are its layers one
+ after another, each layer's whole mip chain (`mip count` levels) before the next layer's; the mip offsets point at
+ the first layer's levels (the next layers follow at the layer's size: with one-GOB blocks every level is whole GOBs,
+ so a layer's chain needs no more alignment). What moves: the image's size (BRTI 0x50), the mip offsets, the
  BRTD block's size, and the relocation table after it (its position, its own position field and its image section's
  size), and the file's size. This is the layout of the game's own files and of the Linkle mod's BC1 tunic textures,
  which differ from the game's only in these fields.
@@ -180,7 +191,8 @@ fn char[]? rebuild_with_image(Allocator allocator, char[] original, uint new_for
 	sz table = file_address_at(original, TEXTURE_INFO_TABLE_OFFSET)!;
 	sz info = file_address_at(original, table)!;
 	usz mip_count = bytes::u16_at(original, info + 0x16)!;
-	if (level_images.len != mip_count) return bytes::INVALID_DATA~;
+	usz layer_count = (usz)max(bytes::u32_at(original, info + 0x30)!, 1u);
+	if (level_images.len != mip_count * layer_count) return bytes::INVALID_DATA~;
 	sz mip_table = file_address_at(original, info + 0x70)!;
 	sz image_start = file_address_at(original, mip_table)!;
 	// the image data block: "BRTD", 4 bytes, its size (u64), then the image
@@ -202,7 +214,7 @@ fn char[]? rebuild_with_image(Allocator allocator, char[] original, uint new_for
 	foreach (usz level, level_image : level_images)
 	{
 		out[level_start:level_image.len] = level_image[..];
-		bytes::put_u64(out, mip_table + 8 * (sz)level, (ulong)level_start);
+		if (level < mip_count) bytes::put_u64(out, mip_table + 8 * (sz)level, (ulong)level_start);
 		level_start += level_image.len;
 	}
 	foreach (&padding_byte : out[level_start:new_relocation_table - level_start]) *padding_byte = 0;

@@ -621,9 +621,17 @@ fn char[] encode_level(Allocator allocator, Picture picture) @local
  `allocator`. Most of the game's tunic textures are ASTC; a few are BC1 (the adult's threading) or BC3 (the cloth
  tiles). Fails with bytes::INVALID_DATA. Zig: decodeLevelZero.
 *>
-fn Picture? decode_level_zero(Allocator allocator, char[] data)
+fn Picture? decode_level_zero(Allocator allocator, char[] data) => decode_layer_level_zero(allocator, data, 0);
+
+<*
+ Mip level 0 of array layer `layer` of single-texture BNTX file `data` (unpacked) as a picture, allocated with
+ `allocator`; layer 0 is the only one of a texture that isn't an array. Fails with bytes::INVALID_DATA.
+*>
+fn Picture? decode_layer_level_zero(Allocator allocator, char[] data, uint layer)
 {
 	Texture texture = bntx::texture_at(data, 0)!;
+	if (layer >= texture.layer_count) return bytes::INVALID_DATA~;
+	texture.data_offset = texture.layer_data_offset(layer);
 	switch (texture.format)
 	{
 		case bntx::FORMAT_BC1_SRGB: return decode_bc1_level_zero(allocator, data, texture);
@@ -657,14 +665,32 @@ fn char[]? recolor_tunic_texture(Allocator allocator, char[] original, TunicText
 *>
 fn char[]? rebuilt_with_picture(Allocator allocator, char[] original, Picture picture)
 {
+	return rebuilt_with_layer_pictures(allocator, original, { picture });
+}
+
+<*
+ The single-texture BNTX file `original` with `layer_pictures` as its images, one per array layer (all of them: a
+ texture array such as a tree billboard holds several views, and a layer left out would be drawn from garbage); each
+ layer's mip levels made again from its picture, as in `rebuilt_with_picture`. The pictures all have alpha or all
+ have none. Allocated with `allocator` (an arena). Fails with bytes::INVALID_DATA.
+*>
+fn char[]? rebuilt_with_layer_pictures(Allocator allocator, char[] original, Picture[] layer_pictures)
+{
 	Texture texture = bntx::texture_at(original, 0)!;
-	char[][] level_images = alloc::alloc_array(allocator, char[], texture.mip_count);
-	foreach (level, &level_image : level_images)
+	if (layer_pictures.len != texture.layer_count) return bytes::INVALID_DATA~;
+	bool has_alpha = layer_pictures[0].has_alpha;
+	char[][] level_images = alloc::alloc_array(allocator, char[], (sz)texture.mip_count * (sz)texture.layer_count);
+	foreach (layer, layer_picture : layer_pictures)
 	{
-		if (level > 0) picture = picture.halved(allocator);
-		*level_image = encode_level(allocator, picture);
+		if (layer_picture.has_alpha != has_alpha) return bytes::INVALID_DATA~;
+		Picture picture = layer_picture;
+		for (usz level = 0; level < texture.mip_count; level++)
+		{
+			if (level > 0) picture = picture.halved(allocator);
+			level_images[(usz)layer * texture.mip_count + level] = encode_level(allocator, picture);
+		}
 	}
-	uint new_format = picture.has_alpha ? bntx::FORMAT_BC3_SRGB : bntx::FORMAT_BC1_SRGB;
+	uint new_format = has_alpha ? bntx::FORMAT_BC3_SRGB : bntx::FORMAT_BC1_SRGB;
 	return bntx::rebuild_with_image(allocator, original, new_format, level_images);
 }
 

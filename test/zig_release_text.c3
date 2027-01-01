@@ -1,8 +1,8 @@
 // Text recorded from the Zig reference (release 0.8.9) names that release: the version it reports ("you have 0.8.9")
 // and the made-up next one its update simulation offers (0.8.10). Since 0.9.0 the C3 program is a newer release, so
 // tests compare such text with this release's numbers in their place; everything else stays the Zig program's.
-// Settings added since then are not in the Zig program's recordings either: those tests use the settings it had
-// (zig_specs) and leave the new ones' lines out (without_new_setting_lines). Settings renamed since then (their label
+// Settings added since then are not in the Zig program's recordings either: those tests leave the new ones' lines out
+// (without_new_setting_lines). Settings renamed since then (their label
 // only: what they do is the same) are given back their Zig names there too.
 module goggles::tests::zig_release_text;
 import goggles::version, goggles::platform::updater, goggles::settings::table, goggles::settings::settings;
@@ -32,7 +32,7 @@ fn String for_this_release(String zig_text)
 <* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
    0.9.2: Ice Traps, Rock Shuffle, Grass Patch Shuffle, Tree Shuffle). *>
 const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS,
-	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES };
+	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, ICE_TRAPS_PERCENT_FEWEST, ICE_TRAPS_PERCENT_MOST };
 
 fn bool is_new_since_zig(SettingKey key)
 {
@@ -75,40 +75,8 @@ fn String zig_label(String label)
 	return label;
 }
 
-<* The setting table as the Zig reference had it: table::SPECS without the settings added since, in its order, with
-   the Zig reference's labels. In scratch memory. *>
-fn SettingSpec[] zig_specs()
-{
-	List{SettingSpec} specs;
-	specs.init(tmem);
-	foreach (spec : table::SPECS)
-	{
-		if (is_new_since_zig(spec.key)) continue;
-		SettingSpec zig_spec = spec;
-		zig_spec.label = zig_label(spec.label);
-		specs.push(zig_spec);
-	}
-	return specs.array_view();
-}
-
-<* Whether `line` names a location added since the Zig reference (0.9.2: the small rocks of Rock Shuffle, named
-   "<area> Child Rock <n>" / "<area> Adult Rock <n>"; the spoiler lists them with their vanilla items even when the
-   setting is off). *>
-fn bool names_location_new_since_zig(String line)
-{
-	// the rocks, and the 0.9.2 spots merged after them: the grass bushes ("<area> Child Grass <n>", a dungeon's
-	// "<dungeon> Grass <n> (room r)") and the trees
-	foreach (String label : (String[]){ " Child Rock ", " Adult Rock ", " Child Grass ", " Adult Grass ", " Grass ",
-		" Child Tree ", " Adult Tree " })
-	{
-		if (line.contains(label)) return true;
-	}
-	return false;
-}
-
-<* `text` without its lines that name a setting added since the Zig reference (its key or its label) or a location
-   added since (names_location_new_since_zig), and with the Zig reference's labels for the settings renamed since. In
-   scratch memory. *>
+<* `text` without its lines that name a setting added since the Zig reference (its key or its label), and with the
+   Zig reference's labels for the settings renamed since. In scratch memory. *>
 fn String without_new_setting_lines(String text)
 {
 	DString kept = dstring::temp();
@@ -120,43 +88,12 @@ fn String without_new_setting_lines(String text)
 			if (!is_new_since_zig(spec.key)) continue;
 			if (line.contains(spec.key.name()) || line.contains(spec.label)) names_new_setting = true;
 		}
-		if (!names_new_setting && !names_location_new_since_zig(line)) kept.appendf("%s\n", line);
+		if (!names_new_setting) kept.appendf("%s\n", line);
 	}
 	// every piece got a line break, the last one too ("a\nb" and "a\nb\n" split into 2 and 3 pieces): take it off
 	foreach (renamed : LABELS_RENAMED_SINCE_ZIG) kept.replace(renamed.label, renamed.zig_label);
 	String result = kept.str_view();
 	return result.len == 0 ? result : result[:result.len - 1];
-}
-
-<*
- `text` without the lines of spoiler.json's "locations" that name a location added since the Zig reference: Tree
- Shuffle's trees ("<area> Child Tree <n>" / "<area> Adult Tree <n>"), which it lists with their own items when they
- aren't shuffled, as it does every location. In scratch memory.
-*>
-fn String without_new_location_lines(String text)
-{
-	DString kept = dstring::temp();
-	foreach (line : text.tsplit("\n"))
-	{
-		if (!names_tree_location(line)) kept.appendf("%s\n", line);
-	}
-	String result = kept.str_view();
-	return result.len == 0 ? result : result[:result.len - 1];
-}
-
-<* Does spoiler.json line `line` start with a tree location's name: `  "<area> Child|Adult Tree <n>": `? *>
-fn bool names_tree_location(String line) @local
-{
-	foreach (String age : (String[]){ " Child Tree ", " Adult Tree " })
-	{
-		sz? found = line.index_of(age);
-		if (catch found) continue;
-		usz digits_start = (usz)found + age.len;
-		usz digits_end = digits_start;
-		while (digits_end < line.len && line[digits_end] >= '0' && line[digits_end] <= '9') digits_end++;
-		if (digits_end > digits_start && line[digits_end..].starts_with("\": ")) return true;
-	}
-	return false;
 }
 
 <* user_settings.toml's theme comment as the Zig reference wrote it, and as it is written since 0.9.0. *>

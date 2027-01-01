@@ -58,6 +58,8 @@ enum SettingKey : char
 	REFILL_NEEDS_ITEM,
 	CHEST_SIZE_MATCHES,
 	ICE_TRAPS,
+	ICE_TRAPS_PERCENT_FEWEST,
+	ICE_TRAPS_PERCENT_MOST,
 	MAPS_COMPASSES,
 	SMALL_KEYS,
 	KEY_RINGS,
@@ -103,7 +105,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 86;
+const usz KEY_COUNT = 88;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -151,6 +153,8 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"refill_needs_item",
 	"chest_size_matches",
 	"ice_traps",
+	"ice_traps_percent_fewest",
+	"ice_traps_percent_most",
 	"maps_compasses",
 	"small_keys",
 	"key_rings",
@@ -296,6 +300,7 @@ const SettingOption[*] OPTIONS_ICE_TRAPS @private = {
 	{ .value = "normal", .label = "Normal (4% of checks, experimental)" },
 	{ .value = "abundant", .label = "Abundant (8% of checks, experimental)" },
 	{ .value = "random", .label = "Random (2% to 8% of checks, experimental)" },
+	{ .value = "custom", .label = "Custom Range (experimental)" },
 };
 const SettingOption[*] OPTIONS_MAPS_COMPASSES @private = {
 	{ .value = "vanilla", .label = "Vanilla" },
@@ -970,8 +975,35 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,\n"
 			"items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business\n"
 			"Scrubs. How many is a share of the seed's checks: Scarce 2%, Normal 4%, Abundant 8%, Random anywhere\n"
-			"from 2% to 8% (chosen by the seed), at most 100. Fewer when the seed has less junk. Traps only take\n"
-			"junk's place, so every seed stays beatable.",
+			"from 2% to 8% (chosen by the seed), Custom Range anywhere between the two percentages you pick, at\n"
+			"most 100 traps. Fewer when the seed has less junk. Traps only take junk's place, so every seed stays\n"
+			"beatable.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS_PERCENT_FEWEST,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps: Fewest %",
+		.kind = INT,
+		.min = 0,
+		.max = 50,
+		.default_value = { .kind = INT, .integer = 2 },
+		.tip = "For Ice Traps: Custom Range. The smallest share of the seed's checks that may become Ice Traps, in\n"
+			"percent; the seed picks a share between this and Most % (the spoiler log says which).",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS_PERCENT_MOST,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps: Most %",
+		.kind = INT,
+		.min = 0,
+		.max = 50,
+		.default_value = { .kind = INT, .integer = 8 },
+		.tip = "For Ice Traps: Custom Range. The largest share of the seed's checks that may become Ice Traps, in\n"
+			"percent (at most 100 traps, and never more than the seed's junk).",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1635,6 +1667,8 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
@@ -1721,6 +1755,8 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
@@ -1807,6 +1843,8 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
@@ -1893,6 +1931,8 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
@@ -1979,6 +2019,8 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 <* The presets (Zig: table.presets), in the window's order. Every one has the same time savers (every cutscene skip,

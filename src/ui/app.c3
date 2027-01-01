@@ -93,6 +93,8 @@ const Dependent[*] DEPENDENTS = {
 	{ .key = KEY_RING_GANON, .other = KEY_RINGS, .value = "choose" },
 	// a switch: used only while the other switch is on (its value is ignored)
 	{ .key = RANDOMIZE_ENEMY_SIZE, .other = RANDOMIZE_ENEMIES, .value = "on" },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .other = ICE_TRAPS, .value = "custom" },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .other = ICE_TRAPS, .value = "custom" },
 };
 
 <* Is `dependent`'s control usable with settings `st`? A switch depends on the other switch being on; a choice on its chosen option. *>

@@ -25,8 +25,8 @@
 //          -> a Heart Container? (EventQueryIsMaxLifeUpPouchContent)             yes -> quick, with the heart meter
 //          -> a recovery heart or magic jar? (EventQueryIsRecoverHeartOrMpActor) yes -> quick, with the heart meter
 //          -> the game's small get? (EventQueryPouchContentGetType 0: no GetType)  yes -> quick
-//          -> the got item's name kept (basebags' unsaved String64) and compared with every rupee's and ammo's pouch
-//             item and the randomizer's copies of them (basic_item_names_with_copies)   one of them -> quick
+//          -> the got item's name kept (basebags' unsaved String64) and compared with every rupee's, ammo's and
+//             token's pouch item and the randomizer's copies of them (basic_item_names_with_copies)   one of them -> quick
 //          -> as before
 //
 //   quick: the pickup vanishes (Disappear_Common, as in Dm_SY_Get_WithoutPlayer) -> [the heart meter: CheckHeart's steps,
@@ -86,7 +86,8 @@ const int GOT_DEATH_REASON = 10;
  The pouch items of the rupees and the ammo that take the quick get, by name: the names a pickup's get is run under
  (its pouch item: the PouchActor it names, else the pickup itself) as the game's PouchActorInfo rows list them
  (Obj_ the game's own pickups, Item_ and TBox_ the items the randomizer's pickups and chests give, Pouch_ the ammo's
- own pouch items a gift can hand over). Hearts, magic jars and tokens are found by the game's own queries instead.
+ own pouch items a gift can hand over), and the Gold Skulltula token's. Hearts and magic jars are found by the game's
+ own queries instead.
  Silver Rupees (dungeon puzzles) and shop items are left out.
 *>
 const String[*] BASIC_ITEM_NAMES = {
@@ -111,6 +112,11 @@ const String[*] BASIC_ITEM_NAMES = {
 	// its pouch row, unlike Obj_DekuNut's) makes the game itself give the base bag when Link has none, through that
 	// bag's own item get. It played the whole scene (0.9.2 in-game test: Link held the first sticks up).
 	"Item_StickBag_Small", "Item_NutBag_Small",
+	// the Gold Skulltula token: a Skulltula's own token answers the tag question (3), but a token placed as an item
+	// is one of the randomizer's copies (Obj_RandoAuto_Token_Gold in a bush or a rock, Obj_RandoDrop_Token_Gold from
+	// a pot), which answers another tag and names a GetType, so only its name finds it. Missing here, it played the
+	// whole scene with the fanfare (0.9.2 in-game test). A chest or a gift holding a token is found by these names too.
+	"Item_Token_Gold", "Obj_Token_Gold", "Pouch_Token_Gold",
 };
 
 <* The randomizer's own pickups of a basic item (pickups: Obj_Rando_ placed, Obj_RandoAuto_ walked over, Obj_RandoGS_
@@ -148,10 +154,6 @@ fn String[] basic_item_names_with_copies(Allocator allocator)
 	}
 	return names.array_view();
 }
-
-<* The Gold Skulltula token's pouch items, by name: IS_BASIC_ITEM_ENTRY asks for them (a chest or a gift holding a
-   token has no pickup in the world whose tag could be asked). *>
-const String[*] TOKEN_ITEM_NAMES = { "Item_Token_Gold", "Obj_Token_Gold", "Pouch_Token_Gold" };
 
 <* The entry the chests and gifts ask whether an item is basic (add_is_basic_item_entry): called with { ActorName }
    through a sub flow switch, it returns one of the two values below. *>
@@ -435,8 +437,8 @@ fn char[]? add_quick_get_without_player(Allocator allocator, char[] data, Progre
  The entry IS_BASIC_ITEM_ENTRY, for the chests and gifts (basic_item_scenes): given { ActorName }, it returns
  BASIC_ITEM_RETURN for a basic item and NOT_BASIC_ITEM_RETURN for anything else, through the same questions as the
  quick get's choice (a fairy is not basic; Pieces of Heart, Heart Containers, recovery hearts and magic jars are; then
- the item's name against BASIC_ITEM_NAMES and TOKEN_ITEM_NAMES). The token's tag question isn't asked here: it is
- about the pickup in the world, and a chest or a gift has none, so a token is found by its name.
+ the item's name against BASIC_ITEM_NAMES and their copies, the token's among them). The token's tag question isn't
+ asked here: it is about the pickup in the world, and a chest or a gift has none, so a token is found by its name.
 *>
 fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, QuickGetCalls* calls) @local
 {
@@ -445,7 +447,7 @@ fn void add_is_basic_item_entry(Allocator allocator, Flowchart* flowchart, Quick
 
 	// the names, built from their end: the last "no" answers "not basic"
 	ushort name_check = not_basic;
-	String[][2] name_lists = { basic_item_names_with_copies(allocator), TOKEN_ITEM_NAMES[..] };
+	String[][1] name_lists = { basic_item_names_with_copies(allocator) };
 	for (usz list_index = name_lists.len; list_index > 0; list_index--)
 	{
 		String[] names = name_lists[list_index - 1];

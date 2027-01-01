@@ -5,7 +5,7 @@
 module goggles::tests::generator::tree_shuffle;
 import goggles::game::world, goggles::game::tree_spots;
 import goggles::generator::pickups, goggles::generator::patches, goggles::generator::fill, goggles::generator::tunic_colors;
-import goggles::formats::ainb, goggles::formats::bc1, goggles::formats::sarc, goggles::formats::zstd;
+import goggles::formats::ainb, goggles::formats::bntx, goggles::formats::bc1, goggles::formats::sarc, goggles::formats::zstd;
 import goggles::settings::settings, goggles::settings::table;
 import goggles::core::bytes, goggles::core::fs;
 
@@ -89,18 +89,34 @@ fn void the_leaf_textures_get_their_autumn_copies() @test => @pool()
 		char[] original = loose_file(tmem, string::tformat("Tex/%s.bntx.zs", texture.game_name));
 		if (!original.ptr) continue;
 		char[] autumn = pickups::autumn_leaves_texture(tmem, original, texture)!!;
-		tunic_colors::Picture before = tunic_colors::decode_level_zero(tmem, original)!!;
-		tunic_colors::Picture after = tunic_colors::decode_level_zero(tmem, autumn)!!;
-		assert(after.width == before.width && after.height == before.height);
-		// fewer green texels than red ones afterwards
-		usz green_before = 0;
-		usz green_after = 0;
-		foreach (index, texel : before.texels)
+		bntx::Texture game_texture = bntx::texture_at(original, 0)!!;
+		bntx::Texture autumn_texture = bntx::texture_at(autumn, 0)!!;
+		// every array layer written again (the billboard holds 4 views; a missing one showed as rainbow noise), each
+		// with its whole mip chain: the image is as big as the game's
+		assert(autumn_texture.layer_count == game_texture.layer_count && autumn_texture.mip_count == game_texture.mip_count);
+		assert(autumn_texture.data_size == game_texture.data_size, "%s: image %d bytes, the game's %d", texture.game_name,
+			autumn_texture.data_size, game_texture.data_size);
+		for (uint layer = 0; layer < game_texture.layer_count; layer++)
 		{
-			if (texel[1] > texel[0] + 10) green_before++;
-			if (after.texels[index][1] > after.texels[index][0] + 10) green_after++;
+			tunic_colors::Picture before = tunic_colors::decode_layer_level_zero(tmem, original, layer)!!;
+			tunic_colors::Picture after = tunic_colors::decode_layer_level_zero(tmem, autumn, layer)!!;
+			assert(after.width == before.width && after.height == before.height);
+			// fewer green texels than red ones afterwards, and the picture is still the layer's (its see-through
+			// texels where the game's are)
+			usz green_before = 0;
+			usz green_after = 0;
+			usz alpha_mismatches = 0;
+			foreach (index, texel : before.texels)
+			{
+				if (texel[1] > texel[0] + 10) green_before++;
+				if (after.texels[index][1] > after.texels[index][0] + 10) green_after++;
+				if (before.has_alpha && (before.alpha[index] > 127) != (after.alpha[index] > 127)) alpha_mismatches++;
+			}
+			assert(green_before > 0 && green_after * 4 < green_before, "%s layer %d: %d green texels, %d after",
+				texture.game_name, layer, green_before, green_after);
+			assert(alpha_mismatches * 100 < before.texels.len, "%s layer %d: %d texels' cut-out moved", texture.game_name,
+				layer, alpha_mismatches);
 		}
-		assert(green_before > 0 && green_after * 4 < green_before, "%s: %d green texels, %d after", texture.game_name, green_before, green_after);
 	}
 }
 

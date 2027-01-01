@@ -21,6 +21,8 @@ keep your saves. When a version changes where items go, it gets a new placement 
   Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log shows what each
   trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up. Archipelago seeds
   don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
+- **Ice Traps: Custom Range.** A new Ice Traps choice lets you pick the smallest and largest share of checks that may
+  become traps (0% to 50%); your seed picks a share in between. Not tested in-game yet.
 - **Spanish and French text.** If your game is set to Spanish or French, the randomizer's texts are now in that
   language too: hint stones, the Temple of Time altar, the Business Scrubs' offers, and the names, descriptions and
   item-get messages of key rings, boss keys, maps, compasses, the Bronze Scale, the Ladder and progressive items.
@@ -117,9 +119,23 @@ keep your saves. When a version changes where items go, it gets a new placement 
   its icon gets an orange ring. A shelf turns green once you buy it. Install the overlay again to get it. Make a new
   seed (or rebuild yours) for bought shelves to turn green by themselves; with an older seed, mark them done by
   hand as before. Not tested in-game yet.
+- **Done checks leave the overlay's Checks list.** Once a check is done it no longer takes a row in the Checks
+  window; its area still counts it. It stays on the overlay's map with its checkmark, and double-clicking it there
+  unmarks it and brings it back to the list. Install the overlay again to get it.
+- **Shop shelves selling their normal goods are no longer checks.** With shops shuffled, a shelf that keeps what the
+  shop always sells isn't listed in the Checklist tab, the overlay's Checks window or its map any more.
+- **Map icons for rocks, bushes and trees.** The overlay's map shows Rock, Grass Patch and Tree Shuffle checks with
+  icons of their own. Install the overlay again to get it.
 
 ### Fixed
 
+- **The game crashed when starting a new game with Grass Patch Shuffle on.** Make a new seed. Not tested in-game yet.
+- **Far-away autumn trees looked like rainbow noise** with Tree Shuffle on. They now show autumn leaves from every
+  side. Make a new seed.
+- **Gold Skulltula tokens found in bushes, rocks, trees and pots no longer play the big item-get scene**, just like
+  rupees and other small items. Make a new seed. Not tested in-game yet.
+- **Songs lying in the world or dropped from a pot play their full item-get scene again.** Make a new seed. Not
+  tested in-game yet.
 - **Some settings couldn't make a seed.** Starting with an upgrade item, such as the Goron Bracelet or a scale, from
   Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
   Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri

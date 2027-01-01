@@ -284,9 +284,6 @@ const String ROCK_AI_ROOT_COMMAND @local = "Root";
 <* The blackboard key the Gold Skulltula hands its save key on under, which the pot drop reads (pickups_pot_saves). *>
 const String ROCK_DROP_SAVE_KEY_BLACKBOARD_KEY @local = "GoldTokenGmdHash";
 const String ROCK_OVERWRITE_PARAM_CLASS @local = "bb::OverwriteParam";
-<* An AI node entry's flags (at this offset), and the flag of the node a command starts from (as ice_traps). *>
-const char ROCK_NODE_FLAG_ROOT @local = 0x04;
-const sz ROCK_NODE_ENTRY_FLAGS_OFFSET @local = 6;
 
 <*
  Rock AI `rock_ai` (Obj_LiftRock.root) with the Gold Skulltula's three nodes that hand its save key to what it drops
@@ -346,10 +343,9 @@ fn char[]? rock_ai_handing_its_save_key_on(Allocator allocator, char[] rock_ai)
 		.guid = rock_save_node_guid(2),
 	};
 	// Simultaneous, as the game's own (EndPolicy and ResultPolicy 0, its children's plugs unnamed), where the command
-	// starts
+	// starts (set_command_root_node moves the root flag to it from the old root)
 	nodes[3] = {
 		.node_type = ainb::NODE_TYPE_SIMULTANEOUS,
-		.flags = ROCK_NODE_FLAG_ROOT,
 		.properties = { { .type = INT, .name = "EndPolicy" }, { .type = INT, .name = "ResultPolicy" } },
 		.plugs = {
 			{ .kind = ainb::PLUG_KIND_CHILD, .target_node = old_root, .name = "" },
@@ -359,9 +355,6 @@ fn char[]? rock_ai_handing_its_save_key_on(Allocator allocator, char[] rock_ai)
 	};
 	char[] changed = ainb::append_nodes(allocator, rock_ai, &nodes)!;
 	ainb::set_command_root_node(changed, ROCK_AI_ROOT_COMMAND, beside)!;
-	// the old root is no longer where the command starts
-	sz old_root_entry = ainb::node_entry_offset(changed, old_root)!;
-	changed[old_root_entry + ROCK_NODE_ENTRY_FLAGS_OFFSET] &= (char)~ROCK_NODE_FLAG_ROOT;
 	return changed;
 }
 

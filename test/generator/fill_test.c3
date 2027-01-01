@@ -1,8 +1,8 @@
 // Tests for goggles::generator::fill (src/generator/fill.c3).
 //
 // The first eight tests are the Zig module's own (src/generator/fill.zig, release 0.8.9). The last one runs the whole
-// fill on the real game for a few seeds and compares it with a throwaway Zig program built from the frozen sources
-// (fill_dump.zig in the thread's notes): the plan (pool, shuffled spots, fixed and forced items, prices, wallets,
+// fill on the real game for a few seeds with release 0.9.1's logic version and compares it with what the 0.9.1 release
+// wrote for them (this same dump, run at tag 0.9.1): the plan (pool, shuffled spots, fixed and forced items, prices, wallets,
 // exclusions, restrictions, barren dungeons, starting inventory), every attempt, every placement, the spoiler's "This
 // seed", "Playthrough" and "Locations" sections and the per-item queries later steps make (grantable, sold once, Gold
 // Skulltula refuses, child only, owned-once actor, native drop, progressive line). The output of each seed is pinned by
@@ -17,9 +17,9 @@ import goggles::core::progress, goggles::core::rng, goggles::core::seedinfo, gog
 import goggles::version;
 import std::io, std::collections::list, std::sort;
 
-<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
- release's own logic_version is newer since 0.9.0 changed the placements). *>
-const String ZIG_LOGIC_VERSION @local = "0.8.8";
+<* Release 0.9.1's logic version: the seeds compared here are placed as 0.9.1 placed them (the release's own is newer
+ since 0.9.2 changed the dungeon needs; the logic switches by it, so 0.9.1's seeds keep their items). *>
+const String RELEASE_0_9_1_LOGIC_VERSION @local = "0.9.0";
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 
@@ -353,7 +353,7 @@ fn void a_closed_forest_finds_the_bronze_scale_in_a_chest() @test
 	assert(!fill::plan_init(a, game_world, &st, "0.9.0|BRONZE|test")!!.chests_give_every_tier);
 }
 
-// ------------------------------------------------------------------------------- compared with the Zig program
+// --------------------------------------------------------------------------- compared with release 0.9.1
 
 fn ulong fnv1a(char[] data) @local
 {
@@ -401,9 +401,9 @@ fn String optional_item_name(World* game_world, ItemId item) @local
 fn long optional_price(long price) @local => price == fill::NO_PRICE ? -1 : price;
 
 <*
- One seed the way generator.zig makes it (random choices, adult start opening the forest, the plan, test placements,
+ One seed the way the generator makes it (random choices, adult start opening the forest, the plan, test placements,
  the probe that excludes spots nothing reaches, up to 40 attempts with the beatable and every-spot checks), written
- out as the Zig program writes it.
+ out (the dump release 0.9.1 wrote too).
 *>
 fn void dump_seed(World* game_world, DString* out, String seed, String settings_string, String placements_text) @local
 {
@@ -414,7 +414,7 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	Allocator a = &arena_state;
 
 	Settings st = settings::from_string(a, settings_string)!!;
-	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, settings_string);
+	String seed_key = string::format(a, "%s|%s|%s", RELEASE_0_9_1_LOGIC_VERSION, seed, settings_string);
 	Rolled rolled = randomize::roll_random_choices(a, &st, seed_key);
 	Settings* rolled_st = alloc::new(a, Settings);
 	*rolled_st = rolled.settings;
@@ -476,7 +476,7 @@ fn void dump_seed(World* game_world, DString* out, String seed, String settings_
 	out.append('\n');
 	foreach (usz index, item : plan.fixed)
 	{
-		// the locations added since Zig (Rock, Grass Patch and Tree Shuffle's spots, after every other location) aren't in its dump
+		// the locations added since 0.9.1 (Rock, Grass Patch and Tree Shuffle's spots, after every other location) aren't in its dump
 		if (zig_release_text::is_location_new_since_zig(&game_world.locations[(sz)index])) continue;
 		ItemId forced = plan.forced[index];
 		if (item != fill::NO_ITEM || forced != fill::NO_ITEM)
@@ -683,39 +683,39 @@ struct ParitySeed @local
 	String seed;
 	String settings_string;
 	String test_placements;
-	usz zig_length;
-	ulong zig_fnv;
+	usz release_0_9_1_length;
+	ulong release_0_9_1_fnv;
 }
 
-<* fill_dump.zig's output for these (its `.nup` run; the romfs gives the same world) *>
+<* What release 0.9.1 wrote for these, with its logic version (tag 0.9.1; the romfs and the .nup give the same world) *>
 const ParitySeed[8] PARITY_SEEDS = {
 	{ "default settings (baseline seed 1001)", "1001",
 		"eJyrrgUAAXUA-Q",
-		"", 73879, 0x2a0893da768721a8 },
+		"", 73879, 0xa9a24f394bbbb25f },
 	{ "No Logic, everything else random", "2W9KUKC5JB",
 		"eNptkLFuwzAMRP9Fc6aO_hmCkWiLCE0apNwiKfrvldrECNoMWp4Ox7v7TGeLgAtdI00J9Qpl14VM0ymdnctCsFJBETbtircXFBy12JqmGSXolCp6yeYEYkGQTRuyksPWX-WWpub7sywyeiaohN6guG3xX1KZpMBZLF8CKsoMBVdc6KHs-cFZF5i7PNqR5eAf2MhfYBI5qNjCGXwXGluoKfURbCM9XFMencoD38zxGf4OwTcCUlp52NytA50RwvpJ63VZ8ZE86j7PQqBb_ovuyieX-8fwGRHfUVkE--W48DYsoDD2GseC0fqoo-jPVilXlpK-vgFYirl8",
-		"", 70177, 0xa72183aa2de274b3 },
+		"", 69960, 0xa47c9aa2108a7f43 },
 	{ "a second attempt", "V5TNGGTP27",
 		"eNptUsGOEzEM_ZVoTiBVaMvCZa-LuhwR2htCViZxZ6Jm4mBnVAri37GH2Xa3yy16tl_e8_PvrvfMWCDOZUAq0t11t92m69MAlRCoYHe391lQMRKBA56sh47FujjFAaHRAW1ye3sFAfsSabowzKWcYCSKIBUxQk8kTem27z4qHf4MeY4KZwq-pUXNt-7zieeMbpcwR7djRGnKmsrgvs5K4t7f6OguMbpHnKp2fqHmth_cGyaa3PbmrZYfiKm4-9RO7n5UAmceHxh9c5_wMLtHpV0r23VQ575vukE9pwrSdBHme_Jy0NFBwKuTliZdT-NZveligFUV7FXK2fEFJUazeo0PvlD5D9yG1-ARc77-zkR5hTddpiEFsF0ZViy5jeqtAoGm6kXwEhxVi3yy1YdMglEx9qn0dIR_CZpXjMq8xGBVSzL9QsCC0wlEn2eFusgw-j7j8-RWWeI5eRBS_VpTyf7JggSee6icwqJsvRXFR6rii4a1HqOM836v5HufOFnvOr_CI3puarI0dYD8ql6pyVnqE_hjXuJ42cl2UK97j5g4Ag6XSOSgR4GVitcTD-cbWGA7kSt6g23lmtdLCr0r1l0GLM-_berH8vZLDGFMOXZ__gIfm06E",
-		"", 76096, 0x54d9f32895294ae3 },
+		"", 75752, 0x36f917c94fcbcbc0 },
 	{ "every attempt fails", "D9SQDXBXTN",
 		"eNpVUMFKw0AQ_ZVhL7YQD6lUoUcjWqSKEE-KLJNmTJZudsLspiWo_-6kWsHLwMx7b97M-zAVNrbiroo2sK0Et-QpmVWSgTJTc82h0fmJZFbv6KMiLlFnhWISt02OgyKvZsNSwz1Ww_lUziJck_cjrAklQcEhoQskkMNMmDvIl3P4hEccZeJueE8mM2vtPMGtI1_DHWspd4P3afAIea78grseY4TZzc9xUOCeJMxVW7ZY8wGeqet1xRMnWF79ei0uJq8XFoQS-751Mpn9X3FULE6K_HJSlL0Tl-CBavRe_zRvmdnRaMWFxsYj-JdJ7JRjFdUwDIbx0JK6fH0DTFR6WQ",
-		"Gerudo Proving Grounds Chest 17 (room 9)=Saria's Song", 29054, 0x5c88839f4edbf17e },
+		"Gerudo Proving Grounds Chest 17 (room 9)=Saria's Song", 29111, 0xb11ccd7a83874549 },
 	{ "starting inventory with an unknown name", "A77APKL98V",
 		"eNp1kU1rGzEQhv_KoEsS8MU0bVPf7AS7JnUI2UCgJQhhza6FtZrtaLTJ0ua_Z1Sa0h5608y87zMf-mHweR-LR28j7Z0EStksvpnm4Dw9wT32Q0S4PGAWuIBTJuph_unMzMzO8REFbql6oDnQAFvBHj5o7Sux-ys119SG3YiTYw9Xrh8QrkIHzUACS_M4M0FllrUJh_1_ZtBGcP5nhI9n8BNWlDNc4wSna6rm39I63Tbl4BE2LlHyxO1JhkuXRTlrKklcSLB2gSc4fyNW4C1Tp6AcRoRm7yIq6Qsp-IHIZ9hQ9NAcS4xSooN36mhKUnRDqas7IhdP2oGlUmDpS_x1IZi_V-0mtALUwrYfmEZU1BBS3f6Ik-WQOtsGRrNoXcw4M4xtiNEmRJ9tPZBZCBctZHEsVR7SiEmIp3qtHUbyk1UmB7nD7yWoY2Y-oxunFZHo-6bIynV2hz6UWmueiL29pqNaNFzpYviv4oZkmeofmseXV5MWvkA",
-		"", 74414, 0xc9acbd4dd712db2a },
+		"", 74462, 0xf50c5231183168f3 },
 	{ "barren dungeons, restriction problems", "4APBG7ZSS3",
 		"eNp1U01vFTEM_CvRnkDqoYUi8XqDQysOSKg9VAIhy5t4d8Nm48VJ3uOB-O84-776xXHHY3vimf3TYPxRgCOBLdZyc9VhSHTWtNhDy1ObIDK0gpYC5QdVEYrgSuyJY2qumstGUd_DzFSnNVdZSiWKdz3BRA5D8Av14gUUBKPj6TR_R8g80tJyfq5YiXELA7ODNBM5lcdJJTXcdbrcDpQyJP9b52KuXwcN9MuG4rQhsMW8E_GtuePYm054Mvc-usmHoENuBNe0RXHmWkjnqSqvtNuiC82FEj5yztrCnckDmXsKwXzhbN5emlfCWli9_j_pzWpPel9JNyTFsblmyUIpmQ-uhLzwLt5p-SsLmlu_JnlRykopn1FGWlr0TeZu4Nl8yqTjm-9nzeBjBudTFt-WStBDlaQmpqStXnlqFQdFWwwYLTmFR9qC6Bboc3_04gim2Ys_ZWDCOYHlacaU6rE1SdvNQEKwS4fO47mGZKom7Q0-YMyioA2clsUL2LEeYjF0Xrp_Fm9HWHw9einoY8sb2AVEufuInO0XgB5KMtT3VUn1kgnFIyS1G9R_fQkehiUrpYVZvF30C004EvQeY659etCE0eftMWNpKF0XSJWWmFUJdKgnOSXtUB9YT3081AGNs31KnDk_axbaaACroLVuDwEfLF4UP-vYkBcH1PfHwuhn_Z9zshQfqKsozRwR6v980lfxHiNH0LQo9qhhRG0RfISlzLKFJ9Pr4WtMcPEFa5ybv_8AAKKRDw",
-		"", 142950, 0x5b5c7ba62334501e },
+		"", 143187, 0x0f2c8263c695d79f },
 	{ "a refused test placement", "W6VCDKWPJM",
 		"eNpNyMEJgDAMAMBd8naCLhNCTW01pJA0FhF39yfe824g3QO7MubIuUMqJM4LHHyhNd1w0mD72muUIoy1hzOkYfFL40m2OiQ4SZsIwfMCzXsjvw",
 		"Inside Ganondorf's Castle Pot 23 (room 15)=Progressive Bomb Bag; Dodongo Cavern Chest 6 (room 11)=Map (Water Temple); Water Temple Pot 20 (room 21)=Dungeon_Map@InsideTheDekuTree; Kakariko Village Gold Skulltula 3=Gift of Halved Damage", 136, 0x14bf55032462fb10 },
 	{ "test placements, a second attempt", "MHRJPJP9XN",
 		"eNplzUsOwlAIheG9MHYFdzMEESq2gQQuMY1x73biI3F28v2D8wDyW2O4IDdzwJjZcoJVdkzzBdVSYCht9at3mpIfLkojrDhC8LGdvunaqpugkqVJ_Xlx9rnerzNW8SK3ucOAS_si4QXPFzPyPeA",
-		"Bottom of the Well Chest 6 (room 1)=Piece of Heart; Sheik at Colossus=Token_Gold", 29209, 0x7d95b0663c14672a },
+		"Bottom of the Well Chest 6 (room 1)=Piece of Heart; Sheik at Colossus=Token_Gold", 29176, 0x7bbda6b785008b6e },
 };
 
-fn void the_fill_comes_out_as_zigs() @test
+fn void release_0_9_1_fills_come_out_the_same() @test
 {
 	if (!fs::exists(GAME_ROMFS))
 	{
@@ -724,7 +724,7 @@ fn void the_fill_comes_out_as_zigs() @test
 	}
 	foreach (parity_seed : PARITY_SEEDS)
 	{
-		// A fresh world per seed, as the Zig program loads it: a plan interns item names (progressive lines) into
+		// A fresh world per seed, as a seed's generation loads it: a plan interns item names (progressive lines) into
 		// world.items, so a world reused across seeds numbers them differently and the ITEMS list comes out in
 		// another order (the placements stay the same).
 		Progress quiet = progress::silent();
@@ -734,7 +734,7 @@ fn void the_fill_comes_out_as_zigs() @test
 		out.init(mem);
 		defer out.free();
 		dump_seed(game_world, &out, parity_seed.seed, parity_seed.settings_string, parity_seed.test_placements);
-		assert((usz)out.len() == parity_seed.zig_length && fnv1a(out.str_view()) == parity_seed.zig_fnv,
+		assert((usz)out.len() == parity_seed.release_0_9_1_length && fnv1a(out.str_view()) == parity_seed.release_0_9_1_fnv,
 			"%s: output length %d, FNV-1a %x", parity_seed.description, out.len(), fnv1a(out.str_view()));
 	}
 }

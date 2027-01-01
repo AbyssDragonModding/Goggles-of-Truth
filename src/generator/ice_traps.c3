@@ -400,9 +400,6 @@ const float SENSOR_HALF_HEIGHT @local = 1.5f;
 <* 30.0f: frames waited before the attack, and frames attacking *>
 const uint SENSOR_WAIT_FRAMES_BITS @local = 0x41F0_0000;
 const uint SENSOR_ATTACK_FRAMES_BITS @local = 0x41F0_0000;
-<* the node entry's flag of the node a command starts at (byte 6 of the entry, 0.9.2 research: Volvagia's field) *>
-const char NODE_FLAG_ROOT @local = 0x04;
-const sz NODE_ENTRY_FLAGS_OFFSET @local = 6;
 
 fn String sensor_path(Allocator allocator, String path) @local => path.treplace(SENSOR_TEMPLATE, SENSOR_ACTOR).copy(allocator);
 
@@ -466,7 +463,6 @@ fn char[]? sensor_ai(Allocator allocator, char[] template_ai)
 	});
 	nodes[4] = kept_node(allocator, {
 		.node_type = NODE_TYPE_SEQUENTIAL,
-		.flags = NODE_FLAG_ROOT,
 		.properties = {
 			{ .type = INT, .name = "BusyPolicy" }, { .type = INT, .name = "NumLoop" },
 			{ .type = INT, .name = "PlayPolicy" }, { .type = INT, .name = "ResultPolicy" },
@@ -482,10 +478,8 @@ fn char[]? sensor_ai(Allocator allocator, char[] template_ai)
 
 	});
 	char[] changed = ainb::append_nodes(allocator, template_ai, &nodes)!;
+	// the sequence becomes where the command starts, and takes the attack's root flag (set_command_root_node)
 	ainb::set_command_root_node(changed, "Root", sequence)!;
-	// the attack is no longer where the command starts
-	sz attack_entry = ainb::node_entry_offset(changed, attack)!;
-	changed[attack_entry + NODE_ENTRY_FLAGS_OFFSET] &= (char)~NODE_FLAG_ROOT;
 	return changed;
 }
 

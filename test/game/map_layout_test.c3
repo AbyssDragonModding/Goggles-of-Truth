@@ -95,8 +95,12 @@ fn void the_icon_is_the_vanilla_items_then_the_checks() @test
 	assert(map_layout::icon_for("Heart", FOUNTAIN_FAIRY) == FAIRY);
 	assert(map_layout::icon_for("Arrow_Fire", FREESTANDING) == ITEM);
 	assert(map_layout::icon_for("WeirdEgg", EGG) == NPC);
-	// every kind has its legend name
-	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.GRASS.ordinal + 1);
+	// the shuffles' bushes, rocks and trees have their own icons (rocks and trees showed the item star before)
+	assert(map_layout::icon_for("Rupee_Green", GRASS) == GRASS);
+	assert(map_layout::icon_for("Rupee_Green", ROCK) == ROCK);
+	assert(map_layout::icon_for("Rupee_Green", TREE) == TREE);
+	// every kind has its legend name (TREE is the last kind since Rock and Tree Shuffle's icons came after GRASS)
+	assert(map_layout::MAP_ICON_KIND_NAMES.len == MapIconKind.TREE.ordinal + 1);
 }
 
 fn void a_view_says_its_area_and_age_or_floor() @test

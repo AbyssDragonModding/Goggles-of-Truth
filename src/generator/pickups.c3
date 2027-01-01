@@ -751,6 +751,31 @@ const String[*] BASIC_PICKUP_ITEMS = {
 	"DekuStickBundle_Small", "DekuNutBundle",
 };
 
+<* The pouch parameters' GetType for the big item get (KeyItemDefault's and every equipment item's: "Large"). *>
+const uint GET_TYPE_LARGE = 1746592023;
+
+<*
+ Whether pouch parameter file `path` in `files`, or a file it inherits from through `$parent` inside the pack, names a
+ GetType (without one an item is got the small way). False when a file of the chain isn't there or can't be read.
+*>
+fn bool pouch_names_get_type(Allocator allocator, PackFiles files, String path)
+{
+	String current = path;
+	// a chain is a few files long (Obj_X > Item_X > KeyItemDefault > Default); the limit only guards against a loop
+	for (usz depth = 0; depth < 16; depth++)
+	{
+		char[]? file_bytes = files.get(current);
+		if (catch file_bytes) return false;
+		Dict*? document = byml::load_dict(allocator, file_bytes);
+		if (catch document) return false;
+		if (document.contains("GetType")) return true;
+		String? parent = document.get_string("$parent");
+		if (catch parent) return false;
+		current = pack_path_of_work(allocator, parent);
+	}
+	return false;
+}
+
 <* Is the item actor `src` (Item_Shield_Hylian, Obj_Rupee_Red...) one of the basic items? *>
 fn bool is_basic_pickup_source(String src)
 {
@@ -1558,6 +1583,13 @@ fn String? PickupCloner.build(&self, String src, String template, String clone_p
 	{
 		pouch.put("PlayGetEventManyTimes", byml::bool_value(true));
 		pouch.put("IsPlayGetEventPouchMax", byml::bool_value(true));
+		// and its get is the big one. Why: the quick get (basic_pickups) takes every item the game gets the small way
+		// (EventQueryPouchContentGetType 0), and an item whose pouch parameters name no GetType is one: the songs
+		// (KeyItemMelody has none), so a song from a pot gave only the pick-up popup (0.9.2 in-game test)
+		if (src_pouch_ref.ptr == null || !pouch_names_get_type(a, item, ref_file(src_pouch_ref)))
+		{
+			pouch.put("GetType", byml::uint_value(GET_TYPE_LARGE));
+		}
 	}
 	if (token)
 	{

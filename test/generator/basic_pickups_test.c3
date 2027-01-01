@@ -271,15 +271,12 @@ fn void the_chests_and_gifts_can_ask_whether_an_item_is_basic() @test => @pool()
 	evfl::Event* keep = events.get_ref(clear.action.next);
 	assert(keep.action.params.get("Value")!!.argument == "ActorName");
 	check = keep.action.next;
-	foreach (String[] names : (String[][2]){ basic_pickups::basic_item_names_with_copies(tmem), basic_pickups::TOKEN_ITEM_NAMES[..] })
+	foreach (name : basic_pickups::basic_item_names_with_copies(tmem))
 	{
-		foreach (name : names)
-		{
-			evfl::Event* name_check = events.get_ref(check);
-			assert(name_check.switch_event.params.get_string("Value")!! == name);
-			assert(name_check.switch_event.cases[0].event == basic);
-			check = name_check.switch_event.cases[1].event;
-		}
+		evfl::Event* name_check = events.get_ref(check);
+		assert(name_check.switch_event.params.get_string("Value")!! == name);
+		assert(name_check.switch_event.cases[0].event == basic);
+		check = name_check.switch_event.cases[1].event;
 	}
 	assert(check == not_basic);
 	// the item get itself is as the other test checks it
@@ -295,7 +292,9 @@ fn void the_randomizer_copies_of_basic_items_are_asked_too() @test => @pool()
 		"Obj_RandoAuto_BombchuBundle_Small", "Obj_Rando_DekuNut", "Obj_RandoFall_Rupee_Gold",
 		// 0.9.2 in-game test: the Business Scrub's seeds played the whole scene; a pickup of three Deku Nuts is named
 		// after TBox_DekuNutBundle
-		"Obj_ScrubBusinessSeed", "Obj_RandoDrop_ScrubBusinessSeed", "Obj_RandoAuto_DekuNutBundle" })
+		"Obj_ScrubBusinessSeed", "Obj_RandoDrop_ScrubBusinessSeed", "Obj_RandoAuto_DekuNutBundle",
+		// 0.9.2 in-game test: a token in a bush, a rock, a tree or a pot still played the fanfare
+		"Item_Token_Gold", "Obj_RandoAuto_Token_Gold", "Obj_RandoDrop_Token_Gold", "Obj_Rando_Token_Gold" })
 	{
 		bool found = false;
 		foreach (name : names) if (name == expected) found = true;
@@ -310,7 +309,7 @@ fn void the_randomizer_copies_of_basic_items_are_asked_too() @test => @pool()
 	foreach (name : names) assert(!name.contains("Melody") && !name.contains("Heart"), "%s is not basic", name);
 }
 
-fn void basic_item_names_are_only_rupees_and_ammo() @test
+fn void basic_item_names_are_only_rupees_ammo_and_tokens() @test
 {
 	// why: a major item in the list would lose its scene
 	foreach (name : basic_pickups::BASIC_ITEM_NAMES)
@@ -319,8 +318,9 @@ fn void basic_item_names_are_only_rupees_and_ammo() @test
 		// bigger bags are upgrades and keep their scene
 		if (name == "Item_StickBag_Small" || name == "Item_NutBag_Small") continue;
 		bool is_basic = name.contains("Rupee") || name.contains("Arrow") || name.contains("DekuSeed")
-			|| name.contains("Bomb") || name.contains("DekuStick") || name.contains("DekuNut") || name.contains("ScrubBusinessSeed");
-		assert(is_basic, "%s is not a rupee or ammo", name);
+			|| name.contains("Bomb") || name.contains("DekuStick") || name.contains("DekuNut") || name.contains("ScrubBusinessSeed")
+			|| name.ends_with("_Token_Gold");
+		assert(is_basic, "%s is not a rupee, ammo or a token", name);
 		assert(!name.contains("Bag") && !name.contains("Silver"), "%s is not a basic item", name);
 	}
 }

@@ -29,6 +29,8 @@ const CInt MAP_ICON_SCRUB @local = 14;
 const CInt MAP_ICON_ITEM @local = 15;
 // (16 is a gift: the default below)
 const CInt MAP_ICON_GRASS @local = 17;
+const CInt MAP_ICON_ROCK @local = 18;
+const CInt MAP_ICON_TREE @local = 19;
 
 const CInt MAP_FOLLOW_LINK @local = 0;
 const String[3] MAP_FOLLOW_NAMES @local = { "Link", "Last check", "Nothing" };
@@ -238,15 +240,45 @@ fn void draw_map_icon(Painter* painter, Pos2 center, float size, CInt icon, floa
 			for (int corner = 0; corner < 10; corner++) fill_triangle(painter, center, points[corner], points[(corner + 1) % 10], color_of(250, 250, 235, alpha));
 			draw_closed_outline(painter, points[..], outline, 1.5f);
 		case MAP_ICON_GRASS:
-			// three dry blades from a low tuft
+			// a tuft of five dry blades fanning up from one root: all outlines first, so no blade's outline crosses
+			// another's straw
 			Color32 straw = color_of(196, 160, 72, alpha);
 			Pos2 root = { center.x, center.y + half * 0.8f };
-			Pos2[3] tips = {
-				{ center.x - half * 0.75f, center.y - half * 0.45f }, { center.x, center.y - half },
-				{ center.x + half * 0.75f, center.y - half * 0.45f },
+			Pos2[5] tips = {
+				{ center.x - half * 0.9f, center.y - half * 0.15f }, { center.x - half * 0.45f, center.y - half * 0.8f },
+				{ center.x, center.y - half }, { center.x + half * 0.45f, center.y - half * 0.8f },
+				{ center.x + half * 0.9f, center.y - half * 0.15f },
 			};
 			foreach (tip : tips) draw_thick_line(painter, root, tip, outline, 4.5f);
 			foreach (tip : tips) draw_thick_line(painter, root, tip, straw, 2.5f);
+		case MAP_ICON_ROCK:
+			// a rounded stone, wider than tall and flatter underneath, with a lighter top
+			Pos2[10] points;
+			for (int corner = 0; corner < 10; corner++)
+			{
+				float angle = (float)corner * PI_F / 5.0f;
+				float rise = math::sin(angle);
+				// the lower half (sin > 0: down the picture) is squashed flatter, so the stone sits on the ground
+				float tall = rise > 0 ? half * 0.55f : half * 0.75f;
+				points[corner] = { center.x + math::cos(angle) * half, center.y + half * 0.15f + rise * tall };
+			}
+			painter.convex_polygon(points[..], color_of(150, 148, 140, alpha), epaint::STROKE_NONE);
+			painter.circle_filled({ center.x - half * 0.25f, center.y - half * 0.2f }, half * 0.3f, color_of(196, 194, 186, alpha));
+			draw_closed_outline(painter, points[..], outline, 1.5f);
+		case MAP_ICON_TREE:
+			// a round canopy of three leafy lobes on a brown trunk: the outlines first, then the fills over them
+			Color32 leaves = color_of(60, 150, 70, alpha);
+			Pos2 trunk_top_left = { center.x - size * 0.1f, center.y };
+			Pos2 trunk_bottom_right = { center.x + size * 0.1f, center.y + half };
+			Pos2[3] lobes = {
+				{ center.x - half * 0.45f, center.y - half * 0.15f }, { center.x + half * 0.45f, center.y - half * 0.15f },
+				{ center.x, center.y - half * 0.5f },
+			};
+			float lobe = half * 0.5f;
+			fill_rect(painter, { trunk_top_left.x - 1, trunk_top_left.y - 1 }, { trunk_bottom_right.x + 1, trunk_bottom_right.y + 1 }, outline);
+			foreach (lobe_center : lobes) painter.circle_filled(lobe_center, lobe + 1.0f, outline);
+			fill_rect(painter, trunk_top_left, trunk_bottom_right, color_of(120, 80, 45, alpha));
+			foreach (lobe_center : lobes) painter.circle_filled(lobe_center, lobe, leaves);
 		default:
 			// a gift: a speech bubble
 			Pos2 bubble_top_left = { center.x - half, center.y - half * 0.8f };
@@ -415,6 +447,7 @@ fn void draw_spot_tooltip(Ui* ui, void* user) @local
 	else if (check.done)
 	{
 		ui.colored_label(done_color(), string::tformat("✓  %s", check.item_name.str_view()));
+		ui.colored_label(muted_color(), "Double-click to unmark it (it comes back to the Checks list).");
 	}
 	else if (check.seen)
 	{

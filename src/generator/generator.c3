@@ -1217,7 +1217,8 @@ fn void? write_spoiler(Allocator a, World* game_world, Plan* plan, Filler* fille
 	if (plan.ice_traps_made > 0)
 	{
 		txt.appendf("  Ice Traps:                  %d (%s%d.%d%% of %d checks)\n", plan.ice_traps_made,
-			fill::ice_trap_share_is_random(plan.st) ? "Random: " : "", plan.ice_trap_share / 10, plan.ice_trap_share % 10,
+			plan.st.choice(ICE_TRAPS) == "custom" ? "Custom Range: " : (fill::ice_trap_share_is_random(plan.st) ? "Random: " : ""),
+			plan.ice_trap_share / 10, plan.ice_trap_share % 10,
 			plan.ice_trap_checks);
 	}
 	if (plan.barren_dungeons.len > 0)

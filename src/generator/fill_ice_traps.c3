@@ -44,8 +44,21 @@ const usz MAX_ICE_TRAPS = 100;
 <* Junk that never becomes a trap: a shield is worn, so it is the one junk item a player may want. *>
 const String[*] JUNK_KEPT_FROM_ICE_TRAPS @private = { "Shield_Deku", "Shield_Hylian" };
 
-<* Does the setting ask for a random share of traps? *>
-fn bool ice_trap_share_is_random(Settings* st) => st.choice(ICE_TRAPS) == "random";
+<* Does the setting ask for a random share of traps (Random, or a Custom Range)? *>
+fn bool ice_trap_share_is_random(Settings* st) => st.choice(ICE_TRAPS) == "random" || st.choice(ICE_TRAPS) == "custom";
+
+<*
+ The shares a random Ice Traps option draws from, in tenths of a percent: Random's 2% to 8%, or Custom Range's two
+ percentages (ICE_TRAPS_PERCENT_FEWEST and _MOST, either way round). Only for an option ice_trap_share_is_random says
+ is random.
+*>
+fn usz[2] random_ice_trap_share_range(Settings* st)
+{
+	if (st.choice(ICE_TRAPS) != "custom") return { RANDOM_ICE_TRAP_SHARE_FEWEST, RANDOM_ICE_TRAP_SHARE_MOST };
+	usz fewest = (usz)max(st.integer(ICE_TRAPS_PERCENT_FEWEST), 0) * 10;
+	usz most = (usz)max(st.integer(ICE_TRAPS_PERCENT_MOST), 0) * 10;
+	return fewest <= most ? (usz[2]){ fewest, most } : (usz[2]){ most, fewest };
+}
 
 <* The share of checks a fixed option makes traps, in tenths of a percent (0 for Off, Random or an unknown option). *>
 fn usz ice_trap_share(Settings* st)
@@ -75,11 +88,13 @@ fn usz ice_traps_for_share(usz tenths_of_percent, usz check_count)
 fn void Plan.turn_junk_into_ice_traps(&self)
 {
 	usz share = ice_trap_share(self.st);
-	// Random: the share comes from a stream of its own, so the traps' places are drawn as for a fixed share
+	// Random or a Custom Range: the share comes from a stream of its own, so the traps' places are drawn as for a
+	// fixed share
 	if (ice_trap_share_is_random(self.st))
 	{
+		usz[2] range = random_ice_trap_share_range(self.st);
 		Rng share_stream = stream_for("ice_trap_count|", self.seed_key);
-		share = RANDOM_ICE_TRAP_SHARE_FEWEST + share_stream.below(RANDOM_ICE_TRAP_SHARE_MOST - RANDOM_ICE_TRAP_SHARE_FEWEST + 1);
+		share = range[0] + share_stream.below(range[1] - range[0] + 1);
 	}
 	self.ice_trap_share = share;
 	self.ice_trap_checks = (usz)self.pool.len();

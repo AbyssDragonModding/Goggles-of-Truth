@@ -120,19 +120,21 @@ const String SHOP_SPOILER_JSON = `{"seed": "SHOPLOG", "locations": {
   "Market Bazaar Item 6": "Progressive Deku Seed Bag"
 }}`;
 
-fn void a_test_seeds_chosen_shelf_is_a_check_and_a_junk_shelf_shows_its_normal_goods() @test => @pool()
+fn void a_test_seeds_chosen_shelf_is_a_check_and_a_junk_shelf_is_none() @test => @pool()
 {
 	SeedChecklist checklist = seedchecklist::from_spoiler_text(mem, SHOP_SPOILER_JSON, "", null, SHOP_SPOILER_LOG)!!;
 	defer checklist.free();
 	checklist.apply_spoiler_prices(SHOP_SPOILER_LOG);
-	// the chosen placement (not in the Locations list) and the two listed shelves; Item 3 was left as in the game
-	assert(checklist.checks.len == 3);
+	// the chosen placement (not in the Locations list) and the shelf with a shuffled item; Item 3 was left as in the
+	// game, and Item 4 sells its normal goods: nothing to find there, so no check
+	assert(checklist.checks.len == 2);
+	foreach (check : checklist.checks) assert(check.location_name != "Market Bazaar Item 4");
+	// its junk isn't counted among the items found outside the checks either
+	foreach (item_name : checklist.unlisted_item_names) assert(item_name != "Magic Jar");
 	Check* hammer_shelf = check_named(&checklist, "Market Bazaar Item 2");
-	Check* junk_shelf = check_named(&checklist, "Market Bazaar Item 4");
 	Check* seed_bag_shelf = check_named(&checklist, "Market Bazaar Item 6");
-	assert(checklist.mark_shop_seen("Market Bazaar") == 3);
+	assert(checklist.mark_shop_seen("Market Bazaar") == 2);
 	assert(hammer_shelf.seen_item_text() == "Megaton Hammer");
-	assert(junk_shelf.normal_shop_goods && junk_shelf.seen_item_text() == "normal shop goods");
 	assert(!seed_bag_shelf.normal_shop_goods && seed_bag_shelf.price == 40);
 	assert(seed_bag_shelf.seen_item_text() == "Progressive Deku Seed Bag");
 }

@@ -86,14 +86,19 @@ enum MapIconKind : char
 	SCRUB,
 	ITEM,
 	NPC,
-	<* a grass bush (Grass Patch Shuffle); last, so the overlay's numbers for the others stay *>
+	<* a grass bush (Grass Patch Shuffle); the shuffles' kinds come last, so the overlay's numbers for the others stay *>
 	GRASS,
+	<* a small rock (Rock Shuffle) *>
+	ROCK,
+	<* a tree (Tree Shuffle) *>
+	TREE,
 }
 
 <* The names the overlay's legend shows, in MapIconKind's order. *>
-const String[18] MAP_ICON_KIND_NAMES = {
+const String[20] MAP_ICON_KIND_NAMES = {
 	"Chest", "Small key", "Boss key", "Dungeon map", "Compass", "Piece of Heart", "Heart Container", "Gold Skulltula",
 	"Song", "Rupee", "Pot", "Fairy", "Shop", "Dig spot", "Business Scrub", "Item", "Gift", "Grass",
+	"Rock", "Tree",
 };
 
 <* A check drawn on a map: its world X and Z, on map `map_index` of MAP_VIEWS. *>
@@ -284,8 +289,7 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case RUPEE: return RUPEE;
 		case POT: return POT;
 		case GRASS: return GRASS;
-		// a tree's item lies at its foot once shaken loose
-		case TREE: return ITEM;
+		case TREE: return TREE;
 		case FAIRY: return FAIRY;
 		case FOUNTAIN_FAIRY: return FAIRY;
 		case SHOP: return SHOP;
@@ -294,8 +298,7 @@ fn MapIconKind icon_for(String vanilla, world::Category category)
 		case SONG: return SONG;
 		case HEART_CONTAINER: return HEART_CONTAINER;
 		case FREESTANDING: return ITEM;
-		// a small rock (Rock Shuffle): its item lies in the world once the rock breaks
-		case ROCK: return ITEM;
+		case ROCK: return ROCK;
 		default: return NPC;
 	}
 }

@@ -60,6 +60,14 @@ const char PLUG_KIND_CHILD = 2;
 
 <* A node flag: the node is a query (the graph asks it for values; it doesn't run as a step). *>
 const char NODE_FLAG_QUERY = 0x01;
+<*
+ A node flag: a command starts at this node. Every command's root node has it, in all of the game's AINB files (0.9.2
+ research: 5878 roots, none without it); a command pointed at a node without it crashes the game as the actor is made
+ (0.9.2 in-game test: FEAT092ALL5's dry bushes). set_command_root_node moves it.
+*>
+const char NODE_FLAG_ROOT = 0x04;
+<* Where a node entry keeps its flags. *>
+const sz NODE_ENTRY_FLAGS_OFFSET = 0x06;
 <* The type of a node of a game class (named by its type name); higher types are the built-in elements. *>
 const ushort NODE_TYPE_USER_DEFINED = 0;
 const ushort NODE_TYPE_SIMULTANEOUS = 3;
@@ -275,13 +283,33 @@ fn sz? command_entry_offset(char[] data, String name)
 <* The root node of command `name`. *>
 fn ushort? command_root_node(char[] data, String name) => bytes::u16_at(data, command_entry_offset(data, name)! + 0x14);
 
-<* Makes command `name` start at node `root`. *>
+<*
+ Makes command `name` start at node `root`, and moves NODE_FLAG_ROOT with it: the new root gets it, and the old one
+ loses it unless another command still starts there.
+*>
 fn void? set_command_root_node(char[] data, String name, ushort root)
 {
 	sz entry = command_entry_offset(data, name)!;
 	uint node_total = node_count(data)!;
 	if (root >= node_total) return bytes::INVALID_DATA~;
+	ushort old_root = bytes::u16_at(data, entry + 0x14)!;
 	bytes::put_u16(data, entry + 0x14, root);
+	if (old_root != root && old_root < node_total && !is_a_command_root(data, old_root)!)
+	{
+		data[node_entry_offset(data, old_root)! + NODE_ENTRY_FLAGS_OFFSET] &= (char)~NODE_FLAG_ROOT;
+	}
+	data[node_entry_offset(data, root)! + NODE_ENTRY_FLAGS_OFFSET] |= NODE_FLAG_ROOT;
+}
+
+<* Whether some command starts at node `node`. *>
+fn bool? is_a_command_root(char[] data, ushort node) @local
+{
+	uint command_count = bytes::u32_at(data, COMMAND_COUNT_FIELD)!;
+	for (usz command = 0; command < command_count; command++)
+	{
+		if (bytes::u16_at(data, HEADER_SIZE + (sz)command * COMMAND_ENTRY_SIZE + 0x14)! == node) return true;
+	}
+	return false;
 }
 
 <* A plug as the file has it: the node it names and its name. *>

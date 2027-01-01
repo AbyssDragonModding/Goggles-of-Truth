@@ -3,7 +3,7 @@
 // The first four tests are the Zig module's own (src/game/world.zig, release 0.8.9). The others check the rest of the
 // module against the Zig behavior, and the last two load the world from the real game (the .nup package and the
 // extracted romfs, each skipped when missing, so the suite runs on any computer) and compare a full dump of it with
-// the SHA-256 of the same dump made by a throwaway program built from the frozen world.zig.
+// the SHA-256 of the same dump at release 0.9.1, leaving out what came since.
 module goggles::tests::game::world;
 import goggles::game::world;
 import goggles::core::bytes;
@@ -156,10 +156,11 @@ fn void a_missing_game_fails_with_gamefiles_message() @test
 
 // --------------------------------------------------------------------------------------------- the real game
 
-<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program,
-   with Tree Shuffle's 50 trees after every other location since 0.9.2 (two dump lines each). *>
-const String ZIG_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
-const sz ZIG_WORLD_DUMP_LINES = 11775;
+<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world) at release 0.9.1 (the
+   Zig program's too): the locations added since (Rock, Grass Patch and Tree Shuffle's, after every other location) and
+   the items are left out of the dump. *>
+const String RELEASE_0_9_1_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
+const sz RELEASE_0_9_1_WORLD_DUMP_LINES = 11775;
 
 alias ProgressLines = List{String};
 
@@ -331,9 +332,9 @@ fn void check_world_of(String game_path) @local => @pool()
 	{
 		if (character == '\n') line_count++;
 	}
-	assert(line_count == ZIG_WORLD_DUMP_LINES, "%d dump lines", line_count);
+	assert(line_count == RELEASE_0_9_1_WORLD_DUMP_LINES, "%d dump lines", line_count);
 	String digest = ((String)hash::hex_lower(hash::sha256_digest(dump))[..]).copy(tmem);
-	assert(digest == ZIG_WORLD_DUMP_SHA256, "world dump SHA-256 %s", digest);
+	assert(digest == RELEASE_0_9_1_WORLD_DUMP_SHA256, "world dump SHA-256 %s", digest);
 
 	// spot checks, readable when the digest moves
 	// Zig's 141, and the Ladder
@@ -361,12 +362,12 @@ fn void check_world_of(String game_path) @local => @pool()
 	assert(loaded.location("nothing") == null);
 }
 
-fn void the_world_of_the_real_game_package_is_zigs() @test
+fn void the_world_of_the_real_game_package_is_0_9_1s() @test
 {
 	check_world_of(GAME_PACKAGE);
 }
 
-fn void the_world_of_the_extracted_romfs_is_zigs() @test
+fn void the_world_of_the_extracted_romfs_is_0_9_1s() @test
 {
 	check_world_of(GAME_ROMFS);
 }

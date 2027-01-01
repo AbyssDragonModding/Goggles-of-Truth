@@ -849,7 +849,7 @@ fn void draw_checks_contents(Ui* ui, void* user) @local
 	// tracker's items reach
 	bool reachable_only = overlay_library::goggles_overlay_reachable_only();
 	String reachable_only_hint = "Show only the checks you can reach with the items on the tracker, by this seed's logic\n"
-		"(checks you marked done stay; each area counts only the checks shown). Dungeon checks\n"
+		"(each area counts only the checks shown, and the done ones among them). Dungeon checks\n"
 		"show only once you can finish the whole dungeon. Needs a game scan in the randomizer.";
 	bool reachable_only_flipped;
 	ui.@horizontal(; Ui* row)
@@ -888,11 +888,12 @@ fn void draw_checks_contents(Ui* ui, void* user) @local
 			overlay_library::goggles_overlay_send(overlay_library::MESSAGE_EXPAND_ALL, 0, false);
 		}
 	});
-	ui.colored_label(muted_color(), string::tformat("Double-click a check when done, a heading to collapse it. %s: the bar and Settings.",
+	ui.colored_label(muted_color(), string::tformat("Double-click a check when done (it leaves the list; unmark it on the Map to bring it back), a heading to collapse it. %s: the bar and Settings.",
 		hotkey_name(frame_settings.menu_hotkey_index)));
 
 	// the rows shown: each area the filter lets through, and its checks unless it is collapsed (Reachable only leaves out
-	// the checks the tracker's items don't reach, and the areas left without any)
+	// the checks the tracker's items don't reach, and the areas left without any). Done checks leave the list but
+	// still count in their area's heading and stay on the Map, where a double-click unmarks one and brings it back.
 	CheckRows list;
 	list.rows.init(tmem);
 	list.areas = alloc::new_array(tmem, Area, (sz)overlay_library::goggles_overlay_area_count());
@@ -901,7 +902,7 @@ fn void draw_checks_contents(Ui* ui, void* user) @local
 		overlay_library::goggles_overlay_area(area_index, area);
 		if (area.hidden || !contains_ignoring_case(area.name.str_view(), area_filter.str_view())) continue;
 		list.rows.push({ true, area_index });
-		// with Reachable only the heading counts the checks shown: "done / shown" (done checks are always shown)
+		// with Reachable only the heading counts the checks shown: "done / shown" (done checks always count)
 		usz shown_count;
 		usz shown_done_count;
 		for (usz check_index = area.check_start; check_index < area.check_start + area.check_count; check_index++)
@@ -911,7 +912,7 @@ fn void draw_checks_contents(Ui* ui, void* user) @local
 			if (check.hidden) continue;
 			shown_count++;
 			if (check.done) shown_done_count++;
-			if (!area.collapsed) list.rows.push({ false, check_index });
+			if (!area.collapsed && !check.done) list.rows.push({ false, check_index });
 		}
 		area.check_count = shown_count;
 		area.done_count = shown_done_count;
