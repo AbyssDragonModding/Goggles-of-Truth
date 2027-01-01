@@ -51,6 +51,13 @@ keep your saves. When a version changes where items go, it gets a new placement 
   item you leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once
   its item is picked up. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game
   yet.
+- **Cowsanity (Items tab, Shuffled Locations, experimental).** Every cow becomes a check, 12 in all: the first time
+  you play Epona's Song to a cow, it gives you a random item instead of milk (no bottle needed). After that it gives
+  milk as usual. The cows are at Lon Lon Ranch (listed under Hyrule Field), in Kakariko, in the Hyrule Field and Death
+  Mountain Trail grottos, in Gerudo Valley, at the Gerudo Fortress and in Link's house once you win Malon's horse
+  race; the adult Kakariko cows are left out. The logic expects an ocarina and Epona's Song for every cow. The
+  Checklist tab and the overlay mark a cow once it has given its item, and the overlay map shows each cow with a cow
+  icon. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game yet.
 
 ### Changed
 

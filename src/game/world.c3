@@ -16,6 +16,7 @@ module goggles::game::world;
 import goggles::game::gamefiles;
 import goggles::game::event_locations;
 import goggles::game::tree_spots;
+import goggles::game::cow_spots;
 import goggles::formats::zstd;
 import goggles::formats::sarc;
 import goggles::formats::byml;
@@ -251,10 +252,12 @@ enum Kind : char
 	GRASS,
 	<* a tree Link rolls into to shake its item loose (Tree Shuffle, game/tree_spots) *>
 	TREE,
+	<* a cow that gives its item the first time Link plays Epona's Song to it (Cowsanity, game/cow_spots) *>
+	COW,
 }
 
-<* The Zig tag names, which the stage spots are sorted by (lessMerged); "rock", "grass" and "tree" are the C3 rewrite's own (0.9.2). *>
-const String[12] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "rock", "grass", "tree" };
+<* The Zig tag names, which the stage spots are sorted by (lessMerged); "rock", "grass", "tree" and "cow" are the C3 rewrite's own (0.9.2). *>
+const String[13] KIND_NAMES = { "chest", "freestanding", "heart_container", "gs", "rupee", "pot", "event", "shop", "fairy", "rock", "grass", "tree", "cow" };
 
 fn String Kind.tag_name(self) => KIND_NAMES[self.ordinal];
 
@@ -288,11 +291,13 @@ enum Category : char
 	GRASS,
 	<* a tree Link rolls into (Tree Shuffle) *>
 	TREE,
+	<* a cow Link plays Epona's Song to (Cowsanity) *>
+	COW,
 }
 
-const String[22] CATEGORY_NAMES = {
+const String[23] CATEGORY_NAMES = {
 	"chest", "freestanding", "heart_container", "gs", "rupee", "event", "shop", "song", "reward", "npc", "fairy",
-	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "rock", "grass", "tree",
+	"house", "quest", "scrub", "egg", "ocarina", "pot", "dig", "fountain_fairy", "rock", "grass", "tree", "cow",
 };
 
 fn String Category.tag_name(self) => CATEGORY_NAMES[self.ordinal];
@@ -362,6 +367,9 @@ struct Location
 	<* canonical item key (dungeon items get @Dungeon) *>
 	ItemId vanilla;
 	String vanilla_actor;
+	<* the placement's own actor (its Gyaml), for the cows (Cowsanity): a cow gives its item by its actor's event; a
+	   null String for every other location *>
+	String stage_actor;
 	StageRef[] stage_refs;
 	EventRef[] event_refs;
 	String presence;
@@ -530,6 +538,7 @@ fn StageKind? stage_kind(String actor) @private
 	if (is_small_lift_rock(actor)) return { .kind = ROCK, .label = "Rock" };
 	if (is_cuttable_grass(actor)) return { .kind = GRASS, .label = "Grass" };
 	if (tree_spots::is_shuffled_tree(actor)) return { .kind = TREE, .label = "Tree" };
+	if (cow_spots::is_shuffled_cow(actor)) return { .kind = COW, .label = "Cow" };
 	return NOT_LISTED~;
 }
 
@@ -614,6 +623,11 @@ fn String pot_label(StageKind stage, String folder, Ages ages) @private
 		case TREE:
 			if (ages.only(true, false)) return "Child Tree";
 			if (ages.only(false, true)) return "Adult Tree";
+			return stage.label;
+		// and its cows
+		case COW:
+			if (ages.only(true, false)) return "Child Cow";
+			if (ages.only(false, true)) return "Adult Cow";
 			return stage.label;
 		default:
 			return stage.label;
@@ -791,6 +805,7 @@ fn Category kind_category(Kind kind) @private
 		case ROCK: return Category.ROCK;
 		case GRASS: return Category.GRASS;
 		case TREE: return Category.TREE;
+		case COW: return Category.COW;
 		case EVENT: return Category.EVENT;
 		case SHOP: return Category.SHOP;
 	}
@@ -882,6 +897,8 @@ struct World
 	List{Location} pending_grass_patches;
 	<* the trees scan_stages found (Tree Shuffle), until append_trees adds them after the fountain fairies *>
 	List{Location} pending_trees;
+	<* the cows scan_stages found (Cowsanity), until append_cows adds them after the trees *>
+	List{Location} pending_cows;
 	<* save-data probes (generator/gamedata), filled on first use *>
 	void* probe;
 	ProbeFreeFn probe_deinit;
@@ -957,6 +974,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.pending_rocks.init(arena);
 	self.pending_grass_patches.init(arena);
 	self.pending_trees.init(arena);
+	self.pending_cows.init(arena);
 
 	char[]? dictionary_pack = files.read(gpa, "Pack/ZsDic.pack.zs");
 	if (catch dictionary_pack) return progress.fail(GAME_FILES, "Pack/ZsDic.pack.zs couldn't be read from %s.", files.path)~;
@@ -980,6 +998,7 @@ fn World*? init(Allocator gpa, String game_path, Progress* progress)
 	self.append_rocks();
 	self.append_grass_patches();
 	self.append_trees();
+	self.append_cows();
 
 	// why: placements and patches find locations by id
 	StringSet seen;
@@ -1456,6 +1475,8 @@ struct StageScan @private
 	MergedList rocks;
 	<* the grass bushes, kept apart the same way (append_grass_patches) *>
 	MergedList grass_patches;
+	<* the cows, kept apart so they go after the trees (append_cows) *>
+	MergedList cows;
 	<* the trees, kept apart so they go after the fountain fairies (append_trees) *>
 	MergedList trees;
 	SavedKeySet saved_object_keys;
@@ -1485,6 +1506,7 @@ fn void? World.scan_stages(&self, Progress* progress)
 	scan.rocks.init(keep);
 	scan.grass_patches.init(keep);
 	scan.trees.init(keep);
+	scan.cows.init(keep);
 	scan.saved_object_keys = self.saved_object_keys(keep, progress)!;
 
 	String[]? banc = self.files.list_dir(keep, "Banc");
@@ -1676,6 +1698,28 @@ fn void? World.scan_stages(&self, Progress* progress)
 			.pos = spot.pos,
 		});
 	}
+	// the cows: named the same way, added after the trees (append_cows)
+	mergesort(scan.cows.array_view(), &compare_merged, buffer_allocator: keep);
+	foreach (spot : scan.cows)
+	{
+		String name = self.next_stage_spot_name(&counters, spot);
+		self.pending_cows.push({
+			.id = string::format(arena, "stage:%s:%d", spot.region, spot.hash),
+			.name = name,
+			.region = spot.region,
+			.dungeon = NO_TEXT,
+			.kind = spot.kind,
+			.category = kind_category(spot.kind),
+			.ages = spot.ages,
+			// the item id is given in append_cows
+			.vanilla = 0,
+			.vanilla_actor = spot.vanilla_actor,
+			.stage_actor = spot.actor,
+			.stage_refs = spot.refs.array_view(),
+			.presence = spot.presence,
+			.pos = spot.pos,
+		});
+	}
 }
 
 <* "<region name> <label> <n>[ (room r)]": n counts the spots of one region and label in order. *>
@@ -1767,6 +1811,8 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 		if (is_unreachable_spot(hash)) continue;
 		if (is_supply_object && has_adult_alternative && ages.adult) continue;
 		if (stage.kind == TREE && !is_tree_check(dynamic, presence, has_adult_alternative && ages.adult)) continue;
+		// a cow of adult Kakariko, as its pots (game/cow_spots)
+		if (stage.kind == COW && has_adult_alternative && ages.adult) continue;
 
 		String vanilla_actor;
 		switch (stage.kind)
@@ -1790,6 +1836,8 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 			case TREE:
 				String tree_drop = dynamic ? dynamic.get_string("Drop__DropActor") ?? "" : "";
 				vanilla_actor = tree_drop.len > 0 ? pot_vanilla_item(tree_drop, "") : tree_spots::TREE_VANILLA_ITEM;
+			case COW:
+				vanilla_actor = cow_spots::COW_VANILLA_ITEM;
 			default:
 				vanilla_actor = gyaml;
 		}
@@ -1844,6 +1892,10 @@ fn void? World.scan_stage_file(&self, StageScan* scan, String folder, String fol
 			else if (stage.kind == TREE)
 			{
 				scan.trees.push(spot);
+			}
+			else if (stage.kind == COW)
+			{
+				scan.cows.push(spot);
 			}
 			else
 			{
@@ -1923,6 +1975,21 @@ fn void World.append_trees(&self)
 		self.locations.push(tree);
 	}
 	self.pending_trees.clear();
+}
+
+<*
+ Adds the cows scanned by scan_stages after the trees, with their vanilla item's id. Why last: as for the trees
+ (append_trees), a seed made with Cowsanity off places every item as it did before the cows were scanned.
+*>
+fn void World.append_cows(&self)
+{
+	foreach (pending : self.pending_cows)
+	{
+		Location cow = pending;
+		cow.vanilla = self.items.intern(cow.vanilla_actor);
+		self.locations.push(cow);
+	}
+	self.pending_cows.clear();
 }
 
 <*

@@ -45,6 +45,7 @@ enum SettingKey : char
 	SHUFFLE_ROCKS,
 	SHUFFLE_GRASS,
 	SHUFFLE_TREES,
+	SHUFFLE_COWS,
 	SHUFFLE_NPC,
 	SHUFFLE_QUEST,
 	SHUFFLE_SCRUBS,
@@ -103,7 +104,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 86;
+const usz KEY_COUNT = 87;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -138,6 +139,7 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"shuffle_rocks",
 	"shuffle_grass",
 	"shuffle_trees",
+	"shuffle_cows",
 	"shuffle_npc",
 	"shuffle_quest",
 	"shuffle_scrubs",
@@ -792,6 +794,20 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"checks. A tree that holds a random item has autumn leaves; roll into it and its item falls out. Once\n"
 			"you pick the item up, the tree turns green for good. An item you leave behind is back in its tree the\n"
 			"next time you come.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_COWS,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Cowsanity (experimental)",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "Every cow becomes a check: the first time you play Epona's Song to a cow, it gives you a random\n"
+			"item instead of milk. After that it gives milk as usual. The cows are at Lon Lon Ranch, in Kakariko,\n"
+			"in the Hyrule Field and Death Mountain Trail grottos, in Gerudo Valley, at the Gerudo Fortress and in\n"
+			"Link's house once you win Malon's horse race. You need an ocarina and Epona's Song. The cows of adult\n"
+			"Kakariko are left out.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1583,6 +1599,7 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1669,6 +1686,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1755,6 +1773,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1841,6 +1860,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1927,6 +1947,7 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },

@@ -88,6 +88,8 @@ fn LocationRule random_location_rule(TestRandom* random)
 				.in_storms_grotto = random.chance(20),
 				.needs_lens = random.chance(20),
 				.needs_grass_cutter = random.chance(20),
+				.needs_epona_song = random.chance(20),
+				.needs_horse_race = random.chance(20),
 			});
 		case FOUNTAIN_FAIRY:
 			return logic::fountain_fairy_rule(FairyFountain::from_ordinal(random.below(FairyFountain::values.len)),

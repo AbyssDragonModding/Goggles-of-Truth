@@ -233,6 +233,33 @@ fn ocarina_handover::Ocarina[]? ocarinas_in_chests(Allocator allocator, World* g
 }
 
 <*
+ The event-item edit putting `actor` (the item's event actor) in the hand-over whose item parameter is at `offset`:
+ its progressive chain's (`chain`, null for none), or for a held-up Ocarina (`worn_base`, else a null String) the
+ display actor chests use, or the actor itself.
+*>
+fn EventEdit event_item_edit(sz offset, bool held_up, bool shows_item_only, Chain* chain, String worn_base, String actor) @local
+{
+	EventEdit edit = { .offset = offset };
+	if (chain)
+	{
+		edit.kind = PROGRESSIVE;
+		edit.progressive = { .chain = chain, .held_up = held_up, .shows_item_only = shows_item_only };
+	}
+	else if (held_up && worn_base.ptr != null)
+	{
+		edit.kind = HELD_UP_OCARINA;
+		edit.item_base = worn_base;
+		edit.fallback = actor;
+	}
+	else
+	{
+		edit.kind = ACTOR;
+		edit.actor = actor;
+	}
+	return edit;
+}
+
+<*
  Adds flow `rel` (now `data`) to `list` for storyskip::update_event_info, by its flow name
  ("Event/EventFlow/X.bfevfl.zs" -> X). Zig: rememberChangedFlow.
 *>
@@ -409,6 +436,9 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		foreach (r : l.stage_refs) append_to(&stage_edits, a, r.rel, (StageEdit){ .hash = r.hash, .loc = (usz)index, .item = item });
 		stage_edited[index] = true;
 	}
+	// Cowsanity: the cows holding an item (patches_cows)
+	List{usz} cow_locations;
+	cow_locations.init(a);
 	foreach (index, item : placed)
 	{
 		if (item == fill::NO_ITEM) continue;
@@ -419,6 +449,13 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked); so is a
 		// shuffled rock (Rock Shuffle), so every check of it is brown and saved once its item is taken;
 		// and a tree (Tree Shuffle), which turns autumn until its item is taken
+		// a cow (Cowsanity) is changed by its flow, its own Recovery Heart included (so its first song is still a
+		// check, saved as the others are): patch_cowsanity below
+		if (loc.kind == COW)
+		{
+			cow_locations.push((usz)index);
+			continue;
+		}
 		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY
 			&& loc.kind != ROCK && loc.kind != TREE) continue;
 		if (loc.kind == SHOP && items.is_junk(item)) continue; // junk on a shelf: the shelf keeps its normal goods
@@ -435,24 +472,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			Chain* chain = fill::progressive_chain_of(plan, item);
 			foreach (r : loc.event_refs)
 			{
-				EventEdit edit = { .offset = r.offset };
-				if (chain)
-				{
-					edit.kind = PROGRESSIVE;
-					edit.progressive = { .chain = chain, .held_up = r.held_up, .shows_item_only = r.shows_item_only };
-				}
-				else if (r.held_up && worn_base.ptr != null)
-				{
-					edit.kind = HELD_UP_OCARINA;
-					edit.item_base = worn_base;
-					edit.fallback = actor;
-				}
-				else
-				{
-					edit.kind = ACTOR;
-					edit.actor = actor;
-				}
-				append_to(&event_edits, a, r.rel, edit);
+				append_to(&event_edits, a, r.rel, event_item_edit(r.offset, r.held_up, r.shows_item_only, chain, worn_base, actor));
 			}
 		}
 	}
@@ -577,6 +597,22 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			mailbox::build(game_world, &patches, &cloner, plan, inputs.remote_items, progress)!;
 		}
 	$endif
+	// Cowsanity: each cow holding an item gives it the first time Epona's Song is played to it (patches_cows); its
+	// hand-over gets its item with the event-item edits below
+	CowsanityEdits cowsanity = patch_cowsanity(a, game_world, &patches, &cloner, cow_locations.array_view(), progress)!;
+	foreach (hand_over : cowsanity.hand_overs)
+	{
+		ItemId item = placed[hand_over.loc];
+		String actor = require_actor(a, game_world, item, EVENT, progress)!;
+		append_to(&event_edits, a, hand_over.rel, event_item_edit(hand_over.offset, true, false,
+			fill::progressive_chain_of(plan, item), world::worn_equipment_base(items.name(item)), actor));
+	}
+	if (cow_locations.len() > 0)
+	{
+		progress.log("Cowsanity: %d of %d cows give their item the first time Epona's Song is played to them",
+			cowsanity.gifts.len(), cow_locations.len());
+	}
+	patches.end_step();
 
 	// Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
 	// area (match_keep_away_areas_to_chests)
@@ -813,6 +849,14 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		patches.emit_zs(rel, orig, flow_data)!; // emit keeps its own copy
 		// the view lives in the step's scratch memory: released before end_step clears it
 		view.free();
+		patches.end_step();
+	}
+
+	// Cowsanity: the flows each cow's event now calls go into its event info (patches_cows)
+	if (cowsanity.gifts.len() > 0)
+	{
+		usz cow_rows = finish_cowsanity_event_info(game_world, &patches, cowsanity.gifts.array_view(), progress)!;
+		progress.log("Cowsanity: event info updated for %d cow events", cow_rows);
 		patches.end_step();
 	}
 

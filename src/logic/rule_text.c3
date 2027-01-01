@@ -10,7 +10,8 @@
 //                                            needs_grass_cutter; left out when none is on)
 //   overworld:<REGION_NAMES>:<flags>        "overworld:KokiriForest:cg" (one letter per flag that is on, in any order:
 //                                            c child, a adult, f kf_free, g is_gs, b bean_gs, s in_storms_grotto,
-//                                            l needs_lens, x needs_grass_cutter)
+//                                            l needs_lens, x needs_grass_cutter, e needs_epona_song,
+//                                            r needs_horse_race)
 //   fountain_fairy:<FAIRY_FOUNTAIN_NAMES>:<flags>   (c child, a adult)
 //   zora_domain_pool, deku_slingshot_chest, adult_only, gv_silver_boulder_chest, never   (no payload)
 // Nothing here goes into a seed: placements never read it.
@@ -56,6 +57,8 @@ fn void LocationRule.append_text(&self, DString* out)
 			if (o.in_storms_grotto) out.append_char('s');
 			if (o.needs_lens) out.append_char('l');
 			if (o.needs_grass_cutter) out.append_char('x');
+			if (o.needs_epona_song) out.append_char('e');
+			if (o.needs_horse_race) out.append_char('r');
 		case FOUNTAIN_FAIRY:
 			FountainFairyLocation f = self.fountain_fairy;
 			out.append_char(':');
@@ -134,6 +137,8 @@ fn LocationRule? rule_from_text(String text)
 				.in_storms_grotto = has_flag(flags, 's'),
 				.needs_lens = has_flag(flags, 'l'),
 				.needs_grass_cutter = has_flag(flags, 'x'),
+				.needs_epona_song = has_flag(flags, 'e'),
+				.needs_horse_race = has_flag(flags, 'r'),
 			});
 		case FOUNTAIN_FAIRY:
 			if (part_count != 3) return UNKNOWN_RULE_TEXT~;

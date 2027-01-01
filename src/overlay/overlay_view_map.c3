@@ -29,6 +29,7 @@ const CInt MAP_ICON_SCRUB @local = 14;
 const CInt MAP_ICON_ITEM @local = 15;
 // (16 is a gift: the default below)
 const CInt MAP_ICON_GRASS @local = 17;
+const CInt MAP_ICON_COW @local = 18;
 
 const CInt MAP_FOLLOW_LINK @local = 0;
 const String[3] MAP_FOLLOW_NAMES @local = { "Link", "Last check", "Nothing" };
@@ -247,6 +248,20 @@ fn void draw_map_icon(Painter* painter, Pos2 center, float size, CInt icon, floa
 			};
 			foreach (tip : tips) draw_thick_line(painter, root, tip, outline, 4.5f);
 			foreach (tip : tips) draw_thick_line(painter, root, tip, straw, 2.5f);
+		case MAP_ICON_COW:
+			// a cow's face: two horns, a white head with a black patch, a pink muzzle
+			Color32 horn = color_of(236, 226, 196, alpha);
+			fill_triangle(painter, { center.x - half * 0.55f, center.y - half * 0.35f }, { center.x - half, center.y - half - 1 }, { center.x - half * 0.2f, center.y - half * 0.6f }, outline);
+			fill_triangle(painter, { center.x + half * 0.55f, center.y - half * 0.35f }, { center.x + half, center.y - half - 1 }, { center.x + half * 0.2f, center.y - half * 0.6f }, outline);
+			fill_triangle(painter, { center.x - half * 0.55f, center.y - half * 0.4f }, { center.x - half * 0.9f, center.y - half * 0.9f }, { center.x - half * 0.3f, center.y - half * 0.6f }, horn);
+			fill_triangle(painter, { center.x + half * 0.55f, center.y - half * 0.4f }, { center.x + half * 0.9f, center.y - half * 0.9f }, { center.x + half * 0.3f, center.y - half * 0.6f }, horn);
+			painter.circle_filled({ center.x, center.y - size * 0.05f }, half * 0.72f + 1.0f, outline);
+			painter.circle_filled({ center.x, center.y - size * 0.05f }, half * 0.72f, color_of(248, 248, 244, alpha));
+			painter.circle_filled({ center.x + half * 0.3f, center.y - half * 0.3f }, half * 0.28f, color_of(40, 36, 34, alpha));
+			painter.circle_filled({ center.x, center.y + half * 0.45f }, half * 0.45f + 1.0f, outline);
+			painter.circle_filled({ center.x, center.y + half * 0.45f }, half * 0.45f, color_of(240, 160, 170, alpha));
+			painter.circle_filled({ center.x - half * 0.17f, center.y + half * 0.45f }, half * 0.08f, outline);
+			painter.circle_filled({ center.x + half * 0.17f, center.y + half * 0.45f }, half * 0.08f, outline);
 		default:
 			// a gift: a speech bubble
 			Pos2 bubble_top_left = { center.x - half, center.y - half * 0.8f };

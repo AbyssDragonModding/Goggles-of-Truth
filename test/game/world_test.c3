@@ -234,7 +234,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
-		if (location.kind == ROCK || location.kind == GRASS || location.kind == TREE) continue;
+		if (location.kind == ROCK || location.kind == GRASS || location.kind == TREE || location.kind == COW) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -293,7 +293,7 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 fn usz zig_location_count(World* loaded) @local
 {
 	usz count = 0;
-	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS && location.kind != TREE) count++;
+	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS && location.kind != TREE && location.kind != COW) count++;
 	return count;
 }
 
@@ -339,7 +339,7 @@ fn void check_world_of(String game_path) @local => @pool()
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
 	assert(zig_location_count(loaded) == 1107);
-	assert(loaded.locations.len() == 1107 + 154 + 121 + 50, "%d locations", loaded.locations.len());
+	assert(loaded.locations.len() == 1107 + 154 + 121 + 50 + 12, "%d locations", loaded.locations.len());
 	// the grass patches: last (after the rocks), named by their area and a number like the pots
 	assert(grass_patch_count(loaded) == 121, "%d grass patches", grass_patch_count(loaded));
 	assert(loaded.locations[1107 + 154].kind == GRASS);

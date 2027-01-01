@@ -172,7 +172,7 @@ fn void the_game_scan_finds_the_rocks_after_every_other_location() @test
 		{
 			// the rocks come after every location Zig knew, so a seed with Rock Shuffle off places every item as
 			// before; only the other 0.9.2 spots (grass bushes, trees) come after them
-			assert(rocks == 0 || location.kind == GRASS || location.kind == TREE, "%s after a rock", location.name);
+			assert(rocks == 0 || location.kind == GRASS || location.kind == TREE || location.kind == COW, "%s after a rock", location.name);
 			continue;
 		}
 		if (rocks == 0) first_rock = index;

@@ -82,8 +82,8 @@ const MapView[74] MAP_VIEWS = {
 	{ .image_name = "IceCavern_1F", .area = "IceCavern", .age = BOTH, .floor = "1F", .center_x = 11.0f, .center_z = 12.0f, .view_width = 287.0f, .aspect = 1.388889f, .floor_bottom = 65.00f, .floor_top = float::inf },
 };
 
-<* Each check's place on a map: its world X and Z, on MAP_VIEWS[map_index] (1244). *>
-const CheckMapSpot[1244] CHECK_MAP_SPOTS = {
+<* Each check's place on a map: its world X and Z, on MAP_VIEWS[map_index] (1256). *>
+const CheckMapSpot[1256] CHECK_MAP_SPOTS = {
 	{ "Bottom of the Well Chest 1 (room 1)", 71, -29.59f, -36.98f, CHEST },
 	{ "Bottom of the Well Chest 2 (room 1)", 72, -12.39f, -10.96f, COMPASS },
 	{ "Bottom of the Well Chest 3 (room 1)", 72, -11.00f, -5.43f, CHEST },
@@ -1328,6 +1328,18 @@ const CheckMapSpot[1244] CHECK_MAP_SPOTS = {
 	{ "Kokiri Forest Adult Tree 4", 1, -21.47f, -42.00f, ITEM },
 	{ "Kokiri Forest Child Tree 4", 0, -21.47f, -42.00f, ITEM },
 	{ "Hyrule Castle Town Child Tree 1", 6, -4.96f, 18.61f, ITEM },
+	{ "Death Mountain Trail Adult Cow 1", 24, -25.31f, -13.92f, COW },
+	{ "Death Mountain Trail Child Cow 1", 23, -25.31f, -13.92f, COW },
+	{ "Gerudo Fortress Adult Cow 1", 12, 58.20f, 56.27f, COW },
+	{ "Gerudo Valley Child Cow 1", 33, -7.85f, -15.23f, COW },
+	{ "Hyrule Field Adult Cow 1", 18, -257.56f, 129.35f, COW },
+	{ "Hyrule Field Child Cow 1", 17, -257.56f, 129.35f, COW },
+	{ "Hyrule Field Child Cow 2", 17, -86.10f, 208.55f, COW },
+	{ "Hyrule Field Adult Cow 2", 18, -85.97f, 208.24f, COW },
+	{ "Hyrule Field Child Cow 3", 17, -85.39f, 204.94f, COW },
+	{ "Hyrule Field Adult Cow 3", 18, -85.27f, 204.99f, COW },
+	{ "Kakariko Village Child Cow 1", 2, -46.74f, 114.64f, COW },
+	{ "Kokiri Forest Adult Cow 1", 1, -44.55f, 16.64f, COW },
 };
 
 <* The checks with no place on any map, and why (304). *>

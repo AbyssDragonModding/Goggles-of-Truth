@@ -32,7 +32,7 @@ fn String for_this_release(String zig_text)
 <* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
    0.9.2: Ice Traps, Rock Shuffle, Grass Patch Shuffle, Tree Shuffle). *>
 const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS,
-	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES };
+	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, SHUFFLE_COWS };
 
 fn bool is_new_since_zig(SettingKey key)
 {
@@ -54,7 +54,7 @@ fn usz zig_item_id(usz item) => item >= logic::ITEM_COUNT ? item - (logic::ITEM_
 
 <* Whether location `location` was added since the Zig reference (0.9.2: Tree Shuffle's trees, after every other
    location, so the ones before keep Zig's numbers). *>
-fn bool is_location_new_since_zig(world::Location* location) => location.kind == ROCK || location.kind == GRASS || location.kind == TREE;
+fn bool is_location_new_since_zig(world::Location* location) => location.kind == ROCK || location.kind == GRASS || location.kind == TREE || location.kind == COW;
 
 <* A setting whose label changed since the Zig reference: the label now, and the Zig reference's. *>
 struct RenamedLabel
@@ -97,9 +97,9 @@ fn SettingSpec[] zig_specs()
 fn bool names_location_new_since_zig(String line)
 {
 	// the rocks, and the 0.9.2 spots merged after them: the grass bushes ("<area> Child Grass <n>", a dungeon's
-	// "<dungeon> Grass <n> (room r)") and the trees
+	// "<dungeon> Grass <n> (room r)"), the trees and the cows (Cowsanity)
 	foreach (String label : (String[]){ " Child Rock ", " Adult Rock ", " Child Grass ", " Adult Grass ", " Grass ",
-		" Child Tree ", " Adult Tree " })
+		" Child Tree ", " Adult Tree ", " Child Cow ", " Adult Cow " })
 	{
 		if (line.contains(label)) return true;
 	}
@@ -130,8 +130,8 @@ fn String without_new_setting_lines(String text)
 
 <*
  `text` without the lines of spoiler.json's "locations" that name a location added since the Zig reference: Tree
- Shuffle's trees ("<area> Child Tree <n>" / "<area> Adult Tree <n>"), which it lists with their own items when they
- aren't shuffled, as it does every location. In scratch memory.
+ Shuffle's trees ("<area> Child Tree <n>" / "<area> Adult Tree <n>") and Cowsanity's cows ("<area> Child Cow <n>" /
+ "<area> Adult Cow <n>"), which it lists with their own items when they aren't shuffled, as it does every location. In scratch memory.
 *>
 fn String without_new_location_lines(String text)
 {
@@ -144,10 +144,10 @@ fn String without_new_location_lines(String text)
 	return result.len == 0 ? result : result[:result.len - 1];
 }
 
-<* Does spoiler.json line `line` start with a tree location's name: `  "<area> Child|Adult Tree <n>": `? *>
+<* Does spoiler.json line `line` start with a tree's or a cow's location name: `  "<area> Child|Adult Tree|Cow <n>": `? *>
 fn bool names_tree_location(String line) @local
 {
-	foreach (String age : (String[]){ " Child Tree ", " Adult Tree " })
+	foreach (String age : (String[]){ " Child Tree ", " Adult Tree ", " Child Cow ", " Adult Cow " })
 	{
 		sz? found = line.index_of(age);
 		if (catch found) continue;

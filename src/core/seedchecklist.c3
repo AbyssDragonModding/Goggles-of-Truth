@@ -15,7 +15,7 @@ import goggles::generator::hints;
 import goggles::logic::logic;
 import goggles::settings::table;
 import goggles::platform::gamesave;
-import goggles::game::event_locations, goggles::game::tree_spots;
+import goggles::game::event_locations, goggles::game::tree_spots, goggles::game::cow_spots;
 import std::io, std::sort;
 import std::collections::list, std::collections::map, std::collections::set;
 
@@ -1421,6 +1421,9 @@ fn bool save_shows_check_done(GameSave* save, String location_name, ulong[] obje
 		// Tree Shuffle: a tree's own flag, set once its item is taken (the tree's placement saves nothing)
 		char[tree_spots::TREE_TAKEN_FLAG_BUFFER_LEN] tree_flag_buffer;
 		if (save.flag(tree_spots::tree_taken_flag_name(&tree_flag_buffer, key))) return true;
+		// Cowsanity: a cow's own flag, set once it has given its item (the cow saves nothing of its own)
+		char[cow_spots::COW_GIFT_FLAG_BUFFER_LEN] cow_flag_buffer;
+		if (save.flag(cow_spots::cow_gift_flag_name(&cow_flag_buffer, key))) return true;
 	}
 	foreach (flag_name : event_done_flags(location_name))
 	{
