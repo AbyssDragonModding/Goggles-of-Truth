@@ -52,9 +52,11 @@ fn void cowsanity_is_off_by_default_and_shuffles_the_cows() @test => @pool()
 	// the cow hands its item over as a character's gift: not lying on the ground, a progressive item gives its tier
 	assert(!fill::is_ground_spot(&cow));
 	assert(fill::can_give_progressive(&st, &cow));
+	// the presets since 0.9.2: Standard, Expert and Hell shuffle the cows, Beginner and Race don't
 	foreach (&preset : table::PRESETS)
 	{
-		assert(!settings::apply_preset(settings::defaults(), preset).flag(SHUFFLE_COWS), "%s", preset.name);
+		bool shuffles_cows = preset.name == "Standard" || preset.name == "Expert" || preset.name == "Hell";
+		assert(settings::apply_preset(settings::defaults(), preset).flag(SHUFFLE_COWS) == shuffles_cows, "%s", preset.name);
 	}
 	Settings read_back = settings::from_string(tmem, settings::to_string(tmem, &st))!!;
 	assert(read_back.flag(SHUFFLE_COWS));

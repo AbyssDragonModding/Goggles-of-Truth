@@ -59,10 +59,11 @@ fn void rock_shuffle_is_off_by_default_and_shuffles_the_rocks() @test
 	// its item lies in the world once the rock breaks: a progressive item there is its line's own pickup
 	assert(fill::is_ground_spot(&rock));
 	assert(fill::can_give_progressive(&st, &rock));
-	// every preset leaves it off
+	// the presets since 0.9.2: Expert and Hell shuffle the rocks, the others don't
 	foreach (&preset : table::PRESETS)
 	{
-		assert(!settings::apply_preset(settings::defaults(), preset).flag(SHUFFLE_ROCKS), "%s", preset.name);
+		bool shuffles_rocks = preset.name == "Expert" || preset.name == "Hell";
+		assert(settings::apply_preset(settings::defaults(), preset).flag(SHUFFLE_ROCKS) == shuffles_rocks, "%s", preset.name);
 	}
 	// the settings string keeps it
 	String text = settings::to_string(tmem, &st);
