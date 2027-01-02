@@ -21,7 +21,9 @@
 #      (scripts/copy_raven_libs.c3); older libraven.so.0.x copies left in the folder are removed. The programs also
 #      find them in vendor/ through their rpath, but a folder moved elsewhere needs its own copies.
 #   3. the Archipelago world, <folder>/archipelago/goggles_of_truth.apworld (scripts/build_apworld.c3), from the world
-#      data the tests write (build/archipelago/world_data.json); skipped with a warning when that file isn't there
+#      data the tests write (build/archipelago/world_data.json). When that file isn't there it is written first by the
+#      one test that makes it (world_data_test, which reads the extracted game); the world is skipped with a warning
+#      when the test can't (no extracted game here, or on GitHub's builds, where it isn't tried)
 #   4. a check that every file above is in the folder, that Raven's and the Archipelago client's libraries are the
 #      vendor's copies, and that the window finds every library it needs in the folder (ldd)
 #
@@ -41,7 +43,7 @@
 # Compilers (scripts/linux_toolchain.sh): GCC (gcc and g++, build-essential) first, Zig (`zig cc`, `zig c++`) as the
 # backup when GCC is missing. GOGGLES_COMPILER=gcc or GOGGLES_COMPILER=zig picks one.
 #
-# Needs c3c 0.8.6 and GCC or Zig on the PATH.
+# Needs c3c 0.8.7 and GCC or Zig on the PATH.
 set -euo pipefail
 
 PROJECT_FOLDER="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -109,7 +111,7 @@ if [ "$(uname -s)" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
 	echo "This script builds Linux x64 releases, on Linux x64 (or WSL). Raven comes prebuilt for x64 only." >&2
 	exit 1
 fi
-command -v c3c >/dev/null || { echo "c3c isn't on the PATH (c3c 0.8.6 is needed)." >&2; exit 1; }
+command -v c3c >/dev/null || { echo "c3c isn't on the PATH (c3c 0.8.7 is needed)." >&2; exit 1; }
 
 mkdir -p "$output_folder"
 release_folder="$(cd "$output_folder" && pwd)"
@@ -155,12 +157,16 @@ run_build_command "Raven and Archipelago libraries" c3c compile-run "${C3C_COMPI
 	"$release_folder" "$release_folder/console"
 
 print_step_title "In-game overlay"
-# always optimized (it runs inside the game); its C++ half with $CXX (scripts/linux_toolchain.sh), which must be g++ or
-# clang++ (it links in their static libstdc++.a)
+# always optimized (it runs inside the game); all C3, built by c3c alone
 run_build_command "in-game overlay (overlay/libgoggles_overlay.so)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" --output-dir "$output_root" \
 	scripts/build_overlay.c3 -- "$release_folder"
 
 print_step_title "Archipelago world (.apworld)"
+if [ "$world_data_file" = "$DEFAULT_WORLD_DATA" ] && [ ! -f "$world_data_file" ] && [ -z "${GITHUB_ACTIONS:-}" ]; then
+	# the one test that writes it (it reads the extracted game, and skips without it)
+	run_build_command "Archipelago world data (world_data_test)" c3c test "${C3C_COMPILER_OPTIONS[@]}" \
+		--test-filter the_games_world_data_matches_the_logic
+fi
 if [ -f "$world_data_file" ]; then
 	run_build_command "Archipelago world (packed)" c3c compile-run "${C3C_COMPILER_OPTIONS[@]}" -D GOGGLES_ARCHIPELAGO --output-dir "$output_root" \
 		scripts/build_apworld.c3 src/archipelago/apworld_package.c3 -- "$world_data_file"

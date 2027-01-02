@@ -18,8 +18,8 @@
 // at its corners, then made square to the normal.
 //
 // The textures: TEXTURE_MAPS, each the size, mip count and channels of the Ocarina's own texture it replaces (a seed
-// checks they still match), resampled from the artist's 2048x2048 maps (averaging the texels under each one), every
-// mip level half the one before, and encoded the way the game's block-linear layout wants them (bntx): the albedo as
+// checks they still match), resampled from the artist's 2048x2048 maps (formats/texture_encode: averaging the texels
+// under each one), every mip level half the one before, and encoded the way the game's block-linear layout wants them (bntx): the albedo as
 // BC1 sRGB, the grey maps as BC4 (the game's own format for them), the normal map as BC5 (its X and Y; the game's
 // shader rebuilds Z, as from its own normal maps, which keep X and Y in red and alpha).
 //
@@ -31,7 +31,7 @@
 // Memory: everything is allocated with the caller's allocator, meant to be an arena (nothing freed piece by piece).
 // Only in builds with the GOGGLES_ARCHIPELAGO feature, as everything Archipelago.
 module goggles::archipelago::item_model @feat(GOGGLES_ARCHIPELAGO);
-import goggles::formats::fbx, goggles::formats::png, goggles::formats::bc1, goggles::formats::bc4;
+import goggles::formats::fbx, goggles::formats::png, goggles::formats::texture_encode;
 import goggles::formats::bntx, goggles::formats::bfres, goggles::core::bytes;
 import std::collections::list, std::collections::map, std::math;
 
@@ -50,12 +50,8 @@ const usz TEXTURE_PLACE_OFFSET @local = 16;
 <* The u16 indices can't name more vertices than this. *>
 const usz MAX_VERTICES @local = 65535;
 
-enum MapKind : char
-{
-	ALBEDO,
-	NORMAL,
-	GREY,
-}
+<* How a map is encoded (formats/texture_encode). *>
+alias MapKind = texture_encode::MapKind;
 
 <*
  One texture of the item: the map name its game texture ends in (Mt_Item_Ocarina_Time_<name>), the artist's file,
@@ -74,8 +70,8 @@ struct TextureMap
 }
 
 <* BNTX format words this file writes: BC4 and BC5 with plain (not sRGB) values. *>
-const uint FORMAT_BC4_UNORM = 0x1d01;
-const uint FORMAT_BC5_UNORM = 0x1e01;
+const uint FORMAT_BC4_UNORM = texture_encode::FORMAT_BC4_UNORM;
+const uint FORMAT_BC5_UNORM = texture_encode::FORMAT_BC5_UNORM;
 
 <*
  The Ocarina of Time's five textures, and which of the artist's maps replaces each. "Normal.png" is the DirectX-style
@@ -437,93 +433,9 @@ fn float[3] any_square_to(float[3] normal) @local
 *>
 fn ItemTexture? texture_from_png(Allocator allocator, char[] png_file, TextureMap map)
 {
-	png::DecodedPicture picture = png::decode_any_to_rgba(allocator, png_file)!;
-	char[] level_pixels = resampled(allocator, picture.pixels, picture.width, picture.height, map.side, map.side);
 	ItemTexture texture = { .name = map.name, .format = map.format, .width = map.side, .height = map.side, .channel_sources = map.channel_sources };
-	texture.levels = alloc::new_array(allocator, char[], (sz)map.mip_count);
-	uint side = map.side;
-	foreach (usz level, &level_image : texture.levels)
-	{
-		if (level > 0)
-		{
-			uint half_side = math::max(1u, side / 2);
-			level_pixels = resampled(allocator, level_pixels, side, side, half_side, half_side);
-			side = half_side;
-		}
-		*level_image = encode_level(allocator, level_pixels, side, side, map.kind);
-	}
+	texture.levels = texture_encode::levels_from_png(allocator, png_file, map.side, map.mip_count, map.kind)!;
 	return texture;
-}
-
-<*
- RGBA `pixels` (`width` x `height`) resampled to `new_width` x `new_height`: each new texel the average of the old
- texels its area covers (whole texels: those it touches).
-*>
-fn char[] resampled(Allocator allocator, char[] pixels, uint width, uint height, uint new_width, uint new_height) @local
-{
-	char[] result = alloc::new_array(allocator, char, (sz)new_width * new_height * 4);
-	for (uint y = 0; y < new_height; y++)
-	{
-		uint first_row = (uint)((ulong)y * height / new_height);
-		uint end_row = math::max(first_row + 1, (uint)(((ulong)y + 1) * height / new_height));
-		for (uint x = 0; x < new_width; x++)
-		{
-			uint first_column = (uint)((ulong)x * width / new_width);
-			uint end_column = math::max(first_column + 1, (uint)(((ulong)x + 1) * width / new_width));
-			ulong[4] sums;
-			ulong count = 0;
-			for (uint row = first_row; row < end_row; row++)
-			{
-				for (uint column = first_column; column < end_column; column++)
-				{
-					usz at = ((usz)row * width + column) * 4;
-					for (usz channel = 0; channel < 4; channel++) sums[channel] += pixels[at + channel];
-					count++;
-				}
-			}
-			usz target = ((usz)y * new_width + x) * 4;
-			for (usz channel = 0; channel < 4; channel++) result[target + channel] = (char)((sums[channel] + count / 2) / count);
-		}
-	}
-	return result;
-}
-
-<* One mip level (RGBA `pixels`, `width` x `height`) encoded for `kind`, block linear with one-GOB blocks. *>
-fn char[] encode_level(Allocator allocator, char[] pixels, uint width, uint height, MapKind kind) @local
-{
-	usz block_size = kind == NORMAL ? bc4::BC5_BLOCK_SIZE : kind == GREY ? bc4::BLOCK_SIZE : bc1::BLOCK_SIZE;
-	usz blocks_wide = ((usz)width + 3) / 4;
-	usz blocks_high = ((usz)height + 3) / 4;
-	usz width_bytes = blocks_wide * block_size;
-	// zeroed: the padding to whole GOBs
-	char[] level = alloc::new_array(allocator, char, (sz)bntx::level_size_with_one_gob_blocks(width_bytes, blocks_high));
-	for (usz block_y = 0; block_y < blocks_high; block_y++)
-	{
-		for (usz block_x = 0; block_x < blocks_wide; block_x++)
-		{
-			bc1::Rgb8[bc1::TEXELS_PER_BLOCK] colors;
-			char[bc4::TEXELS_PER_BLOCK] reds;
-			char[bc4::TEXELS_PER_BLOCK] greens;
-			for (usz texel = 0; texel < 16; texel++)
-			{
-				// past the edge of a small level: the edge texel again
-				usz x = math::min(block_x * 4 + texel % 4, (usz)width - 1);
-				usz y = math::min(block_y * 4 + texel / 4, (usz)height - 1);
-				char[] rgba = pixels[(y * width + x) * 4 : 4];
-				colors[texel] = { rgba[0], rgba[1], rgba[2] };
-				reds[texel] = rgba[0];
-				greens[texel] = rgba[1];
-			}
-			usz offset = bntx::block_linear_byte_offset(block_x * block_size, block_y, width_bytes, 1);
-			switch (kind)
-			{
-				case ALBEDO: level[offset:bc1::BLOCK_SIZE] = bc1::encode_block(&colors)[..];
-				case NORMAL: level[offset:bc4::BC5_BLOCK_SIZE] = bc4::encode_bc5_block(&reds, &greens)[..];
-				case GREY: level[offset:bc4::BLOCK_SIZE] = bc4::encode_block(&reds)[..];
-			}
-		}
-	}
-	return level;
 }
 
 // ----------------------------------------------------------------------------------------------------- asset file

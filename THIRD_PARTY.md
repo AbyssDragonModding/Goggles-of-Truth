@@ -63,11 +63,13 @@ https://github.com/a55uka/nup — MIT License, Copyright (c) 2026 a55uka.
 
 - `vendor/zstd`: [Zstandard](https://github.com/facebook/zstd) 1.5.7, BSD License (`vendor/zstd/LICENSE`).
 - `vendor/raven.c3l`: [Raven](https://github.com/oscar-soirey/Raven), the GUI library, Apache License 2.0.
-- `vendor/imgui`: [Dear ImGui](https://github.com/ocornut/imgui) 1.93.0, docking branch (tag v1.93.0-docking: the core and its Vulkan and Win32
-  backends), the in-game overlay's windows, MIT License (`vendor/imgui/LICENSE.txt`).
-- `vendor/Vulkan-Headers`: the [Vulkan headers](https://github.com/KhronosGroup/Vulkan-Headers) of
-  vulkan-sdk-1.4.357.0 (`vulkan/*.h`, `vk_video/*.h`), for the in-game overlay's Vulkan layer, Apache License 2.0
-  or MIT (`vendor/Vulkan-Headers/LICENSE.md`).
+- `lib/egui.c3l`: egui.c3l, the C3 port of [egui](https://github.com/emilk/egui) (Emil Ernerfeldt and the egui
+  contributors, MIT License or Apache License 2.0), the in-game overlay's windows. Only its `src/`, `fonts/`, `web/`,
+  `manifest.json`, README and LICENSE are kept, and the overlay builds only egui's core from it (`emath`, `ecolor`,
+  `epaint`, `accesskit`, `egui`, `egui_dock`, and the Vulkan shaders of `egui_vulkan`). `egui_dock` is its port of
+  [egui_dock](https://github.com/Adanos020/egui_dock) 0.23.0 (Adam Gąsior and the egui_dock contributors, MIT License,
+  `lib/egui.c3l/src/egui_dock/LICENSE-MIT`), which lets the overlay's windows be tabbed and split together. Its fonts
+  and their licenses are listed in `lib/egui.c3l/README.md` (Ubuntu Font License, OFL, MIT).
 - `vendor/apcpp`: [APCpp](https://github.com/N00byKing/APCpp) (commit 3f2eb81, 2026-12-11), the Archipelago
   multiworld client library, GNU LGPL 2.1 (`vendor/apcpp/LICENSE`). The window's Archipelago tab (experimental). It
   is used unmodified and as its own `APCpp.dll` / `libAPCpp.so` (`vendor/archipelago.c3l/linked-libs/windows-x64` and

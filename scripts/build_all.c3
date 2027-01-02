@@ -24,7 +24,8 @@
      other platforms   build/<platform>/debug, build/<platform>/release
      object files      <that platform's folder>/obj/<target>
      console launcher  <that folder>/console (it has the same name as the window launcher)
-     Windows overlay   build/overlay, and an overlay folder next to the programs (scripts/build_overlay.c3; Windows only)
+     in-game overlay   build/overlay, and an overlay folder next to the programs (scripts/build_overlay.c3; Windows and
+                       Linux x64, on that platform itself)
 
  Each platform's own programs can only be tested on that platform, so the test build runs for this platform only.
 
@@ -312,8 +313,8 @@ fn void build_platform(String platform, BuildOptions* options)
 
 	if ((platform == "windows-x64" || platform == "linux-x64") && host_platform_name() == platform)
 	{
-		// scripts/build_overlay.c3: the C++ half (clang++ on Windows, $CXX or g++ on Linux), the library into
-		// build/overlay, then its files into an overlay folder next to the programs (where Install to game looks)
+		// scripts/build_overlay.c3: the overlay (all C3: c3c's `winmm` and `overlay` targets on Windows, `overlay-linux` on
+		// Linux) into build/overlay, then its files into an overlay folder next to the programs (where Install to game looks)
 		List{String} command_line;
 		command_line.tinit();
 		command_line.push_all({ "c3c", "compile-run", "--output-dir", "build", "scripts/build_overlay.c3", "--", debug_folder });

@@ -8,10 +8,11 @@
 // - Character gifts, minigames and Business Scrubs (event flows): before each hand-over the flow asks the game's
 //   own pouch query (PouchSystemActor.EventQueryIsExistInPouch, the one the Bombchu Bowling and Mask Shop flows use)
 //   from the highest tier down, and hands over the next tier. Any number of tiers works.
-// - Chests: the game's conditional chest (Drop__CheckActor -> Drop__DropActor_Substitute, else Drop__DropActor)
-//   makes one check. Two tiers: "own tier 1 -> tier 2, else tier 1", exact. Three tiers: "own tier 2 -> tier 3,
-//   else tier 2", exact only when the player owns tier 1 already, so the fill only puts a three-tier copy in a
-//   chest that the logic can't reach without one copy of the line (generator/fill).
+// - Chests: since 0.8.5 the line's stand-in item, as on the ground (below; generator/patches), exact for every tier.
+//   Before, the game's conditional chest (Drop__CheckActor -> Drop__DropActor_Substitute, else Drop__DropActor)
+//   made one check, "own tier 2 -> tier 3, else tier 2" for three tiers, so the fill put a three-tier copy only in
+//   a chest the logic can't reach without one copy of the line; seeds before logic version 0.9.2 keep that rule
+//   (generator/fill Plan.chests_give_every_tier).
 // - Items lying in the world (freestanding spots, rupee spots, boss Heart Container spots, Gold Skulltula drops):
 //   the pickup is a new item of its own per line, "Progressive <line>" (Chain.ground_pickup_item, with the first
 //   tier's model; generator/progressive_pickups). Every item get ends in ActionGuide:ActionGuide, which then
@@ -72,7 +73,8 @@ fn Tier* Chain.chest_fallback_tier(&self)
 	return &self.tiers[self.tiers.len - 2];
 }
 
-// True when a chest can only give the right tier to a player who owns the first one already.
+// True when the game's one-check conditional chest could only give the right tier to a player who owns the first one
+// already (the fill's rule for seeds before logic version 0.9.2).
 fn bool Chain.chest_needs_one_copy(&self)
 {
 	return self.tiers.len >= 3;

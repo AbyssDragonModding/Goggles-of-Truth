@@ -24,6 +24,10 @@ fn OverlaySettings settings_of(ZigSettings zig) @local
 		.windows_leave_game = zig.windows_leave_game,
 		// not in the Zig reference (0.9.0): the default, which isn't written, as Zig's map had no such setting
 		.map_icon_scale = overlay_settings::DEFAULT_MAP_ICON_SCALE,
+		// not in the Zig reference (0.9.2): the radial menu off, its keys and buttons the defaults (not written)
+		.radial_key_index = overlay_settings::DEFAULT_RADIAL_KEY_INDEX,
+		.radial_pad_hold_index = overlay_settings::DEFAULT_RADIAL_PAD_HOLD_INDEX,
+		.radial_pad_open_index = overlay_settings::DEFAULT_RADIAL_PAD_OPEN_INDEX,
 	};
 }
 
@@ -57,6 +61,121 @@ fn bool is_fault(fault actual, String refusal_name) @local
 		case "OVERLAY_KEY_UNKNOWN": return actual == overlay_settings::OVERLAY_KEY_UNKNOWN;
 		default: return false;
 	}
+}
+
+<*
+ The Hide window headers switch: off by default and then not written (old files, and files without it, read as
+ before), written once on, read back, and a value that isn't true or false keeps the default.
+*>
+fn void the_hide_window_headers_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.hide_window_headers);
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("hide_window_headers"));
+	assert(!overlay_settings::from_text(tmem, default_text.str_view()).hide_window_headers);
+	OverlaySettings hidden = overlay_settings::DEFAULTS;
+	hidden.hide_window_headers = true;
+	DString hidden_text = hidden.to_text(tmem);
+	assert(hidden_text.str_view().contains("hide_window_headers = true\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, hidden_text.str_view());
+	assert(read_back.hide_window_headers);
+	// the other settings are untouched by it
+	read_back.hide_window_headers = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = true\n").hide_window_headers);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = false\n").hide_window_headers);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = \"yes\"\n").hide_window_headers);
+}
+
+<*
+ The Lock windows switch: off by default and then not written, written once on, read back, apart from Hide window
+ headers (each on its own).
+*>
+fn void the_lock_windows_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.lock_windows);
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("lock_windows"));
+	OverlaySettings locked = overlay_settings::DEFAULTS;
+	locked.lock_windows = true;
+	DString locked_text = locked.to_text(tmem);
+	assert(locked_text.str_view().contains("lock_windows = true\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, locked_text.str_view());
+	assert(read_back.lock_windows && !read_back.hide_window_headers);
+	read_back.lock_windows = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nhide_window_headers = true\n").lock_windows);
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nlock_windows = \"yes\"\n").lock_windows);
+}
+
+<*
+ The equipment radial menu's switch: off by default and then not written; on, written and read back. Its keys and
+ buttons have defaults (Page Up / Page Down, Left Trigger + D-pad Up / Down), are written only when changed, and
+ a broken value keeps the default.
+*>
+fn void the_radial_menu_switch_is_off_by_default_and_written_only_when_on() @test => @pool()
+{
+	assert(!overlay_settings::DEFAULTS.radial_menu_enabled);
+	assert(overlay_settings::HOTKEY_NAMES[overlay_settings::DEFAULTS.radial_key_index].str_view() == "Page Up");
+	assert(overlay_settings::PAD_BUTTON_NAMES[overlay_settings::DEFAULTS.radial_pad_hold_index].str_view() == "Left Trigger");
+	assert(overlay_settings::PAD_BUTTON_NAMES[overlay_settings::DEFAULTS.radial_pad_open_index].str_view() == "D-pad Up");
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("radial"));
+	OverlaySettings radial = overlay_settings::DEFAULTS;
+	radial.radial_menu_enabled = true;
+	DString radial_text = radial.to_text(tmem);
+	assert(radial_text.str_view().contains("radial_menu = true\n"));
+	assert(!radial_text.str_view().contains("radial_key"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, radial_text.str_view());
+	assert(read_back.radial_menu_enabled && !read_back.lock_windows);
+	read_back.radial_menu_enabled = false;
+	assert(read_back.to_text(tmem).str_view() == default_text.str_view());
+	assert(!overlay_settings::from_text(tmem, "[overlay]\nradial_menu = \"yes\"\n").radial_menu_enabled);
+}
+
+fn void the_radial_menu_key_and_buttons_are_written_when_changed_and_read_back() @test => @pool()
+{
+	OverlaySettings changed = overlay_settings::DEFAULTS;
+	changed.radial_key_index = overlay_settings::hotkey_index_of("F5")!!;
+	changed.radial_pad_hold_index = overlay_settings::pad_button_index_of("Right Bumper")!!;
+	changed.radial_pad_open_index = overlay_settings::pad_button_index_of("Y")!!;
+	DString text = changed.to_text(tmem);
+	assert(text.str_view().contains("radial_key = \"F5\"\n"));
+	assert(text.str_view().contains("radial_pad_hold = \"Right Bumper\"\n"));
+	assert(text.str_view().contains("radial_pad_open = \"Y\"\n"));
+	OverlaySettings read_back = overlay_settings::from_text(tmem, text.str_view());
+	assert(read_back.radial_key_index == changed.radial_key_index);
+	assert(read_back.radial_pad_hold_index == changed.radial_pad_hold_index);
+	assert(read_back.radial_pad_open_index == changed.radial_pad_open_index);
+	// names in any case; unknown names and Longshot's menu keys keep the defaults
+	assert(overlay_settings::from_text(tmem, "[overlay]\nradial_pad_hold = \"left bumper\"\n").radial_pad_hold_index
+		== overlay_settings::pad_button_index_of("Left Bumper")!!);
+	OverlaySettings broken = overlay_settings::from_text(tmem, "[overlay]\nradial_key = \"Insert\"\nradial_pad_open = \"Turbo\"\n");
+	assert(broken.radial_key_index == overlay_settings::DEFAULT_RADIAL_KEY_INDEX);
+	assert(broken.radial_pad_open_index == overlay_settings::DEFAULT_RADIAL_PAD_OPEN_INDEX);
+}
+
+<* The radial menu's key never shares a key with the show/hide keys; its open button is never the held button. *>
+fn void the_radial_menu_key_and_buttons_stay_apart() @test => @pool()
+{
+	// the trackers' key on Page Up (the radial key's default): the radial key moves to the first free key
+	OverlaySettings settings = overlay_settings::from_text(tmem, "[overlay]\nhotkey = \"Page Up\"\n");
+	assert(settings.hotkey_index == overlay_settings::hotkey_index_of("Page Up")!!);
+	assert(settings.radial_key_index != settings.hotkey_index);
+	assert(settings.radial_key_index != settings.menu_hotkey_index);
+	assert(settings.radial_key_index == overlay_settings::hotkey_index_of("Home")!!);
+	// an open button that is the held button: back to its default
+	OverlaySettings buttons = overlay_settings::from_text(tmem, "[overlay]\nradial_pad_open = \"Left Trigger\"\n");
+	assert(buttons.radial_pad_open_index == overlay_settings::DEFAULT_RADIAL_PAD_OPEN_INDEX);
+	// the held button on D-pad Up: the open button can't keep its default, so it takes the first free one
+	OverlaySettings held_up = overlay_settings::from_text(tmem, "[overlay]\nradial_pad_hold = \"D-pad Up\"\n");
+	assert(held_up.radial_pad_hold_index == overlay_settings::pad_button_index_of("D-pad Up")!!);
+	assert(held_up.radial_pad_open_index == overlay_settings::pad_button_index_of("Left Trigger")!!);
+	// the separation is the model's too: a show/hide key changed onto the radial key
+	OverlaySettings moved = overlay_settings::DEFAULTS;
+	moved.menu_hotkey_index = overlay_settings::DEFAULT_RADIAL_KEY_INDEX;
+	moved.separate_radial_menu_bindings();
+	assert(moved.radial_key_index != moved.menu_hotkey_index);
 }
 
 // ---------------------------------------------------------------------------------------------------- Zig's tests
@@ -292,4 +411,23 @@ fn void the_notes_window_switch_is_read_and_written_only_when_hidden() @test => 
 	assert(text.str_view().contains("show_notes_window = false\n"));
 	assert(!overlay_settings::from_text(tmem, text.str_view()).show_notes_window);
 	assert(overlay_settings::from_text(tmem, shown.str_view()).show_notes_window);
+}
+
+fn void the_theme_is_read_and_written_only_when_not_hyrulian() @test => @pool()
+{
+	assert(overlay_settings::DEFAULTS.theme_index == overlay_settings::DEFAULT_THEME_INDEX);
+	assert(overlay_settings::OVERLAY_THEMES[overlay_settings::DEFAULT_THEME_INDEX].value == "hyrulian");
+	DString default_text = overlay_settings::DEFAULTS.to_text(tmem);
+	assert(!default_text.str_view().contains("theme"));
+	foreach (index, theme : overlay_settings::OVERLAY_THEMES)
+	{
+		OverlaySettings chosen = overlay_settings::DEFAULTS;
+		chosen.theme_index = (uint)index;
+		DString text = chosen.to_text(tmem);
+		assert(overlay_settings::from_text(tmem, text.str_view()).theme_index == (uint)index);
+		if (index != overlay_settings::DEFAULT_THEME_INDEX) assert(text.str_view().contains(string::tformat("theme = \"%s\"\n", theme.value)));
+	}
+	// any case; an unknown look keeps the default
+	assert(overlay_settings::from_text(tmem, "[overlay]\ntheme = \"Raven_Glass_Light\"\n").theme_index == 4);
+	assert(overlay_settings::from_text(tmem, "[overlay]\ntheme = \"zelda\"\n").theme_index == overlay_settings::DEFAULT_THEME_INDEX);
 }

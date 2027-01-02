@@ -189,19 +189,23 @@ struct DependentCase
 }
 
 const DependentCase[*] DEPENDENT_CASES = {
-	{ "rainbow_bridge", "vanilla", "0000000000000" },
-	{ "rainbow_bridge", "medallions", "1100000000000" },
-	{ "rainbow_bridge", "stones", "0000000000000" },
-	{ "rainbow_bridge", "tokens", "0011000000000" },
-	{ "rainbow_bridge", "all_tokens", "0000000000000" },
-	{ "rainbow_bridge", "rewards", "0000000000000" },
-	{ "rainbow_bridge", "everything", "0000000000000" },
-	{ "rainbow_bridge", "random", "1111000000000" },
-	{ "key_rings", "all", "0000000000000" },
-	{ "key_rings", "choose", "0000111111110" },
-	{ "key_rings", "random", "0000000000000" },
-	{ "randomize_enemies", "false", "0000000000000" },
-	{ "randomize_enemies", "true", "0000000000001" },
+	{ "rainbow_bridge", "vanilla", "000000000000000" },
+	{ "rainbow_bridge", "medallions", "110000000000000" },
+	{ "rainbow_bridge", "stones", "000000000000000" },
+	{ "rainbow_bridge", "tokens", "001100000000000" },
+	{ "rainbow_bridge", "all_tokens", "000000000000000" },
+	{ "rainbow_bridge", "rewards", "000000000000000" },
+	{ "rainbow_bridge", "everything", "000000000000000" },
+	{ "rainbow_bridge", "random", "111100000000000" },
+	{ "key_rings", "all", "000000000000000" },
+	{ "key_rings", "choose", "000011111111000" },
+	{ "key_rings", "random", "000000000000000" },
+	{ "randomize_enemies", "false", "000000000000000" },
+	{ "randomize_enemies", "true", "000000000000100" },
+	// Ice Traps' Custom Range percentages (0.9.2, no Zig value)
+	{ "ice_traps", "off", "000000000000000" },
+	{ "ice_traps", "random", "000000000000000" },
+	{ "ice_traps", "custom", "000000000000011" },
 };
 
 struct PresetCase

@@ -36,6 +36,9 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_BEGINNER @local = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -87,6 +90,8 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_BEGINNER @local = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_STANDARD @local = {
@@ -118,6 +123,9 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_STANDARD @local = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -169,6 +177,8 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_STANDARD @local = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_EXPERT @local = {
@@ -200,6 +210,9 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_EXPERT @local = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -251,6 +264,8 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_EXPERT @local = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_HELL @local = {
@@ -282,6 +297,9 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_HELL @local = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -333,6 +351,8 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_HELL @local = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 const SettingKeyValue[*] ZIG_PRESET_VALUES_RACE @local = {
@@ -364,6 +384,9 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_RACE @local = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -415,6 +438,8 @@ const SettingKeyValue[*] ZIG_PRESET_VALUES_RACE @local = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 };
 
 <* The Zig reference's presets, in its order (names only: their tips aren't used by the tests). *>

@@ -72,6 +72,7 @@ fn void dump_rows(DString* out, SeedChecklist* checklist, ListRow[] rows)
 			case LIST_DEFAULT: color = "-";
 			case HEADING: color = "H";
 			case SUCCESS: color = "S";
+			case SEEN: color = "O";
 		}
 		out.appendf("%d\t%s%d\t%s\t%s\t^%d\n", row_index, row.kind == AREA_HEADING ? "A" : "C", row.index,
 			checklist_tab::row_text(tmem, checklist, row), color, checklist_tab::heading_row_above(rows, row_index));
@@ -350,6 +351,13 @@ fn void the_rows_and_headings_read_as_in_zig() @test => @pool()
 	assert(checklist_tab::check_text(tmem, check) == "            KF Midos Top Left Chest");
 	check.done = true;
 	assert(checklist_tab::check_text(tmem, check) == "      ✓  KF Midos Top Left Chest   →   Hookshot");
+	// a shop shelf seen in the game: its item and price until it's bought, in orange
+	Check shelf = { .location_name = "Market Bazaar Item 1", .item_name = "Farore's Wind", .price = 95, .seen = true };
+	assert(checklist_tab::check_text(tmem, shelf) == "      ·  Market Bazaar Item 1   →   Farore's Wind, 95 rupees");
+	shelf.price = 0;
+	assert(checklist_tab::check_text(tmem, shelf) == "      ·  Market Bazaar Item 1   →   Farore's Wind");
+	shelf.done = true;
+	assert(checklist_tab::check_text(tmem, shelf) == "      ✓  Market Bazaar Item 1   →   Farore's Wind");
 }
 
 fn void the_list_rows_follow_the_filter_and_collapsed_areas() @test => @pool()
@@ -431,6 +439,12 @@ fn void the_install_texts_say_how_to_start_the_game() @test => @pool()
 	report.start_script = "/home/u/start.sh";
 	status = checklist_tab::install_status_texts(tmem, report, "F9", OTHER_UNIX);
 	assert(status.log_line.ends_with("Then press F9. On Steam, set the launch options to: GOGGLES_OVERLAY=1 %command% (Longshot and Triforce only)"));
+	assert(!status.label_text.contains("Longshot Launcher"));
+	// the Longshot Launcher's own menu entry starts the game with the overlay too
+	report.kind = LONGSHOT_NIGHTLY;
+	report.launcher_entries = { "/home/u/.local/share/applications/longshot-launcher.desktop" };
+	status = checklist_tab::install_status_texts(tmem, report, "F9", OTHER_UNIX);
+	assert(status.label_text.contains("or with /home/u/start.sh. Playing from the Longshot Launcher in your apps menu or on your desktop works too (close it first if it's open). Then press F9."), "%s", status.label_text);
 }
 
 fn void the_overlay_key_lines_name_the_keys() @test => @pool()

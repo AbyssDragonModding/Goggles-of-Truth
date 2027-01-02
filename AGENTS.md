@@ -122,8 +122,11 @@ This document outlines the mandatory architecture, coding standards, performance
 - **`logic_version`:** Zig's `placement_version` is called `logic_version` in C3, everywhere (code, comments, docs, settings
   text). It keeps the same value and meaning: it goes into every seed's random stream, and changes only when placements change.
   During the rewrite it stayed equal to the Zig reference's `placement_version` ("0.8.8") so seeds matched byte for byte;
-  since 0.9.0 it is "0.9.0", because 0.9.0's changes need new placements. Seeds no longer match the Zig reference or the
-  baseline corpus: tests that compare whole seeds with Zig's pin "0.8.8" for themselves.
+  since 0.9.0 it is "0.9.0", because 0.9.0's changes need new placements, and since 0.9.2 it is "0.9.2" (new dungeon
+  needs). Seeds are no longer compared with the Zig reference: since 0.9.2 the whole-seed, fill, hints and world tests
+  compare with what release 0.9.1 wrote (its logic version "0.9.0", values made at tag 0.9.1). A rule change that moves
+  placements is switched by the seed's logic version (`fill.logic_version_at_least`, e.g. logic
+  `Options.dungeon_needs_0_9_2`), so older seeds keep their placements.
 - **Translation order and status:** `docs/TRANSLATION_PROGRESS.md`. Workflow: `docs/ZIG_TO_C3_TRANSLATION.md`.
 - **Raven** (the GUI library) is in `vendor/raven.c3l`, already listed in `project.json`.
 - **Raven's shared library** (`raven.dll` / `libraven.so` / `libraven.dylib`) is in `vendor/raven.c3l/linked-libs/<platform>/`.
@@ -134,6 +137,11 @@ This document outlines the mandatory architecture, coding standards, performance
   project `exec` step needs `--trust=full`, and fails on Windows.) On Linux and macOS a second rpath finds them in
   `vendor/` from `build/<target>/`. To put them in a folder without running anything (to zip it, say):
   `c3c compile-run --output-dir build scripts/copy_raven_libs.c3`.
+- **Rebuilding (use this):** `powershell -ExecutionPolicy Bypass -File scripts\rebuild.ps1 <debug|release|all>` on Windows,
+  `bash scripts/rebuild.sh <debug|release|all>` on Linux. It cleans `build/` (keeping the player's settings, presets,
+  saves, mods, logs, Archipelago yaml files and `checklist_locations.tsv`, and a finished folder of the kind not rebuilt),
+  builds every program of that kind in parallel (window, launchers, CLI, overlay, libraries, and for release the
+  .apworld) and deletes the byproducts, leaving only `build/debug` and `build/release`. Every rebuild goes through it.
 - **Build everything:** `c3c compile-run --output-dir build scripts/build_all.c3` builds every program (debug and release,
   both launchers, the CLI, and on Windows the in-game overlay through `scripts/build_overlay.c3`) for each platform, copies Raven's library next to them, and
   runs the test build for this platform. Other platforms need their cross tools (`--cc`, `--linux-crt` /

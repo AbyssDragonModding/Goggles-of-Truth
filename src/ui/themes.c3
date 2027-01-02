@@ -112,6 +112,9 @@ fn Color rgba(float r, float g, float b, float a) => { r, g, b, a };
 // The gold of the card titles, darker on a light look so they stay readable on white
 const Color HEADING_ON_DARK @local = { 0.961f, 0.800f, 0.380f, 1.0f }; // #F5CC61
 const Color HEADING_ON_LIGHT @local = { 0.545f, 0.388f, 0.0f, 1.0f }; // #8B6300
+<* the Checklist tab's shop shelves seen and not bought yet: orange (the in-game overlay's too) *>
+const Color SEEN_ON_DARK @local = { 1.0f, 0.651f, 0.302f, 1.0f }; // #FFA64D
+const Color SEEN_ON_LIGHT @local = { 0.604f, 0.290f, 0.0f, 1.0f }; // #9A4A00
 
 <* The colours the window's code sets itself (the game check's line, the drop-downs' text), for the theme in use. *>
 struct CodeColors
@@ -120,6 +123,8 @@ struct CodeColors
 	Color heading;
 	Color muted;
 	Color success;
+	<* a shop shelf seen and not bought yet (the Checklist tab) *>
+	Color seen;
 	Color danger;
 	Color placeholder;
 }
@@ -132,6 +137,7 @@ const CodeColors STARTING_CODE_COLORS = {
 	.heading = HEADING_ON_DARK,
 	.muted = { 0.780f, 0.820f, 0.859f, 0.85f }, // #C7D1DBD9
 	.success = { 0.40f, 0.86f, 0.52f, 1.0f },
+	.seen = SEEN_ON_DARK,
 	.danger = { 0.96f, 0.46f, 0.44f, 1.0f },
 	.placeholder = { 0.78f, 0.82f, 0.86f, 0.6f },
 };
@@ -172,6 +178,7 @@ fn void apply_theme(Theme theme)
 		.heading = dark ? HEADING_ON_DARK : HEADING_ON_LIGHT,
 		.muted = muted,
 		.success = theme_color(ColorRole.SUCCESS),
+		.seen = dark ? SEEN_ON_DARK : SEEN_ON_LIGHT,
 		.danger = theme_color(ColorRole.DANGER),
 		.placeholder = theme_color(ColorRole.TEXT_PLACEHOLDER),
 	};

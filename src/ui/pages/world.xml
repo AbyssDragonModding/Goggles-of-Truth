@@ -187,7 +187,7 @@
 						<ExperimentalBadge Name="badge_randomize_enemies" LabelName="badgelab_randomize_enemies"/>
 					</HBox>
 					<HBox Spacing="12">
-						<Checkbox Name="set_randomize_enemy_size" Style="Switch" Text="Randomize Enemy Size" OnChanged="set.randomize_enemy_size" Slot.Fill="1" Tooltip="With Randomize Enemies: each of those enemies also gets a random size, from half to twice as big.&#10;Enemies in dungeons, on walls and ceilings, and in water stay closer to their normal size, so they&#10;still fit through doorways and where they live."/>
+						<Checkbox Name="set_randomize_enemy_size" Style="Switch" Text="Randomize Enemy Size" OnChanged="set.randomize_enemy_size" Slot.Fill="1" Tooltip="With Randomize Enemies: each of those enemies also gets a random size, from a quarter to three&#10;times as big. Enemies in dungeons are never too tall for a doorway, and enemies on walls and ceilings&#10;and in water stay closer to their normal size, so they still fit where they live."/>
 						<ExperimentalBadge Name="badge_randomize_enemy_size" LabelName="badgelab_randomize_enemy_size"/>
 					</HBox>
 				</UniformGrid>

@@ -528,3 +528,88 @@ fn void climbing_requires_ladder_only_with_its_setting() @test
 	ladder.clear_cache();
 	assert(logic::climb(&ladder) && logic::check(&ladder, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
 }
+
+<* Everything the logic reads (3 copies, 100 tokens) except `left_out`, with `options`. *>
+fn State everything_but(Options* options, Item[] left_out) @local
+{
+	State s = logic::new_state(mem, logic::ITEM_COUNT, options);
+	for (usz index = 0; index < logic::ITEM_COUNT; index++)
+	{
+		bool skipped = false;
+		foreach (item : left_out) if (item.id() == (ItemId)index) skipped = true;
+		if (skipped) continue;
+		usz copies = index == Item.TOKEN_GOLD.id() ? 100 : 3;
+		for (usz copy = 0; copy < copies; copy++) s.add_keeping_cache((ItemId)index);
+	}
+	s.clear_cache();
+	return s;
+}
+
+<*
+ Logic version 0.9.2's dungeon needs (the in-game requirement list, checked on 250 seeds): Dodongo's Cavern and the
+ Spirit Temple need the Slingshot, the Gerudo Training Ground the Longshot, and the Deku Tree's Slingshot chest (whose
+ room can't be left without it) the Slingshot. Off (Zig's Options{}, a seed of an older logic version), they are as
+ before.
+*>
+fn void logic_0_9_2_dungeon_needs_only_with_their_option() @test
+{
+	Options old_options = logic::default_options();
+	assert(!old_options.dungeon_needs_0_9_2);
+	// (an open forest and Door of Time: the Deku Tree itself needs the Slingshot in both, which would hide the rest)
+	old_options.open_forest = OPEN;
+	old_options.open_door = true;
+	Options new_options = old_options;
+	new_options.dungeon_needs_0_9_2 = true;
+
+	Item[*] no_slingshot = { RANGE_SLING_SHOT };
+	State old_state = everything_but(&old_options, &no_slingshot);
+	defer old_state.deinit(mem);
+	State new_state = everything_but(&new_options, &no_slingshot);
+	defer new_state.deinit(mem);
+	assert(logic::eval_derived(&old_state, DODONGO_DONE) && logic::eval_derived(&old_state, SPIRIT_DONE));
+	assert(logic::check(&old_state, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
+	assert(!logic::eval_derived(&new_state, DODONGO_DONE) && !logic::eval_derived(&new_state, SPIRIT_DONE));
+	assert(!logic::check(&new_state, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
+	new_state.add(Item.RANGE_SLING_SHOT.id());
+	assert(logic::eval_derived(&new_state, DODONGO_DONE) && logic::eval_derived(&new_state, SPIRIT_DONE));
+	assert(logic::check(&new_state, logic::plain_rule(DEKU_SLINGSHOT_CHEST)));
+
+	// one hookshot copy: enough for the old Training Ground, not the new one
+	Item[*] no_hookshots = { PROGRESSIVE_HOOKSHOT, HOOKSHOT, LONGSHOT };
+	State old_gtg = everything_but(&old_options, &no_hookshots);
+	defer old_gtg.deinit(mem);
+	State new_gtg = everything_but(&new_options, &no_hookshots);
+	defer new_gtg.deinit(mem);
+	old_gtg.add(Item.PROGRESSIVE_HOOKSHOT.id());
+	new_gtg.add(Item.PROGRESSIVE_HOOKSHOT.id());
+	assert(logic::eval_derived(&old_gtg, GTG_DONE));
+	assert(!logic::eval_derived(&new_gtg, GTG_DONE));
+	new_gtg.add(Item.PROGRESSIVE_HOOKSHOT.id());
+	assert(logic::eval_derived(&new_gtg, GTG_DONE));
+}
+
+fn void a_shuffled_grass_bush_needs_something_that_cuts_it() @test
+{
+	Options options = logic::default_options();
+	State s = logic::new_state(mem, logic::ITEM_COUNT, &options);
+	defer s.deinit(mem);
+	// adult Link always has his sword; child Link needs the Kokiri Sword or bombs (sticks and the Boomerang don't count)
+	assert(logic::can_cut_grass_at(&s, ADULT));
+	assert(!logic::can_cut_grass_at(&s, CHILD));
+	LocationRule kokiri_forest_grass = logic::overworld_rule({
+		.region = KOKIRI_FOREST, .child = true, .kf_free = true, .needs_grass_cutter = true,
+	});
+	LocationRule kokiri_forest_spot = logic::overworld_rule({ .region = KOKIRI_FOREST, .child = true, .kf_free = true });
+	assert(logic::check(&s, kokiri_forest_spot));
+	assert(!logic::check(&s, kokiri_forest_grass));
+	s.add(Item.BOOMERANG.id());
+	s.clear_cache();
+	assert(!logic::can_cut_grass_at(&s, CHILD));
+	assert(!logic::check(&s, kokiri_forest_grass));
+	s.add(Item.SWORD_KOKIRI.id());
+	s.clear_cache();
+	assert(logic::can_cut_grass_at(&s, CHILD));
+	assert(logic::check(&s, kokiri_forest_grass));
+	// a dungeon's bush: the whole dungeon, then a cutter (Kokiri Sword here)
+	assert(logic::check(&s, logic::dungeon_grass_rule(DEKU_DONE)) == logic::check(&s, logic::dungeon_location_rule(DEKU_DONE, NONE)));
+}

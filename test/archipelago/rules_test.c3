@@ -49,6 +49,8 @@ fn Options random_options(TestRandom* random)
 	foreach (&boss_key : o.boss_key_item) *boss_key = random.chance(50);
 	o.swimming_requires_bronze_scale = random.chance(50);
 	o.climbing_requires_ladder = random.chance(50);
+	// the Archipelago rules are this release's logic (an Archipelago slot's seed always has its logic version)
+	o.dungeon_needs_0_9_2 = true;
 	return o;
 }
 
@@ -71,8 +73,10 @@ fn LocationRule random_location_rule(TestRandom* random)
 		case SPECIAL:
 			return logic::special_rule(Special::from_ordinal(random.below(Special::values.len)));
 		case DUNGEON:
-			return logic::dungeon_location_rule(Derived::from_ordinal(random.below(Derived::values.len)),
+			LocationRule dungeon = logic::dungeon_location_rule(Derived::from_ordinal(random.below(Derived::values.len)),
 				GsTool::from_ordinal(random.below(3)));
+			dungeon.dungeon.needs_grass_cutter = random.chance(20);
+			return dungeon;
 		case OVERWORLD:
 			return logic::overworld_rule({
 				.region = Region::from_ordinal(random.below(Region::values.len)),
@@ -83,6 +87,9 @@ fn LocationRule random_location_rule(TestRandom* random)
 				.bean_gs = random.chance(30),
 				.in_storms_grotto = random.chance(20),
 				.needs_lens = random.chance(20),
+				.needs_grass_cutter = random.chance(20),
+				.needs_epona_song = random.chance(20),
+				.needs_horse_race = random.chance(20),
 			});
 		case FOUNTAIN_FAIRY:
 			return logic::fountain_fairy_rule(FairyFountain::from_ordinal(random.below(FairyFountain::values.len)),

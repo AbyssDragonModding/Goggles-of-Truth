@@ -1,8 +1,8 @@
 // Tests for goggles::generator::hints (src/generator/hints.c3). The Zig module had no tests of its own.
 //
-// The unit tests pin the area tables and the sentences. The last two compare with a throwaway Zig program built from
-// the frozen sources (hints_dump.zig in the thread's notes), on the extracted romfs:
-//   - a few baseline seeds made the way generator.zig makes them, then the spoiler's "Hints" section, the stone texts
+// The unit tests pin the area tables and the sentences. The last two compare with what release 0.9.1 wrote (this same
+// dump, run at tag 0.9.1 with its logic version), on the extracted romfs:
+//   - a few baseline seeds made the way the generator makes them, then the spoiler's "Hints" section, the stone texts
 //     written into every language archive (length and FNV-1a of each), and every hint of six distribution / Mask of
 //     Truth variants (label, kind, area, location, item, junk line and the marked sentence);
 //   - the No Mask of Truth GossipStone flow, and the hint area of every location of the scanned game.
@@ -15,11 +15,12 @@ import goggles::logic::logic;
 import goggles::settings::settings, goggles::settings::table, goggles::settings::randomize;
 import goggles::core::progress, goggles::core::rng, goggles::core::fs, goggles::core::seedinfo;
 import goggles::version;
+import goggles::tests::zig_release_text;
 import std::io, std::collections::list;
 
-<* The Zig reference's placement_version: the seeds compared here are the Zig program's, made with it (the
- release's own logic_version is newer since 0.9.0 changed the placements). *>
-const String ZIG_LOGIC_VERSION @local = "0.8.8";
+<* Release 0.9.1's logic version: the seeds compared here are placed as 0.9.1 placed them (the release's own is newer
+ since 0.9.2 changed the dungeon needs; the logic switches by it, so 0.9.1's seeds keep their items). *>
+const String RELEASE_0_9_1_LOGIC_VERSION @local = "0.9.0";
 
 const String GAME_ROMFS = "D:/Emulation/ROMS/Switch 2/The Legend of Zelda Ocarina of Time_extracted/romfs";
 
@@ -67,7 +68,7 @@ fn void hint_sentences() @test
 	};
 }
 
-// ----------------------------------------------------------------------------------- against the Zig program
+// ------------------------------------------------------------------------------- against release 0.9.1
 
 struct Variant @local
 {
@@ -101,8 +102,8 @@ fn void padded(DString* out, String text, usz width) @local
 }
 
 <*
- One seed the way generator.zig makes it (random choices, adult start opening the forest, the plan, the probe that
- excludes spots nothing reaches, up to 40 attempts), then its hints as the Zig program writes them.
+ One seed the way the generator makes it (random choices, adult start opening the forest, the plan, the probe that
+ excludes spots nothing reaches, up to 40 attempts), then its hints, written out.
 *>
 fn void dump_seed(World* w, DString* out, String seed, String sstr, Progress* quiet) @local
 {
@@ -112,7 +113,7 @@ fn void dump_seed(World* w, DString* out, String seed, String sstr, Progress* qu
 	Allocator a = &arena_state;
 	String placements_text = "";
 	Settings st = settings::from_string(a, sstr)!!;
-	String seed_key = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, sstr);
+	String seed_key = string::format(a, "%s|%s|%s", RELEASE_0_9_1_LOGIC_VERSION, seed, sstr);
 	Rolled rolled = randomize::roll_random_choices(a, &st, seed_key);
 	Settings* rolled_st = alloc::new(a, Settings);
 	*rolled_st = rolled.settings;
@@ -166,7 +167,7 @@ fn void dump_seed(World* w, DString* out, String seed, String sstr, Progress* qu
 		}
 	}
 
-	String seed_text = string::format(a, "%s|%s|%s", ZIG_LOGIC_VERSION, seed, sstr);
+	String seed_text = string::format(a, "%s|%s|%s", RELEASE_0_9_1_LOGIC_VERSION, seed, sstr);
 	Rng stream = rng::from_text(seed_text);
 	Filler* filler = null;
 	String last_error = "";
@@ -277,6 +278,8 @@ fn void dump_world(World* w, DString* out) @local
 	out.appendf("GossipStone %d %016x -> %d %016x\n", d.data.len, fnv(d.data), flow.len, fnv(flow));
 	foreach (&loc : w.locations)
 	{
+		// the locations added since 0.9.1 (Rock, Grass Patch and Treesanity's spots, Cowsanity's cows, after every other location) aren't in its dump
+		if (zig_release_text::is_location_new_since_zig(loc)) continue;
 		String area = hints::area_of(loc);
 		String by_name = hints::area_of_location_name(loc.name);
 		out.appendf("%s\t%s\t%s\t%s\t%d\n", loc.name, area.ptr == null ? "-" : area, by_name.ptr == null ? "-" : by_name,
@@ -294,20 +297,20 @@ struct ParitySeed @local
 	String id;
 	String seed;
 	String settings_string;
-	usz zig_length;
-	ulong zig_fnv;
+	usz release_0_9_1_length;
+	ulong release_0_9_1_fnv;
 }
 
-// hints_dump.zig's seed_<id>.txt on the extracted romfs (it has the two English archives only) for these baseline seeds (default settings: variants only; Beginner: strong;
+// what release 0.9.1 wrote for these on the extracted romfs (it has the two English archives only), for these baseline seeds (default settings: variants only; Beginner: strong;
 // Standard: balanced; Hell: useless)
 const ParitySeed[4] PARITY_SEEDS @local = {
-	{ "1001", "1001", "eJyrrgUAAXUA-Q", 34798, 0x88988c0ffd35df24 },
-	{ "1011", "1011", "eJxdj9EOgzAIRf-lz_sCf4agrZXYQlMwZi7797Etc4lv7bkHcnmEkTI0SSCcwmB9S7eQRZUaqDnTMAQWqKhr8EQB-Q5G9ZQXYoNIap3GzUjYB_wjnN2v2BQmqQ1VP6vUsBvsZIun0hJDrOb8_TyJSL-gWXrSq3dIxz_SZZvnkmCVlTqB7tJjGGYs6iV19XumhUqEI5WIv_IfnpGFwfu7-w2eL0d3ZXY", 39963, 0x92e6c28db7eca273 },
-	{ "1016", "1016", "eJxVj8Fuw0AIRP-Fc0495mcQNthG3sBqYVWlVf-9m1Z2kgsavdFohm-YdMXqgm4C12xdLrAGkt0x9XaiTS2RNbLp1FPd4AoTFbJZGC7gVQzZvQ380AdavEnkgHPxEEaWvQ8vNq9Bpnkf1scf6MtSBJluddwxKapnHO2H3eSTGg8M_-olGXPr0zOwa8V508L4JYXpja9kbjg-oXIG0nexcxJ3W8Ut4OcX_2JpQA", 39665, 0x20124d20e4bb5473 },
-	{ "1026", "1026", "eJx9kMFuwzAIht_F5x536ssgbBOXNYEI40XVtHcvrbZsUrZdLIuP78f4PaG8DlAhKKMUTecJ506nlLFB1iV3EIVsWGgm32nVqtICfHXt5MLiULm7cR7OKumcRg-593RKhixZtwjk2igQvZHdPKQWtKMxQo9k0BJ3wT22FxsZVuNCMSsZLXglaIziD_Gi67-wo7Dfgr08C2OaZoKKyxonN-irephug77x5xMO9d96jTa0-hiOctsuZPRjjo2V6KA8NzpWY_k_YjZiq0Ct7Y6jefwc4PMrDaXqEoLrlWTfGOc5fdwBPUGy9A", 40816, 0x816ca1a4e3763854 },
+	{ "1001", "1001", "eJyrrgUAAXUA-Q", 34824, 0xefb6877e74e60f33 },
+	{ "1011", "1011", "eJxdj9EOgzAIRf-lz_sCf4agrZXYQlMwZi7797Etc4lv7bkHcnmEkTI0SSCcwmB9S7eQRZUaqDnTMAQWqKhr8EQB-Q5G9ZQXYoNIap3GzUjYB_wjnN2v2BQmqQ1VP6vUsBvsZIun0hJDrOb8_TyJSL-gWXrSq3dIxz_SZZvnkmCVlTqB7tJjGGYs6iV19XumhUqEI5WIv_IfnpGFwfu7-w2eL0d3ZXY", 40588, 0xb510a52c0aef54fa },
+	{ "1016", "1016", "eJxVj8Fuw0AIRP-Fc0495mcQNthG3sBqYVWlVf-9m1Z2kgsavdFohm-YdMXqgm4C12xdLrAGkt0x9XaiTS2RNbLp1FPd4AoTFbJZGC7gVQzZvQ380AdavEnkgHPxEEaWvQ8vNq9Bpnkf1scf6MtSBJluddwxKapnHO2H3eSTGg8M_-olGXPr0zOwa8V508L4JYXpja9kbjg-oXIG0nexcxJ3W8Ut4OcX_2JpQA", 39615, 0x123c3c0257f56277 },
+	{ "1026", "1026", "eJx9kMFuwzAIht_F5x536ssgbBOXNYEI40XVtHcvrbZsUrZdLIuP78f4PaG8DlAhKKMUTecJ506nlLFB1iV3EIVsWGgm32nVqtICfHXt5MLiULm7cR7OKumcRg-593RKhixZtwjk2igQvZHdPKQWtKMxQo9k0BJ3wT22FxsZVuNCMSsZLXglaIziD_Gi67-wo7Dfgr08C2OaZoKKyxonN-irephug77x5xMO9d96jTa0-hiOctsuZPRjjo2V6KA8NzpWY_k_YjZiq0Ct7Y6jefwc4PMrDaXqEoLrlWTfGOc5fdwBPUGy9A", 40208, 0x7a38c875249fc437 },
 };
 
-fn void the_hints_come_out_as_zigs() @test
+fn void release_0_9_1_hints_come_out_the_same() @test
 {
 	if (!fs::exists(GAME_ROMFS))
 	{
@@ -316,7 +319,7 @@ fn void the_hints_come_out_as_zigs() @test
 	}
 	foreach (parity_seed : PARITY_SEEDS)
 	{
-		// a fresh world per seed, as the Zig program loads it (a plan interns item names into world.items)
+		// a fresh world per seed, as a seed's generation loads it (a plan interns item names into world.items)
 		Progress quiet = progress::silent();
 		World* game_world = world::init(mem, GAME_ROMFS, &quiet)!!;
 		defer game_world.free();
@@ -324,12 +327,12 @@ fn void the_hints_come_out_as_zigs() @test
 		out.init(mem);
 		defer out.free();
 		dump_seed(game_world, &out, parity_seed.seed, parity_seed.settings_string, &quiet);
-		assert((usz)out.len() == parity_seed.zig_length && fnv(out.str_view()) == parity_seed.zig_fnv,
+		assert((usz)out.len() == parity_seed.release_0_9_1_length && fnv(out.str_view()) == parity_seed.release_0_9_1_fnv,
 			"seed %s: output length %d, FNV-1a %x", parity_seed.id, out.len(), fnv(out.str_view()));
 	}
 }
 
-fn void the_no_mask_flow_and_every_locations_area_come_out_as_zigs() @test
+fn void the_no_mask_flow_and_every_locations_area_come_out_as_in_0_9_1() @test
 {
 	if (!fs::exists(GAME_ROMFS))
 	{
@@ -343,7 +346,7 @@ fn void the_no_mask_flow_and_every_locations_area_come_out_as_zigs() @test
 	out.init(mem);
 	defer out.free();
 	dump_world(game_world, &out);
-	// hints_dump.zig's world.txt: 1114 lines
+	// as release 0.9.1 wrote it: 1114 lines
 	assert((usz)out.len() == 78708 && fnv(out.str_view()) == 0xd2e3da0dad2dc87a,
 		"output length %d, FNV-1a %x", out.len(), fnv(out.str_view()));
 }

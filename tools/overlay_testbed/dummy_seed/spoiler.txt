@@ -1,0 +1,709 @@
+Goggles of Truth Randomizer 0.9.2
+Placement version: 0.9.0
+Seed: NMTEPEFFUP
+Settings string: eJx1j0GKwzAMRe_idZnFwGxyGaHEiiPiSEZyMO3Qu4-zSDuldGfe99OXfsPICYoSqFAYqu10CeMucoVFNYIXogijqtcwhO-vn3AJyQF7Xnl7GBsWh0m3gu7k_adXtAqN69IFLSQQt2PC8TzJTQ2fyJd9njPBqisbgze1GIYZs9Mz1AmNBf3sPblRQ4tHcd-sLWT0b6Lt_Yg3xVXSB6ERWwRK6eGsXGBaOEe4UY74wqmoIBhO9IITigpU437BGVRdSRyF6_Vozjnc_wB5wYzU
+
+Settings:
+  Logic Rules:                 glitchless
+  Guarantee Reachable Locations: all
+  Kokiri Forest:               closed
+  Door of Time:                closed
+  Zora's Fountain:             open
+  Death Mountain:              open
+  Starting Age:                child
+  Rainbow Bridge Requirement:  vanilla
+  Medallions Needed:           6
+  Random Medallion Count (needs further testing): False
+  Gold Skulltula Tokens Needed: 100
+  Random Token Count (needs further testing): False
+  Skip Child Zelda:            True
+  Skip Epona Race:             True
+  Skip Mask Shop Quest:        False
+  Randomize Enemies (experimental): False
+  Randomize Enemy Size (experimental): False
+  Shuffle Songs:               anywhere
+  Shuffle Spiritual Stones/Medallions: anywhere
+  Shuffle Ocarinas:            True
+  Shuffle Kokiri Sword:        False
+  Shuffle Weird Egg:           True
+  Shuffle Freestanding Items:  True
+  Shuffle Freestanding Rupees: True
+  Shuffle Boss Heart Containers: True
+  Potsanity:                   False
+  Shuffle Dampe's Dig Spots:   False
+  Shuffle Fountain Fairies (experimental): False
+  Character Gifts and Minigames (needs further testing): True
+  Shuffle Quest Rewards:       True
+  Business Scrubs:             False
+  Business Scrub Prices:       random
+  Shuffle Great Fairy Rewards: True
+  Shuffle Skulltula House Rewards: True
+  Tokensanity:                 all
+  Items Shuffled Per Shop:     off
+  Shop Prices:                 random
+  Item Pool:                   balanced
+  Refills Need Their Item:     True
+  Chest Size Matches Contents (needs further testing): False
+  Maps & Compasses:            start_with
+  Small Keys:                  vanilla
+  Key Ring Dungeons:           all
+  Forest Temple:               True
+  Fire Temple:                 True
+  Water Temple:                True
+  Shadow Temple:               True
+  Spirit Temple:               True
+  Bottom of the Well:          True
+  Gerudo Training Ground:      True
+  Ganon's Castle:              True
+  Boss Keys:                   vanilla
+  Barren Dungeons:             off
+  Starting Inventory:          []
+  Random Starting Items:       off
+  Hint Distribution:           none
+  Gossip Stones:               mask
+  Make All Cutscenes Skippable: True
+  Skip Cutscenes (needs more testing): False
+  Skip NPC Dialogs (needs more testing): False
+  Skip Kaepora Gaebora:        True
+  Skip Opening Movie:          True
+  Skip the Great Deku Tree's Talk: True
+  Chests Without Cutscene:     True
+  Bag Bombs without Goron Bracelet: True
+  Bag Bombs Open Dodongo's Cavern: True
+  Gold Skulltulas Day and Night, Any Age: True
+  Skip Ganon's Trials:         True
+  Saria's Song With Just an Ocarina: True
+  Bunny Hood Speed Mult.:      2.5
+  Anju Needs Only 1 Cucco:     True
+  Poe shop requires only 1 Big Poe: True
+  Start With One Heart:        False
+  Scarce Heart Drops:          False
+  Every Hit Costs a Heart Container: False
+  Shield Blocks Take Half Damage: False
+  Death Resets the Save:       False
+  Swimming Requires Bronze Scale: False
+  Climbing Requires the Ladder: False
+  Excluded Locations:          []
+  Item Restrictions:           []
+  Title Screen Subtitle:       True
+
+This seed:
+  Starting age:               Child
+
+Playthrough:
+  Sphere 1
+    Great Deku Tree Chest 2 (room 2)                        Fairy Slingshot
+  Sphere 2
+    Graveyard Dampe Gravedigging Tour                       Progressive Bomb Bag
+    Great Deku Tree Chest 1 (room 0)                        Token
+    Great Deku Tree Chest 3 (room 2)                        Iron Boots
+    Great Deku Tree Chest 4 (room 3)                        Token
+    Great Deku Tree Chest 5 (room 3)                        Empty Bottle
+    Great Deku Tree Chest 6 (room 4)                        Token
+    Kak Anju as Child                                       Token
+    LH Child Fishing                                        Lon Lon Milk
+  Sphere 3
+    Dodongo Cavern Chest 1 (room 1)                         Boomerang
+    Dodongo Cavern Chest 2 (room 1)                         Token
+    Dodongo Cavern Chest 7 (room 13)                        Token
+    Dodongo Cavern Chest 8 (room 13)                        Token
+    Dodongo Cavern Chest 9 (room 16)                        Token
+    GC Rolling Goron                                        Progressive Hookshot
+    Goron City Chest 2                                      Progressive Ocarina
+    Goron City Chest 4                                      Token
+    Goron City Chest 5                                      Token
+    Kakariko Village Freestanding Heart Piece 1             Progressive Strength Upgrade
+    Market Bombchu Bowling Piece of Heart                   Token
+    Sacred Grove Chest 2                                    Mirror Shield
+    Zora River Freestanding Heart Piece 1                   Token
+    Zora River Freestanding Rupee 11                        Token
+    Zora River Freestanding Rupee 13                        Requiem of Spirit
+    Zora River Freestanding Rupee 3                         Token
+    Zora River Freestanding Rupee 4                         Token
+    Zora River Freestanding Rupee 5                         Fairy Bow
+    Zora River Freestanding Rupee 8                         Token
+    Zora River Freestanding Rupee 9                         Kokiri Emerald
+  Sphere 4
+    Death Mountain Trail Gold Skulltula 2                   Token
+    Dodongo Cavern Gold Skulltula 1 (room 2)                Token
+    Dodongo Cavern Gold Skulltula 5 (room 20)               Token
+    Evil Desert Colossus Chest 3                            Token
+    Evil Desert Colossus Freestanding Heart Piece 1         Token
+    Evil Desert Colossus Gold Skulltula 3                   Progressive Scale
+    Great Deku Tree Gold Skulltula 2 (room 4)               Zelda's Lullaby
+    Great Deku Tree Gold Skulltula 3 (room 4)               Progressive Bomb Bag
+    Great Deku Tree Gold Skulltula 4 (room 11)              Song of Storms
+    Hyrule Castle Town Gold Skulltula 1                     Token
+    Kak 10 Gold Skulltula Reward                            Token
+    Kakariko Village Gold Skulltula 2                       Token
+    Kakariko Village Gold Skulltula 6                       Token
+    LW Ocarina Memory Game                                  Token
+    Lost Woods Gold Skulltula 2                             Token
+    Song from Malon                                         Token
+  Sphere 5
+    Colossus Great Fairy Reward                             Token
+    Death Mountain Trail Freestanding Rupee 1               Sun's Song
+    Death Mountain Trail Freestanding Rupee 3               Token
+    Gerudo Valley Chest 3                                   Token
+    Gerudo Valley Gold Skulltula 3                          Progressive Scale
+    Hyrule Field Freestanding Heart Piece 2                 Token
+    Hyrule Field Freestanding Rupee 10                      Token
+    Hyrule Field Freestanding Rupee 22                      Token
+    Hyrule Field Freestanding Rupee 24                      Lenses of Truth
+    Hyrule Field Freestanding Rupee 26                      Progressive Hookshot
+    Hyrule Field Freestanding Rupee 4                       Token
+    Hyrule Field Gold Skulltula 1                           Token
+    Hyrule Field Gold Skulltula 11                          Zora Sapphire
+    Hyrule Field Gold Skulltula 5                           Song of Time
+    Kak 20 Gold Skulltula Reward                            Progressive Bomb Bag
+    Kokiri Forest Freestanding Rupee 1                      Token
+    Kokiri Forest Freestanding Rupee 5                      Progressive Ocarina
+    Kokiri Forest Freestanding Rupee 7                      Token
+    Sacred Grove Chest 1                                    Token
+    ZD Diving Minigame                                      Token
+    Zora Domain Chest 1                                     Token
+    Zora Domain Freestanding Rupee 1                        Token
+    Zora Domain Freestanding Rupee 2                        Token
+    Zora Domain Freestanding Rupee 4                        Token
+    Zora Domain Freestanding Rupee 5                        Token
+    Zora Fountain Gold Skulltula 3                          Minuet of the Forest
+  Sphere 6
+    Bottom of the Well Chest 6 (room 1)                     Token
+    Bottom of the Well Chest 7 (room 1)                     Goron Ruby
+    Bottom of the Well Chest 8 (room 6)                     Token
+    Bottom of the Well Gold Skulltula 1 (room 4)            Epona's Song
+    Graveyard Chest 3                                       Token
+    Graveyard Gold Skulltula 1                              Token
+  Sphere 7
+    DMT Biggoron                                            Bolero of Fire
+    Death Mountain Crater Chest 2                           Token
+    Death Mountain Crater Freestanding Heart Piece 2        Token
+    Death Mountain Crater Freestanding Rupee 8              Hover Boots
+    Forest Temple Chest 9 (room 18)                         Fire Arrow
+    Forest Temple Gold Skulltula 3 (room 12)                Token
+    Forest Temple Heart Container 1 (room 29)               Token
+    Graveyard Freestanding Rupee 6                          Token
+    Graveyard Freestanding Rupee 7                          Token
+    Hyrule Field Chest 5                                    Token
+    Hyrule Field Freestanding Rupee 6                       Token
+    Hyrule Field Gold Skulltula 4                           Token
+    Ice Cavern Chest 4 (room 10)                            Token
+    Kokiri Forest Freestanding Rupee 11                     Token
+    Kokiri Forest Freestanding Rupee 12                     Token
+    Kokiri Forest Freestanding Rupee 15                     Token
+    Kokiri Forest Freestanding Rupee 16                     Serenade of Water
+    Kokiri Forest Gold Skulltula 3                          Token
+    Sheik at Temple                                         Token
+    Water Temple Chest 7 (room 17)                          Token
+    Water Temple Gold Skulltula 1 (room 1)                  Token
+    Water Temple Gold Skulltula 3 (room 21)                 Token
+    Water Temple Gold Skulltula 5 (room 25)                 Progressive Strength Upgrade
+    Zora Domain Gold Skulltula 1                            Token
+    Zora Fountain Chest 1                                   Token
+    Zora Fountain Freestanding Heart Piece 1                Token
+    Zora Fountain Freestanding Heart Piece 2                Token
+    Zora Fountain Freestanding Rupee 1                      Token
+    Zora Fountain Freestanding Rupee 11                     Nocturne of Shadow
+    Zora Fountain Freestanding Rupee 12                     Token
+    Zora Fountain Freestanding Rupee 9                      Token
+  Sphere 8
+    Evil Desert Colossus Chest 1                            Megaton Hammer
+    GF Horseback Archery                                    Token
+    Gerudo Fortress Chest 2                                 Token
+    Gerudo Fortress Gold Skulltula 2                        Token
+    Goron City Gold Skulltula 2                             Token
+    Kak 50 Gold Skulltula Reward                            Token
+    Mirage Desert Chest 1                                   Token
+    Mirage Desert Gold Skulltula 1                          Token
+    Spirit Temple Chest 3 (room 6)                          Saria's Song
+    Spirit Temple Chest 5 (room 7)                          Token
+    Spirit Temple Invisible Chest 1 (room 23)               Token
+    Spirit Temple Invisible Chest 2 (room 23)               Empty Bottle
+  Sphere 9
+    Fire Temple Chest 10 (room 8)                           Token
+    Fire Temple Chest 8 (room 8)                            Progressive Wallet
+    Fire Temple Gold Skulltula 1 (room 5)                   Token
+    Fire Temple Gold Skulltula 3 (room 8)                   Din's Fire
+    Fire Temple Gold Skulltula 4 (room 18)                  Token
+    Fire Temple Gold Skulltula 5 (room 19)                  Token
+    Gerudo Proving Grounds Chest 10 (room 8)                Progressive Strength Upgrade
+    Gerudo Proving Grounds Chest 11 (room 8)                Empty Bottle
+    Gerudo Proving Grounds Chest 15 (room 8)                Token
+    Gerudo Proving Grounds Chest 19 (room 10)               Token
+    Gerudo Valley Chest 1                                   Prelude of Light
+    Sheik in Kakariko                                       Progressive Wallet
+    Volvagia (Fire Medallion)                               Light Arrow
+  Sphere 10
+    Inside Ganondorf's Castle Chest 1 (room 2)              Token
+    Inside Ganondorf's Castle Chest 10 (room 17)            Token
+    Inside Ganondorf's Castle Chest 4 (room 8)              Token
+    Inside Ganondorf's Castle Chest 6 (room 12)             Token
+    Inside Ganondorf's Castle Chest 8 (room 12)             Token
+    Shadow Temple Chest 1 (room 3)                          Token
+    Shadow Temple Chest 4 (room 7)                          Token
+    Shadow Temple Chest 6 (room 11)                         Token
+    Shadow Temple Chest 8 (room 19)                         Token
+    Shadow Temple Gold Skulltula 1 (room 11)                Token
+    Shadow Temple Gold Skulltula 2 (room 14)                Token
+
+Locations:
+  Bottom of the Well
+    Bottom of the Well Chest 1 (room 1)                     Red Rupee
+    Bottom of the Well Chest 10 (room 9)                    Red Rupee
+    Bottom of the Well Chest 11 (room 11)                   Green Rupee
+    Bottom of the Well Chest 2 (room 1)                     Deku Shield
+    Bottom of the Well Chest 3 (room 1)                     Blue Rupee
+    Bottom of the Well Chest 4 (room 1)                     Blue Rupee
+    Bottom of the Well Chest 6 (room 1)                     Token
+    Bottom of the Well Chest 7 (room 1)                     Goron Ruby
+    Bottom of the Well Chest 8 (room 6)                     Token
+    Bottom of the Well Chest 9 (room 8)                     Blue Rupee
+    Bottom of the Well Gold Skulltula 1 (room 4)            Epona's Song
+    Bottom of the Well Gold Skulltula 2 (room 5)            Piece of Heart
+    Bottom of the Well Gold Skulltula 3 (room 7)            Green Rupee
+    Bottom of the Well Invisible Chest 1 (room 2)           Blue Rupee
+  Death Mountain Crater
+    Death Mountain Crater Chest 1                           Five Bombs
+    Death Mountain Crater Chest 2                           Token
+    Death Mountain Crater Freestanding Heart Piece 1        Piece of Heart
+    Death Mountain Crater Freestanding Heart Piece 2        Token
+    Death Mountain Crater Freestanding Rupee 1              Business Scrub Seed
+    Death Mountain Crater Freestanding Rupee 10             Piece of Heart
+    Death Mountain Crater Freestanding Rupee 2              Green Rupee
+    Death Mountain Crater Freestanding Rupee 3              Purple Rupee
+    Death Mountain Crater Freestanding Rupee 4              Green Rupee
+    Death Mountain Crater Freestanding Rupee 5              Large Magic Jar
+    Death Mountain Crater Freestanding Rupee 6              Piece of Heart
+    Death Mountain Crater Freestanding Rupee 7              Gift of Improved Spin
+    Death Mountain Crater Freestanding Rupee 8              Hover Boots
+    Death Mountain Crater Freestanding Rupee 9              Green Rupee
+    Death Mountain Crater Gold Skulltula 1                  Red Rupee
+    Death Mountain Crater Gold Skulltula 2                  Piece of Heart
+  Death Mountain Trail
+    Death Mountain Trail Chest 1                            Three Deku Nuts
+    Death Mountain Trail Freestanding Heart Piece 1         Green Rupee
+    Death Mountain Trail Freestanding Rupee 1               Sun's Song
+    Death Mountain Trail Freestanding Rupee 2               Green Rupee
+    Death Mountain Trail Freestanding Rupee 3               Token
+    Death Mountain Trail Freestanding Rupee 4               Piece of Heart
+    Death Mountain Trail Freestanding Rupee 5               Purple Rupee
+    Death Mountain Trail Freestanding Rupee 6               Green Rupee
+    Death Mountain Trail Gold Skulltula 1                   Deku Shield
+    Death Mountain Trail Gold Skulltula 2                   Token
+    Death Mountain Trail Gold Skulltula 3                   Red Rupee
+    Death Mountain Trail Gold Skulltula 4                   Green Rupee
+  Dodongo Cavern
+    Dodongo Cavern Chest 1 (room 1)                         Boomerang
+    Dodongo Cavern Chest 2 (room 1)                         Token
+    Dodongo Cavern Chest 3 (room 1)                         Biggoron Sword
+    Dodongo Cavern Chest 4 (room 5)                         Piece of Heart
+    Dodongo Cavern Chest 5 (room 10)                        Five Bombs
+    Dodongo Cavern Chest 6 (room 11)                        Business Scrub Seed
+    Dodongo Cavern Chest 7 (room 13)                        Token
+    Dodongo Cavern Chest 8 (room 13)                        Token
+    Dodongo Cavern Chest 9 (room 16)                        Token
+    Dodongo Cavern Gold Skulltula 1 (room 2)                Token
+    Dodongo Cavern Gold Skulltula 2 (room 3)                Piece of Heart
+    Dodongo Cavern Gold Skulltula 3 (room 10)               Green Rupee
+    Dodongo Cavern Gold Skulltula 4 (room 18)               Green Rupee
+    Dodongo Cavern Gold Skulltula 5 (room 20)               Token
+    Dodongo Cavern Heart Container 1 (room 22)              Business Scrub Seed
+  Events
+    Barinade (Zora Sapphire)                                Green Rupee
+    Bongo Bongo (Shadow Medallion)                          Green Rupee
+    Colossus Great Fairy Reward                             Token
+    DMC Great Fairy Reward                                  Green Rupee
+    DMT Biggoron                                            Bolero of Fire
+    DMT Great Fairy Reward                                  Blue Rupee
+    GC Darunias Joy                                         Red Rupee
+    GC Rolling Goron                                        Progressive Hookshot
+    GF HBA Quiver                                           Heart Container
+    GF Horseback Archery                                    Token
+    Graveyard Dampe Gravedigging Tour                       Progressive Bomb Bag
+    HC Great Fairy Reward                                   Red Rupee
+    HC Malon Egg                                            Red Rupee
+    HC Zeldas Letter                                        Blue Rupee
+    HF Ocarina of Time                                      Business Scrub Seed
+    Kak 10 Gold Skulltula Reward                            Token
+    Kak 20 Gold Skulltula Reward                            Progressive Bomb Bag
+    Kak 30 Gold Skulltula Reward                            Blue Rupee
+    Kak 40 Gold Skulltula Reward                            Blue Rupee
+    Kak 50 Gold Skulltula Reward                            Token
+    Kak Adult Villager Reward                               Purple Rupee
+    Kak Anju as Child                                       Token
+    Kak Shooting Gallery Reward                             Red Rupee
+    King Dodongo (Goron Ruby)                               Blue Rupee
+    LH Adult Fishing                                        Blue Rupee
+    LH Child Fishing                                        Lon Lon Milk
+    LH Lab Dive                                             Heart Container
+    LLR Talons Chickens                                     Green Rupee
+    LW Deku Theater Mask of Truth                           Piece of Heart
+    LW Deku Theater Skull Mask                              Piece of Heart
+    LW Ocarina Memory Game                                  Token
+    LW Skull Kid                                            Progressive Deku Seed Bag
+    LW Target in Woods                                      Red Rupee
+    Market Big Poe Bottle                                   Green Rupee
+    Market Bombchu Bowling Bomb Bag                         Green Rupee
+    Market Bombchu Bowling Piece of Heart                   Token
+    Market Lost Dog                                         Progressive Quiver
+    Market Shooting Gallery Reward                          Forest Medallion
+    Morpha (Water Medallion)                                Purple Rupee
+    OGC Great Fairy Reward                                  Purple Rupee
+    Phantom Ganon (Forest Medallion)                        Green Rupee
+    Queen Gohma (Kokiri Emerald)                            Green Rupee
+    Rauru (Light Medallion)                                 Farore's Wind
+    Sheik at Colossus                                       Green Rupee
+    Sheik at Temple                                         Token
+    Sheik in Crater                                         Red Rupee
+    Sheik in Forest                                         Red Rupee
+    Sheik in Ice Cavern                                     Red Rupee
+    Sheik in Kakariko                                       Progressive Wallet
+    Song from Impa                                          Piece of Heart
+    Song from Malon                                         Token
+    Song from Ocarina of Time                               Blue Rupee
+    Song from Royal Familys Tomb                            Deku Shield
+    Song from Saria                                         Blue Rupee
+    Song from Windmill                                      Blue Rupee
+    ToT Light Arrows Cutscene                               Green Rupee
+    Twinrova (Spirit Medallion)                             Green Rupee
+    Volvagia (Fire Medallion)                               Light Arrow
+    ZD Diving Minigame                                      Token
+    ZF Great Fairy Reward                                   Water Medallion
+    ZR Frogs Bug Game                                       Heart Container
+    ZR Frogs Song Game                                      Blue Rupee
+  Evil Desert Colossus
+    Evil Desert Colossus Chest 1                            Megaton Hammer
+    Evil Desert Colossus Chest 2                            Blue Rupee
+    Evil Desert Colossus Chest 3                            Token
+    Evil Desert Colossus Freestanding Heart Piece 1         Token
+    Evil Desert Colossus Gold Skulltula 1                   Progressive Quiver
+    Evil Desert Colossus Gold Skulltula 2                   Purple Rupee
+    Evil Desert Colossus Gold Skulltula 3                   Progressive Scale
+  Fire Temple
+    Fire Temple Chest 10 (room 8)                           Token
+    Fire Temple Chest 13 (room 13)                          Red Rupee
+    Fire Temple Chest 14 (room 16)                          Green Rupee
+    Fire Temple Chest 3 (room 3)                            Five Arrows
+    Fire Temple Chest 7 (room 5)                            Purple Rupee
+    Fire Temple Chest 8 (room 8)                            Progressive Wallet
+    Fire Temple Chest 9 (room 8)                            Piece of Heart
+    Fire Temple Gold Skulltula 1 (room 5)                   Token
+    Fire Temple Gold Skulltula 2 (room 7)                   Blue Rupee
+    Fire Temple Gold Skulltula 3 (room 8)                   Din's Fire
+    Fire Temple Gold Skulltula 4 (room 18)                  Token
+    Fire Temple Gold Skulltula 5 (room 19)                  Token
+    Fire Temple Heart Container 1                           Green Rupee
+  Forest Temple
+    Forest Temple Chest 11 (room 24)                        Five Arrows
+    Forest Temple Chest 12 (room 27)                        Bigger Deku-Stick Bag
+    Forest Temple Chest 4 (room 8)                          Three Deku Nuts
+    Forest Temple Chest 5 (room 14)                         Piece of Heart
+    Forest Temple Chest 8 (room 17)                         Ice Arrow
+    Forest Temple Chest 9 (room 18)                         Fire Arrow
+    Forest Temple Gold Skulltula 1 (room 0)                 Blue Rupee
+    Forest Temple Gold Skulltula 2 (room 2)                 Green Rupee
+    Forest Temple Gold Skulltula 3 (room 12)                Token
+    Forest Temple Gold Skulltula 4 (room 14)                Red Rupee
+    Forest Temple Gold Skulltula 5 (room 27)                Purple Rupee
+    Forest Temple Heart Container 1 (room 29)               Token
+  Ganondorf's Castle
+    Ganondorf's Castle Gold Skulltula 1                     Shadow Medallion
+  Gerudo Fortress
+    Gerudo Fortress Chest 1                                 Green Rupee
+    Gerudo Fortress Chest 2                                 Token
+    Gerudo Fortress Gold Skulltula 1                        Green Rupee
+    Gerudo Fortress Gold Skulltula 2                        Token
+  Gerudo Proving Grounds
+    Gerudo Proving Grounds Chest 1                          Red Rupee
+    Gerudo Proving Grounds Chest 10 (room 8)                Progressive Strength Upgrade
+    Gerudo Proving Grounds Chest 11 (room 8)                Empty Bottle
+    Gerudo Proving Grounds Chest 14 (room 8)                Five Bombchus
+    Gerudo Proving Grounds Chest 15 (room 8)                Token
+    Gerudo Proving Grounds Chest 18 (room 10)               Blue Rupee
+    Gerudo Proving Grounds Chest 19 (room 10)               Token
+    Gerudo Proving Grounds Chest 2 (room 0)                 Purple Rupee
+    Gerudo Proving Grounds Chest 20 (room 10)               Blue Rupee
+    Gerudo Proving Grounds Chest 4 (room 3)                 Green Rupee
+    Gerudo Proving Grounds Chest 7 (room 5)                 Five Bombchus
+    Gerudo Proving Grounds Chest 9 (room 8)                 Red Rupee
+    Gerudo Proving Grounds Invisible Chest 1 (room 0)       Green Rupee
+  Gerudo Valley
+    Gerudo Valley Chest 1                                   Prelude of Light
+    Gerudo Valley Chest 2                                   Green Rupee
+    Gerudo Valley Chest 3                                   Token
+    Gerudo Valley Chest 4                                   Nayru's Love
+    Gerudo Valley Freestanding Heart Piece 1                Business Scrub Seed
+    Gerudo Valley Gold Skulltula 1                          Red Rupee
+    Gerudo Valley Gold Skulltula 2                          Piece of Heart
+    Gerudo Valley Gold Skulltula 3                          Progressive Scale
+    Gerudo Valley Gold Skulltula 4                          Green Rupee
+  Goron City
+    Goron City Chest 1                                      Green Rupee
+    Goron City Chest 2                                      Progressive Ocarina
+    Goron City Chest 3                                      Three Deku Nuts
+    Goron City Chest 4                                      Token
+    Goron City Chest 5                                      Token
+    Goron City Chest 6                                      Heart Container
+    Goron City Gold Skulltula 1                             Green Rupee
+    Goron City Gold Skulltula 2                             Token
+  Graveyard
+    Graveyard Chest 1                                       Piece of Heart
+    Graveyard Chest 2                                       Blue Rupee
+    Graveyard Chest 3                                       Token
+    Graveyard Chest 4                                       Green Rupee
+    Graveyard Freestanding Heart Piece 1                    Green Rupee
+    Graveyard Freestanding Rupee 1                          Red Rupee
+    Graveyard Freestanding Rupee 2                          Heart Container
+    Graveyard Freestanding Rupee 3                          Green Rupee
+    Graveyard Freestanding Rupee 4                          Green Rupee
+    Graveyard Freestanding Rupee 5                          Heart Container
+    Graveyard Freestanding Rupee 6                          Token
+    Graveyard Freestanding Rupee 7                          Token
+    Graveyard Freestanding Rupee 8                          Echo Gem
+    Graveyard Gold Skulltula 1                              Token
+    Graveyard Gold Skulltula 2                              Green Rupee
+  Great Deku Tree
+    Great Deku Tree Chest 1 (room 0)                        Token
+    Great Deku Tree Chest 2 (room 2)                        Fairy Slingshot
+    Great Deku Tree Chest 3 (room 2)                        Iron Boots
+    Great Deku Tree Chest 4 (room 3)                        Token
+    Great Deku Tree Chest 5 (room 3)                        Empty Bottle
+    Great Deku Tree Chest 6 (room 4)                        Token
+    Great Deku Tree Gold Skulltula 1 (room 3)               Red Rupee
+    Great Deku Tree Gold Skulltula 2 (room 4)               Zelda's Lullaby
+    Great Deku Tree Gold Skulltula 3 (room 4)               Progressive Bomb Bag
+    Great Deku Tree Gold Skulltula 4 (room 11)              Song of Storms
+    Great Deku Tree Heart Container 1 (room 10)             Light Medallion
+  Hyrule Castle
+    Hyrule Castle Gold Skulltula 1                          Blue Rupee
+    Hyrule Castle Gold Skulltula 2                          Blue Rupee
+  Hyrule Castle Town
+    Hyrule Castle Town Gold Skulltula 1                     Token
+  Hyrule Field
+    Hyrule Field Chest 1                                    Green Rupee
+    Hyrule Field Chest 2                                    Green Rupee
+    Hyrule Field Chest 3                                    Green Rupee
+    Hyrule Field Chest 4                                    Piece of Heart
+    Hyrule Field Chest 5                                    Token
+    Hyrule Field Chest 6                                    Blue Rupee
+    Hyrule Field Chest 7                                    Five Bombchus
+    Hyrule Field Freestanding 1                             Deku Shield
+    Hyrule Field Freestanding 2                             Business Scrub Seed
+    Hyrule Field Freestanding Heart Piece 1                 Piece of Heart
+    Hyrule Field Freestanding Heart Piece 2                 Token
+    Hyrule Field Freestanding Rupee 1                       Piece of Heart
+    Hyrule Field Freestanding Rupee 10                      Token
+    Hyrule Field Freestanding Rupee 11                      Green Rupee
+    Hyrule Field Freestanding Rupee 12                      Green Rupee
+    Hyrule Field Freestanding Rupee 13                      Blue Rupee
+    Hyrule Field Freestanding Rupee 14                      Blue Rupee
+    Hyrule Field Freestanding Rupee 15                      Green Rupee
+    Hyrule Field Freestanding Rupee 16                      Business Scrub Seed
+    Hyrule Field Freestanding Rupee 17                      Blue Rupee
+    Hyrule Field Freestanding Rupee 18                      Purple Rupee
+    Hyrule Field Freestanding Rupee 19                      Blue Rupee
+    Hyrule Field Freestanding Rupee 2                       Green Rupee
+    Hyrule Field Freestanding Rupee 20                      Green Rupee
+    Hyrule Field Freestanding Rupee 21                      Green Rupee
+    Hyrule Field Freestanding Rupee 22                      Token
+    Hyrule Field Freestanding Rupee 23                      Green Rupee
+    Hyrule Field Freestanding Rupee 24                      Lenses of Truth
+    Hyrule Field Freestanding Rupee 25                      Purple Rupee
+    Hyrule Field Freestanding Rupee 26                      Progressive Hookshot
+    Hyrule Field Freestanding Rupee 3                       Piece of Heart
+    Hyrule Field Freestanding Rupee 4                       Token
+    Hyrule Field Freestanding Rupee 5                       Red Rupee
+    Hyrule Field Freestanding Rupee 6                       Token
+    Hyrule Field Freestanding Rupee 7                       Green Rupee
+    Hyrule Field Freestanding Rupee 8                       Green Rupee
+    Hyrule Field Freestanding Rupee 9                       Blue Rupee
+    Hyrule Field Gold Skulltula 1                           Token
+    Hyrule Field Gold Skulltula 10                          Piece of Heart
+    Hyrule Field Gold Skulltula 11                          Zora Sapphire
+    Hyrule Field Gold Skulltula 2                           Green Rupee
+    Hyrule Field Gold Skulltula 3                           Purple Rupee
+    Hyrule Field Gold Skulltula 4                           Token
+    Hyrule Field Gold Skulltula 5                           Song of Time
+    Hyrule Field Gold Skulltula 6                           Heart Container
+    Hyrule Field Gold Skulltula 7                           Progressive Deku Seed Bag
+    Hyrule Field Gold Skulltula 8                           Red Rupee
+    Hyrule Field Gold Skulltula 9                           Bigger Deku-Nut Bag
+  Ice Cavern
+    Ice Cavern Chest 1 (room 5)                             Purple Rupee
+    Ice Cavern Chest 2 (room 6)                             Red Rupee
+    Ice Cavern Chest 3 (room 8)                             10 Arrows
+    Ice Cavern Chest 4 (room 10)                            Token
+    Ice Cavern Gold Skulltula 1 (room 3)                    Purple Rupee
+    Ice Cavern Gold Skulltula 2 (room 6)                    Red Rupee
+    Ice Cavern Gold Skulltula 3 (room 8)                    Business Scrub Seed
+  Inside Ganondorf's Castle
+    Inside Ganondorf's Castle Chest 1 (room 2)              Token
+    Inside Ganondorf's Castle Chest 10 (room 17)            Token
+    Inside Ganondorf's Castle Chest 2 (room 5)              Gift of Halved Damage
+    Inside Ganondorf's Castle Chest 3 (room 8)              Five Bombs
+    Inside Ganondorf's Castle Chest 4 (room 8)              Token
+    Inside Ganondorf's Castle Chest 5 (room 12)             Three Deku Nuts
+    Inside Ganondorf's Castle Chest 6 (room 12)             Token
+    Inside Ganondorf's Castle Chest 7 (room 12)             Red Rupee
+    Inside Ganondorf's Castle Chest 8 (room 12)             Token
+    Inside Ganondorf's Castle Chest 9 (room 13)             Green Rupee
+  Kakariko Village
+    Kakariko Village Chest 1                                Three Deku Sticks
+    Kakariko Village Freestanding Heart Piece 1             Progressive Strength Upgrade
+    Kakariko Village Freestanding Heart Piece 2             Blue Rupee
+    Kakariko Village Gold Skulltula 1                       Red Rupee
+    Kakariko Village Gold Skulltula 2                       Token
+    Kakariko Village Gold Skulltula 3                       Red Rupee
+    Kakariko Village Gold Skulltula 4                       Green Rupee
+    Kakariko Village Gold Skulltula 5                       Blue Rupee
+    Kakariko Village Gold Skulltula 6                       Token
+  Kokiri Forest
+    Kokiri Forest Chest 2                                   10 Bombchus
+    Kokiri Forest Chest 3                                   Purple Rupee
+    Kokiri Forest Chest 4                                   Piece of Heart
+    Kokiri Forest Chest 5                                   Red Rupee
+    Kokiri Forest Chest 6                                   20 Bombchus
+    Kokiri Forest Freestanding Rupee 1                      Token
+    Kokiri Forest Freestanding Rupee 10                     Green Rupee
+    Kokiri Forest Freestanding Rupee 11                     Token
+    Kokiri Forest Freestanding Rupee 12                     Token
+    Kokiri Forest Freestanding Rupee 13                     Green Rupee
+    Kokiri Forest Freestanding Rupee 14                     Green Rupee
+    Kokiri Forest Freestanding Rupee 15                     Token
+    Kokiri Forest Freestanding Rupee 16                     Serenade of Water
+    Kokiri Forest Freestanding Rupee 17                     Green Rupee
+    Kokiri Forest Freestanding Rupee 2                      Blue Rupee
+    Kokiri Forest Freestanding Rupee 3                      Green Rupee
+    Kokiri Forest Freestanding Rupee 4                      Blue Rupee
+    Kokiri Forest Freestanding Rupee 5                      Progressive Ocarina
+    Kokiri Forest Freestanding Rupee 6                      Green Rupee
+    Kokiri Forest Freestanding Rupee 7                      Token
+    Kokiri Forest Freestanding Rupee 8                      Green Rupee
+    Kokiri Forest Freestanding Rupee 9                      Blue Rupee
+    Kokiri Forest Gold Skulltula 1                          Business Scrub Seed
+    Kokiri Forest Gold Skulltula 2                          Purple Rupee
+    Kokiri Forest Gold Skulltula 3                          Token
+  Lord Jabu-Jabu's Belly
+    Lord Jabu-Jabu's Belly Chest 1 (room 9)                 Heart Container
+    Lord Jabu-Jabu's Belly Chest 2 (room 12)                Red Rupee
+    Lord Jabu-Jabu's Belly Chest 3 (room 13)                Piece of Heart
+    Lord Jabu-Jabu's Belly Chest 4 (room 14)                Green Rupee
+    Lord Jabu-Jabu's Belly Gold Skulltula 1 (room 3)        Red Rupee
+    Lord Jabu-Jabu's Belly Gold Skulltula 2 (room 3)        Green Rupee
+    Lord Jabu-Jabu's Belly Gold Skulltula 3 (room 5)        Red Rupee
+    Lord Jabu-Jabu's Belly Gold Skulltula 4 (room 14)       Green Rupee
+    Lord Jabu-Jabu's Belly Heart Container 1 (room 15)      Red Rupee
+  Lost Woods
+    Lost Woods Chest 1                                      Gift of Doubled Magic
+    Lost Woods Gold Skulltula 1                             Piece of Heart
+    Lost Woods Gold Skulltula 2                             Token
+    Lost Woods Gold Skulltula 3                             Green Rupee
+  Mirage Desert
+    Mirage Desert Chest 1                                   Token
+    Mirage Desert Gold Skulltula 1                          Token
+  Sacred Grove
+    Sacred Grove Chest 1                                    Token
+    Sacred Grove Chest 2                                    Mirror Shield
+    Sacred Grove Gold Skulltula 1                           Green Rupee
+  Shadow Temple
+    Shadow Temple Chest 1 (room 3)                          Token
+    Shadow Temple Chest 11 (room 31)                        Red Rupee
+    Shadow Temple Chest 2 (room 4)                          Green Rupee
+    Shadow Temple Chest 4 (room 7)                          Token
+    Shadow Temple Chest 6 (room 11)                         Token
+    Shadow Temple Chest 7 (room 16)                         Green Rupee
+    Shadow Temple Chest 8 (room 19)                         Token
+    Shadow Temple Gold Skulltula 1 (room 11)                Token
+    Shadow Temple Gold Skulltula 2 (room 14)                Token
+    Shadow Temple Gold Skulltula 3 (room 17)                Red Rupee
+    Shadow Temple Gold Skulltula 4 (room 20)                Green Rupee
+    Shadow Temple Gold Skulltula 5 (room 31)                Green Rupee
+    Shadow Temple Heart Container 1 (room 24)               Green Rupee
+    Shadow Temple Invisible Chest 1 (room 15)               Green Rupee
+    Shadow Temple Invisible Chest 3 (room 31)               Piece of Heart
+  Spirit Temple
+    Spirit Temple Chest 1 (room 2)                          Piece of Heart
+    Spirit Temple Chest 12 (room 31)                        Red Rupee
+    Spirit Temple Chest 3 (room 6)                          Saria's Song
+    Spirit Temple Chest 5 (room 7)                          Token
+    Spirit Temple Chest 7 (room 14)                         Piece of Heart
+    Spirit Temple Chest 9 (room 18)                         Red Rupee
+    Spirit Temple Gold Skulltula 1 (room 4)                 Green Rupee
+    Spirit Temple Gold Skulltula 2 (room 7)                 Green Rupee
+    Spirit Temple Gold Skulltula 3 (room 7)                 Purple Rupee
+    Spirit Temple Gold Skulltula 4 (room 10)                Blue Rupee
+    Spirit Temple Gold Skulltula 5 (room 15)                Green Rupee
+    Spirit Temple Heart Container 1 (room 33)               Piece of Heart
+    Spirit Temple Invisible Chest 1 (room 23)               Token
+    Spirit Temple Invisible Chest 2 (room 23)               Empty Bottle
+  Water Temple
+    Water Temple Chest 1 (room 2)                           Purple Rupee
+    Water Temple Chest 2 (room 3)                           Green Rupee
+    Water Temple Chest 4 (room 7)                           Blue Rupee
+    Water Temple Chest 7 (room 17)                          Token
+    Water Temple Gold Skulltula 1 (room 1)                  Token
+    Water Temple Gold Skulltula 2 (room 2)                  Green Rupee
+    Water Temple Gold Skulltula 3 (room 21)                 Token
+    Water Temple Gold Skulltula 4 (room 24)                 Green Rupee
+    Water Temple Gold Skulltula 5 (room 25)                 Progressive Strength Upgrade
+    Water Temple Heart Container 1 (room 23)                Piece of Heart
+  Zora Domain
+    Zora Domain Chest 1                                     Token
+    Zora Domain Freestanding Rupee 1                        Token
+    Zora Domain Freestanding Rupee 2                        Token
+    Zora Domain Freestanding Rupee 3                        Green Rupee
+    Zora Domain Freestanding Rupee 4                        Token
+    Zora Domain Freestanding Rupee 5                        Token
+    Zora Domain Freestanding Rupee 6                        Green Rupee
+    Zora Domain Gold Skulltula 1                            Token
+  Zora Fountain
+    Zora Fountain Chest 1                                   Token
+    Zora Fountain Freestanding Heart Piece 1                Token
+    Zora Fountain Freestanding Heart Piece 2                Token
+    Zora Fountain Freestanding Rupee 1                      Token
+    Zora Fountain Freestanding Rupee 10                     Business Scrub Seed
+    Zora Fountain Freestanding Rupee 11                     Nocturne of Shadow
+    Zora Fountain Freestanding Rupee 12                     Token
+    Zora Fountain Freestanding Rupee 13                     Business Scrub Seed
+    Zora Fountain Freestanding Rupee 14                     Blue Rupee
+    Zora Fountain Freestanding Rupee 15                     Green Rupee
+    Zora Fountain Freestanding Rupee 16                     Red Rupee
+    Zora Fountain Freestanding Rupee 2                      Purple Rupee
+    Zora Fountain Freestanding Rupee 3                      Green Rupee
+    Zora Fountain Freestanding Rupee 4                      Blue Rupee
+    Zora Fountain Freestanding Rupee 5                      Red Rupee
+    Zora Fountain Freestanding Rupee 6                      Blue Rupee
+    Zora Fountain Freestanding Rupee 7                      Purple Rupee
+    Zora Fountain Freestanding Rupee 8                      Blue Rupee
+    Zora Fountain Freestanding Rupee 9                      Token
+    Zora Fountain Gold Skulltula 1                          Green Rupee
+    Zora Fountain Gold Skulltula 2                          Green Rupee
+    Zora Fountain Gold Skulltula 3                          Minuet of the Forest
+  Zora River
+    Zora River Chest 1                                      Spirit Medallion
+    Zora River Freestanding Heart Piece 1                   Token
+    Zora River Freestanding Heart Piece 2                   Business Scrub Seed
+    Zora River Freestanding Rupee 1                         Piece of Heart
+    Zora River Freestanding Rupee 10                        Blue Rupee
+    Zora River Freestanding Rupee 11                        Token
+    Zora River Freestanding Rupee 12                        Piece of Heart
+    Zora River Freestanding Rupee 13                        Requiem of Spirit
+    Zora River Freestanding Rupee 14                        Green Rupee
+    Zora River Freestanding Rupee 15                        Red Rupee
+    Zora River Freestanding Rupee 16                        Red Rupee
+    Zora River Freestanding Rupee 17                        Blue Rupee
+    Zora River Freestanding Rupee 18                        Piece of Heart
+    Zora River Freestanding Rupee 19                        Piece of Heart
+    Zora River Freestanding Rupee 2                         Green Rupee
+    Zora River Freestanding Rupee 20                        Green Rupee
+    Zora River Freestanding Rupee 3                         Token
+    Zora River Freestanding Rupee 4                         Token
+    Zora River Freestanding Rupee 5                         Fairy Bow
+    Zora River Freestanding Rupee 6                         Blue Rupee
+    Zora River Freestanding Rupee 7                         Business Scrub Seed
+    Zora River Freestanding Rupee 8                         Token
+    Zora River Freestanding Rupee 9                         Kokiri Emerald
+    Zora River Gold Skulltula 1                             Piece of Heart
+    Zora River Gold Skulltula 2                             Green Rupee
+    Zora River Gold Skulltula 3                             Piece of Heart
+    Zora River Gold Skulltula 4                             Fire Medallion

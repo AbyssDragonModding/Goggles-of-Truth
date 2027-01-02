@@ -28,7 +28,7 @@ import goggles::formats::byml, goggles::formats::evfl, goggles::formats::sarc, g
 import goggles::formats::zstd;
 import goggles::logic::logic;
 import goggles::game::world;
-import goggles::generator::fill, goggles::generator::patchset, goggles::generator::flows;
+import goggles::generator::fill, goggles::generator::patchset, goggles::generator::flows, goggles::generator::translations;
 import goggles::core::rng, goggles::core::progress, goggles::core::bytes;
 import std::collections::list, std::collections::map, std::collections::set, std::sort;
 
@@ -112,15 +112,100 @@ const String[18] SOMETIMES_NAMES @local = {
 	"ZR Frogs Bug Game", "GF Horseback Archery",
 };
 
-const String[8] JUNK_LINES @local = {
-	"They say this stone has nothing to tell you today.",
-	"They say a stone never forgets, but it rarely remembers anything useful.",
-	"They say the owl knows every road, if only he would stop talking about them.",
-	"They say the Kokiri never grow up, but their pranks keep getting bigger.",
-	"They say the cuccos remember every hero who ever struck one.",
-	"They say Song of Time blocks are patient. Very, very patient.",
-	"They say a hero who reads every stone has read too many stones.",
-	"They say the Gold Skulltulas count every token you take.",
+const Phrase[8] JUNK_LINES @local = {
+	{ "They say this stone has nothing to tell you today.",
+	  "Dicen que esta piedra no tiene nada que contarte hoy.",
+	  "On dit que cette pierre n'a rien à vous dire aujourd'hui." },
+	{ "They say a stone never forgets, but it rarely remembers anything useful.",
+	  "Dicen que una piedra nunca olvida, pero rara vez recuerda algo útil.",
+	  "On dit qu'une pierre n'oublie jamais, mais qu'elle se souvient rarement de quoi que ce soit d'utile." },
+	{ "They say the owl knows every road, if only he would stop talking about them.",
+	  "Dicen que el búho conoce todos los caminos, si tan solo dejara de hablar de ellos.",
+	  "On dit que le hibou connaît tous les chemins, s'il voulait bien arrêter d'en parler." },
+	{ "They say the Kokiri never grow up, but their pranks keep getting bigger.",
+	  "Dicen que los kokiri nunca crecen, pero sus travesuras son cada vez más grandes.",
+	  "On dit que les Kokiris ne grandissent jamais, mais que leurs farces, elles, grandissent." },
+	{ "They say the cuccos remember every hero who ever struck one.",
+	  "Dicen que los cucos recuerdan a cada héroe que les ha pegado.",
+	  "On dit que les cocottes se souviennent de chaque héros qui en a frappé une." },
+	{ "They say Song of Time blocks are patient. Very, very patient.",
+	  "Dicen que los bloques de la Canción del Tiempo son pacientes. Muy, muy pacientes.",
+	  "On dit que les blocs du Chant du temps sont patients. Très, très patients." },
+	{ "They say a hero who reads every stone has read too many stones.",
+	  "Dicen que un héroe que lee todas las piedras ha leído demasiadas piedras.",
+	  "On dit qu'un héros qui lit toutes les pierres a lu trop de pierres." },
+	{ "They say the Gold Skulltulas count every token you take.",
+	  "Dicen que las skulltulas doradas cuentan cada símbolo que les quitas.",
+	  "On dit que les Skulltulas d'or comptent chaque crâne que vous prenez." },
+};
+
+// The hint sentences: an area, a location or an item between each %s%s%s (the highlight markers around it). In
+// Spanish and French an item comes after a colon, so no article has to agree with it; an area gets its article from
+// AREA_ARTICLES.
+const Phrase HOLDS_ITEM_SENTENCE @local = {
+	"They say %s%s%s holds the %s%s%s.", "Dicen que %s%s%s guarda este objeto: %s%s%s.", "On dit que %s%s%s renferme cet objet : %s%s%s." };
+const Phrase WOTH_SENTENCE @local = {
+	"They say %s%s%s holds something the hero cannot do without.",
+	"Dicen que %s%s%s guarda algo imprescindible para el héroe.",
+	"On dit que %s%s%s renferme quelque chose d'indispensable au héros." };
+const Phrase BARREN_SENTENCE @local = {
+	"They say searching %s%s%s would only waste the hero's time.",
+	"Dicen que registrar %s%s%s solo le haría perder el tiempo al héroe.",
+	"On dit que fouiller %s%s%s ne ferait que perdre le temps du héros." };
+const Phrase HIDES_ITEM_SENTENCE @local = {
+	"They say %s%s%s hides the %s%s%s.", "Dicen que %s%s%s esconde este objeto: %s%s%s.", "On dit que %s%s%s cache cet objet : %s%s%s." };
+const Phrase SOMEWHERE @local = { "somewhere", "algún lugar", "quelque part" };
+<* the one hint area that is no region of its own *>
+const Phrase OUTSIDE_GANON_CASTLE @local = {
+	"outside Ganon's Castle", "los alrededores del castillo de Ganondorf", "les abords du château de Ganondorf" };
+
+<* The article a region's Spanish or French name takes in a hint ("el Templo del Fuego"), by the name as the game's
+   archives spell it (the European and the American ones). A name not listed gets none. *>
+struct AreaArticle @local
+{
+	Language language;
+	String name;
+	String article;
+}
+
+const AreaArticle[*] AREA_ARTICLES @local = {
+	{ SPANISH, "Castillo de Hyrule", "el " }, { SPANISH, "Fortaleza gerudo", "la " },
+	{ SPANISH, "Bosque Perdido", "el " }, { SPANISH, "Coloso del desierto", "el " },
+	{ SPANISH, "Cueva de los dodongos", "la " }, { SPANISH, "Llanura de Hyrule", "la " },
+	{ SPANISH, "Fondo del pozo", "el " }, { SPANISH, "Cementerio", "el " },
+	{ SPANISH, "Río Zora", "el " }, { SPANISH, "Desierto encantado", "el " },
+	{ SPANISH, "Templo del Espíritu", "el " }, { SPANISH, "Castillo de Ganondorf", "el " },
+	{ SPANISH, "Bosque Kokiri", "el " }, { SPANISH, "Fuente Zora", "la " },
+	{ SPANISH, "Templo del Bosque", "el " }, { SPANISH, "Centro de entrenamiento gerudo", "el " },
+	{ SPANISH, "Gran Árbol Deku", "el " }, { SPANISH, "Caverna de hielo", "la " },
+	{ SPANISH, "Aldea Kakariko", "la " }, { SPANISH, "Santuario del bosque", "el " },
+	{ SPANISH, "Tripa de Jabu-Jabu", "la " }, { SPANISH, "Entrañas de Jabu-Jabu", "las " },
+	{ SPANISH, "Lago Hylia", "el " }, { SPANISH, "Templo del Tiempo", "el " },
+	{ SPANISH, "Templo del Agua", "el " }, { SPANISH, "Interior del castillo de Ganondorf", "el " },
+	{ SPANISH, "Templo del Fuego", "el " }, { SPANISH, "Valle Gerudo", "el " },
+	{ SPANISH, "Ciudad Goron", "la " }, { SPANISH, "Rancho Lon Lon", "el " },
+	{ SPANISH, "Ciudadela de Hyrule", "la " }, { SPANISH, "Templo de las Sombras", "el " },
+	{ SPANISH, "Cráter de la Montaña de la Muerte", "el " }, { SPANISH, "Sendero de la Montaña de la Muerte", "el " },
+	{ SPANISH, "Región de los zora", "la " },
+	{ FRENCH, "Château d'Hyrule", "le " }, { FRENCH, "Forteresse Gerudo", "la " },
+	{ FRENCH, "Bois Perdus", "les " }, { FRENCH, "Forêt des Méandres", "la " },
+	{ FRENCH, "Colosse de la Déesse maléfique", "le " }, { FRENCH, "Caverne Dodongo", "la " },
+	{ FRENCH, "Plaine d'Hyrule", "la " }, { FRENCH, "Fond du puits", "le " },
+	{ FRENCH, "Cimetière", "le " }, { FRENCH, "Rivière Zora", "la " },
+	{ FRENCH, "Désert des Mirages", "le " }, { FRENCH, "Temple de l'Esprit", "le " },
+	{ FRENCH, "Château de Ganondorf", "le " }, { FRENCH, "Forêt Kokiri", "la " },
+	{ FRENCH, "Fontaine Zora", "la " }, { FRENCH, "Temple de la Forêt", "le " },
+	{ FRENCH, "Gymnase Gerudo", "le " }, { FRENCH, "Vénérable Arbre Mojo", "le " },
+	{ FRENCH, "Caverne Polaire", "la " }, { FRENCH, "Village de Cocorico", "le " },
+	{ FRENCH, "Sanctuaire de la Forêt", "le " }, { FRENCH, "Ventre du grand Jabu-Jabu", "le " },
+	{ FRENCH, "Lac Hylia", "le " }, { FRENCH, "Temple du Temps", "le " },
+	{ FRENCH, "Temple de l'Eau", "le " }, { FRENCH, "Intérieur du château de Ganondorf", "l'" },
+	{ FRENCH, "Temple du Feu", "le " }, { FRENCH, "Vallée Gerudo", "la " },
+	{ FRENCH, "Village Goron", "le " }, { FRENCH, "Ranch Lon Lon", "le " },
+	{ FRENCH, "Citadelle d'Hyrule", "la " }, { FRENCH, "Temple de l'Ombre", "le " },
+	{ FRENCH, "Montagne de la Mort - Cratère", "la " }, { FRENCH, "Montagne de la Mort - Sentier", "la " },
+	{ FRENCH, "Cratère du mont de la Mort", "le " }, { FRENCH, "Chemin du mont de la Mort", "le " },
+	{ FRENCH, "Domaine Zora", "le " }, { FRENCH, "Domaine des Zoras", "le " },
 };
 
 struct Pair @local
@@ -242,6 +327,25 @@ fn String area_of_location_name(String location_name)
 	if (exact.ptr != null) return exact;
 	foreach (pair : PREFIX_AREAS) if (location_name.starts_with(pair.key)) return pair.value;
 	return {};
+}
+
+<*
+ An area's name in a Spanish or French sentence, with its article ("el Templo del Fuego"): the region's name as
+ `language`'s archive spells it. Both Ganon's Castle areas are the castle, as in English. English: area_name.
+*>
+fn String area_name_in(Allocator allocator, World* game_world, LanguageText* language, String area)
+{
+	if (language.language == ENGLISH) return area_name(area);
+	if (area.ptr == null) return SOMEWHERE.in(language.language);
+	if (area == "OutsideGanonCastle") return OUTSIDE_GANON_CASTLE.in(language.language);
+	String folder = area == "InsideGanonCastle" ? "GanonCastle" : area;
+	String? name = language.region_names.get(folder);
+	if (catch name) return area_name(area);
+	foreach (article : AREA_ARTICLES)
+	{
+		if (article.language == language.language && article.name == name) return string::format(allocator, "%s%s", article.article, name);
+	}
+	return name;
 }
 
 <* An area's name in a sentence ("the Lost Woods"); "somewhere" for a null String, the key itself when unknown. *>
@@ -777,7 +881,7 @@ fn Hint[]? choose(Allocator allocator, World* game_world, Plan* plan, Filler* fi
 <* The hint's sentence. `marked`: names between \x01 and \x02 (shown in the highlight colour). Zig: text. *>
 fn String text(Allocator allocator, World* game_world, Hint hint, bool marked)
 {
-	if (hint.kind == JUNK) return JUNK_LINES[hint.line];
+	if (hint.kind == JUNK) return JUNK_LINES[hint.line].english;
 	String open = marked ? "\x01" : "";
 	String close = marked ? "\x02" : "";
 	String area = area_name(hint.area);
@@ -795,6 +899,36 @@ fn String text(Allocator allocator, World* game_world, Hint hint, bool marked)
 			return string::format(allocator, "They say searching %s%s%s would only waste the hero's time.", open, area, close);
 		case ITEM:
 			return string::format(allocator, "They say %s%s%s hides the %s%s%s.", open, area, close, open, item, close);
+		case JUNK:
+			unreachable();
+	}
+}
+
+<*
+ The hint's sentence in `language` (text for English): Spanish and French name the item and the area as that
+ language's archive does. A location keeps its name (the randomizer's own, as the spoiler log and the tracker use).
+*>
+fn String text_in(Allocator allocator, World* game_world, LanguageText* language, Hint hint, bool marked)
+{
+	if (language.language == ENGLISH) return text(allocator, game_world, hint, marked);
+	if (hint.kind == JUNK) return JUNK_LINES[hint.line].in(language.language);
+	String open = marked ? "\x01" : "";
+	String close = marked ? "\x02" : "";
+	String area = area_name_in(allocator, game_world, language, hint.area);
+	String item = hint.item != fill::NO_ITEM ? language.item_name_by_id(allocator, game_world, hint.item) : "";
+	String location = hint.location != NO_LOCATION ? game_world.locations[(sz)hint.location].name : "";
+	switch (hint.kind)
+	{
+		case ALWAYS:
+		case SOMETIMES:
+		case RANDOM:
+			return string::format(allocator, HOLDS_ITEM_SENTENCE.in(language.language), open, location, close, open, item, close);
+		case WOTH:
+			return string::format(allocator, WOTH_SENTENCE.in(language.language), open, area, close);
+		case BARREN:
+			return string::format(allocator, BARREN_SENTENCE.in(language.language), open, area, close);
+		case ITEM:
+			return string::format(allocator, HIDES_ITEM_SENTENCE.in(language.language), open, area, close, open, item, close);
 		case JUNK:
 			unreachable();
 	}
@@ -923,7 +1057,8 @@ fn char[] stone_line(Allocator allocator, char[] original, String sentence) @loc
 }
 
 <*
- Every language archive's stone lines (English sentences, like the item names the spoiler uses). Zig: writeText.
+ Every language archive's stone lines: Spanish and French archives in their language (text_in), the others in
+ English. Zig: writeText.
 
  @return? world::GAME_FILES, bytes::INVALID_DATA, patchset::NOT_AS_EXPECTED
 *>
@@ -950,13 +1085,14 @@ fn void? write_text(World* game_world, PatchSet* patches, Hint[] hint_list, Prog
 			continue;
 		}
 		msbt::Raw raw_messages = msbt::raw(la, entry.data)!;
+		LanguageText language = translations::load(la, original.data, file_name);
 		List{msbt::NewText} new_texts;
 		new_texts.init(la);
 		foreach (hint : hint_list)
 		{
 			char[]? original_text = raw_messages.text(hint.label);
 			if (catch original_text) continue;
-			String sentence = text(la, game_world, hint, true);
+			String sentence = text_in(la, game_world, &language, hint, true);
 			new_texts.push({ .label = hint.label, .text = stone_line(la, original_text, sentence) });
 		}
 		if (new_texts.len() == 0) continue;

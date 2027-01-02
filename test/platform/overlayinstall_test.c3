@@ -7,7 +7,7 @@
 module goggles::tests::platform::overlayinstall;
 import goggles::platform::overlayinstall, goggles::platform::launcher, goggles::platform::env;
 import goggles::platform::host, goggles::platform::longshot, goggles::formats::toml, goggles::core::fs;
-import std::io, std::time;
+import std::io, std::time, goggles::platform::native_files;
 
 <* A new empty folder under the system's temporary folder (absolute), allocated in scratch memory. *>
 fn String make_scratch_folder(String test_name) @local
@@ -87,6 +87,61 @@ fn void the_linux_start_script_sets_the_switch_and_starts_the_game_as_launch_gam
 	assert(entry.contains("Exec=\"/games/My \\\\\"Tri\\\\\" \\\\$force/play_with_goggles_overlay.sh\"\n"));
 	assert(overlayinstall::is_flatpak_path("/home/pat/.var/app/org.example.Game/data/mods"));
 	assert(!overlayinstall::is_flatpak_path("/home/pat/.local/share/longshot/profiles/p-1/mods"));
+}
+
+fn void the_longshot_launchers_menu_entry_starts_it_with_the_overlay_switched_on() @test => @pool()
+{
+	String program = "/home/pat/.local/share/longshot/LongshotLauncher.AppImage";
+	String entry = "[Desktop Entry]\nType=Application\nName=Longshot Launcher\n"
+		"Exec=\"/home/pat/.local/share/longshot/LongshotLauncher.AppImage\" %u\n"
+		"TryExec=/home/pat/.local/share/longshot/LongshotLauncher.AppImage\nCategories=Game;\n";
+	String changed = overlayinstall::launcher_entry_with_overlay(tmem, entry, program)!!;
+	assert(changed == "[Desktop Entry]\nType=Application\nName=Longshot Launcher\n"
+		"Exec=env GOGGLES_OVERLAY=1 \"/home/pat/.local/share/longshot/LongshotLauncher.AppImage\" %u\n"
+		"TryExec=/home/pat/.local/share/longshot/LongshotLauncher.AppImage\nCategories=Game;\n", "%s", changed);
+	// a second install leaves it as it is
+	assert(overlayinstall::launcher_entry_with_overlay(tmem, changed, program)!! == changed);
+	// another program's entry isn't changed
+	assert(@catch(overlayinstall::launcher_entry_with_overlay(tmem, "[Desktop Entry]\nExec=firefox %u\n", program))
+		== overlayinstall::ENTRY_DOESNT_START_LAUNCHER);
+
+	// in a folder: the launcher's entry changes, the others and the overlay's own entry don't
+	String root = make_scratch_folder("launcher_entries");
+	defer (void)fs::delete_tree(root);
+	fs::make_path(root)!!;
+	String launcher_path = fs::join(tmem, root, "longshot-launcher.desktop");
+	String other_path = fs::join(tmem, root, "firefox.desktop");
+	String own_path = fs::join(tmem, root, "goggles-overlay-0123456789abcdef.desktop");
+	String other_entry = "[Desktop Entry]\nExec=firefox %u\n";
+	String own_entry = "[Desktop Entry]\nExec=\"/home/pat/.local/share/longshot/LongshotLauncher.AppImage\" --play\n";
+	fs::write_all(launcher_path, entry)!!;
+	fs::write_all(other_path, other_entry)!!;
+	fs::write_all(own_path, own_entry)!!;
+	String[] entries = overlayinstall::switch_on_overlay_in_launcher_entries(tmem, root, program);
+	assert(entries.len == 1 && entries[0] == launcher_path);
+	assert((String)fs::read_all(tmem, launcher_path)!! == changed);
+	assert((String)fs::read_all(tmem, other_path)!! == other_entry);
+	assert((String)fs::read_all(tmem, own_path)!! == own_entry);
+	$if host::HOST_SYSTEM != WINDOWS:
+		// a desktop icon keeps the mark that lets it run (KDE starts one only with it)
+		String icon_path = fs::join(tmem, root, "icon", "longshot-launcher.desktop");
+		fs::make_path(fs::dirname(icon_path))!!;
+		fs::write_executable(icon_path, entry)!!;
+		assert(overlayinstall::switch_on_overlay_in_launcher_entries(tmem, fs::dirname(icon_path), program).len == 1);
+		assert((String)fs::read_all(tmem, icon_path)!! == changed);
+		assert((native_files::permission_bits_of(icon_path)!! & 0o100) != 0);
+	$endif
+}
+
+fn void the_desktop_folder_comes_from_user_dirs() @test => @pool()
+{
+	String dirs = "# written by xdg-user-dirs-update\nXDG_DOWNLOAD_DIR=\"$HOME/Downloads\"\nXDG_DESKTOP_DIR=\"$HOME/Schreibtisch\"\n";
+	assert(overlayinstall::desktop_folder_from_user_dirs(dirs, "/home/pat")!! == "/home/pat/Schreibtisch");
+	assert(overlayinstall::desktop_folder_from_user_dirs("XDG_DESKTOP_DIR=\"/data/desk\"\n", "/home/pat")!! == "/data/desk");
+	// the home folder itself, or not set: none
+	assert(@catch(overlayinstall::desktop_folder_from_user_dirs("XDG_DESKTOP_DIR=\"$HOME/\"\n", "/home/pat")) == env::NOT_SET);
+	assert(@catch(overlayinstall::desktop_folder_from_user_dirs("XDG_DESKTOP_DIR=\"$HOME\"\n", "/home/pat")));
+	assert(@catch(overlayinstall::desktop_folder_from_user_dirs("XDG_MUSIC_DIR=\"$HOME/Music\"\n", "/home/pat")));
 }
 
 fn void the_overlay_goes_into_a_nightly_profiles_builds_and_a_triforce_game_never_over_another_mods_winmm() @test

@@ -42,6 +42,10 @@ enum SettingKey : char
 	SHUFFLE_POTS,
 	SHUFFLE_DAMPE_DIG_SPOTS,
 	SHUFFLE_FOUNTAIN_FAIRIES,
+	SHUFFLE_ROCKS,
+	SHUFFLE_GRASS,
+	SHUFFLE_TREES,
+	SHUFFLE_COWS,
 	SHUFFLE_NPC,
 	SHUFFLE_QUEST,
 	SHUFFLE_SCRUBS,
@@ -54,6 +58,9 @@ enum SettingKey : char
 	ITEM_POOL,
 	REFILL_NEEDS_ITEM,
 	CHEST_SIZE_MATCHES,
+	ICE_TRAPS,
+	ICE_TRAPS_PERCENT_FEWEST,
+	ICE_TRAPS_PERCENT_MOST,
 	MAPS_COMPASSES,
 	SMALL_KEYS,
 	KEY_RINGS,
@@ -99,7 +106,7 @@ enum SettingKey : char
 }
 
 <* The number of settings (Zig: settings.key_count). *>
-const usz KEY_COUNT = 82;
+const usz KEY_COUNT = 89;
 
 <* Each setting's name (Zig: @tagName(key)), indexed by SettingKey. *>
 const String[KEY_COUNT] KEY_NAMES = {
@@ -131,6 +138,10 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"shuffle_pots",
 	"shuffle_dampe_dig_spots",
 	"shuffle_fountain_fairies",
+	"shuffle_rocks",
+	"shuffle_grass",
+	"shuffle_trees",
+	"shuffle_cows",
 	"shuffle_npc",
 	"shuffle_quest",
 	"shuffle_scrubs",
@@ -143,6 +154,9 @@ const String[KEY_COUNT] KEY_NAMES = {
 	"item_pool",
 	"refill_needs_item",
 	"chest_size_matches",
+	"ice_traps",
+	"ice_traps_percent_fewest",
+	"ice_traps_percent_most",
 	"maps_compasses",
 	"small_keys",
 	"key_rings",
@@ -281,6 +295,14 @@ const SettingOption[*] OPTIONS_ITEM_POOL @private = {
 	{ .value = "balanced", .label = "Balanced" },
 	{ .value = "scarce", .label = "Scarce (experimental)" },
 	{ .value = "minimal", .label = "Minimal (experimental)" },
+};
+const SettingOption[*] OPTIONS_ICE_TRAPS @private = {
+	{ .value = "off", .label = "Off" },
+	{ .value = "scarce", .label = "Scarce (2% of checks)" },
+	{ .value = "normal", .label = "Normal (4% of checks)" },
+	{ .value = "abundant", .label = "Abundant (8% of checks)" },
+	{ .value = "random", .label = "Random (2% to 8% of checks)" },
+	{ .value = "custom", .label = "Custom Range" },
 };
 const SettingOption[*] OPTIONS_MAPS_COMPASSES @private = {
 	{ .value = "vanilla", .label = "Vanilla" },
@@ -594,9 +616,9 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.label = "Randomize Enemy Size (experimental)",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
-		.tip = "With Randomize Enemies: each of those enemies also gets a random size, from half to twice as big.\n"
-			"Enemies in dungeons, on walls and ceilings, and in water stay closer to their normal size, so they\n"
-			"still fit through doorways and where they live.",
+		.tip = "With Randomize Enemies: each of those enemies also gets a random size, from a quarter to three\n"
+			"times as big. Enemies in dungeons are never too tall for a doorway, and enemies on walls and ceilings\n"
+			"and in water stay closer to their normal size, so they still fit where they live.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -707,8 +729,8 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.label = "Potsanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
-		.tip = "The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is a\n"
-			"little bigger than the others; break it and its item falls to the ground. It stays broken for good, so\n"
+		.tip = "The breakable pots in the world and in the dungeons become checks. A pot that holds a random item is\n"
+			"gold; break it and its item falls to the ground. It stays broken for good, so\n"
 			"each item is found once: don't throw it off a ledge, into water or into lava. The pots of adult Kakariko\n"
 			"and adult Zora's Domain are left out.",
 		.has_own_status_badge = true,
@@ -737,6 +759,60 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"fountain in the Graveyard's Shield grave, the Desert Colossus oasis (play the Song of Storms there)\n"
 			"and the one in Ganon's Castle. An item stays gone once taken. The Great Fairies' gifts are Shuffle\n"
 			"Great Fairy Rewards.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_ROCKS,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Rocksanity",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "The small rocks you can lift in the overworld become checks. A rock that holds a random item is dark\n"
+			"brown; throw it or break it and its item falls to the ground. Until you pick the item up, the rock is\n"
+			"back each time you enter its area again, so a lost item isn't gone. The rocks that hide bugs, the silver\n"
+			"boulders and the huge rocks are left out.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_GRASS,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Grasssanity",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,\n"
+			"Hyrule Field, Kakariko, Death Mountain Trail, Zora's River, the Deku Tree and the Bottom of the Well.\n"
+			"A bush that holds a random item is dry and yellow-brown; cut it and its item falls to the ground. It\n"
+			"grows back each time you come back until you pick its item up, then stays cut for good. Child Link\n"
+			"needs the Kokiri Sword or bombs to count on them. The bushes of adult Kakariko are left out.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_TREES,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Treesanity",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become\n"
+			"checks. A tree that holds a random item has autumn leaves; roll into it and its item falls out. Once\n"
+			"you pick the item up, the tree turns green for good. An item you leave behind is back in its tree the\n"
+			"next time you come.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = SHUFFLE_COWS,
+		.tab = "Items",
+		.group = "Shuffled Locations",
+		.label = "Cowsanity",
+		.kind = BOOLEAN,
+		.default_value = { .kind = BOOLEAN, .boolean = false },
+		.tip = "Every cow becomes a check: the first time you play Epona's Song to a cow, it gives you a random\n"
+			"item instead of milk. After that it gives milk as usual. The cows are at Lon Lon Ranch, in Kakariko,\n"
+			"in the Hyrule Field and Death Mountain Trail grottos, in Gerudo Valley, at the Gerudo Fortress and in\n"
+			"Link's house once you win Malon's horse race. You need an ocarina and Epona's Song. The cows of adult\n"
+			"Kakariko are left out.",
 		.has_own_status_badge = true,
 	},
 	{
@@ -901,6 +977,49 @@ const SettingSpec[KEY_COUNT] SPECS = {
 			"Medallions, bottles, progressive upgrades...) and every Small Key, Key Ring and Boss Key; Gold\n"
 			"Skulltula Tokens, hearts, maps, compasses, rupees and refills are small. A big chest that gives the\n"
 			"next tier of a progressive item is one the randomizer makes for this. Invisible chests keep their look.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps",
+		.kind = CHOICE,
+		.options = &OPTIONS_ICE_TRAPS,
+		.default_value = { .kind = CHOICE, .choice = "off" },
+		.tip = "Some junk items become Ice Traps: each one looks like a real item of the seed (its model, and its name\n"
+			"and price on a shop shelf), but picking it up freezes and hurts Link. Traps are only in chests, pots,\n"
+			"items lying in the world, Gold Skulltula drops and shop shelves, never character gifts or Business\n"
+			"Scrubs. How many is a share of the seed's checks: Scarce 2%, Normal 4%, Abundant 8%, Random anywhere\n"
+			"from 2% to 8% (chosen by the seed), Custom Range anywhere between the two percentages you pick, at\n"
+			"most 100 traps. Fewer when the seed has less junk. Traps only take junk's place, so every seed stays\n"
+			"beatable.",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS_PERCENT_FEWEST,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps: Fewest %",
+		.kind = INT,
+		.min = 0,
+		.max = 50,
+		.default_value = { .kind = INT, .integer = 2 },
+		.tip = "For Ice Traps: Custom Range. The smallest share of the seed's checks that may become Ice Traps, in\n"
+			"percent; the seed picks a share between this and Most % (the spoiler log says which).",
+		.has_own_status_badge = true,
+	},
+	{
+		.key = ICE_TRAPS_PERCENT_MOST,
+		.tab = "Items",
+		.group = "Item Pool",
+		.label = "Ice Traps: Most %",
+		.kind = INT,
+		.min = 0,
+		.max = 50,
+		.default_value = { .kind = INT, .integer = 8 },
+		.tip = "For Ice Traps: Custom Range. The largest share of the seed's checks that may become Ice Traps, in\n"
+			"percent (at most 100 traps, and never more than the seed's junk).",
 		.has_own_status_badge = true,
 	},
 	{
@@ -1509,6 +1628,10 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1560,6 +1683,9 @@ const SettingKeyValue[*] PRESET_VALUES_BEGINNER @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
@@ -1591,6 +1717,10 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1642,6 +1772,9 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "scarce" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
@@ -1673,6 +1806,10 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1724,6 +1861,9 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "normal" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
@@ -1755,6 +1895,10 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1806,6 +1950,9 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "abundant" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
@@ -1837,6 +1984,10 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = false } },
@@ -1888,6 +2039,9 @@ const SettingKeyValue[*] PRESET_VALUES_RACE @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
+	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
 
 <* The presets (Zig: table.presets), in the window's order. Every one has the same time savers (every cutscene skip,
@@ -1910,8 +2064,8 @@ const Preset[*] PRESETS = {
 		.tip = "The usual randomizer: the forest exit open (Mido still wants a sword and shield), the Door of Time open, Zora's\n"
 			"Fountain and Death Mountain as in the game, child Zelda and Epona's race skipped, the stones and medallions shuffled\n"
 			"among the dungeon bosses, the Kokiri Sword, Business Scrubs (up to 99 rupees), the dungeon Gold Skulltulas, Dampe's\n"
-			"dig spots and 2 items per shop shuffled, maps and compasses in their own dungeon, and Balanced hints (Mask of Truth\n"
-			"needed).",
+			"dig spots, the cows and 2 items per shop shuffled, a few Ice Traps (Scarce), maps and compasses in their own\n"
+			"dungeon, and Balanced hints (Mask of Truth needed).",
 		.values = &PRESET_VALUES_STANDARD,
 		.new_navi_and_tunic_colors_each_seed = true,
 	},
@@ -1919,10 +2073,10 @@ const Preset[*] PRESETS = {
 		.name = "Expert",
 		.tip = "For experienced players: a random starting age (child or adult, the spoiler log says which), everything\n"
 			"closed as in the game (child Zelda too), the bridge needs all six medallions, songs and the stones and medallions\n"
-			"anywhere, both ocarinas, the Weird Egg, freestanding rupees, pots, Dampe's dig spots, every Gold Skulltula, 4 items\n"
-			"per shop and Business Scrubs shuffled at random prices up to 200 rupees, maps and compasses in their own dungeon,\n"
-			"Balanced hints (Mask of Truth needed), and some of the game's own rules: bombs need the Goron Bracelet and Saria\n"
-			"needs Zelda's visit.",
+			"anywhere, both ocarinas, the Weird Egg, freestanding rupees, pots, rocks, bushes, trees, cows, Dampe's dig spots,\n"
+			"every Gold Skulltula, 4 items per shop and Business Scrubs shuffled at random prices up to 200 rupees, Ice Traps\n"
+			"(Normal), maps and compasses in their own dungeon, Balanced hints (Mask of Truth needed), and some of the game's\n"
+			"own rules: bombs need the Goron Bracelet and Saria needs Zelda's visit.",
 		.values = &PRESET_VALUES_EXPERT,
 		.new_navi_and_tunic_colors_each_seed = true,
 	},
@@ -1931,7 +2085,8 @@ const Preset[*] PRESETS = {
 		.tip = "Expert, made as hard as the tested options go: the bridge needs every Gold Skulltula token, medallion and\n"
 			"Spiritual Stone, maps and compasses can be anywhere, shops and Business Scrubs cost up to 1000 rupees (the remake's\n"
 			"Giant Wallet prices), the hints are useless, and Link starts with one heart, finds few recovery hearts and loses half\n"
-			"a heart for every hit his shield blocks. Pots, Dampe's dig spots and everything Expert shuffles are shuffled too.\n"
+			"a heart for every hit his shield blocks. Ice Traps are Abundant, and pots, rocks, bushes, trees, cows, Dampe's dig\n"
+			"spots and everything Expert shuffles are shuffled too.\n"
 			"No experimental option is used.",
 		.values = &PRESET_VALUES_HELL,
 		.new_navi_and_tunic_colors_each_seed = true,

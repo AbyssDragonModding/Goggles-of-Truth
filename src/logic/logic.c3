@@ -373,6 +373,11 @@ struct Options
 	// Climbing Requires the Ladder: Link can't climb (ladders, vines, climbable walls and fences) before he owns the
 	// Ladder, so every place the logic counts as needing a climb waits for it (climb)
 	bool climbing_requires_ladder;
+	// Logic version 0.9.2's dungeon needs (checked against the in-game requirement list): the Slingshot for Dodongo's
+	// Cavern and the Spirit Temple, the Longshot for the Gerudo Training Ground, and the Deku Tree's Slingshot chest
+	// only with the Slingshot. Off for seeds of an older logic version (the Plan and the checklist set it from the
+	// seed's logic version), so their placements and reachable checks stay as they were made; off in Zig's Options{}.
+	bool dungeon_needs_0_9_2;
 }
 
 <* Zig's `Options{}`: every field at its Zig default. *>
@@ -430,6 +435,8 @@ fn Options options_from_settings(Settings* seed_settings)
 	options.skip_mask_quest = seed_settings.flag(SKIP_MASK_QUEST);
 	options.swimming_requires_bronze_scale = seed_settings.flag(HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE);
 	options.climbing_requires_ladder = seed_settings.flag(HARDCORE_CLIMBING_REQUIRES_LADDER);
+	// this release's logic; the Plan turns it off for a seed of an older logic version (fill.plan_init)
+	options.dungeon_needs_0_9_2 = true;
 	// start_adult, child_only, key_ring and boss_key_item: the Plan sets them (Zig leaves them at their defaults)
 	options.start_adult = false;
 	options.child_only = false;
@@ -830,7 +837,9 @@ fn bool eval_derived(State* s, Derived derived)
 			// King Dodongo is beaten with bombs thrown into his mouth (OotrR and Clawshot: has_explosives), so a Bomb
 			// Bag is needed before the dungeon, not only the bracelet that opens it
 			// (its ladders: a climb)
-			return s.is(DMT_CHILD) && entry && child_bombs(s) && climb(s);
+			// and the Slingshot (0.9.2, the in-game requirement list: without it, a 250-seed check found it inside
+			// the cavern or behind adult spots in 19 seeds)
+			return s.is(DMT_CHILD) && entry && child_bombs(s) && climb(s) && (!o.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case JABU_DONE:
 			// (its climbable walls: a climb)
 			return s.is(ZF_CHILD) && bottle(s) && s.has(BOOMERANG) && swim(s) && climb(s);
@@ -866,15 +875,17 @@ fn bool eval_derived(State* s, Derived derived)
 				&& swim(s) && climb(s);
 		case SPIRIT_DONE:
 			// * Spirit: Zelda's Lullaby (the boss key chest, the statue room and compass chests).
+			// (0.9.2: and child Link's Slingshot for the child side, as in the in-game list)
 			return s.is(COLOSSUS_ADULT) && song(s, MELODY_SPIRIT_REQUIEM) && str2(s) && hookshot(s) && bombs(s)
 				&& lens(s) && s.has(SHIELD_MIRROR) && bow(s) && s.has(BOOMERANG) && song(s, MELODY_ZELDA_LULLABY)
-				&& dungeon_keys(s, 4) && climb(s);
+				&& dungeon_keys(s, 4) && climb(s) && (!o.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case ICE_DONE:
 			// * Ice Cavern: the remake's block puzzle chest needs the Song of Time.
 			return s.is(ZF_ADULT) && bottle(s) && song(s, MELODY_TIME_SONG) && swim(s);
 		case GTG_DONE:
-			// * Gerudo Training Ground: the Zora Tunic for the underwater room.
-			return s.is(GF_ADULT) && s.is(CARD) && bow(s) && hookshot(s) && lens(s) && s.has(HEAVY_BOOT)
+			// * Gerudo Training Ground: the Zora Tunic for the underwater room; the Longshot, not just the Hookshot
+			//   (0.9.2, the in-game list: the Hookshot alone let the second copy lie inside it)
+			return s.is(GF_ADULT) && s.is(CARD) && bow(s) && (o.dungeon_needs_0_9_2 ? longshot(s) : hookshot(s)) && lens(s) && s.has(HEAVY_BOOT)
 				&& s.has(HAMMER) && str2(s) && song(s, MELODY_TIME_SONG) && bombs(s) && s.is(ZORA_TUNIC)
 				&& dungeon_keys(s, 6) && swim(s) && climb(s);
 
@@ -1370,6 +1381,9 @@ struct DungeonLocation
 {
 	Derived done;
 	GsTool gs;
+	<* a grass bush (Grasssanity): something that cuts it (can_cut_grass_at, child Link's: the bushes stand in
+	   child dungeons) *>
+	bool needs_grass_cutter;
 }
 
 <* Zig: LocationRule.FountainFairy. *>
@@ -1395,6 +1409,12 @@ struct OverworldLocation
 	bool in_storms_grotto;
 	// an invisible chest (Obj_TBox_GlassTruth): only the Lens of Truth shows it
 	bool needs_lens;
+	// a grass bush (Grasssanity): something that cuts it at the age (can_cut_grass_at)
+	bool needs_grass_cutter;
+	// a cow (Cowsanity): it gives its item for Epona's Song, played on an ocarina
+	bool needs_epona_song;
+	// the cow in Link's house (Cowsanity): it is only there once Malon's horse race record is beaten, on Epona
+	bool needs_horse_race;
 }
 
 <* Which kind of rule a LocationRule is (Zig: the tag of union(enum) LocationRule). *>
@@ -1404,7 +1424,7 @@ enum LocationRuleKind : char
 	SPECIAL,
 	// the six blue rupees at the bottom of the Zora's Domain pool
 	ZORA_DOMAIN_POOL,
-	// the Deku Tree's own Slingshot chest (room 2), opened before the Slingshot is ever needed
+	// the Deku Tree's own Slingshot chest (room 2): its room can't be left without the Slingshot
 	DEKU_SLINGSHOT_CHEST,
 	// The castle grounds' Gold Skulltula is on the Castle Town side of the rainbow bridge, by the Great Fairy, as in
 	// the original game: adult Link only. (Before 0.6.1 it needed all of Ganon's Castle, so 100 tokens could never
@@ -1443,6 +1463,8 @@ struct LocationRule
 
 fn LocationRule special_rule(Special key) => { .kind = SPECIAL, .special = key };
 fn LocationRule dungeon_location_rule(Derived done, GsTool gs) => { .kind = DUNGEON, .dungeon = { .done = done, .gs = gs } };
+<* A grass bush in a dungeon (Grasssanity): the whole dungeon, then something that cuts it. *>
+fn LocationRule dungeon_grass_rule(Derived done) => { .kind = DUNGEON, .dungeon = { .done = done, .needs_grass_cutter = true } };
 fn LocationRule overworld_rule(OverworldLocation overworld) => { .kind = OVERWORLD, .overworld = overworld };
 fn LocationRule fountain_fairy_rule(FairyFountain fountain, bool child, bool adult)
 	=> { .kind = FOUNTAIN_FAIRY, .fountain_fairy = { .fountain = fountain, .child = child, .adult = adult } };
@@ -1520,9 +1542,21 @@ fn bool fountain_fairy_reachable(State* s, FairyFountain fountain, Age age)
 	}
 }
 
+<*
+ Can Link cut a grass bush at `age` (Grasssanity)? Adult Link always holds a sword (the Master Sword); child
+ Link needs the Kokiri Sword, or bombs to blow it up. Deku Sticks and the Boomerang cut grass too, but the logic counts
+ neither (sticks aren't one of its items; the remake's bushes weren't checked against the Boomerang), so a bush never
+ needs them. Lifting a bush breaks it as well, and isn't counted for the same reason.
+*>
+fn bool can_cut_grass_at(State* s, Age age) => age == ADULT || s.has(SWORD_KOKIRI) || child_bombs(s);
+
 fn bool overworld_check(State* s, OverworldLocation o, Age age) @private
 {
 	if (!region_access(s, o.region, age)) return false;
+	// before kf_free: a bush in the forest still needs something that cuts it
+	if (o.needs_grass_cutter && !can_cut_grass_at(s, age)) return false;
+	if (o.needs_epona_song && !song(s, MELODY_EPONA_SONG)) return false;
+	if (o.needs_horse_race && !s.is(EPONA)) return false;
 	if (o.kf_free) return true;
 	if (o.in_storms_grotto && !song(s, MELODY_STORM_SONG)) return false;
 	if (o.needs_lens && !lens(s)) return false;
@@ -1548,13 +1582,16 @@ fn bool check(State* s, LocationRule rule)
 				&& ((s.is(ZD_CHILD) && child_bombs(s)) || (s.is(ZD_ADULT) && (bombs(s) || s.has(HAMMER))));
 		case DEKU_SLINGSHOT_CHEST:
 			// (Climbing Requires the Ladder: up the lobby's vines)
-			return s.has(SWORD_KOKIRI) && climb(s);
+			// The chest's room can't be left without the Slingshot (0.9.2 player report): whatever it holds, Link
+			// needs the Slingshot to get back out, so it counts only with the Slingshot (as the rest of the tree).
+			return s.has(SWORD_KOKIRI) && climb(s) && (!s.options.dungeon_needs_0_9_2 || s.has(RANGE_SLING_SHOT));
 		case ADULT_ONLY:
 			return s.is(ADULT);
 		case GV_SILVER_BOULDER_CHEST:
 			return s.is(GV_ADULT) && str2(s) && s.has(HEAVY_BOOT) && swim(s);
 		case DUNGEON:
 			if (!s.is(rule.dungeon.done)) return false;
+			if (rule.dungeon.needs_grass_cutter && !can_cut_grass_at(s, CHILD)) return false;
 			switch (rule.dungeon.gs)
 			{
 				case NONE: return true;

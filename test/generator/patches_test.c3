@@ -302,7 +302,29 @@ items = ["Hookshot", "Fairy Bow"]
 // table (with the stick and nut bags: 6d20996d..., fb718d6c..., 17c21dbb...).
 // Re-pinned again for the tripled drops' Pouch_Bomb, Pouch_Bombchu and Pouch_DekuNut copies, every seed: three more packs
 // (before: 1b4bbd8e..., fe31ce65..., 8d091e31...). Re-pinned again for their item table rows (RSDB PouchActorInfo),
-// every seed (before: 51866b97..., 398f6251..., 2aa95acd...).
-const String ZIG_DIGEST_1074 = "ddce068be853887fe8dc3b7189df9a7d0428d85dcf89d744a392d6ac351a44af"; // 216 files
-const String ZIG_DIGEST_POTS_COLORS = "773ac5dfb655d6aa2088056fb4d327001f4d198f12eb2581aed033979ee982de"; // 265 files
-const String ZIG_DIGEST_TEST_START = "360f22e50cb1e79100daaa732b90500796b9ae11495364cef86f0b0a1ea9eee3"; // 184 files
+// every seed (before: 51866b97..., 398f6251..., 2aa95acd...). Re-pinned again for 0.9.2's basic pickups without the
+// item-get scene (basic_pickups::add_quick_get), every seed: the item-get flow and one log line (before: ddce068b...,
+// 773ac5df..., 360f22e5...). Re-pinned again for 0.9.2's basic items from chests and gifts without the item-get scene
+// (basic_item_scenes), every seed: the two chest flows and the gift flow, the item-get flow's new entry and their log
+// lines (before: f5e15303..., e43ea1f9..., 582bc995...; then 216, 265 and 184 files). Re-pinned again for the base
+// stick and nut bags taking the quick get (the item-get flow) and the Red, Purple and Gold Rupees picked up with the
+// plain chime (pickups quiet_pickup_jingles: three packs, a log line, before every pickup copy) and pot drops
+// falling faster (pickups add_faster_fall: each drop copy's own curves and table), every seed (before: ff7d1a7a...,
+// b770c631..., 9a6b7dca...). Re-pinned again for the token picked up with the plain chime too (a fourth pack) and
+// pot drops falling twice as fast, not 4.5 times (before: 3d42ac1c..., edf80837..., 888f6ca1...). Re-pinned again
+// for the item-get flow's quick get asking the randomizer's copies of basic items, emptying the kept name first and
+// not awaiting the heart refill (before: a2c3360b..., 67af7dca..., 5a201a61...). Potsanity with colors re-pinned
+// again for the gold pots (a pot holding an item a gold copy of its pot, not bigger; before: f96c28c7...).
+// Re-pinned again for the Blue Rupee and the chests' rupees picked up with the plain chime too (five more packs) and
+// the quick get asking the Business Scrub's seeds and the TBox_ names' copies, every seed (before: f16d2139...,
+// 88d9e969..., b9586082...). Potsanity with colors re-pinned again for the gold pots' own textures (the artist's
+// colour, normal and roughness maps instead of the tinted clay; before: 0214296b...). Re-pinned again for the quick get
+// in the get without Link's pose too (Dm_SY_Get_WithoutPlayer), every seed (before: 0728c11b..., 49bd46e1..., 59e2346b...).
+// Re-pinned again for the items that aren't basic playing their item get every time (pickups PlayGetEventManyTimes,
+// every seed's pickup copies) and the Potsanity pots that come back until their item is taken (pickups_pot_saves:
+// the gold pots' AI, death procedures and save setting, the drops' AI, the pots' save keys; before: 5aa178e3...,
+// 010ad21b..., 0ef00058...). Re-pinned again for the quick get asking the game's get type first and the pot drops
+// spinning and saving on any pickup (before: 58b017c1..., 2854366c..., a9439df0...).
+const String ZIG_DIGEST_1074 = "29ec4e5cdb39d8e96ac6c12fcdf36fb16fb0a7297813c18f3a97293457062568";
+const String ZIG_DIGEST_POTS_COLORS = "ad81d20d210e82e139ccac8986def8470a5b56c7aac20449bf5490c20d71c6f0";
+const String ZIG_DIGEST_TEST_START = "5c46bc0ef55a07e8033f89c1337e9b4cd0de4edaddca3c071e2991571f3fe9ad";

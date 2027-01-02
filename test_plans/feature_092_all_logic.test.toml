@@ -1,0 +1,144 @@
+# 0.9.2, everything in one seed (FEAT092ALL4): basic items without the item-get scene, the plain rupee chime for big
+# rupees and tokens, gold pots that keep every item inside and come back until it is picked up, shop shelves turning
+# orange when seen, Skip Child Zelda marking Malon's check done, the checklist listing only what is shuffled, the
+# equipment radial menu, Ice Traps (Normal), and logic version 0.9.2: with the logic on and a closed Kokiri Forest,
+# the Kokiri Sword and the Slingshot lie in the forest or the Lost Woods where you can reach them with no items.
+# Every cutscene skip is on.
+# Start: child Link in Kokiri Forest at 9:00 with both child shields, the Fairy Ocarina and Saria's Song, three bottles
+# (empty, Lon Lon Milk, Ruto's Letter), the Lens of Truth, and the Hover Boots and Fairy Bow (adult items, for the
+# radial menu's age filter). NO Kokiri Sword and NO Slingshot: find them (spoiler log says where).
+# Freestanding items, rupee spots, pots (Potsanity), overworld Gold Skulltulas (Tokensanity), the Kokiri Sword and 4
+# shelves per shop are shuffled; the places below hold chosen items, every other check what the fill chose.
+#   Kokiri Forest rupee spots 1-9: Piece of Heart, Heart Container, Strength, nuts, sticks, Red Rupee, Recovery Heart,
+#     Purple Rupee, an Ice Trap (9). Kokiri Forest chest 2: Piece of Heart; chest 6: Ice Trap. Chests 1, 3, 4 and 5
+#     are left to the fill: they are the forest's only spots the logic counts as reachable with no items, so the
+#     Kokiri Sword and the Slingshot are in two of them.
+#   Kokiri Forest child pots 1-4: Progressive Scale, Ice Trap, Bigger Deku-Stick Bag, Three Deku Sticks.
+#   Market child pots 1-20: a Red and a Blue Rupee (1, 2), an Ice Trap (17), the rest items: Progressive Hookshot (6),
+#     Iron Boots (5), Mirror Shield (7), Progressive Wallet (8), Zelda's Lullaby (10), Bomb Bag (11), Empty Bottle
+#     (12), Quiver (13), Strength (15), Nayru's Love (16), Din's Fire (18), Seed Bag (19), Nut Bag (20), a token,
+#     Bombchus, nuts, a Piece of Heart.
+#   Kakariko Village child pots 1-10: Progressive Ocarina, the second Progressive Hookshot (the Longshot), a Purple
+#     Rupee, Strength, Farore's Wind, the second Progressive Scale, a Blue Rupee, Biggoron Sword, a Piece of Heart
+#     (pot 9, behind a bombable rock), Three Deku Sticks.
+#   Kokiri Forest Gold Skulltulas 1-3: Red Rupee, Five Bombs, Piece of Heart; Market Gold Skulltula: Purple Rupee.
+#   Kokiri Shop shelves 1-3: Piece of Heart, Progressive Bomb Bag, Ice Trap; Market Bazaar shelves 1-2: Piece of
+#     Heart, Megaton Hammer.
+#   Ice Traps: the five above plus 10 more wherever the fill put them (spoiler: "Ice Trap (looks like ...)").
+#
+# Check:
+# 1. Closed forest: the Kokiri Sword and the Slingshot are in Kokiri Forest Chests 1, 3, 4 or 5, reachable right
+#    away with no items (not in the Deku Tree, not on a shop shelf). Get both, buy nothing else needed,
+#    and do the Deku Tree. Its Slingshot chest (room 2) never holds something you'd need to get back out.
+# 2. Basic items (rupees, tokens, Pieces of Heart, Heart Containers, recovery hearts, magic jars, ammo): no scene, no
+#    text box, just the small count popup. Deku Sticks and Blue and Purple Rupees especially. A heart refilling the
+#    meter lets Link keep walking.
+# 3. Major items keep the full scene: Strength, Iron Boots, Zelda's Lullaby, the pots'
+#    equipment and bags, and buying a shelf. Red, Purple and Gold Rupees and tokens: only the plain rupee chime.
+# 4. Pots: the pots holding an item are gold. The item hops out, lands and spins. Rupees vanish when picked up and
+#    their pot stays gone. Leave an item lying and reload the area (overlay Settings, Developer: Reset area, Debug
+#    overlay only; or leave and come back): its gold pot is back, item inside. Picked up: the pot stays gone, also
+#    after saving and loading. Throw a Kakariko pot into the well: on reload the pot is back.
+# 5. Ice Traps: each looks like another item (in its chest, out of its gold pot, on the shelf with a name and price).
+#    Picking one up: "Too bad, it's an Ice Trap!", no item, then Link is frozen or at least hurt. Each one only once.
+#    Before it's picked up the Checklist and overlay show only the look, never "Ice Trap".
+# 6. Shops: walk into the Kokiri Shop and the Market Bazaar without buying: their shuffled shelves turn orange (item
+#    and price) in the overlay and the Checklist; buy one and it turns green.
+# 7. Skip Child Zelda: HC Malon Egg is already marked done on a new save.
+# 8. Only what is shuffled is listed: no dungeon Gold Skulltulas in the Checklist or the overlay.
+# 9. Radial menu (overlay Settings, Longshot Nightly): hold Left Trigger and press D-pad Up. Child equipment only, the
+#    Bottle spot opens the three bottles with their contents; choosing equips it.
+# 10. Overlay in general: themes, Hide window headers, Lock windows, windows outside the game, map icon size.
+name = "FEAT092ALL4"
+seed = "FEAT092ALL4"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+skip_child_zelda = true
+skip_mask_quest = true
+random_start_items = "off"
+shuffle_freestanding = true
+shuffle_rupees = true
+shuffle_pots = true
+# Kokiri Forest Chest 1 is the Kokiri Sword chest: the sword is shuffled (Link has to find it in the forest)
+shuffle_kokiri_sword = true
+# songs anywhere: Zelda's Lullaby goes in a pot, and with songs on song spots the spot a song leaves
+# empty can only take a song, so the fill runs out of room
+shuffle_songs = "anywhere"
+tokensanity = "overworld"
+shopsanity = "4"
+shop_prices = "random"
+logic_rules = "glitchless"
+reachable_locations = "beatable"
+open_forest = "closed"
+ice_traps = "normal"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Freestanding Rupee 1" = "Piece of Heart"
+"Kokiri Forest Freestanding Rupee 2" = "Heart Container"
+"Kokiri Forest Freestanding Rupee 3" = "Progressive Strength Upgrade"
+"Kokiri Forest Freestanding Rupee 4" = "Three Deku Nuts"
+"Kokiri Forest Freestanding Rupee 5" = "Three Deku Sticks"
+"Kokiri Forest Freestanding Rupee 6" = "Red Rupee"
+"Kokiri Forest Freestanding Rupee 7" = "Recovery Heart"
+"Kokiri Forest Freestanding Rupee 8" = "Purple Rupee"
+"Kokiri Forest Freestanding Rupee 9" = "Ice Trap"
+"Kokiri Forest Chest 2" = "Piece of Heart"
+"Kokiri Forest Chest 6" = "Ice Trap"
+"Kokiri Forest Child Pot 1" = "Progressive Scale"
+"Kokiri Forest Child Pot 2" = "Ice Trap"
+"Kokiri Forest Child Pot 3" = "Bigger Deku-Stick Bag"
+"Kokiri Forest Child Pot 4" = "Three Deku Sticks"
+"Kokiri Forest Gold Skulltula 1" = "Red Rupee"
+"Kokiri Forest Gold Skulltula 2" = "Five Bombs"
+"Kokiri Forest Gold Skulltula 3" = "Piece of Heart"
+"Hyrule Castle Town Gold Skulltula 1" = "Purple Rupee"
+"Hyrule Castle Town Child Pot 1" = "Red Rupee"
+"Hyrule Castle Town Child Pot 2" = "Blue Rupee"
+"Hyrule Castle Town Child Pot 3" = "Three Deku Nuts"
+"Hyrule Castle Town Child Pot 4" = "Token"
+"Hyrule Castle Town Child Pot 5" = "Iron Boots"
+"Hyrule Castle Town Child Pot 6" = "Progressive Hookshot"
+"Hyrule Castle Town Child Pot 7" = "Mirror Shield"
+"Hyrule Castle Town Child Pot 8" = "Progressive Wallet"
+"Hyrule Castle Town Child Pot 9" = "Five Bombchus"
+"Hyrule Castle Town Child Pot 10" = "Zelda's Lullaby"
+"Hyrule Castle Town Child Pot 11" = "Progressive Bomb Bag"
+"Hyrule Castle Town Child Pot 12" = "Empty Bottle"
+"Hyrule Castle Town Child Pot 13" = "Progressive Quiver"
+"Hyrule Castle Town Child Pot 14" = "Piece of Heart"
+"Hyrule Castle Town Child Pot 15" = "Progressive Strength Upgrade"
+"Hyrule Castle Town Child Pot 16" = "Nayru's Love"
+"Hyrule Castle Town Child Pot 17" = "Ice Trap"
+"Hyrule Castle Town Child Pot 18" = "Din's Fire"
+"Hyrule Castle Town Child Pot 19" = "Progressive Deku Seed Bag"
+"Hyrule Castle Town Child Pot 20" = "Bigger Deku-Nut Bag"
+"Kakariko Village Child Pot 1" = "Progressive Ocarina"
+"Kakariko Village Child Pot 2" = "Progressive Hookshot"
+"Kakariko Village Child Pot 3" = "Purple Rupee"
+"Kakariko Village Child Pot 4" = "Progressive Strength Upgrade"
+"Kakariko Village Child Pot 5" = "Farore's Wind"
+"Kakariko Village Child Pot 6" = "Progressive Scale"
+"Kakariko Village Child Pot 7" = "Blue Rupee"
+"Kakariko Village Child Pot 8" = "Biggoron Sword"
+"Kakariko Village Child Pot 9" = "Piece of Heart"
+"Kakariko Village Child Pot 10" = "Three Deku Sticks"
+"Kokiri Shop Item 1" = "Piece of Heart"
+"Kokiri Shop Item 2" = "Progressive Bomb Bag"
+"Kokiri Shop Item 3" = "Ice Trap"
+"Market Bazaar Item 1" = "Piece of Heart"
+"Market Bazaar Item 2" = "Megaton Hammer"
+
+[start]
+age = "child"
+time = 9
+items = ["Deku Shield", "Hylian Shield", "Fairy Ocarina", "Saria's Song", "Empty Bottle", "Lon Lon Milk", "Bottle", "Lenses of Truth", "Hover Boots", "Fairy Bow"]

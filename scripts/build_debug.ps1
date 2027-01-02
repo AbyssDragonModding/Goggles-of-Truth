@@ -42,13 +42,13 @@
  Archipelago tab exports: <program folder>\archipelago\world_data.json).
 
 .PARAMETER SkipOverlay
- Leave the in-game overlay out (it needs LLVM's clang++ and llvm-lib and Visual Studio's C++ tools).
+ Leave the in-game overlay out (it builds with c3c alone, but takes a while).
 
 .PARAMETER RunTests
  Run the whole test suite after building (before the check). The build still counts as failed when a test fails.
 
 .NOTES
- Needs c3c 0.8.6 on the PATH; the overlay also needs clang++ and llvm-lib. Close the randomizer's window before
+ Needs c3c 0.8.7 on the PATH. Close the randomizer's window before
  building into the folder it runs from.
 #>
 [CmdletBinding()]
@@ -102,15 +102,8 @@ if (-not (Test-Path "project.json")) {
     exit 1
 }
 if (-not (Test-CommandOnPath "c3c")) {
-    Write-Host "c3c isn't on the PATH (c3c 0.8.6 is needed)." -ForegroundColor Red
+    Write-Host "c3c isn't on the PATH (c3c 0.8.7 is needed)." -ForegroundColor Red
     exit 1
-}
-if (-not $SkipOverlay) {
-    $MissingOverlayTools = @("clang++", "llvm-lib") | Where-Object { -not (Test-CommandOnPath $_) }
-    if ($MissingOverlayTools) {
-        Write-Host "The overlay needs $($MissingOverlayTools -join ' and ') on the PATH (LLVM). Install LLVM, or run with -SkipOverlay." -ForegroundColor Red
-        exit 1
-    }
 }
 
 $DebugFolder = if ([System.IO.Path]::IsPathRooted($OutputFolder)) { $OutputFolder } else { Join-Path $ProjectFolder $OutputFolder }

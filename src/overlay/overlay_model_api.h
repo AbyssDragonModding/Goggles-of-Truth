@@ -1,4 +1,4 @@
-// The in-game overlay's model, as the ImGui view (overlay_view.cpp) sees it. The model is C3
+// The in-game overlay's model, as its view sees it (written for the C++ ImGui view, which the C3 egui view replaced). The model is C3
 // (src/overlay/overlay_model.c3, exported by src/overlay/overlay_library.c3): the same checklist as the window's
 // Checklist tab (core/seedchecklist.c3), read from and saved to checklist.toml in the seed's folder.
 //
@@ -34,6 +34,10 @@ typedef struct GogglesOverlayCheck {
     bool done;
     // Reachable only leaves it out (the items on the tracker don't reach it yet)
     bool hidden;
+    // a shop shelf seen and not bought yet: shown with its item and price
+    bool seen;
+    // what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown)
+    uint32_t price;
     // in an Archipelago seed, the player whose item the check holds ("" for this player's own)
     const char* owner_name;
 } GogglesOverlayCheck;
@@ -83,12 +87,16 @@ typedef struct GogglesOverlaySettings {
     bool show_items_window;
     // the Checks and Items windows show when the game starts
     bool visible_at_start;
-    // a window dragged past the game window's edge becomes a window of its own on the desktop (Windows only)
+    // a window dragged past the game window's edge becomes a window of its own on the desktop
     bool windows_leave_game;
     // the Notes window (0.9.0; in the padding before hotkey_index, so the size and the other offsets stay)
     bool show_notes_window;
     // the Map window (in development, off by default; also in the padding)
     bool show_map_window;
+    // the Checks, Items, Notes and Map windows without their tab bar (also in the padding, offset 6)
+    bool hide_window_headers;
+    // the Checks, Items, Notes and Map windows can't be moved, docked or undocked (the last of the padding, offset 7)
+    bool lock_windows;
     // shows and hides the Checks, Items and Notes windows (index of goggles_overlay_hotkey_name)
     size_t hotkey_index;
     // shows and hides the Goggles of Truth bar and the Settings window
@@ -98,6 +106,14 @@ typedef struct GogglesOverlaySettings {
     float window_opacity;
     // the Map window's icons: 1 (the size that fits the map frame) to 6 times that (0.9.0; at the end, offset 32)
     float map_icon_scale;
+    // the overlay's look: an index into overlay_settings::OVERLAY_THEMES (offset 36, in the padding)
+    uint32_t theme_index;
+    // 0.9.2: the equipment radial menu (experimental, off by default) and its key and buttons (offset 40; size 48):
+    // indexes into goggles_overlay_hotkey_name's keys and overlay_settings::PAD_BUTTON_NAMES
+    bool radial_menu_enabled;
+    uint8_t radial_key_index;
+    uint8_t radial_pad_hold_index;
+    uint8_t radial_pad_open_index;
 } GogglesOverlaySettings;
 
 // What the view can send (goggles_overlay_send). `index` is a check, area or tracker entry; `value` an on/off.
@@ -205,6 +221,8 @@ typedef struct GogglesOverlayMapSpot {
     bool done;
     // Reachable only leaves its check out
     bool hidden;
+    // its check is a shop shelf seen and not bought yet
+    bool seen;
     // its check (goggles_overlay_check), SIZE_MAX when the checklist has no check of that name
     size_t check_index;
 } GogglesOverlayMapSpot;

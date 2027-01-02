@@ -1,0 +1,65 @@
+# Rocksanity: the small rocks Link lifts become checks. A rock holding an item is dark brown, and it comes back each
+# time its area loads until its item is picked up (then it stays gone for good, as a Potsanity pot). The test rocks
+# are the first 10 child rocks of Kokiri Forest and the first 6 child rocks of Hyrule Field.
+# Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and
+# Saria's Song. Every other rock holds whatever the fill put there (the spoiler log and the Checklist tab say where).
+#
+#   Kokiri Forest Child Rock 1: Piece of Heart     Kokiri Forest Child Rock 6: Green Rupee (its own item)
+#   Kokiri Forest Child Rock 2: Token              Kokiri Forest Child Rock 7: Progressive Hookshot
+#   Kokiri Forest Child Rock 3: Progressive Wallet Kokiri Forest Child Rock 8: Zelda's Lullaby
+#   Kokiri Forest Child Rock 4: Red Rupee          Kokiri Forest Child Rock 9: Recovery Heart
+#   Kokiri Forest Child Rock 5: Empty Bottle       Kokiri Forest Child Rock 10: Five Bombchus
+#   Hyrule Field child rocks 1-6: listed under [place] below.
+#
+# Check:
+# 1. The shuffled rocks are dark brown, whole and in pieces once broken; the other rocks (bug rocks, silver
+#    boulders) look as in the game.
+# 2. Lift a brown rock and throw it: it breaks and its item falls to the ground. Leave the area without picking the
+#    item up (Kokiri Forest: go into the Lost Woods) and come back: the rock is back, with the item inside.
+# 3. Break it again and pick the item up. Leave and come back: that rock stays gone. Save, quit and load: still gone.
+# 4. Throw a brown rock into water (Kokiri Forest's stream) so its item is lost: come back and the rock is there again.
+# 5. Break a brown rock without lifting it (a sword spin, a bomb if you have one): its item falls out too.
+# 6. Every kind of item comes out: Piece of Heart and token (count goes up, no scene), the Empty Bottle, the song,
+#    and the progressive items (the Hookshot rock gives the Hookshot, the Wallet rock the Adult's Wallet).
+# 7. Checklist tab with Track save on (and the overlay's Checks window): a rock's check is marked once its item is
+#    picked up, not when the rock breaks; the spoiler log lists the rocks as "<area> Child Rock <n>".
+name = "FEAT092ROCKS"
+seed = "FEAT092ROCKS1"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+random_start_items = "off"
+shuffle_rocks = true
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Child Rock 1" = "Piece of Heart"
+"Kokiri Forest Child Rock 2" = "Token"
+"Kokiri Forest Child Rock 3" = "Progressive Wallet"
+"Kokiri Forest Child Rock 4" = "Red Rupee"
+"Kokiri Forest Child Rock 5" = "Empty Bottle"
+"Kokiri Forest Child Rock 6" = "Green Rupee"
+"Kokiri Forest Child Rock 7" = "Progressive Hookshot"
+"Kokiri Forest Child Rock 8" = "Zelda's Lullaby"
+"Kokiri Forest Child Rock 9" = "Recovery Heart"
+"Kokiri Forest Child Rock 10" = "Five Bombchus"
+"Hyrule Field Child Rock 1" = "Piece of Heart"
+"Hyrule Field Child Rock 2" = "Token"
+"Hyrule Field Child Rock 3" = "Boomerang"
+"Hyrule Field Child Rock 4" = "Purple Rupee"
+"Hyrule Field Child Rock 5" = "Blue Rupee"
+"Hyrule Field Child Rock 6" = "Heart Container"
+
+[start]
+age = "child"
+time = 9
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Saria's Song"]

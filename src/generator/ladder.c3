@@ -43,7 +43,7 @@ import goggles::formats::ainb, goggles::formats::bfres;
 import goggles::logic::logic;
 import goggles::game::world;
 import goggles::generator::patchset, goggles::generator::pickups, goggles::generator::gamedata;
-import goggles::generator::textpatches;
+import goggles::generator::textpatches, goggles::generator::translations;
 import goggles::core::progress, goggles::core::bytes;
 import std::collections::list;
 
@@ -149,29 +149,26 @@ fn void? add_flag(World* game_world, PatchSet* patches, Progress* progress) @loc
 	save_data.finish(patches)!;
 }
 
+const ItemPhrases LADDER_TEXTS @local = {
+	translations::LADDER_NAME,
+	{ "A light wooden ladder. With it, you can climb\nladders, vines and climbable walls.",
+	  "Una escalera ligera de madera. Con ella puedes\ntrepar por escaleras, enredaderas y muros.",
+	  "Une échelle légère en bois. Grâce à elle, vous\npouvez grimper aux échelles, lianes et murs." },
+	{ "You got the Ladder!", "¡Has conseguido la escalera!", "Vous avez obtenu l'échelle !" },
+	{ "Now you can climb!", "¡Ya puedes trepar!", "Vous pouvez grimper !" },
+};
+
 <*
- The Ladder's name, description and get message in every language (English everywhere, like the hints). Never an
- empty get caption: the get window shows it as a second box, and an empty one softlocked the game
+ The Ladder's name, description and get message in every language (Spanish and French in theirs, English in the
+ others). Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the game
  (progressive_pickups).
 
  @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn void? add_texts(World* game_world, PatchSet* patches, Progress* progress) @local
 {
-	Allocator a = patches.allocator;
-	String[2][4] pairs = {
-		{ "Name", world::LADDER_NAME },
-		{ "Caption", "A light wooden ladder. With it, you can climb\nladders, vines and climbable walls." },
-		{ "GetMessage", "You got the Ladder!" },
-		{ "GetCaption", "Now you can climb!" },
-	};
-	List{msbt::NewText} texts;
-	texts.init(a);
-	foreach (pair : pairs)
-	{
-		texts.push({ .label = string::format(a, "%s_%s", world::LADDER_ACTOR, pair[0]), .text = pair[1] });
-	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "Ladder", progress)!;
+	usz done = textpatches::add_item_phrases(game_world, patches, ITEM_MESSAGES, world::LADDER_ACTOR, LADDER_TEXTS,
+		"Ladder", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }
 

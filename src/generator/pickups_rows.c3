@@ -606,6 +606,13 @@ fn void? PickupCloner.finish(&self)
 				if (base == null) base = find_row(t.rows, r.template);
 				if (base == null) continue;
 				row = copy_row(a, base);
+				// a world pickup of an item that isn't basic is got the big way, as its pouch parameters say
+				// (world_actor's GET_TYPE_LARGE): the songs' own rows say Small
+				bool is_world_pickup = !r.clone.starts_with(FAIRY_PREFIX) && !r.clone.starts_with(SHOP_PREFIX) && !self.prices.has_key(r.clone);
+				if (is_world_pickup && !is_basic_pickup_source(r.src) && (row.get_string("PouchGetType") ?? "") == "Small")
+				{
+					row.put("PouchGetType", byml::string_value("Large"));
+				}
 				if (try price = self.prices.get(r.clone))
 				{
 					Value buying = row.get("BuyingPrice") ?? byml::int_value(0);
@@ -683,6 +690,12 @@ fn void? PickupCloner.finish(&self)
 			Dict* source_row = find_row(t.rows, r.src);
 			if (source_row == null) continue;
 			Dict* row = copy_row(a, source_row);
+			// a copy with its own model project (pickups_gold_pots: the gold pots)
+			if (t.name == "ActorInfo")
+			{
+				if (try project = self.model_projects.get(r.clone)) row.put("ModelProjectName", byml::string_value(project));
+			}
+			if (r.without_effects) (void)row.remove("ELinkUserName");
 			if (r.memory_from.ptr != null && t.name == "ActorInfo")
 			{
 				Dict* donor = find_row(t.rows, r.memory_from);

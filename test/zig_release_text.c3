@@ -1,12 +1,12 @@
 // Text recorded from the Zig reference (release 0.8.9) names that release: the version it reports ("you have 0.8.9")
 // and the made-up next one its update simulation offers (0.8.10). Since 0.9.0 the C3 program is a newer release, so
 // tests compare such text with this release's numbers in their place; everything else stays the Zig program's.
-// Settings added since then are not in the Zig program's recordings either: those tests use the settings it had
-// (zig_specs) and leave the new ones' lines out (without_new_setting_lines). Settings renamed since then (their label
+// Settings added since then are not in the Zig program's recordings either: those tests leave the new ones' lines out
+// (without_new_setting_lines). Settings renamed since then (their label
 // only: what they do is the same) are given back their Zig names there too.
 module goggles::tests::zig_release_text;
 import goggles::version, goggles::platform::updater, goggles::settings::table, goggles::settings::settings;
-import goggles::logic::logic;
+import goggles::logic::logic, goggles::game::world;
 import std::core::string, std::collections::list;
 
 <* The Zig reference's release, as its recorded text names it. *>
@@ -29,8 +29,10 @@ fn String for_this_release(String zig_text)
 	return adjusted.str_view();
 }
 
-<* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder). *>
-const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER };
+<* The settings added since the Zig reference (0.9.0: Swimming Requires Bronze Scale, Climbing Requires the Ladder;
+   0.9.2: Ice Traps, Rocksanity, Grasssanity, Treesanity). *>
+const SettingKey[] SETTINGS_NEW_SINCE_ZIG = { HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, HARDCORE_CLIMBING_REQUIRES_LADDER, ICE_TRAPS,
+	SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, ICE_TRAPS_PERCENT_FEWEST, ICE_TRAPS_PERCENT_MOST, SHUFFLE_COWS };
 
 fn bool is_new_since_zig(SettingKey key)
 {
@@ -50,6 +52,10 @@ fn bool is_item_new_since_zig(usz item) => item >= ZIG_ITEM_COUNT && item < logi
 <* Item id `item` as the Zig reference numbered it: the world's own items come after the logic's, one place earlier there. *>
 fn usz zig_item_id(usz item) => item >= logic::ITEM_COUNT ? item - (logic::ITEM_COUNT - ZIG_ITEM_COUNT) : item;
 
+<* Whether location `location` was added since the Zig reference (0.9.2: Treesanity's trees, after every other
+   location, so the ones before keep Zig's numbers). *>
+fn bool is_location_new_since_zig(world::Location* location) => location.kind == ROCK || location.kind == GRASS || location.kind == TREE || location.kind == COW;
+
 <* A setting whose label changed since the Zig reference: the label now, and the Zig reference's. *>
 struct RenamedLabel
 {
@@ -67,22 +73,6 @@ fn String zig_label(String label)
 {
 	foreach (renamed : LABELS_RENAMED_SINCE_ZIG) if (renamed.label == label) return renamed.zig_label;
 	return label;
-}
-
-<* The setting table as the Zig reference had it: table::SPECS without the settings added since, in its order, with
-   the Zig reference's labels. In scratch memory. *>
-fn SettingSpec[] zig_specs()
-{
-	List{SettingSpec} specs;
-	specs.init(tmem);
-	foreach (spec : table::SPECS)
-	{
-		if (is_new_since_zig(spec.key)) continue;
-		SettingSpec zig_spec = spec;
-		zig_spec.label = zig_label(spec.label);
-		specs.push(zig_spec);
-	}
-	return specs.array_view();
 }
 
 <* `text` without its lines that name a setting added since the Zig reference (its key or its label), and with the

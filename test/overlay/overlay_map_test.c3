@@ -160,7 +160,7 @@ fn void the_views_map_types_keep_their_c_layout() @test
 		overlay_library::Settings settings;
 		// in the padding before hotkey_index, after the Notes switch: the size and the other offsets stay
 		assert(offset_in(&settings, &settings.show_map_window) == 5);
-		assert(overlay_library::Settings::size == 40 && offset_in(&settings, &settings.menu_hotkey_index) == 16);
+		assert(overlay_library::Settings::size == 48 && offset_in(&settings, &settings.menu_hotkey_index) == 16);
 		overlay_library::MapSpot spot;
 		assert(overlay_library::MapSpot::size == 24);
 		assert(offset_in(&spot, &spot.icon) == 8 && offset_in(&spot, &spot.done) == 12);

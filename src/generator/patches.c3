@@ -31,6 +31,9 @@ import goggles::generator::progressive_pickups, goggles::generator::basebags;
 import goggles::generator::great_fairy_rewards, goggles::generator::longshot_vines;
 import goggles::generator::bronze_scale;
 import goggles::generator::ladder;
+import goggles::generator::basic_pickups;
+import goggles::generator::basic_item_scenes;
+import goggles::generator::ice_traps;
 import goggles::generator::enemies, goggles::generator::hardcore, goggles::generator::progressive_flows;
 import goggles::launcher_splash_model;
 import std::collections::list, std::collections::map, std::sort, std::math;
@@ -230,6 +233,33 @@ fn ocarina_handover::Ocarina[]? ocarinas_in_chests(Allocator allocator, World* g
 }
 
 <*
+ The event-item edit putting `actor` (the item's event actor) in the hand-over whose item parameter is at `offset`:
+ its progressive chain's (`chain`, null for none), or for a held-up Ocarina (`worn_base`, else a null String) the
+ display actor chests use, or the actor itself.
+*>
+fn EventEdit event_item_edit(sz offset, bool held_up, bool shows_item_only, Chain* chain, String worn_base, String actor) @local
+{
+	EventEdit edit = { .offset = offset };
+	if (chain)
+	{
+		edit.kind = PROGRESSIVE;
+		edit.progressive = { .chain = chain, .held_up = held_up, .shows_item_only = shows_item_only };
+	}
+	else if (held_up && worn_base.ptr != null)
+	{
+		edit.kind = HELD_UP_OCARINA;
+		edit.item_base = worn_base;
+		edit.fallback = actor;
+	}
+	else
+	{
+		edit.kind = ACTOR;
+		edit.actor = actor;
+	}
+	return edit;
+}
+
+<*
  Adds flow `rel` (now `data`) to `list` for storyskip::update_event_info, by its flow name
  ("Event/EventFlow/X.bfevfl.zs" -> X). Zig: rememberChangedFlow.
 *>
@@ -320,6 +350,8 @@ enum FlowEditKind : char @local
 	QUICK_CHEST,
 	EPONA,
 	MALON_VISITS,
+	QUICK_BASIC_GET,
+	QUICK_BASIC_GET_WITHOUT_PLAYER,
 }
 
 struct FlowEdit @local
@@ -344,6 +376,8 @@ fn char[]? run_flow_edit(Allocator s, FlowEdit edit, char[] data, qol::DigSpotGi
 		case QUICK_CHEST: return faststart::quick_chest(s, data, progress);
 		case EPONA: return faststart::epona_without_race(s, data, progress);
 		case MALON_VISITS: return qol::malon_later_visits_guard(s, data, progress);
+		case QUICK_BASIC_GET: return basic_pickups::add_quick_get(s, data, progress);
+		case QUICK_BASIC_GET_WITHOUT_PLAYER: return basic_pickups::add_quick_get_without_player(s, data, progress);
 	}
 }
 
@@ -402,6 +436,9 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		foreach (r : l.stage_refs) append_to(&stage_edits, a, r.rel, (StageEdit){ .hash = r.hash, .loc = (usz)index, .item = item });
 		stage_edited[index] = true;
 	}
+	// Cowsanity: the cows holding an item (patches_cows)
+	List{usz} cow_locations;
+	cow_locations.init(a);
 	foreach (index, item : placed)
 	{
 		if (item == fill::NO_ITEM) continue;
@@ -409,8 +446,18 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		String needs = (refills && world::chest_can_check_owned(loc, st.flag(CHEST_SIZE_MATCHES))
 			&& !basebags::brings_its_bag(items.name(item))) ? fill::refill_container(items.name(item)) : pickups::NO_NAME;
 		// a fountain fairy is always changed, its own Recovery Heart included: the fairy's heart becomes a flying
-		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked)
-		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY) continue;
+		// heart that stays gone once taken and is saved (a fairy left as it is would come back, untracked); so is a
+		// shuffled rock (Rocksanity), so every check of it is brown and saved once its item is taken;
+		// and a tree (Treesanity), which turns autumn until its item is taken
+		// a cow (Cowsanity) is changed by its flow, its own Recovery Heart included (so its first song is still a
+		// check, saved as the others are): patch_cowsanity below
+		if (loc.kind == COW)
+		{
+			cow_locations.push((usz)index);
+			continue;
+		}
+		if (item == loc.vanilla && !loc.conditional && needs.ptr == null && !quick_vanilla[index] && loc.kind != FAIRY
+			&& loc.kind != ROCK && loc.kind != TREE) continue;
 		if (loc.kind == SHOP && items.is_junk(item)) continue; // junk on a shelf: the shelf keeps its normal goods
 		foreach (r : loc.stage_refs) append_to(&stage_edits, a, r.rel, (StageEdit){ .hash = r.hash, .loc = (usz)index, .item = item });
 		if (loc.stage_refs.len > 0) stage_edited[index] = true;
@@ -425,24 +472,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			Chain* chain = fill::progressive_chain_of(plan, item);
 			foreach (r : loc.event_refs)
 			{
-				EventEdit edit = { .offset = r.offset };
-				if (chain)
-				{
-					edit.kind = PROGRESSIVE;
-					edit.progressive = { .chain = chain, .held_up = r.held_up, .shows_item_only = r.shows_item_only };
-				}
-				else if (r.held_up && worn_base.ptr != null)
-				{
-					edit.kind = HELD_UP_OCARINA;
-					edit.item_base = worn_base;
-					edit.fallback = actor;
-				}
-				else
-				{
-					edit.kind = ACTOR;
-					edit.actor = actor;
-				}
-				append_to(&event_edits, a, r.rel, edit);
+				append_to(&event_edits, a, r.rel, event_item_edit(r.offset, r.held_up, r.shows_item_only, chain, worn_base, actor));
 			}
 		}
 	}
@@ -477,6 +507,11 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	PickupCloner cloner;
 	cloner.init(game_world, &patches, &size_table, progress);
 	defer cloner.free();
+	// the Red, Purple and Gold Rupees and the Gold Skulltula token picked up with the plain rupee chime (pickups says
+	// why), first: every copy of them made below (pot drops, Gold Skulltula drops, token copies) starts from their packs
+	usz quiet_rupees = cloner.quiet_pickup_jingles()!;
+	if (quiet_rupees > 0) progress.log("Big rupees and the token picked up with the plain rupee chime: %d", quiet_rupees);
+	patches.end_step();
 	// key rings and dungeon boss keys first: the chests, drops and gifts below place them
 	usz key_items = keyitems::build(game_world, &patches, &cloner, &plan.options, progress)!;
 	patches.end_step();
@@ -516,6 +551,12 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		progress.log("Progressive items: %d stand-in items for copies on the ground, in chests and on shop shelves (%d shelves)",
 			stand_ins, stand_in_needs.shelves.len);
 	}
+	// Ice Traps: each placed trap's item, the freezing sensor and the ActionGuide checks (after the stand-ins: both add
+	// to ActionGuide), before the pickups and shelves below are cloned from the trap items
+	ice_traps::Needs ice_trap_needs = ice_traps::needs_of(a, plan, placed);
+	usz trap_count = ice_traps::build(game_world, &patches, &cloner, plan, ice_trap_needs, progress)!;
+	patches.end_step();
+	if (trap_count > 0) progress.log("Ice Traps: %d trap items, each freezing Link once it is got", trap_count);
 	// every seed: the Slingshot and the Bow bring their base seed bag and quiver (basebags), checked at the end of
 	// every item get, as the key items and progressive pickups are
 	{
@@ -556,6 +597,22 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			mailbox::build(game_world, &patches, &cloner, plan, inputs.remote_items, progress)!;
 		}
 	$endif
+	// Cowsanity: each cow holding an item gives it the first time Epona's Song is played to it (patches_cows); its
+	// hand-over gets its item with the event-item edits below
+	CowsanityEdits cowsanity = patch_cowsanity(a, game_world, &patches, &cloner, cow_locations.array_view(), progress)!;
+	foreach (hand_over : cowsanity.hand_overs)
+	{
+		ItemId item = placed[hand_over.loc];
+		String actor = require_actor(a, game_world, item, EVENT, progress)!;
+		append_to(&event_edits, a, hand_over.rel, event_item_edit(hand_over.offset, true, false,
+			fill::progressive_chain_of(plan, item), world::worn_equipment_base(items.name(item)), actor));
+	}
+	if (cow_locations.len() > 0)
+	{
+		progress.log("Cowsanity: %d of %d cows give their item the first time Epona's Song is played to them",
+			cowsanity.gifts.len(), cow_locations.len());
+	}
+	patches.end_step();
 
 	// Chest Size Matches Contents: where each chest of the patched stage files is and its size, for its keep-away
 	// area (match_keep_away_areas_to_chests)
@@ -575,8 +632,13 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		if (catch maybe_root) return bytes::INVALID_DATA~;
 		byml::Dict* root = maybe_root;
 		usz hits = 0;
-		// this stage file's pots replaced by their item start here in pot_keys.replaced_by_item
+		// this stage file's pots replaced by their item, and its pots kept for good once their item is taken, start
+		// here in pot_keys
 		usz first_replaced_pot = (usz)pot_keys.replaced_by_item.len();
+		usz first_saving_pot = (usz)pot_keys.saved_when_item_taken.len();
+		// Treesanity: the green trees that take the shuffled trees' places once their item is taken (patches_trees)
+		List{byml::Value} green_tree_twins;
+		green_tree_twins.init(s);
 		if (try actors = root.get_array("Actors"))
 		{
 			foreach (av : actors.items)
@@ -589,14 +651,20 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 				{
 					if (edit.hash != h) continue;
 					hits++;
-					patch_actor(s, a, game_world, plan, &cloner, &shop_presences, &stand_in_needs, &pot_keys, actor, edit,
+					// copied before patch_actor makes it the autumn tree
+					if (locs[edit.loc].kind == TREE && !quick_vanilla[edit.loc]) green_tree_twins.push(green_tree_twin(s, actor, h));
+					patch_actor(s, a, game_world, plan, &cloner, &shop_presences, &stand_in_needs, &ice_trap_needs, &pot_keys, actor, edit,
 						quick_vanilla[edit.loc], refills, progress)!;
 					if (st.flag(CHEST_SIZE_MATCHES) && locs[edit.loc].kind == CHEST) match_chest_opening_to_size(actor);
 				}
 			}
 			hide_boards_of_sold_shelves(s, actors, edits, game_world, shop_presences.array_view());
+			usz twins = append_green_tree_twins(actors, green_tree_twins.array_view(), rel, progress)!;
+			if (twins > 0) progress.log("Treesanity: %s: %d trees hold an item, each turning green for good once it is taken", rel, twins);
 			usz unlinked = unlink_item_spots_from_pot_resets(actors, pot_keys.replaced_by_item.array_view()[first_replaced_pot..]);
 			if (unlinked > 0) progress.log("Potsanity: %s: %d items lying in a pot's place taken off its pot reset", rel, unlinked);
+			usz unlinked_pots = unlink_item_spots_from_pot_resets(actors, pot_keys.saved_when_item_taken.array_view()[first_saving_pot..]);
+			if (unlinked_pots > 0) progress.log("Potsanity: %s: %d pots holding an item taken off its pot reset", rel, unlinked_pots);
 			if (st.flag(CHEST_SIZE_MATCHES)) remember_chest_spots(a, &chest_spots, rel, actors);
 		}
 		if (hits != edits.len) return progress.fail(patchset::NOT_AS_EXPECTED, "%s: expected %d actors, patched %d", rel, edits.len, hits)~;
@@ -605,12 +673,25 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	}
 	// Potsanity: the pots holding items come back each time their area is entered again; the pickups lying in a pot's
 	// place stay gone for good once taken (gamedata::change_pot_key_resets says why)
-	if (pot_keys.coming_back.len() > 0 || pot_keys.replaced_by_item.len() > 0)
+	if (pot_keys.coming_back.len() > 0 || pot_keys.replaced_by_item.len() > 0 || pot_keys.saved_when_item_taken.len() > 0)
 	{
+		// kept for good once set: the pots saved when their item is taken, and the items lying in a pot's place
+		UlongList permanent_keys;
+		permanent_keys.init(a);
+		permanent_keys.push_all(pot_keys.saved_when_item_taken.array_view());
+		permanent_keys.push_all(pot_keys.replaced_by_item.array_view());
 		gamedata::PotKeyResets changed = gamedata::change_pot_key_resets(game_world, &patches,
-			pot_keys.replaced_by_item.array_view(), pot_keys.coming_back.array_view(), progress)!;
-		progress.log("Potsanity: %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place",
-			changed.made_area_entry, pot_keys.until_owned, changed.made_permanent);
+			permanent_keys.array_view(), pot_keys.coming_back.array_view(), progress)!;
+		if (pot_keys.brown_rocks > 0) progress.log("Rocksanity: %d brown rocks come back until their item is taken", pot_keys.brown_rocks);
+		progress.log("Potsanity: %d pots come back until their item is taken, %d pots come back on every visit (%d of them only until their item is owned), %d items lie in a pot's place (%d save keys kept for good)",
+			(usz)pot_keys.saved_when_item_taken.len() - pot_keys.brown_rocks, changed.made_area_entry, pot_keys.until_owned, pot_keys.replaced_by_item.len(), changed.made_permanent);
+		patches.end_step();
+	}
+	// Treesanity: each tree holding an item has a saved flag of its own, set once its item is taken (patches_trees)
+	if (pot_keys.shuffled_trees.len() > 0)
+	{
+		usz flags = patch_tree_taken_flags(a, game_world, &patches, pot_keys.shuffled_trees.array_view(), progress)!;
+		progress.log("Treesanity: %d trees hold an item (%d saved flags added)", pot_keys.shuffled_trees.len(), flags);
 		patches.end_step();
 	}
 	// Shuffle Fountain Fairies: every fairy's item stays gone once taken, and its taking is saved (Track save)
@@ -771,6 +852,14 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		patches.end_step();
 	}
 
+	// Cowsanity: the flows each cow's event now calls go into its event info (patches_cows)
+	if (cowsanity.gifts.len() > 0)
+	{
+		usz cow_rows = finish_cowsanity_event_info(game_world, &patches, cowsanity.gifts.array_view(), progress)!;
+		progress.log("Cowsanity: event info updated for %d cow events", cow_rows);
+		patches.end_step();
+	}
+
 	if (inputs.hint_list.len > 0)
 	{
 		hints::write_text(game_world, &patches, inputs.hint_list, progress)!;
@@ -793,7 +882,7 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 			if (!spec.has_named_events()) continue;
 			String[] names = alloc::alloc_array(a, String, spec.events.len);
 			foreach (k, n : spec.events) names[k] = n.event;
-			scrubs.push({ .events = names, .item_name = game_world.item_name_by_id(a, item) });
+			scrubs.push({ .events = names, .item_name = game_world.item_name_by_id(a, item), .item_key = game_world.items.name(item) });
 		}
 	}
 	if (scrubs.len() > 0)
@@ -829,6 +918,10 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 	if (st.flag(SKIP_DEKU_TALK) && !st.is(OPEN_FOREST, "open")) flow_edits.push({ .what = "Skip the Great Deku Tree's Talk", .rel = faststart::MIDO_FLOW, .kind = DEKU_MEETING });
 	if (st.flag(QUICK_CHESTS)) flow_edits.push({ .what = "Chests Without Cutscene", .rel = faststart::CHEST_FLOW, .kind = QUICK_CHEST });
 	if (st.flag(SKIP_EPONA_RACE)) flow_edits.push({ .what = "Skip Epona Race", .rel = faststart::EPONA_SONG_FLOW, .kind = EPONA });
+	// every seed: rupees, ammo, hearts and Gold Skulltula tokens picked up without the item-get scene (basic_pickups)
+	flow_edits.push({ .what = "Basic pickups without the item-get scene", .rel = basic_pickups::GET_FLOW_PATH, .kind = QUICK_BASIC_GET });
+	// and the same in the get the game plays when Link can't take his pose (in the air, in the water, no room)
+	flow_edits.push({ .what = "Basic pickups without the item-get scene", .rel = basic_pickups::WITHOUT_PLAYER_FLOW_PATH, .kind = QUICK_BASIC_GET_WITHOUT_PLAYER });
 	qol::DigSpotGift[] dig_spot_gifts = dampe_dig_spot_gifts(a, game_world, plan, locs, placed, progress)!;
 	patches.end_step();
 	if (dig_spot_gifts.len > 0) progress.log("Shuffle Dampe's Dig Spots: %d dig spots give their items on the first dig", dig_spot_gifts.len);
@@ -1496,6 +1589,25 @@ fn String[]? write_patches(Allocator gpa, Allocator allocator, Inputs inputs, Pr
 		progress.log("Medallions menu: opens after %d Spiritual Stone / medallion hand-overs", with_menu);
 	}
 
+	// every seed: basic items from chests and gifts skip the item-get scene as world pickups do (basic_item_scenes).
+	// After every other edit of these flows: their steps are found by what they do, the added ones too.
+	foreach (scene_flow : basic_item_scenes::SCENE_FLOWS)
+	{
+		if (!game_world.files.exists(scene_flow.rel)) continue;
+		Latest orig = patches.read(scene_flow.rel)!;
+		char[]? without_scene = basic_item_scenes::skip_item_get_steps(s, orig.data, scene_flow, progress);
+		if (catch failure = without_scene)
+		{
+			if (!is_not_as_expected(failure)) return failure~;
+			progress.log("warning: %s not changed (%s); basic items there keep the item-get scene",
+				fs::basename(scene_flow.rel), progress.failure_message());
+			continue;
+		}
+		patches.emit_zs(scene_flow.rel, orig, without_scene)!;
+		progress.log("Basic items from chests and gifts without the item-get scene: %s changed", fs::basename(scene_flow.rel));
+		patches.end_step();
+	}
+
 	// last of the flow edits, so every other change to DoorOfTime is in: the altar tells the bridge requirement
 	if (catch failure = textpatches::write_bridge_text(game_world, &patches, st, plan.barren_dungeons, progress))
 	{
@@ -1764,15 +1876,19 @@ fn String? checking_chest_of(PickupCloner* cloner, String original_chest, ChestS
  The edit of one placement: a chest's drop, a shelf's actor, a Skulltula's drop or a world pickup. `a` is the stage
  file's scratch memory (the actor tree's edits); `keep` holds the shop flag names, which outlive the stage file.
  `stand_in_needs`: the stand-in items of the progressive copies on shelves (progressive_pickups). `pot_keys`
- (Potsanity): the save keys of the pots holding items, changed after the stage files. Zig: patchActor.
+ (Potsanity): the save keys of the pots holding items, changed after the stage files. `ice_trap_needs`: the trap
+ items (ice_traps): a trap's spot is built from its trap item, which looks like another item, as a progressive copy's
+ is from its stand-in. Zig: patchActor.
 *>
 fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan, PickupCloner* cloner,
-	List{gamedata::ShopPresence}* shop_presences, progressive_pickups::Needs* stand_in_needs, PotSaveKeys* pot_keys,
-	byml::Dict* actor, StageEdit edit, bool quick_vanilla, bool refills, Progress* progress) @local
+	List{gamedata::ShopPresence}* shop_presences, progressive_pickups::Needs* stand_in_needs, ice_traps::Needs* ice_trap_needs,
+	PotSaveKeys* pot_keys, byml::Dict* actor, StageEdit edit, bool quick_vanilla, bool refills, Progress* progress) @local
 {
 	Location* loc = &game_world.locations[(sz)edit.loc];
 	ItemId item = edit.item;
 	String name = game_world.items.name(item);
+	// an Ice Trap: its own trap item (a null String for any other item)
+	String trap_actor = ice_trap_needs.actor_at(edit.loc);
 	switch (loc.kind)
 	{
 		case CHEST:
@@ -1780,7 +1896,9 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// Chest Size Matches Contents: the size the item asks for; otherwise the chest's own
 			ChestSize own_size = world::chest_size_of(original_chest);
 			bool size_matches = plan.st.flag(CHEST_SIZE_MATCHES);
-			ChestSize wanted_size = (size_matches && own_size != NONE) ? chest_size_for(plan, item) : own_size;
+			// (an Ice Trap's chest is sized for the item it looks like)
+			ItemId sized_for = trap_actor.ptr != null ? ice_trap_needs.look_at(edit.loc) : item;
+			ChestSize wanted_size = (size_matches && own_size != NONE) ? chest_size_for(plan, sized_for) : own_size;
 			if (edit.resize_only)
 			{
 				String sized = world::chest_of_size(original_chest, wanted_size);
@@ -1803,11 +1921,12 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// House chest gave the Fairy Ocarina again (0.8.5 test report, seed XYYQ7WMQZV), and it could only
 			// choose between two tiers. The stand-in is exact for every tier.
 			Chain* chain = fill::progressive_chain_of(plan, item);
-			if (chain)
+			if (chain || trap_actor.ptr != null)
 			{
+				// (an Ice Trap: its trap item, dropped as a stand-in is)
 				String sized = world::chest_of_size(original_chest, wanted_size);
 				if (sized.ptr != null && sized != original_chest) actor.put("Gyaml", byml::string_value(sized));
-				dynamic.put("Drop__DropActor", byml::string_value(chain.ground_pickup_item));
+				dynamic.put("Drop__DropActor", byml::string_value(chain ? chain.ground_pickup_item : trap_actor));
 				(void)dynamic.remove("Drop__CheckActor");
 				(void)dynamic.remove("Drop__DropActor_Substitute");
 				return;
@@ -1842,6 +1961,7 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// a progressive item: the shelf's own stand-in item, whose purchase hands over the next tier and whose
 			// IsGet flag hides the shelf once bought (progressive_pickups)
 			String event_actor = stand_in_needs.shelf_item_at(edit.loc);
+			if (event_actor.ptr == null) event_actor = trap_actor;
 			if (event_actor.ptr == null) event_actor = require_actor(a, game_world, item, EVENT, progress)!;
 			String shelf_actor = cloner.shop_actor(event_actor, plan.shop_prices[edit.loc])!;
 			// a big item (a Heart Container, a permanent upgrade) at half size on the shelf (pickups shop_shelf_scale)
@@ -1903,17 +2023,35 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			}
 			actor.put("Presence", byml::dict_value(presence));
 		case POT:
-			// Potsanity, by item (0.8.7, the player's choice after a pot thrown into water, lava or off the map took
-			// its item with it): an item there is one of stays in its pot, which comes back until the item is owned;
-			// junk stays in its pot, which comes back on every visit as a plain pot does; any other item (a Piece of
-			// Heart, a token, a key, a bottle) lies in the pot's place instead of the pot. Why not those in a pot:
-			// what a pot drops keeps no save flag of its own, and owning a Piece of Heart, a token or a key doesn't say
-			// which copy was picked up, so a pot that came back would hand those out again on every visit.
+			// Potsanity (0.9.2): every item stays in its pot, a gold copy of it that comes back each time its area
+			// loads until its item is picked up, as a Gold Skulltula comes back until its token is
+			// (pickups_pot_saves). The pot drops the item as a world pickup that falls to the ground like a rupee
+			// and is collected by walking into it (pickups pot_drop_actor); the pickup saves the pot's key at the end
+			// of its item get, and the key is made permanent and taken off the area's pot resets (after the stage
+			// files: gamedata::change_pot_key_resets, unlink_item_spots_from_pot_resets), so the pot stays gone once
+			// its item is taken. A progressive item is its line's pickup, which gives the next tier
+			// (progressive_pickups). The Checklist tab follows the pot's key.
 			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String world_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
 			// the pot's drop table goes: it would drop its hearts or rupees next to the item
 			(void)dynamic.remove("Drop__DropTable");
+			String saving_pot = cloner.saving_gold_pot_actor(actor.get_string("Gyaml") ?? "")!;
+			if (saving_pot.ptr != null)
+			{
+				actor.put("Gyaml", byml::string_value(saving_pot));
+				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
+				pot_keys.saved_when_item_taken.push(edit.hash);
+				return;
+			}
+			// No such gold copy (the pot's files aren't as expected: logged): by item, as before 0.9.2 (0.8.7, the
+			// player's choice after a pot thrown into water, lava or off the map took its item with it): an item
+			// there is one of stays in its pot, which comes back until the item is owned; junk stays in its pot,
+			// which comes back on every visit as a plain pot does; any other item (a Piece of Heart, a token, a key, a
+			// bottle) lies in the pot's place instead of the pot. Why not those in a pot: the game pot saves its own
+			// key when it breaks, and owning a Piece of Heart, a token or a key doesn't say which copy was picked up,
+			// so a pot that came back would hand those out again on every visit.
 			String owned_flag = pot_owned_once_flag(a, plan, actor, item)!;
 			if (owned_flag.ptr != null || plan.is_junk(item))
 			{
@@ -1933,7 +2071,7 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 					actor.put("Presence", byml::dict_value(presence));
 					pot_keys.until_owned++;
 				}
-				mark_pot_holding_random_item(a, actor);
+				mark_pot_holding_random_item(a, cloner, actor)!;
 				pot_keys.coming_back.push(edit.hash);
 			}
 			else
@@ -1948,6 +2086,47 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 				actor.put("Gyaml", byml::string_value(placed_actor));
 				pot_keys.replaced_by_item.push(edit.hash);
 			}
+		case ROCK:
+		case GRASS:
+			// Rocksanity (0.9.2): the rock becomes a dark brown copy of itself (pickups brown_rock_actor) that comes
+			// back each time its area loads until its item is picked up, as a Potsanity pot does (pickups_rocks,
+			// pickups_pot_saves): thrown or broken, it drops the item as a world pickup that falls to the ground
+			// (pickups pot_drop_actor), which saves the rock's key at the end of its item get; the key is made
+			// permanent and taken off the area's resets with the pots' (after the stage files:
+			// gamedata::change_pot_key_resets). Not tested in-game yet.
+			//
+			// Grasssanity (0.9.2): the bush becomes a dry, yellow-brown copy of itself (pickups_dead_grass) that
+			// comes back each time its area loads until its item is picked up, as a gold pot does: cut (or lifted,
+			// burnt, blown up) it drops the item as a world pickup that falls to the ground (pickups pot_drop_actor),
+			// which saves the bush's key at the end of its item get; the key is made permanent and taken off the
+			// area's resets after the stage files (gamedata::change_pot_key_resets, unlink_item_spots_from_pot_resets),
+			// so the bush stays cut once its item is taken. The Checklist tab follows the bush's key. Not tested
+			// in-game yet.
+			byml::Dict* dynamic = actor.ensure_dict("Dynamic");
+			Chain* line = fill::progressive_chain_of(plan, item);
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			// the rock's drop table, or the bush's own drop (its bug, Animal_Insect, or a drop table), goes: it would
+			// come out next to the item
+			(void)dynamic.remove("Drop__DropTable");
+			bool is_rock = loc.kind == ROCK;
+			String original_gyaml = actor.get_string("Gyaml") ?? "";
+			String saving_copy = is_rock ? cloner.saving_brown_rock_actor(original_gyaml)! : cloner.saving_dead_grass_actor(original_gyaml)!;
+			if (saving_copy.ptr != null)
+			{
+				actor.put("Gyaml", byml::string_value(saving_copy));
+				dynamic.put("Drop__DropActor", byml::string_value(cloner.pot_drop_actor(world_actor)!));
+				pot_keys.saved_when_item_taken.push(edit.hash);
+				if (is_rock) pot_keys.brown_rocks++;
+				return;
+			}
+			// No brown or dry copy (the rock's or bush's files aren't as expected: logged): the item lies in its place
+			// as a walk-over pickup, saved for good under the rock's or bush's own key, as a pot's item did before 0.9.2
+			(void)dynamic.remove("Drop__DropActor");
+			String placed_actor = cloner.world_actor(world_actor, true)!;
+			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;
+			actor.put("Gyaml", byml::string_value(placed_actor));
+			pot_keys.replaced_by_item.push(edit.hash);
 		case FAIRY:
 			// Shuffle Fountain Fairies: the fairy becomes its item flying about as the fairy did (pickups fairy_actor:
 			// a copy of the fairy that shows the item and gives it when touched), where the fairy was. The fountain's
@@ -1961,6 +2140,12 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// its save key, kept for good once set (or added: the grottos' fairies had none), so the item stays gone
 			// once taken and the save shows it taken (gamedata::fountain_fairy_keys_kept_for_good)
 			pot_keys.fountain_fairies.push(edit.hash);
+		case TREE:
+			// Treesanity: the autumn tree dropping its item, green for good once the item is taken (patches_trees)
+			Chain* line = fill::progressive_chain_of(plan, item);
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			patch_shuffled_tree(a, cloner, &pot_keys.shuffled_trees, actor, edit.hash, world_actor)!;
 		case GS:
 			// a token-based pickup: floats like a token, is collected by touch, and sets the Skulltula's save flag when
 			// collected (pickups), consumables included
@@ -1968,13 +2153,15 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 			// a progressive item: its line's own pickup item, whose item get hands over the next tier
 			// (progressive_pickups)
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String event_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, EVENT, progress)!;
+			String event_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, EVENT, progress)!;
 			dynamic.put("Drop__DropActor", byml::string_value(cloner.token_actor(event_actor)!));
 		default:
 			// an unchanged vanilla pickup keeps its own actor (and its own A/walk-over behaviour); a progressive item
 			// is its line's own pickup item, whose item get hands over the next tier (progressive_pickups)
 			Chain* line = fill::progressive_chain_of(plan, item);
-			String world_actor = line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
+			String world_actor = trap_actor.ptr != null ? trap_actor
+				: line ? line.ground_pickup_item : require_actor(a, game_world, item, WORLD, progress)!;
 			String placed_actor = cloner.world_actor(world_actor, item != loc.vanilla)!;
 			rest_on_original_model_bottom(cloner, actor, placed_actor, 1.0, false, "")!;
 			actor.put("Gyaml", byml::string_value(placed_actor));
@@ -1984,10 +2171,14 @@ fn void? patch_actor(Allocator a, Allocator keep, World* game_world, Plan* plan,
 <* Potsanity: the save keys (placement hashes) of the pots holding a random item. Zig: PotSaveKeys. *>
 struct PotSaveKeys @local
 {
+	<* gold pots that come back until their item is taken, whose key is then kept for good (pickups_pot_saves) *>
+	UlongList saved_when_item_taken;
 	<* pots that come back on entering their area again (junk on every visit, an item there is one of until owned) *>
 	UlongList coming_back;
 	<* how many of those are gone once their item is owned (pot_owned_once_flag) *>
 	usz until_owned;
+	<* Rocksanity: how many of saved_when_item_taken are brown rocks, not gold pots *>
+	usz brown_rocks;
 	<* pots replaced by their item, which stays gone for good once taken *>
 	UlongList replaced_by_item;
 	<*
@@ -1995,13 +2186,17 @@ struct PotSaveKeys @local
 	 kept for good (or added, for the fairies that had none)
 	*>
 	UlongList fountain_fairies;
+	<* Treesanity: the trees holding a random item, whose taken flags are added to the save data (patches_trees) *>
+	UlongList shuffled_trees;
 }
 
 fn void PotSaveKeys.init(&self, Allocator allocator)
 {
+	self.saved_when_item_taken.init(allocator);
 	self.coming_back.init(allocator);
 	self.replaced_by_item.init(allocator);
 	self.fountain_fairies.init(allocator);
+	self.shuffled_trees.init(allocator);
 }
 
 <*
@@ -2084,22 +2279,30 @@ fn String? pot_owned_once_flag(Allocator allocator, Plan* plan, byml::Dict* acto
 }
 
 <*
- How much bigger a pot holding a random item is than its plain neighbours (Potsanity's tell). Why a size and not the
- asked-for yellow tint: a pot placement has no colour parameter (its blackboard holds only its drop; the one colour
- parameter in the stage files, OverwriteColorType, is the horses'), its model has none either (ModelInfo names only
- the model; colour variants there are material animations inside the model file), and its texture
- (Tex/Rock_Pot_A_*_Alb) is in a compressed format this program can't write. A placement's Scale is a parameter of the
- placement alone, so only these pots change.
+ Marks a pot holding a random item (Potsanity's tell): it becomes a gold copy of its pot (pickups gold_pot_actor, set up
+ as the game sets up its Forest Temple pot). Should the copy not be made, the pot is made bigger instead
+ (POT_WITH_ITEM_SCALE: a placement's Scale is a parameter of the placement alone, so only this pot changes), which was
+ the tell before 0.9.2.
 *>
-const float POT_WITH_ITEM_SCALE = 1.15f;
-
-<* Marks a pot holding a random item (POT_WITH_ITEM_SCALE): its placement's Scale, in all three axes. *>
-fn void mark_pot_holding_random_item(Allocator allocator, byml::Dict* actor) @local
+fn void? mark_pot_holding_random_item(Allocator allocator, PickupCloner* cloner, byml::Dict* actor) @local
 {
+	String? pot = actor.get_string("Gyaml");
+	if (try pot)
+	{
+		String gold = cloner.gold_pot_actor(pot)!;
+		if (gold.ptr != null)
+		{
+			actor.put("Gyaml", byml::string_value(gold));
+			return;
+		}
+	}
 	byml::Array* scale = byml::array_create(allocator);
 	for (usz axis = 0; axis < 3; axis++) scale.append(byml::float_value(POT_WITH_ITEM_SCALE));
 	actor.put("Scale", byml::array_value(scale));
 }
+
+<* How much bigger a pot holding a random item is when it gets no gold copy (mark_pot_holding_random_item). *>
+const float POT_WITH_ITEM_SCALE = 1.15f;
 
 <*
  Shuffle Dampe's Dig Spots: each dig spot check's item, as the tour's flow edit hands it over

@@ -33,14 +33,23 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 {
 	$if usz::size == 8:
 		overlay_library::Settings settings;
-		assert(overlay_library::Settings::size == 40);
+		// 0.9.2's radial menu settings sit at the end: the size grows to 48, the offsets before them stay
+		assert(overlay_library::Settings::size == 48);
+		assert(offset_in(&settings, &settings.radial_menu_enabled) == 40);
+		assert(offset_in(&settings, &settings.radial_key_index) == 41);
+		assert(offset_in(&settings, &settings.radial_pad_open_index) == 43);
 		// 0.9.0's Map icon size sits at the end: the size grows, the offsets before it stay
 		assert(offset_in(&settings, &settings.map_icon_scale) == 32);
+		assert(offset_in(&settings, &settings.theme_index) == 36);
 		assert(offset_in(&settings, &settings.menu_hotkey_index) == 16);
 		assert(offset_in(&settings, &settings.window_opacity) == 28);
 		assert(offset_in(&settings, &settings.windows_leave_game) == 3);
 		// 0.9.0's Notes window switch sits in the padding: the size and the offsets around it stay
 		assert(offset_in(&settings, &settings.show_notes_window) == 4);
+		// the Hide window headers switch sits in the padding too
+		assert(offset_in(&settings, &settings.hide_window_headers) == 6);
+		// and the Lock windows switch in its last byte
+		assert(offset_in(&settings, &settings.lock_windows) == 7);
 		overlay_library::TrackerEntry entry;
 		// since 0.9.0 the texts are zero-terminated pointers (ZString, const char*): 8 bytes each
 		assert(overlay_library::TrackerEntry::size == 56);
@@ -56,7 +65,11 @@ fn void the_c_types_have_the_layout_the_view_reads() @test
 		overlay_library::Check check;
 		assert(overlay_library::Check::size == 32 && offset_in(&check, &check.done) == 16);
 		assert(offset_in(&check, &check.hidden) == 17);
+		// 0.9.2's shop shelf seen and price sit in the padding: the size and the offsets around them stay
+		assert(offset_in(&check, &check.seen) == 18 && offset_in(&check, &check.price) == 20);
 		assert(offset_in(&check, &check.owner_name) == 24);
+		overlay_library::MapSpot spot;
+		assert(overlay_library::MapSpot::size == 24 && offset_in(&spot, &spot.seen) == 14 && offset_in(&spot, &spot.check_index) == 16);
 		overlay_library::ArchipelagoClientView client;
 		assert(overlay_library::ArchipelagoClientView::size == 32 && offset_in(&client, &client.state) == 24);
 	$endif
@@ -102,6 +115,20 @@ fn void texts_are_never_null_and_hotkeys_past_the_list_are_empty() @test => @poo
 	from_view.show_notes_window = true;
 	assert(overlay_library::overlay_settings_from(&from_view).show_notes_window);
 	assert(back.menu_hotkey_index == 4 && back.icon_size == 50 && back.window_opacity == 0.5f);
+	assert(!back.hide_window_headers);
+	from_view.hide_window_headers = true;
+	assert(overlay_library::overlay_settings_from(&from_view).hide_window_headers);
+	assert(!back.lock_windows);
+	from_view.lock_windows = true;
+	assert(overlay_library::overlay_settings_from(&from_view).lock_windows);
+	assert(!back.radial_menu_enabled);
+	from_view.radial_menu_enabled = true;
+	from_view.radial_key_index = 7;
+	from_view.radial_pad_hold_index = 2;
+	from_view.radial_pad_open_index = 9;
+	overlay_settings::OverlaySettings radial_back = overlay_library::overlay_settings_from(&from_view);
+	assert(radial_back.radial_menu_enabled && radial_back.radial_key_index == 7);
+	assert(radial_back.radial_pad_hold_index == 2 && radial_back.radial_pad_open_index == 9);
 }
 
 fn String text_string(ZString text) @local => text.str_view();

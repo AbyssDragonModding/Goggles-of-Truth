@@ -25,8 +25,9 @@
 // the last body, each new property or input/output entry at the end of its type's table, the new query list entries
 // at the list's end, new strings at the end of the pool), and every absolute offset past the growth moves with it.
 // Nothing an existing node refers to moves within its table, so the existing nodes are untouched. Files with parts
-// whose inner offsets this code doesn't know (attachments, expressions, multi links, transitions, enum fixes) are
-// refused untouched (bytes::INVALID_DATA): none of them is in the files patched.
+// whose inner offsets this code doesn't know (attachments, expressions, transitions, enum fixes) are refused untouched
+// (bytes::INVALID_DATA): none of them is in the files patched. Multi links hold no offsets (a source node and output,
+// and flags, 8 bytes each: Obj_Pot.root's MultiBool queries), so their section only moves.
 //
 // What the game writes, copied here (all found in the game's files, 0.9.0 research):
 // - an input read from another node's output names it in a Generic plug (kind 0) of the reading node: 8 bytes
@@ -59,6 +60,14 @@ const char PLUG_KIND_CHILD = 2;
 
 <* A node flag: the node is a query (the graph asks it for values; it doesn't run as a step). *>
 const char NODE_FLAG_QUERY = 0x01;
+<*
+ A node flag: a command starts at this node. Every command's root node has it, in all of the game's AINB files (0.9.2
+ research: 5878 roots, none without it); a command pointed at a node without it crashes the game as the actor is made
+ (0.9.2 in-game test: FEAT092ALL5's dry bushes). set_command_root_node moves it.
+*>
+const char NODE_FLAG_ROOT = 0x04;
+<* Where a node entry keeps its flags. *>
+const sz NODE_ENTRY_FLAGS_OFFSET = 0x06;
 <* The type of a node of a game class (named by its type name); higher types are the built-in elements. *>
 const ushort NODE_TYPE_USER_DEFINED = 0;
 const ushort NODE_TYPE_SIMULTANEOUS = 3;
@@ -274,13 +283,33 @@ fn sz? command_entry_offset(char[] data, String name)
 <* The root node of command `name`. *>
 fn ushort? command_root_node(char[] data, String name) => bytes::u16_at(data, command_entry_offset(data, name)! + 0x14);
 
-<* Makes command `name` start at node `root`. *>
+<*
+ Makes command `name` start at node `root`, and moves NODE_FLAG_ROOT with it: the new root gets it, and the old one
+ loses it unless another command still starts there.
+*>
 fn void? set_command_root_node(char[] data, String name, ushort root)
 {
 	sz entry = command_entry_offset(data, name)!;
 	uint node_total = node_count(data)!;
 	if (root >= node_total) return bytes::INVALID_DATA~;
+	ushort old_root = bytes::u16_at(data, entry + 0x14)!;
 	bytes::put_u16(data, entry + 0x14, root);
+	if (old_root != root && old_root < node_total && !is_a_command_root(data, old_root)!)
+	{
+		data[node_entry_offset(data, old_root)! + NODE_ENTRY_FLAGS_OFFSET] &= (char)~NODE_FLAG_ROOT;
+	}
+	data[node_entry_offset(data, root)! + NODE_ENTRY_FLAGS_OFFSET] |= NODE_FLAG_ROOT;
+}
+
+<* Whether some command starts at node `node`. *>
+fn bool? is_a_command_root(char[] data, ushort node) @local
+{
+	uint command_count = bytes::u32_at(data, COMMAND_COUNT_FIELD)!;
+	for (usz command = 0; command < command_count; command++)
+	{
+		if (bytes::u16_at(data, HEADER_SIZE + (sz)command * COMMAND_ENTRY_SIZE + 0x14)! == node) return true;
+	}
+	return false;
 }
 
 <* A plug as the file has it: the node it names and its name. *>
@@ -584,8 +613,10 @@ fn void? check_growable(char[] data) @local
 	uint transitions = bytes::u32_at(data, TRANSITIONS_FIELD)!;
 	uint section_0x50 = bytes::u32_at(data, SECTION_0X50_FIELD)!;
 	uint queries = bytes::u32_at(data, QUERIES_FIELD)!;
-	// the sections between the input/output table and the query list hold entries this code doesn't move: empty only
-	if (multi_links != transitions || transitions != section_0x50 || section_0x50 != queries) return bytes::INVALID_DATA~;
+	// the sections between the input/output table and the query list: the multi links may hold entries (each a source
+	// node and output, and flags: no offsets, so the section moves whole, as the pots' MultiBool queries need), the
+	// transitions and section 0x50 hold entries this code doesn't move: empty only
+	if (multi_links > transitions || transitions != section_0x50 || section_0x50 != queries) return bytes::INVALID_DATA~;
 	if (bytes::u32_at(data, (sz)bytes::u32_at(data, ENUM_FIXES_FIELD)!)! != 0) return bytes::INVALID_DATA~;
 	if (data[^1] != 0) return bytes::INVALID_DATA~;
 	// the new bodies go where the attachments start

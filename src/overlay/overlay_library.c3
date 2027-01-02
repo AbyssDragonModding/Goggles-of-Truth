@@ -1,5 +1,5 @@
-// The overlay library's C3 part: the overlay's model (overlay_model.c3) behind the C functions of overlay_model_api.h,
-// which the C++ view (overlay_view.cpp) calls. From the Zig src/overlay/overlay_library.zig (row 125).
+// The overlay library's model part: the overlay's model (overlay_model.c3) behind the C functions of
+// overlay_model_api.h, which the egui view (overlay_view.c3) and the Vulkan layer call. From the Zig src/overlay/overlay_library.zig (row 125).
 //
 // Two sections of one module:
 // - the first (every target) holds the C types and, for each exported function, its body as a function of an
@@ -52,6 +52,11 @@ struct Check
 	bool done;
 	<* Reachable only leaves it out (in the padding after `done`, so the size and `owner_name`'s offset stay) *>
 	bool hidden;
+	<* a shop shelf seen and not bought yet: shown with its item and price (0.9.2, in the padding as `hidden`) *>
+	bool seen;
+	<* what it costs in rupees (a shop shelf or a Business Scrub holding a shuffled item; 0: free or unknown; in the
+	   padding before `owner_name`) *>
+	uint price;
 	<* the player whose item the check holds in an Archipelago seed, "" for this player's own *>
 	ZString owner_name;
 }
@@ -82,20 +87,32 @@ struct Settings
 	bool show_notes_window;
 	<* the Map window (in development; also in the padding: offset 5) *>
 	bool show_map_window;
+	<* the Checks, Items, Notes and Map windows without their tab bar (also in the padding: offset 6) *>
+	bool hide_window_headers;
+	<* the Checks, Items, Notes and Map windows can't be moved, docked or undocked (the last of the padding: offset 7) *>
+	bool lock_windows;
 	usz hotkey_index;
 	usz menu_hotkey_index;
 	float icon_size;
 	float window_opacity;
 	<* 0.9.0: the Map window's icon size, a multiple of the frame-fitted size (at the end: offset 32, size 40) *>
 	float map_icon_scale;
+	<* the overlay's look, an index into overlay_settings::OVERLAY_THEMES (in the padding at the end: offset 36) *>
+	uint theme_index;
+	<* 0.9.2: the equipment radial menu (experimental) and its keys and buttons, at the end (offset 40; the size goes
+	   from 40 to 48). The indexes are bytes: into overlay_settings::HOTKEY_NAMES and PAD_BUTTON_NAMES. *>
+	bool radial_menu_enabled;
+	char radial_key_index;
+	char radial_pad_hold_index;
+	char radial_pad_open_index;
 }
 
-// the C++ view reads these through overlay_model_api.h: the same layout on both sides (overlay_view.cpp checks too).
+// the view reads these as overlay_model_api.h lays them out (the C++ view, now gone, read them through that header).
 // The library is built for 64-bit systems only (Windows x64, Linux x86_64 / aarch64), where these sizes hold; the
-// member offsets (Settings.menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32; TrackerEntry.group 28,
-// dungeon_rank 48; Check.done 16, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
+// member offsets (Settings.hide_window_headers 6, lock_windows 7, menu_hotkey_index 16, window_opacity 28, windows_leave_game 3, map_icon_scale 32, theme_index 36, radial_menu_enabled 40, radial_pad_open_index 43; TrackerEntry.group 28,
+// dungeon_rank 48; Check.done 16, seen 18, price 20, owner_name 24) are checked by test/overlay/overlay_library_test.c3 (C3 0.8.6 has no
 // compile-time offset of a member). Texts are zero-terminated (ZString, C's const char*) since 0.9.0.
-$assert usz::size != 8 || (Settings::size == 40 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
+$assert usz::size != 8 || (Settings::size == 48 && TrackerEntry::size == 56 && Area::size == 40 && Check::size == 32);
 
 <* GogglesOverlayArchipelago: the overlay's own Archipelago connection (overlay_archipelago.c3), for the bar *>
 struct ArchipelagoClientView
@@ -124,6 +141,8 @@ struct MapSpot
 	bool done;
 	<* Reachable only leaves its check out *>
 	bool hidden;
+	<* its check is a shop shelf seen and not bought yet (0.9.2, in the padding before `check_index`) *>
+	bool seen;
 	<* its check (goggles_overlay_check), NO_CHECK_INDEX when the checklist has none of that name *>
 	usz check_index;
 }
@@ -285,9 +304,12 @@ fn void check_of(OverlayModel* model, usz check_index, Check* out)
 	seedchecklist::Check check = model.checklist.checks[check_index];
 	*out = {
 		.location_name = text_of(&model.view_arena, check.location_name),
-		.item_name = text_of(&model.view_arena, check.shown_item_name()),
+		// a seen shelf holding junk: "normal shop goods" (what it sells), not the junk
+		.item_name = text_of(&model.view_arena, check.shows_seen_item() ? check.seen_item_text() : check.shown_item_name()),
 		.done = check.done,
 		.hidden = !model.shows_check(check_index),
+		.seen = check.shows_seen_item(),
+		.price = check.price > 0 && check.price <= uint::max ? (uint)check.price : 0,
 		.owner_name = text_of(&model.view_arena, check.owner_name),
 	};
 }
@@ -356,6 +378,7 @@ fn void map_spot_of(OverlayModel* model, usz map_index, usz spot_number, MapSpot
 		.icon = (CInt)spot.icon.ordinal,
 		.done = spot.done,
 		.hidden = spot.hidden,
+		.seen = spot.seen,
 		.check_index = spot.check_index == overlay_model::NO_CHECK ? NO_CHECK_INDEX : spot.check_index,
 	};
 }
@@ -386,6 +409,8 @@ fn Settings settings_of(OverlayModel* model)
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
 		.show_map_window = settings.show_map_window,
+		.hide_window_headers = settings.hide_window_headers,
+		.lock_windows = settings.lock_windows,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -393,6 +418,11 @@ fn Settings settings_of(OverlayModel* model)
 		.icon_size = settings.icon_size,
 		.window_opacity = settings.window_opacity,
 		.map_icon_scale = settings.map_icon_scale,
+		.theme_index = settings.theme_index,
+		.radial_menu_enabled = settings.radial_menu_enabled,
+		.radial_key_index = (char)settings.radial_key_index,
+		.radial_pad_hold_index = (char)settings.radial_pad_hold_index,
+		.radial_pad_open_index = (char)settings.radial_pad_open_index,
 	};
 }
 
@@ -404,6 +434,8 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.show_items_window = settings.show_items_window,
 		.show_notes_window = settings.show_notes_window,
 		.show_map_window = settings.show_map_window,
+		.hide_window_headers = settings.hide_window_headers,
+		.lock_windows = settings.lock_windows,
 		.visible_at_start = settings.visible_at_start,
 		.windows_leave_game = settings.windows_leave_game,
 		.hotkey_index = settings.hotkey_index,
@@ -411,6 +443,11 @@ fn OverlaySettings overlay_settings_from(Settings* settings)
 		.icon_size = settings.icon_size,
 		.window_opacity = settings.window_opacity,
 		.map_icon_scale = settings.map_icon_scale,
+		.theme_index = settings.theme_index,
+		.radial_menu_enabled = settings.radial_menu_enabled,
+		.radial_key_index = settings.radial_key_index,
+		.radial_pad_hold_index = settings.radial_pad_hold_index,
+		.radial_pad_open_index = settings.radial_pad_open_index,
 	};
 }
 
@@ -435,6 +472,8 @@ import goggles::platform::env;
 import goggles::platform::overlay_settings;
 import goggles::overlay::overlay_archipelago;
 import goggles::game::map_layout;
+import goggles::overlay::radial_equipment;
+import goggles::overlay::equip_bridge;
 
 <* The library's one model. Every call but goggles_overlay_model_start comes after the start made it. *>
 OverlayModel model @local;
@@ -485,15 +524,18 @@ fn bool goggles_overlay_model_start(ZString folder) @export("goggles_overlay_mod
 	model.read_config();
 	archipelago_client.init(library_allocator(), model.overlay_folder);
 	model_ready.store(true);
-	Thread follower;
-	if (catch failure = follower.create(&follow_files_and_room_thread, null))
+	if (catch failure = file_thread.create(&follow_files_and_room_thread, null))
 	{
 		model.log("the overlay's file thread couldn't start (%s): the checklist won't load", failure);
 		return true;
 	}
-	(void)follower.detach();
+	(void)file_thread.detach();
 	return true;
 }
+
+<* The file thread's handle. A global, not a local: on Linux and macOS the new thread reads it after it starts (C3's
+   posix threads hand it a pointer to it), so a local, gone once goggles_overlay_model_start returns, crashed the game. *>
+Thread file_thread @local;
 
 <*
  The background thread: the model's file looks (overlay_model.follow_files_once) and the overlay's Archipelago
@@ -710,6 +752,119 @@ fn void goggles_overlay_log(ZString line) @export("goggles_overlay_log")
 	allow_scratch_memory_on_this_thread();
 	if (!model_ready.load()) return;
 	model.log("%s", line.str_view());
+}
+
+// ------------------------------------------------------------------- the equipment radial menu (experimental)
+
+<* Link's age (radial_equipment::LinkAge's number: 0 unknown, 1 child, 2 adult), read from the game now. *>
+fn CInt goggles_overlay_link_age() @export("goggles_overlay_link_age")
+{
+	allow_scratch_memory_on_this_thread();
+	return (CInt)model.link_age().ordinal;
+}
+
+<*
+ The items the radial menu's section `section` (RadialSection's number: 0 equipment, 1 items) shows for `age`: up to
+ `capacity` indexes into radial_equipment::RADIAL_EQUIPMENT_ITEMS written to `out`; returns how many.
+*>
+fn usz goggles_overlay_radial_items(CInt section, CInt age, usz* out, usz capacity) @export("goggles_overlay_radial_items")
+{
+	allow_scratch_memory_on_this_thread();
+	if (section < 0 || section >= RadialSection::values.len || age < 0 || age >= LinkAge::values.len) return 0;
+	return model.radial_items_to_show(RadialSection::from_ordinal(section), LinkAge::from_ordinal(age), out[:capacity]);
+}
+
+<*
+ What bottle slot `slot` (0 to 4: BottleA to BottleE) holds, as the save says (radial_equipment::BottleContents's
+ number; 0, UNKNOWN, before a save is read). Between view_begin and view_end.
+*>
+fn CInt goggles_overlay_radial_bottle_contents(usz slot) @export("goggles_overlay_radial_bottle_contents")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load() || slot >= radial_equipment::BOTTLE_SLOT_COUNT) return (CInt)BottleContents.UNKNOWN.ordinal;
+	return (CInt)model.radial_owned_items.bottle_contents[slot].ordinal;
+}
+
+<*
+ Asks the game to equip radial_equipment::RADIAL_EQUIPMENT_ITEMS[`item_index`] (through the companion Longshot mod);
+ returns what became of it (equip_bridge::EquipRequestOutcome's number). Between view_begin and view_end.
+*>
+fn CInt goggles_overlay_radial_request_equip(usz item_index) @export("goggles_overlay_radial_request_equip")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load() || item_index >= radial_equipment::RADIAL_EQUIPMENT_ITEMS.len) return (CInt)EquipRequestOutcome.NOT_CONNECTED.ordinal;
+	return (CInt)model.request_radial_equip(item_index).ordinal;
+}
+
+<*
+ Asks the game to load the area Link is in again (through the companion Longshot mod): the Settings window's Developer
+ button, in Debug builds only. Returns what became of it (equip_bridge::EquipRequestOutcome's number). Between view_begin
+ and view_end.
+*>
+fn CInt goggles_overlay_request_area_reset() @export("goggles_overlay_request_area_reset")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return (CInt)EquipRequestOutcome.NOT_CONNECTED.ordinal;
+	return (CInt)model.request_area_reset().ordinal;
+}
+
+<* Can the radial menu be used here (the game runs under Longshot)? Outside Longshot it and its settings don't show. *>
+fn bool goggles_overlay_radial_available() @export("goggles_overlay_radial_available")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return false;
+	return model.runs_under_longshot();
+}
+
+<*
+ Tells the companion mod whether the radial menu shows now and what opened it (it holds the camera still meanwhile).
+ Every frame, between view_begin and view_end.
+*>
+fn void goggles_overlay_radial_report_shown(bool open, bool opened_by_keyboard) @export("goggles_overlay_radial_report_shown")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return;
+	model.radial_bridge.report_menu_shown(open, opened_by_keyboard);
+}
+
+// The overlay testbed's stand-in for a save (tools/overlay_testbed: its Save flags window). Refused unless
+// GOGGLES_OVERLAY_TEST_LONGSHOT is set, which only the testbed sets.
+
+<* How many radial menu items there are (the testbed lists one switch per item). *>
+fn usz goggles_overlay_test_radial_item_count() @export("goggles_overlay_test_radial_item_count")
+{
+	return radial_equipment::RADIAL_EQUIPMENT_ITEM_COUNT;
+}
+
+<*
+ Item `item_index`'s name and the first of its save flags, each copied into its buffer (`capacity` bytes, cut short and
+ always zero-ended). False for an index past the last item.
+*>
+fn bool goggles_overlay_test_radial_item(usz item_index, char* label_out, char* flag_out, usz capacity) @export("goggles_overlay_test_radial_item")
+{
+	if (item_index >= radial_equipment::RADIAL_EQUIPMENT_ITEM_COUNT || capacity == 0) return false;
+	RadialEquipmentItem* item = &radial_equipment::RADIAL_EQUIPMENT_ITEMS[item_index];
+	copy_zero_ended(label_out, capacity, item.label);
+	copy_zero_ended(flag_out, capacity, item.first_save_flag());
+	return true;
+}
+
+fn void copy_zero_ended(char* out, usz capacity, String text) @local
+{
+	usz length = text.len < capacity - 1 ? text.len : capacity - 1;
+	out[:length] = ((char[])text)[:length];
+	out[length] = 0;
+}
+
+<* Sets (`held`) or clears save flag `flag_name` in the testbed's stand-in for a save; the radial menu follows it. *>
+fn void goggles_overlay_test_set_save_flag(ZString flag_name, bool held) @export("goggles_overlay_test_set_save_flag")
+{
+	allow_scratch_memory_on_this_thread();
+	if (!model_ready.load()) return;
+	if (!@ok(model.environment.get("GOGGLES_OVERLAY_TEST_LONGSHOT"))) return;
+	model.mutex.lock();
+	defer model.mutex.unlock();
+	model.set_test_save_flag(flag_name.str_view(), held);
 }
 
 // ------------------------------------------------------------------------- the Map window (in development)

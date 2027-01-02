@@ -54,9 +54,9 @@
 //     (Keese_WaitRandFrameMax, Poe_CustomTerritoryName...) belong to the old species.
 //
 // Sizes (`size_range_for`, `clamped_size`): a factor drawn evenly on a log scale (as many shrink as grow):
-//   - walkers and flyers in the overworld: 0.5x to 2x;
-//   - walkers and flyers in a dungeon: 0.5x to 1.5x, and never taller than MAX_DUNGEON_ENEMY_HEIGHT (doorways are
-//     about 3 m high);
+//   - walkers and flyers: 0.25x to 3x since logic version 0.9.2 (WIDE_SIZES), in a dungeon never taller than
+//     MAX_DUNGEON_ENEMY_HEIGHT (doorways are about 3 m high). Older seeds keep their ranges so they rebuild the same:
+//     0.5x to 2x in the overworld, 0.5x to 1.5x in a dungeon;
 //   - wall and ceiling enemies, and enemies of the water: 0.75x to 1.25x (their bodies cling to the surface or float
 //     at the water line).
 // Only free-standing enemies are resized: an enemy whose death opens something keeps its size, so a room's kill
@@ -68,7 +68,7 @@
 module goggles::generator::enemies;
 import goggles::formats::byml;
 import goggles::game::world;
-import goggles::generator::patchset;
+import goggles::generator::patchset, goggles::generator::fill;
 import goggles::core::progress, goggles::core::rng, goggles::core::fs, goggles::core::bytes, goggles::core::zig_math;
 import std::collections::list, std::collections::set;
 import std::math;
@@ -193,13 +193,17 @@ struct SizeRange
 	double max;
 }
 
-<* Zig: sizeRangeFor. *>
-fn SizeRange size_range_for(Habitat habitat, bool in_dungeon)
+<* Walkers' and flyers' sizes since logic version 0.9.2: anywhere from a quarter to three times their size. *>
+const SizeRange WIDE_SIZES = { .min = 0.25, .max = 3.0 };
+
+<* Zig: sizeRangeFor (`wide_sizes` false). *>
+fn SizeRange size_range_for(Habitat habitat, bool in_dungeon, bool wide_sizes = false)
 {
 	switch (habitat)
 	{
 		case GROUND:
 		case FLYING:
+			if (wide_sizes) return WIDE_SIZES;
 			return in_dungeon ? { .min = 0.5, .max = 1.5 } : { .min = 0.5, .max = 2.0 };
 		case CEILING:
 		case WALL:
@@ -244,6 +248,8 @@ struct StageOptions
 	bool randomize_size;
 	<* the stage file belongs to a dungeon folder (smaller sizes) *>
 	bool in_dungeon;
+	<* logic version 0.9.2 or later: walkers and flyers get WIDE_SIZES *>
+	bool wide_sizes;
 }
 
 <* Zig: StageResult (zeroed = Zig's defaults). *>
@@ -522,7 +528,7 @@ fn StageResult randomize_stage(Allocator allocator, byml::Dict* root, StageOptio
 		}
 		if (options.randomize_size)
 		{
-			SizeRange range = size_range_for(final_species.habitat, options.in_dungeon);
+			SizeRange range = size_range_for(final_species.habitat, options.in_dungeon, options.wide_sizes);
 			double factor = clamped_size(random_size(size_rng, range), range, final_species.model_height, options.in_dungeon);
 			scale_by(allocator, candidate.actor, factor);
 			result.resized++;
@@ -601,6 +607,9 @@ fn Totals? patch(World* game_world, PatchSet* patches, String seed_key, bool swa
 {
 	Totals totals;
 	if (!swap_species && !randomize_size) return totals;
+	// 0.9.2 widened the sizes; an older seed keeps its own so it rebuilds the same. A key without a version (the Zig
+	// comparisons' bare "seedA") is an old one here: every seed the generator makes starts with its version.
+	bool wide_sizes = seed_key.contains("|") && fill::logic_version_at_least(seed_key, 0, 9, 2);
 	DynamicArenaAllocator list_arena;
 	list_arena.init(game_world.gpa, 64 * 1024);
 	defer list_arena.free();
@@ -630,6 +639,7 @@ fn Totals? patch(World* game_world, PatchSet* patches, String seed_key, bool swa
 				.swap_species = swap_species,
 				.randomize_size = randomize_size,
 				.in_dungeon = world::is_dungeon(folder),
+				.wide_sizes = wide_sizes,
 			}, &species_rng, &size_rng);
 			totals.free_standing += result.free_standing;
 			if (result.swapped > 0 || result.resized > 0)

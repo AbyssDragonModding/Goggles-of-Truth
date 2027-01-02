@@ -15,7 +15,7 @@ import goggles::generator::hints;
 import goggles::logic::logic;
 import goggles::settings::table;
 import goggles::platform::gamesave;
-import goggles::game::event_locations;
+import goggles::game::event_locations, goggles::game::tree_spots, goggles::game::cow_spots;
 import std::io, std::sort;
 import std::collections::list, std::collections::map, std::collections::set;
 
@@ -60,6 +60,9 @@ struct Check
 	bool done;
 	<* marked done by Track save (not by hand): unmarked again when the save goes back (rewind_to_game_save) *>
 	bool marked_by_save;
+	<* a new save of this seed already owns its item (Skip Child Zelda's three, Rauru's with an adult start), so every
+	   save shows it done (find_checks_owned_at_start) *>
+	bool owned_at_start;
 	<* an Archipelago seed's check holding another player's item: that player's name and the item (`item_name` is the
 	   stand-in the seed holds); both "" for this player's own items (seedchecklist_archipelago.c3) *>
 	String owner_name;
@@ -67,6 +70,14 @@ struct Check
 	<* what it costs in rupees, from spoiler.txt (a shop shelf or a Business Scrub holding a shuffled item; 0: free
 	   or unknown). Reachable only asks for the wallet that holds it (seedchecklist_reachable.c3). *>
 	long price;
+	<* a shop shelf the player has seen (Link walked into its shop; the overlay marks it): until it's bought it shows its
+	   item and price (seedchecklist_shops.c3) *>
+	bool seen;
+	<* a shuffled shop shelf: the game's save flag that shows it bought (shop_shelf_flags.tsv), "" when unknown *>
+	String bought_flag;
+	<* a shop shelf holding junk: the shelf keeps its normal goods, so `item_name` is never sold there (spoiler.txt's
+	   "(normal shop goods)", apply_spoiler_prices) *>
+	bool normal_shop_goods;
 }
 
 <* The checks of one hint area: `checks[check_start : check_count]`. *>
@@ -622,6 +633,7 @@ fn SeedChecklist? load_from_seed_folder(Allocator allocator, String seed_folder,
 	if (try spoiler_log_bytes = fs::read_all(tmem, fs::join(tmem, seed_folder, SPOILER_TEXT_FILE_NAME))) spoiler_log_text = (String)spoiler_log_bytes;
 	SeedChecklist checklist = from_spoiler_text(allocator, (String)spoiler_text, seed_folder, location_areas, spoiler_log_text)!;
 	checklist.load_archipelago_items();
+	checklist.load_shop_shelf_flags();
 	if (spoiler_log_text.len > 0) checklist.apply_spoiler_prices(spoiler_log_text);
 	return checklist;
 }
@@ -696,10 +708,16 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	unlisted_item_names.init(tmem);
 	foreach (pair : spoiler.pairs)
 	{
-		if (keeps_only_shuffled && !shuffled_names.has_key(pair.location_name))
+		if (keeps_only_shuffled)
 		{
-			unlisted_item_names.push(pair.item_name.copy(arena));
-			continue;
+			bool? is_check = shuffled_names.get(pair.location_name);
+			if (catch is_check)
+			{
+				unlisted_item_names.push(pair.item_name.copy(arena));
+				continue;
+			}
+			// a shop shelf selling its normal goods
+			if (!is_check) continue;
 		}
 		String area_key;
 		if (location_areas)
@@ -737,6 +755,7 @@ fn SeedChecklist? from_spoiler_text(Allocator allocator, String spoiler_text, St
 	checklist.unlisted_item_names = alloc::new_array(arena, String, (usz)unlisted_item_names.len());
 	foreach (usz i, item_name : unlisted_item_names) checklist.unlisted_item_names[i] = item_name;
 	checklist.count_tracker_maximums();
+	checklist.find_checks_owned_at_start();
 	return checklist;
 }
 
@@ -753,8 +772,13 @@ const String SPOILER_LOG_LOCATIONS_HEADING @local = "\nLocations:\n";
  A row is "    <location> <item>", the location padded with spaces to 55 characters: the row's location is the
  longest of `pairs`' names that starts it and is followed by a space.
 
+ A shop shelf whose row says "(normal shop goods)" (junk on it: the shelf sells what it always does) is set `false`:
+ not a check, and not in the Checklist at all.
+
  Returns false when `spoiler_log_text` has no Locations list (no spoiler.txt): every location is then a check.
 *>
+const String SPOILER_LOG_TEST_PLACEMENTS_LABEL @local = "Test placements: ";
+
 fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, HashMap{String, bool}* out) @local
 {
 	out.tinit();
@@ -763,6 +787,20 @@ fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, Ha
 	HashMap{String, bool} spoiler_json_names;
 	spoiler_json_names.tinit();
 	foreach (pair : pairs) spoiler_json_names.set(pair.location_name, true);
+	// a test seed's chosen placements: "Test placements: <location>=<item>; ..." at the top, not in the Locations list
+	// (they aren't shuffled), yet each is a check the player finds (a shop shelf selling the item, say)
+	foreach (raw_line : spoiler_log_text[:(usz)locations_at].tsplit("\n"))
+	{
+		String line = raw_line.trim_right("\r");
+		if (!line.starts_with(SPOILER_LOG_TEST_PLACEMENTS_LABEL)) continue;
+		foreach (placement : line[SPOILER_LOG_TEST_PLACEMENTS_LABEL.len..].tsplit("; "))
+		{
+			sz? equals_at = placement.index_of_char('=');
+			if (catch equals_at) continue;
+			String location_name = placement[:equals_at].trim();
+			if (spoiler_json_names.has_key(location_name)) out.set(location_name, true);
+		}
+	}
 	foreach (raw_line : spoiler_log_text[(usz)locations_at + SPOILER_LOG_LOCATIONS_HEADING.len..].tsplit("\n"))
 	{
 		String row = raw_line.trim_right("\r").trim_left(" ");
@@ -773,10 +811,15 @@ fn bool shuffled_location_names(String spoiler_log_text, SpoilerPair[] pairs, Ha
 			if (character != ' ' || end == 0) continue;
 			if (spoiler_json_names.has_key(row[:end])) row_location = row[:end];
 		}
-		if (row_location.len > 0) out.set(row_location, true);
+		// a shelf holding junk keeps its normal goods: nothing to find there, so it is no check (`false`: left out
+		// altogether, its junk isn't one of the items found elsewhere either)
+		if (row_location.len > 0) out.set(row_location, !row.ends_with(SPOILER_LOG_NORMAL_SHOP_GOODS));
 	}
 	return true;
 }
+
+<* A shop shelf holding junk in spoiler.txt's Locations list (generator.write_spoiler): it keeps its normal goods. *>
+const String SPOILER_LOG_NORMAL_SHOP_GOODS @local = "(normal shop goods)";
 
 <*
  The highest level of each tracker entry for this seed: tiers count their names; small keys are the seed's key ring
@@ -924,6 +967,11 @@ fn bool SeedChecklist.save_shows(&self, GameSave* save, Check check, CheckObject
 	{
 		if (try known = check_object_keys.get(check.location_name)) object_keys = known;
 	}
+	// why the check itself: the save has no flag for some of these (Skip Child Zelda never sets Malon's "talked to at the
+	// castle" flag, which is what shows her egg given), though a new game owns their items from the start
+	if (check.owned_at_start) return true;
+	// a shuffled shop shelf: hidden in the game once its item's IsGet flag is set, so the flag shows it bought
+	if (check.bought_flag.len > 0 && save.flag(check.bought_flag)) return true;
 	return save_shows_check_done(save, check.location_name, object_keys) || self.save_owns_pot_item_there_is_one_of(save, check);
 }
 
@@ -954,6 +1002,8 @@ fn bool SeedChecklist.save_went_back(&self, GameSave* save, CheckObjectKeys* che
 	foreach (check : self.checks)
 	{
 		if (!check.marked_by_save || is_pot_location_name(check.location_name)) continue;
+		// nor a shop shelf: its item's IsGet flag can go again in a run (a trade item handed on)
+		if (check.bought_flag.len > 0) continue;
 		if (!self.save_shows(save, check, check_object_keys)) return true;
 	}
 	return false;
@@ -1000,13 +1050,7 @@ fn usz SeedChecklist.apply_game_save(&self, GameSave* save, CheckObjectKeys* che
 	usz newly_done = 0;
 	foreach (usz check_index, check : self.checks)
 	{
-		if (check.done) continue;
-		ulong[] object_keys;
-		if (check_object_keys)
-		{
-			if (try known = check_object_keys.get(check.location_name)) object_keys = known;
-		}
-		if (!save_shows_check_done(save, check.location_name, object_keys) && !self.save_owns_pot_item_there_is_one_of(save, check)) continue;
+		if (check.done || !self.save_shows(save, check, check_object_keys)) continue;
 		self.toggle_check(check_index);
 		self.checks[check_index].marked_by_save = true;
 		newly_done++;
@@ -1116,7 +1160,23 @@ fn DString SeedChecklist.progress_text(&self, Allocator allocator)
 		append_quoted(&text, check.location_name);
 		text.append(",\n");
 	}
-	text.append("]\n\n[areas]\n# the areas collapsed in the tab (double-click an area's heading)\ncollapsed = [\n");
+	text.append("]\n");
+	// written only once a shop shelf is seen, so a file without it stays as it was
+	bool any_seen = false;
+	foreach (check : self.checks) any_seen = any_seen || check.seen;
+	if (any_seen)
+	{
+		text.append("# the shop shelves seen (walked into their shop in the game): they show their item and price\nseen = [\n");
+		foreach (check : self.checks)
+		{
+			if (!check.seen) continue;
+			text.append("    ");
+			append_quoted(&text, check.location_name);
+			text.append(",\n");
+		}
+		text.append("]\n");
+	}
+	text.append("\n[areas]\n# the areas collapsed in the tab (double-click an area's heading)\ncollapsed = [\n");
 	foreach (area : self.areas)
 	{
 		if (!area.collapsed) continue;
@@ -1210,6 +1270,20 @@ fn void? SeedChecklist.apply_saved_progress(&self, Allocator scratch, String tex
 				foreach (usz check_index, check : self.checks)
 				{
 					if (!check.done && done_names.contains(check.location_name)) self.toggle_check(check_index);
+				}
+			}
+		}
+		// a shelf seen stays seen (as a check marked done stays done): the file only adds to it
+		if (try seen_value = checks_table.get("seen"))
+		{
+			if (seen_value.kind == ARRAY)
+			{
+				HashSet{String} seen_names;
+				seen_names.init(scratch);
+				foreach (name_value : seen_value.array) if (name_value.kind == STRING) seen_names.add(name_value.string);
+				foreach (&check : self.checks)
+				{
+					if (seen_names.contains(check.location_name)) check.seen = true;
 				}
 			}
 		}
@@ -1358,6 +1432,12 @@ fn bool save_shows_check_done(GameSave* save, String location_name, ulong[] obje
 		if (save.object_removed(key)) return true;
 		char[CHEST_OPENED_FLAG_BUFFER_LEN] flag_name_buffer;
 		if (save.flag(chest_opened_flag_name(&flag_name_buffer, key))) return true;
+		// Treesanity: a tree's own flag, set once its item is taken (the tree's placement saves nothing)
+		char[tree_spots::TREE_TAKEN_FLAG_BUFFER_LEN] tree_flag_buffer;
+		if (save.flag(tree_spots::tree_taken_flag_name(&tree_flag_buffer, key))) return true;
+		// Cowsanity: a cow's own flag, set once it has given its item (the cow saves nothing of its own)
+		char[cow_spots::COW_GIFT_FLAG_BUFFER_LEN] cow_flag_buffer;
+		if (save.flag(cow_spots::cow_gift_flag_name(&cow_flag_buffer, key))) return true;
 	}
 	foreach (flag_name : event_done_flags(location_name))
 	{

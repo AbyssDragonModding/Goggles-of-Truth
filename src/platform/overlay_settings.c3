@@ -1,6 +1,7 @@
 // goggles::platform::overlay_settings: the in-game overlay's own settings (Zig src/platform/OverlaySettings.zig):
 // which of its windows show, the two keys that show and hide them (one for the Checks and Items trackers, one for the
-// Goggles of Truth bar and the Settings window), the size of the item icons and how see-through the windows are. Kept
+// Goggles of Truth bar and the Settings window), the size of the item icons and how see-through the windows are, and
+// (0.9.2, experimental, off by default) the equipment radial menu with its two keys and controller combo. Kept
 // in overlay_settings.toml in the randomizer's folder (next to user_settings.toml), so every game the overlay is
 // installed into shares them. The overlay's Settings window and the randomizer window's Checklist tab (the two key
 // pickers) change them.
@@ -35,6 +36,23 @@ const usz DEFAULT_HOTKEY_INDEX = 0;
 <* F9: the Goggles of Truth bar and the Settings window. Not Insert any more (it opens Longshot's menu since
    nightly-1103); F9 is a key Longshot doesn't use. (The tests check the name.) *>
 const usz DEFAULT_MENU_HOTKEY_INDEX = 15;
+<* Page Up: opens the equipment radial menu (the keyboard's stand-in for Left Trigger + D-pad Up) *>
+const usz DEFAULT_RADIAL_KEY_INDEX = 3;
+
+<*
+ The controller buttons the equipment radial menu can be opened with (experimental), as overlay_settings.toml and the
+ overlay's Settings window name them. Xbox names, as XInput reports them; a PlayStation or Switch controller's buttons
+ sit in the same places. Bit `i` of the overlay's pad state is button `i` (src/overlay/platform).
+*>
+const ZString[*] PAD_BUTTON_NAMES = {
+	"Left Trigger", "Right Trigger", "Left Bumper", "Right Bumper",
+	"D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right",
+	"A", "B", "X", "Y", "Back", "Start", "Left Stick Click", "Right Stick Click",
+};
+<* Left Trigger: held, then the open button opens the radial menu; letting go of it chooses *>
+const usz DEFAULT_RADIAL_PAD_HOLD_INDEX = 0;
+<* D-pad Up (with the held button): opens the radial menu *>
+const usz DEFAULT_RADIAL_PAD_OPEN_INDEX = 4;
 
 <* Keys that open Longshot's own in-game menu, which the overlay must never take (any case; "Esc" and "Escape" are
    the same key). *>
@@ -64,6 +82,25 @@ const float MAX_MAP_ICON_SCALE = 6.0f;
    too much of the map *>
 const float DEFAULT_MAP_ICON_SCALE = 2.0f;
 
+<* One of the overlay's looks: `value` is what overlay_settings.toml keeps (`theme = "raven_dark"`) and the name of its
+   stylesheet in the overlay folder (themes/raven_dark.css, src/overlay/themes), `label` what its Settings window shows. *>
+struct OverlayTheme
+{
+	String value;
+	ZString label;
+}
+
+<* The overlay's looks, in the order its Settings window lists them. Hyrulian (Triforce gold and Hyrule green) is the
+   default; the other four follow the randomizer window's Raven looks of the same names. *>
+const OverlayTheme[*] OVERLAY_THEMES = {
+	{ .value = "hyrulian", .label = "Hyrulian" },
+	{ .value = "raven_dark", .label = "Raven Dark" },
+	{ .value = "raven_light", .label = "Raven Light" },
+	{ .value = "raven_glass_dark", .label = "Raven Glass Dark" },
+	{ .value = "raven_glass_light", .label = "Raven Glass Light" },
+};
+const uint DEFAULT_THEME_INDEX = 0;
+
 struct OverlaySettings
 {
 	<* the Checks window (the checks by area) *>
@@ -84,11 +121,27 @@ struct OverlaySettings
 	float window_opacity;
 	<* the Checks and Items windows show when the game starts (else they wait for their key) *>
 	bool visible_at_start;
-	<* a window dragged past the game window's edge becomes a window of its own on the desktop (Windows only; else it
+	<* a window dragged past the game window's edge becomes a window of its own on the desktop (else it
 	   stays inside the game window) *>
 	bool windows_leave_game;
 	<* the Map window's icons: MIN_MAP_ICON_SCALE to MAX_MAP_ICON_SCALE times the size that fits the map frame *>
 	float map_icon_scale;
+	<* index into `OVERLAY_THEMES`: the overlay's look *>
+	uint theme_index;
+	<* the Checks, Items, Notes and Map windows draw without their tab bar (the title strip at their top), so only
+	   what they show covers the game; the Settings and Archipelago windows always keep theirs *>
+	bool hide_window_headers;
+	<* the Checks, Items, Notes and Map windows stay where they are: no move, dock or undock (a click can't pull one
+	   out by accident); they can still be resized *>
+	bool lock_windows;
+	<* the equipment radial menu (experimental, off by default; works only with Longshot): a key or a controller
+	   button combo opens a ring of Link's owned items to equip *>
+	bool radial_menu_enabled;
+	<* an index into `HOTKEY_NAMES`: the key that opens the radial menu (never one of the two keys above) *>
+	usz radial_key_index;
+	<* indexes into `PAD_BUTTON_NAMES`: the button held, and the one pressed with it to open the radial menu *>
+	usz radial_pad_hold_index;
+	usz radial_pad_open_index;
 }
 
 <* The settings with nothing changed (Zig: `OverlaySettings{}`, the field defaults). *>
@@ -104,6 +157,13 @@ const OverlaySettings DEFAULTS = {
 	.visible_at_start = false,
 	.windows_leave_game = true,
 	.map_icon_scale = DEFAULT_MAP_ICON_SCALE,
+	.theme_index = DEFAULT_THEME_INDEX,
+	.hide_window_headers = false,
+	.lock_windows = false,
+	.radial_menu_enabled = false,
+	.radial_key_index = DEFAULT_RADIAL_KEY_INDEX,
+	.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX,
+	.radial_pad_open_index = DEFAULT_RADIAL_PAD_OPEN_INDEX,
 };
 
 <*
@@ -143,6 +203,14 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	{
 		settings.windows_leave_game = value.boolean;
 	}
+	if (try value = overlay_table.get("hide_window_headers") && value.kind == BOOL)
+	{
+		settings.hide_window_headers = value.boolean;
+	}
+	if (try value = overlay_table.get("lock_windows") && value.kind == BOOL)
+	{
+		settings.lock_windows = value.boolean;
+	}
 	if (try value = overlay_table.get("hotkey") && value.kind == STRING)
 	{
 		if (try index = hotkey_index_of(value.string)) settings.hotkey_index = index;
@@ -152,6 +220,23 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 		if (try index = hotkey_index_of(value.string)) settings.menu_hotkey_index = index;
 	}
 	settings.separate_hotkeys();
+	if (try value = overlay_table.get("radial_menu") && value.kind == BOOL)
+	{
+		settings.radial_menu_enabled = value.boolean;
+	}
+	if (try value = overlay_table.get("radial_key") && value.kind == STRING)
+	{
+		if (try index = hotkey_index_of(value.string)) settings.radial_key_index = index;
+	}
+	if (try value = overlay_table.get("radial_pad_hold") && value.kind == STRING)
+	{
+		if (try index = pad_button_index_of(value.string)) settings.radial_pad_hold_index = index;
+	}
+	if (try value = overlay_table.get("radial_pad_open") && value.kind == STRING)
+	{
+		if (try index = pad_button_index_of(value.string)) settings.radial_pad_open_index = index;
+	}
+	settings.separate_radial_menu_bindings();
 	if (try value = overlay_table.get("icon_size") && try size = value.as_number())
 	{
 		settings.icon_size = clamp_like_zig((float)size, MIN_ICON_SIZE, MAX_ICON_SIZE);
@@ -164,8 +249,26 @@ fn OverlaySettings from_text(Allocator scratch, String text)
 	{
 		settings.map_icon_scale = clamp_like_zig((float)scale, MIN_MAP_ICON_SCALE, MAX_MAP_ICON_SCALE);
 	}
+	if (try value = overlay_table.get("theme") && value.kind == STRING)
+	{
+		if (try index = theme_index_of(value.string)) settings.theme_index = (uint)index;
+	}
 	return settings;
 }
+
+<* The index in `OVERLAY_THEMES` of the theme kept as `value` (any case). @return? NOT_FOUND *>
+fn usz? theme_index_of(String value)
+{
+	foreach (index, theme : OVERLAY_THEMES)
+	{
+		if (equal_ignoring_ascii_case(theme.value, value)) return (usz)index;
+	}
+	return NOT_FOUND~;
+}
+
+<* The theme's value in overlay_settings.toml (the default's for an index past the list). *>
+fn String OverlaySettings.theme_value(self)
+	=> OVERLAY_THEMES[self.theme_index < OVERLAY_THEMES.len ? self.theme_index : DEFAULT_THEME_INDEX].value;
 
 <*
  Zig's `std.math.clamp(value, lower, upper)`: `@max(lower, @min(value, upper))`, where @min and @max give the other
@@ -216,6 +319,53 @@ fn void OverlaySettings.separate_hotkeys(&self)
 		self.hotkey_index = DEFAULT_HOTKEY_INDEX;
 	}
 }
+
+<*
+ Keeps the radial menu's key and buttons apart from the rest (a hand-edited file, or the show/hide keys changed onto
+ it): a radial key that is one of the two show/hide keys goes back to its default, or, when that is taken too, to the
+ first key nobody uses; the same for an open button that is the held button. The show/hide keys never move.
+*>
+fn void OverlaySettings.separate_radial_menu_bindings(&self)
+{
+	usz[2] show_hide_keys = { self.hotkey_index, self.menu_hotkey_index };
+	self.radial_key_index = free_binding_index(self.radial_key_index, DEFAULT_RADIAL_KEY_INDEX, &show_hide_keys, HOTKEY_NAMES.len);
+	if (self.radial_pad_hold_index >= PAD_BUTTON_NAMES.len) self.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX;
+	usz[1] held_button = { self.radial_pad_hold_index };
+	self.radial_pad_open_index = free_binding_index(self.radial_pad_open_index, DEFAULT_RADIAL_PAD_OPEN_INDEX, &held_button, PAD_BUTTON_NAMES.len);
+}
+
+<* `wanted` when it is below `count` and not in `taken`; else `fallback` when that isn't taken; else the first free
+   index (0 if every one is taken, which the lists' lengths make impossible). *>
+fn usz free_binding_index(usz wanted, usz fallback, usz[] taken, usz count) @local
+{
+	if (wanted < count && !index_is_taken(wanted, taken)) return wanted;
+	if (fallback < count && !index_is_taken(fallback, taken)) return fallback;
+	for (usz index = 0; index < count; index++)
+	{
+		if (!index_is_taken(index, taken)) return index;
+	}
+	return 0;
+}
+
+fn bool index_is_taken(usz index, usz[] taken) @local
+{
+	foreach (taken_index : taken) if (taken_index == index) return true;
+	return false;
+}
+
+<* The index of button `name` in `PAD_BUTTON_NAMES` (any case); NOT_FOUND otherwise. *>
+fn usz? pad_button_index_of(String name)
+{
+	foreach (index, known : PAD_BUTTON_NAMES)
+	{
+		if (equal_ignoring_ascii_case(known.str_view(), name.trim(" \t"))) return (usz)index;
+	}
+	return NOT_FOUND~;
+}
+
+<* The name of a radial menu key (`HOTKEY_NAMES`) or button (`PAD_BUTTON_NAMES`); the first for an index out of range. *>
+fn ZString radial_key_name(usz index) => HOTKEY_NAMES[index < HOTKEY_NAMES.len ? index : 0];
+fn ZString pad_button_name(usz index) => PAD_BUTTON_NAMES[index < PAD_BUTTON_NAMES.len ? index : 0];
 
 <* The index of key `name` in `HOTKEY_NAMES` (any case); NOT_FOUND otherwise (Insert and Esc are never found). *>
 fn usz? hotkey_index_of(String name)
@@ -337,8 +487,23 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 	if (!self.show_notes_window) text.append("show_notes_window = false\n");
 	// the same for the Map window (in development), written only when it is on
 	if (self.show_map_window) text.append("# the Map window\nshow_map_window = true\n");
+	// written only when on, as show_map_window: a file with the default reads (and is written) as before
+	if (self.hide_window_headers) text.append("# the Checks, Items, Notes and Map windows have no tab bar\nhide_window_headers = true\n");
+	if (self.lock_windows) text.append("# the Checks, Items, Notes and Map windows can't be moved, docked or undocked\nlock_windows = true\n");
+	// the radial menu (0.9.2, experimental): each line only when it isn't what a file without it reads back as (the
+	// defaults, moved off the show/hide keys), as show_map_window: a file with the defaults reads (and is written) the
+	// same as the Zig reference's
+	OverlaySettings implied = self;
+	implied.radial_key_index = DEFAULT_RADIAL_KEY_INDEX;
+	implied.radial_pad_hold_index = DEFAULT_RADIAL_PAD_HOLD_INDEX;
+	implied.radial_pad_open_index = DEFAULT_RADIAL_PAD_OPEN_INDEX;
+	implied.separate_radial_menu_bindings();
+	if (self.radial_menu_enabled) text.append("# the equipment radial menu (experimental; works only with Longshot)\nradial_menu = true\n");
+	if (self.radial_key_index != implied.radial_key_index) text.appendf("radial_key = \"%s\"\n", radial_key_name(self.radial_key_index));
+	if (self.radial_pad_hold_index != implied.radial_pad_hold_index) text.appendf("radial_pad_hold = \"%s\"\n", pad_button_name(self.radial_pad_hold_index));
+	if (self.radial_pad_open_index != implied.radial_pad_open_index) text.appendf("radial_pad_open = \"%s\"\n", pad_button_name(self.radial_pad_open_index));
 	text.appendf("visible_at_start = %s\n", bool_text(self.visible_at_start));
-	text.appendf("# a window dragged past the game window's edge becomes a window of its own (Windows only)\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
+	text.appendf("# a window dragged past the game window's edge becomes a window of its own\nwindows_leave_game = %s\n", bool_text(self.windows_leave_game));
 	text.append("icon_size = ");
 	// Zig: `{d}` of @round(icon_size): the shortest digits, in plain decimal notation
 	append_zig_f32_decimal(&text, (float)math::round(self.icon_size), -1);
@@ -352,6 +517,13 @@ fn DString OverlaySettings.to_text(self, Allocator allocator)
 		text.append("# the Map window's icons: 1 (fits the map) to 6 times that\nmap_icon_scale = ");
 		append_zig_f32_decimal(&text, self.map_icon_scale, 2);
 		text.append("\n");
+	}
+	// the look, written only when it isn't the default (Hyrulian), for the same reason
+	if (self.theme_index != DEFAULT_THEME_INDEX && self.theme_index < OVERLAY_THEMES.len)
+	{
+		text.append("# the overlay's look:");
+		foreach (index, theme : OVERLAY_THEMES) text.appendf("%s %s", index == 0 ? "" : ",", theme.value);
+		text.appendf("\ntheme = \"%s\"\n", self.theme_value());
 	}
 	return text;
 }

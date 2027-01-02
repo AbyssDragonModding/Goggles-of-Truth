@@ -51,7 +51,7 @@ import goggles::formats::ainb;
 import goggles::logic::progressive;
 import goggles::game::world;
 import goggles::generator::patchset, goggles::generator::pickups, goggles::generator::gamedata;
-import goggles::generator::textpatches, goggles::generator::tunic_colors;
+import goggles::generator::textpatches, goggles::generator::tunic_colors, goggles::generator::translations;
 import goggles::formats::astc, goggles::formats::bntx, goggles::formats::bc1;
 import std::math;
 import goggles::core::progress, goggles::core::bytes;
@@ -120,29 +120,26 @@ fn void? add_flag(World* game_world, PatchSet* patches, Progress* progress) @loc
 	save_data.finish(patches)!;
 }
 
+const ItemPhrases BRONZE_SCALE_TEXTS @local = {
+	translations::BRONZE_SCALE_NAME,
+	{ "A scale from a Zora. With it, you can swim\nin deep water instead of sinking.",
+	  "Una escama de los zora. Con ella puedes nadar\nen aguas profundas sin hundirte.",
+	  "Une écaille des Zoras. Grâce à elle, vous\npouvez nager en eau profonde sans couler." },
+	{ "You got the Bronze Scale!", "¡Has conseguido la escama de bronce!", "Vous avez obtenu l'écaille de bronze !" },
+	{ "Now you can swim in deep water!", "¡Ya puedes nadar en aguas profundas!", "Vous pouvez nager en eau profonde !" },
+};
+
 <*
- The Bronze Scale's name, description and get message in every language (English everywhere, like the hints).
- Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the game
- (progressive_pickups).
+ The Bronze Scale's name, description and get message in every language (Spanish and French in theirs, English in
+ the others). Never an empty get caption: the get window shows it as a second box, and an empty one softlocked the
+ game (progressive_pickups).
 
  @return? patchset::NOT_AS_EXPECTED, world::GAME_FILES, bytes::INVALID_DATA
 *>
 fn void? add_texts(World* game_world, PatchSet* patches, Progress* progress) @local
 {
-	Allocator a = patches.allocator;
-	String[2][4] pairs = {
-		{ "Name", world::BRONZE_SCALE_NAME },
-		{ "Caption", "A scale from a Zora. With it, you can swim\nin deep water instead of sinking." },
-		{ "GetMessage", "You got the Bronze Scale!" },
-		{ "GetCaption", "Now you can swim in deep water!" },
-	};
-	List{msbt::NewText} texts;
-	texts.init(a);
-	foreach (pair : pairs)
-	{
-		texts.push({ .label = string::format(a, "%s_%s", progressive::BRONZE_SCALE_ACTOR, pair[0]), .text = pair[1] });
-	}
-	usz done = textpatches::add_to_archives(game_world, patches, ITEM_MESSAGES, texts.array_view(), "Bronze Scale", progress)!;
+	usz done = textpatches::add_item_phrases(game_world, patches, ITEM_MESSAGES, progressive::BRONZE_SCALE_ACTOR,
+		BRONZE_SCALE_TEXTS, "Bronze Scale", progress)!;
 	if (done == 0) return progress.fail(patchset::NOT_AS_EXPECTED, "no message archive holds %s", ITEM_MESSAGES)~;
 }
 
@@ -533,17 +530,29 @@ fn String size_key_of(String rel) @local => rel.ends_with(".zs") ? rel[:rel.len 
 
  @return? bytes::INVALID_DATA
 *>
-fn char[]? tinted_texture(Allocator allocator, char[] original)
+fn char[]? tinted_texture(Allocator allocator, char[] original) => texture_tinted(allocator, original, BRONZE_COLOR, BRONZE_BRIGHTNESS);
+
+<*
+ The single-texture BNTX file `original` (an ASTC, BC1 or BC3 sRGB texture) tinted `color`: each texel `color` times
+ its brightness times `brightness`, its alpha kept, as tinted_texture says (Bronze Scale; Grasssanity's dead
+ grass, pickups_dead_grass).
+
+ @return? bytes::INVALID_DATA
+*>
+fn char[]? texture_tinted(Allocator allocator, char[] original, float[3] color, float brightness)
 {
 	Texture texture = bntx::texture_at(original, 0)!;
 	if (texture.channel_sources != bntx::DEFAULT_CHANNEL_SOURCES) return bytes::INVALID_DATA~;
 	if ((texture.format & 0xFF) != SRGB_FORMAT_VARIANT) return bytes::INVALID_DATA~;
-	Picture picture = decode_astc_with_alpha(allocator, original, texture)!;
+	// a BC1 or BC3 texture (the dead grass's far-away billboard is BC1) as the tunic colors read it, see-through
+	// texels and alpha kept; the game's ASTC ones with their alpha
+	bool is_block_compressed = texture.format == bntx::FORMAT_BC1_SRGB || texture.format == bntx::FORMAT_BC3_SRGB;
+	Picture picture = is_block_compressed ? tunic_colors::decode_level_zero(allocator, original)! : decode_astc_with_alpha(allocator, original, texture)!;
 	foreach (&texel : picture.texels)
 	{
-		float[3] color = { tunic_colors::unit_of((*texel)[0]), tunic_colors::unit_of((*texel)[1]), tunic_colors::unit_of((*texel)[2]) };
-		float brightness = tunic_colors::luminosity_of(color) * BRONZE_BRIGHTNESS;
-		for (usz channel = 0; channel < 3; channel++) (*texel)[channel] = tunic_colors::byte_of(BRONZE_COLOR[channel] * brightness);
+		float[3] texel_color = { tunic_colors::unit_of((*texel)[0]), tunic_colors::unit_of((*texel)[1]), tunic_colors::unit_of((*texel)[2]) };
+		float texel_brightness = tunic_colors::luminosity_of(texel_color) * brightness;
+		for (usz channel = 0; channel < 3; channel++) (*texel)[channel] = tunic_colors::byte_of(color[channel] * texel_brightness);
 	}
 	return tunic_colors::rebuilt_with_picture(allocator, original, picture);
 }

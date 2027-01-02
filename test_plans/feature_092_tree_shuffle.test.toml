@@ -1,0 +1,60 @@
+# Treesanity: the trees Link can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market are checks.
+# A tree holding an item has autumn leaves (orange and red); roll into it and the item falls out. Once the item is
+# picked up, the tree has its normal green leaves for good. Trees are shuffled; the test trees are Kokiri Forest's
+# four child trees (by the Kokiri Shop, the Know-It-All Brothers' house and the training ground: the tutorial tree)
+# and the first eight child trees of Hyrule Field.
+# Start: child Link in Kokiri Forest in the morning, with the Kokiri Sword, the Deku Shield, the Fairy Ocarina and
+# Saria's Song. Every other check holds whatever the fill put there (the spoiler log and the Checklist tab say where).
+#
+#   Kokiri Forest Child Tree 1: Piece of Heart       Kokiri Forest Child Tree 3: Progressive Strength Upgrade
+#   Kokiri Forest Child Tree 2: Token                Kokiri Forest Child Tree 4: Red Rupee
+#   Hyrule Field child trees 1-8: listed under [place] below.
+#
+# Check:
+# 1. Every tree holding an item has autumn leaves, up close and far away; trees with nothing (the adult ones, the
+#    trees of other areas) are green as before. Nothing looks stretched or flickers, and Link can't walk through it.
+# 2. Roll into an autumn tree: the item falls out and can be picked up. Rolling into it again drops nothing more.
+# 3. Walk away without picking the item up. Leave the area (Kokiri Forest: go into the Lost Woods) and come back: the
+#    tree is autumn again and drops its item again.
+# 4. Pick an item up, leave and come back: that tree is green now, and rolling into it drops what a normal tree drops.
+#    Save, quit and load: still green.
+# 5. Every kind of item comes out: Piece of Heart and token (count goes up, no scene), the progressive items (the
+#    Strength tree gives the Goron's Bracelet, the Hyrule Field Hookshot tree the Hookshot), songs, rupees.
+# 6. Checklist tab with Track save on (and the overlay's Checks window): a tree's check is marked once its item is
+#    picked up.
+name = "FEAT092TREES"
+seed = "FEAT092TREES1"
+
+[settings]
+# every cutscene skip on (Quality of Life), whatever the base settings say
+skip_cutscenes = true
+skip_story_scenes = true
+skip_npc_dialogs = true
+skip_kaepora = true
+skip_opening = true
+skip_deku_talk = true
+quick_chests = true
+random_start_items = "off"
+shuffle_trees = true
+logic_rules = "none"
+randomize_enemies = false
+randomize_enemy_size = false
+
+[place]
+"Kokiri Forest Child Tree 1" = "Piece of Heart"
+"Kokiri Forest Child Tree 2" = "Token"
+"Kokiri Forest Child Tree 3" = "Progressive Strength Upgrade"
+"Kokiri Forest Child Tree 4" = "Red Rupee"
+"Hyrule Field Child Tree 1" = "Piece of Heart"
+"Hyrule Field Child Tree 2" = "Progressive Hookshot"
+"Hyrule Field Child Tree 3" = "Zelda's Lullaby"
+"Hyrule Field Child Tree 4" = "Purple Rupee"
+"Hyrule Field Child Tree 5" = "Token"
+"Hyrule Field Child Tree 6" = "Boomerang"
+"Hyrule Field Child Tree 7" = "Five Bombchus"
+"Hyrule Field Child Tree 8" = "Blue Rupee"
+
+[start]
+age = "child"
+time = 9
+items = ["Kokiri Sword", "Deku Shield", "Fairy Ocarina", "Saria's Song"]

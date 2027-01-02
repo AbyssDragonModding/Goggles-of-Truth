@@ -547,7 +547,7 @@ fn String[]? process_names(Allocator allocator) @local
 {
 	String[] command_line = host::HOST_SYSTEM == WINDOWS
 		? (String[]){ "tasklist", "/FO", "CSV", "/NH" }
-		: (String[]){ "ps", "-A", "-o", "comm=" };
+		: (String[]){ "ps", "-A", "-o", "stat=,comm=" };
 	String? output = program_output(allocator, command_line);
 	if (catch output) return RUNNING_PROGRAMS_UNKNOWN~;
 	List{String} names;
@@ -577,9 +577,14 @@ fn String[]? process_names(Allocator allocator) @local
 			}
 			else
 			{
-				name = fs::basename(line);
+				// "<state> <program>". Why the state: a program that has exited but whose parent hasn't collected it
+				// yet (a zombie, state Z, "<defunct>") is still listed; a Longshot launcher started by the window
+				// stayed so after the game closed, and rebuilding the seed was refused as if the game were running
+				sz state_end = line.index_of_char(' ') ?? line.len;
+				if (line[0] == 'Z') is_program_line = false;
+				name = fs::basename(line[state_end..].trim(" \t"));
 			}
-			if (is_program_line) names.push(name.to_lower_copy(allocator));
+			if (is_program_line && name.len > 0) names.push(name.to_lower_copy(allocator));
 		}
 		if (line_end == output.len) break;
 		line_start = line_end + 1;

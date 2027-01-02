@@ -53,6 +53,10 @@ fn Plan*? make_plan(Allocator arena, World* game_world, Settings* chosen, String
 	{
 		rolled_settings.set(OPEN_FOREST, settings::choice_value("open"));
 	}
+	// Ice Traps stay out of Archipelago slots, as in the slot's seed (generator.c3 generate)
+	rolled_settings.set(ICE_TRAPS, settings::choice_value("off"));
+	// (Rocksanity, Grasssanity, Treesanity and Cowsanity are in Archipelago slots since 0.9.2: their spots are the
+	// world data's locations like any other, and another player's item there is the Archipelago item)
 	Plan* plan = fill::plan_init(arena, game_world, rolled_settings, seed_key)!;
 	plan.chosen_settings = chosen;
 	return plan;

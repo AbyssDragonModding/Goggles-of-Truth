@@ -1,6 +1,6 @@
 // The overlay's Map window (in development, off by default: OverlaySettings.show_map_window): the game's area and
 // dungeon maps with an icon on each check's spot for its original item, and a checkmark beside it once the check is
-// done. Part of the overlay's model (AGENTS.md's ELM: the view, overlay_view.cpp, reads it and sends messages; only
+// done. Part of the overlay's model (AGENTS.md's ELM: the view, overlay_view_map.c3, reads it and sends messages; only
 // `update_map` changes it).
 //
 // - The maps and spots are game/map_check_positions' table (generated from the game, see game/map_layout); the
@@ -100,6 +100,8 @@ struct MapSpotView
 	bool done;
 	<* Reachable only leaves its check out *>
 	bool hidden;
+	<* its check is a shop shelf seen and not bought yet (core/seedchecklist_shops.c3) *>
+	bool seen;
 	<* its check's index in the checklist, NO_CHECK when there is none *>
 	usz check_index;
 }
@@ -221,12 +223,14 @@ fn MapSpotView? OverlayModel.map_spot(&self, usz map_index, usz spot_number)
 		check_index = self.map.spot_checks[spot_index];
 	}
 	bool done = check_index != NO_CHECK && self.checklist.checks[check_index].done;
+	bool seen = check_index != NO_CHECK && self.checklist.checks[check_index].shows_seen_item();
 	return {
 		.x = point.x,
 		.y = point.y,
 		.icon = spot.icon,
 		.done = done,
 		.hidden = check_index != NO_CHECK && !self.shows_check(check_index),
+		.seen = seen,
 		.check_index = check_index,
 	};
 }
@@ -279,8 +283,8 @@ fn void OverlayModel.update_map(&self, Message message)
 // ------------------------------------------------------------------------------------------------- Link's place
 
 <*
- Reads where Link is (once a frame, from the view: a tick, not a choice of the player's) and, with Follow on Link,
- shows his map. The values' addresses are found the first time (and again after a failed read, at most once a
+ Reads where Link is (once a frame, from the view, whether its windows show or not: a tick, not a choice of the
+ player's), with Follow on Link shows his map, and sees the shop he is in (see_shop_link_is_in). The values' addresses are found the first time (and again after a failed read, at most once a
  second); each frame reads 81 bytes.
 *>
 fn void OverlayModel.track_player(&self)
@@ -309,7 +313,26 @@ fn void OverlayModel.track_player(&self)
 			return;
 		}
 		self.map.show_player_place(place);
+		self.see_shop_link_is_in(place);
 	$endif
+}
+
+<*
+ Items Shuffled Per Shop: when Link, at `place`, is in a shop's room (game/map_layout's ShopRoom), every shelf of that
+ shop is seen (core/seedchecklist_shops.c3): from inside, all of them are in sight. Saved like any other change, the
+ first time it changes anything.
+*>
+fn void OverlayModel.see_shop_link_is_in(&self, PlayerPlace place)
+{
+	if (!self.has_checklist) return;
+	foreach (room : map_check_positions::SHOP_ROOMS)
+	{
+		if (!room.holds(place.stage(), place.x, place.y, place.z)) continue;
+		if (self.checklist.mark_shop_seen(room.shop_name) == 0) return;
+		self.progress_unsaved = true;
+		self.refresh_status();
+		return;
+	}
 }
 
 <* Takes Link's place `place` as read: his map, which Follow on Link shows. *>

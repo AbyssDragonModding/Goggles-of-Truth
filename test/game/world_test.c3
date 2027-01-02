@@ -3,7 +3,7 @@
 // The first four tests are the Zig module's own (src/game/world.zig, release 0.8.9). The others check the rest of the
 // module against the Zig behavior, and the last two load the world from the real game (the .nup package and the
 // extracted romfs, each skipped when missing, so the suite runs on any computer) and compare a full dump of it with
-// the SHA-256 of the same dump made by a throwaway program built from the frozen world.zig.
+// the SHA-256 of the same dump at release 0.9.1, leaving out what came since.
 module goggles::tests::game::world;
 import goggles::game::world;
 import goggles::core::bytes;
@@ -31,6 +31,16 @@ fn void breakable_pots_and_their_vanilla_drops() @test
 	assert(world::pot_vanilla_item("", "DropTable_Obj_Heart") == "Heart");
 	assert(world::pot_vanilla_item("", "DropTable_Obj_MagicJar_Small") == "MagicJar_Small");
 	assert(world::pot_vanilla_item("", "None") == "Rupee_Green");
+}
+
+fn void the_cuttable_grass_bushes() @test
+{
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_01"));
+	assert(world::is_cuttable_grass("Obj_Plant_Grass_A_03"));
+	// the stump left behind, the respawning copies and the gold pot are not grass patches
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_04"));
+	assert(!world::is_cuttable_grass("Obj_Plant_Grass_A_01_Respawn"));
+	assert(!world::is_cuttable_grass("Obj_Pot_A_01"));
 }
 
 fn void chest_sizes() @test
@@ -146,9 +156,11 @@ fn void a_missing_game_fails_with_gamefiles_message() @test
 
 // --------------------------------------------------------------------------------------------- the real game
 
-<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world), from the Zig program. *>
-const String ZIG_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
-const sz ZIG_WORLD_DUMP_LINES = 11775;
+<* SHA-256 of world_dump_text for the real game (.nup and extracted romfs give the same world) at release 0.9.1 (the
+   Zig program's too): the locations added since (Rock, Grass Patch and Treesanity's, after every other location) and
+   the items are left out of the dump. *>
+const String RELEASE_0_9_1_WORLD_DUMP_SHA256 = "a2fe8f15d6430b67087d96cdb962097a6a2feb38291f6e15d70af5f061c289b5";
+const sz RELEASE_0_9_1_WORLD_DUMP_LINES = 11775;
 
 alias ProgressLines = List{String};
 
@@ -219,9 +231,11 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	dump.appendf("regiontext %d\n", region_labels.len);
 	foreach (label : region_labels) dump.appendf("R %s\t%s\t%s\n", label, loaded.region_text.get(label)!!, loaded.region_name(label));
 
-	dump.appendf("locations %d\n", loaded.locations.len());
+	// the small rocks and grass patches (Rock and Grasssanity, 0.9.2) are C3-only locations, after every location the Zig reference had: left out
+	dump.appendf("locations %d\n", zig_location_count(loaded));
 	foreach (index, &location : loaded.locations)
 	{
+		if (location.kind == ROCK || location.kind == GRASS || location.kind == TREE || location.kind == COW) continue;
 		dump.appendf("L %d %s|%s|%s|%s|%s|%s|%s%s|%d|%s|%s|%s|%s|%s|%s|", index, location.id, location.name,
 			text_or_null(location.region), text_or_null(location.dungeon), location.kind.tag_name(),
 			location.category.tag_name(), location.ages.child, location.ages.adult, zig_release_text::zig_item_id((usz)location.vanilla),
@@ -275,6 +289,26 @@ fn String world_dump_text(World* loaded, String[] progress_lines) @local
 	return dump.str_view();
 }
 
+<* How many of `loaded`'s locations the Zig reference had: all but the small rocks and grass patches
+   (Rock and Grasssanity: C3-only, last). *>
+fn usz zig_location_count(World* loaded) @local
+{
+	usz count = 0;
+	foreach (&location : loaded.locations) if (location.kind != ROCK && location.kind != GRASS && location.kind != TREE && location.kind != COW) count++;
+	return count;
+}
+
+<* How many locations are cuttable grass patches (Grasssanity, added after the Zig release). *>
+fn sz grass_patch_count(World* loaded) @local
+{
+	sz count = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind == GRASS) count++;
+	}
+	return count;
+}
+
 fn void check_world_of(String game_path) @local => @pool()
 {
 	if (!fs::exists(game_path))
@@ -298,26 +332,42 @@ fn void check_world_of(String game_path) @local => @pool()
 	{
 		if (character == '\n') line_count++;
 	}
-	assert(line_count == ZIG_WORLD_DUMP_LINES, "%d dump lines", line_count);
+	assert(line_count == RELEASE_0_9_1_WORLD_DUMP_LINES, "%d dump lines", line_count);
 	String digest = ((String)hash::hex_lower(hash::sha256_digest(dump))[..]).copy(tmem);
-	assert(digest == ZIG_WORLD_DUMP_SHA256, "world dump SHA-256 %s", digest);
+	assert(digest == RELEASE_0_9_1_WORLD_DUMP_SHA256, "world dump SHA-256 %s", digest);
 
 	// spot checks, readable when the digest moves
 	// Zig's 141, and the Ladder
 	assert(loaded.items.count() == 142);
-	assert(loaded.locations.len() == 1107);
+	assert(zig_location_count(loaded) == 1107);
+	assert(loaded.locations.len() == 1107 + 154 + 121 + 50 + 12, "%d locations", loaded.locations.len());
+	// the grass patches: last (after the rocks), named by their area and a number like the pots
+	assert(grass_patch_count(loaded) == 121, "%d grass patches", grass_patch_count(loaded));
+	assert(loaded.locations[1107 + 154].kind == GRASS);
+	usz named_grass = 0;
+	foreach (&location : loaded.locations)
+	{
+		if (location.kind != GRASS) continue;
+		assert(location.category == Category.GRASS);
+		assert(location.name.contains(" Grass "), "%s", location.name);
+		if (location.name == "Kokiri Forest Child Grass 1") named_grass++;
+	}
+	assert(named_grass == 1);
+	// and Treesanity's trees (0.9.2)
+	assert(loaded.location("stage:KokiriForest:8081385000376875395").name == "Kokiri Forest Child Tree 1");
+	assert(loaded.location("stage:Market:15208331741259317796").name == "Hyrule Castle Town Child Tree 1");
 	assert(loaded.location("event:Song from Impa") != null);
 	assert(loaded.location("dig:Soil_A").name == "Graveyard Dampe Dig Spot A");
 	assert(loaded.item_name(tmem, "Dungeon_SmallKey@ForestTemple") == "Small Key (Forest Temple)");
 	assert(loaded.location("nothing") == null);
 }
 
-fn void the_world_of_the_real_game_package_is_zigs() @test
+fn void the_world_of_the_real_game_package_is_0_9_1s() @test
 {
 	check_world_of(GAME_PACKAGE);
 }
 
-fn void the_world_of_the_extracted_romfs_is_zigs() @test
+fn void the_world_of_the_extracted_romfs_is_0_9_1s() @test
 {
 	check_world_of(GAME_ROMFS);
 }

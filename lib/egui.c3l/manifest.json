@@ -1,0 +1,144 @@
+{
+  "provides" : "egui",
+  // egui (emath, ecolor, epaint, egui, raw_window_handle, the window backends egui_win32 /
+  // egui_x11 / egui_cocoa) has no C3 library dependencies. The renderers are opt-in: enable
+  // their feature in your project and add the official vendor library they bind
+  // (`c3c vendor-fetch <lib>` into your lib folder), e.g. for Vulkan:
+  //   "features": [ "EGUI_VULKAN" ], "dependencies": [ "egui", "vulkan" ]
+  // EGUI_VULKAN -> egui_vulkan (vulkan), EGUI_GLOW -> egui_glow (opengl), EGUI_GLFW -> egui_glfw (glfw),
+  // EGUI_SDL3 -> egui_sdl3 (sdl3), EGUI_WGPU -> egui_wgpu (webgpu). See README.md.
+  "sources" : [ "src/**" ],
+  "linklib-dir" : "linked-libs",
+  "targets" : {
+    "android-aarch64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "freebsd-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "linux-aarch64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "linux-riscv32" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "linux-riscv64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "linux-x86" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "linux-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "macos-aarch64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "macos-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "netbsd-aarch64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "netbsd-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "openbsd-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "wasm32" : {
+      // Extra flags to the linker for this target. A 1 MiB stack, like Rust's wasm32 targets: wasm-ld's default
+      // is 64 KiB, placed below the data, and one egui frame (e.g. a Button in a title bar inside a CentralPanel)
+      // needs more than that; overflowing it traps with "memory access out of bounds".
+      "link-args" : [ "-z", "stack-size=1048576" ],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "wasm64" : {
+      // Extra flags to the linker for this target (see wasm32):
+      "link-args" : [ "-z", "stack-size=1048576" ],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "windows-aarch64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+    "windows-x64" : {
+      // Extra flags to the linker for this target:
+      "link-args" : [],
+      // C3 libraries this target depends on:
+      "dependencies" : [],
+      // The external libraries to link for this target:
+      "linked-libraries" : []
+    },
+  }
+}

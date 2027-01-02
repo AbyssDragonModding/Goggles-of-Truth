@@ -257,8 +257,26 @@ fn void a_live_rooms_slot_makes_its_seed() @test
 		(void)fs::make_path("build/archipelago");
 		fs::write_all("build/archipelago/live_slot_placements.txt", listing.str_view())!!;
 
-		// sending checks (step 6): the room says back that they are checked
-		long[] sent = location_ids.array_view()[:3];
+		// sending checks (step 6): the room says back that they are checked. The first three locations, and the first
+		// rock, bush, tree and cow the slot has (Rocksanity, Grasssanity, Treesanity and Cowsanity, in Archipelago
+		// slots since 0.9.2)
+		List{long} to_send;
+		to_send.tinit();
+		foreach (id : location_ids.array_view()[:3]) to_send.push(id);
+		// (" Tree " alone would be the Great Deku Tree's spots too)
+		foreach (kind : (String[]){ " Rock ", " Grass ", " Child Tree ", " Adult Tree ", " Cow " })
+		{
+			usz of_kind = 0;
+			foreach (index : plan.shuffled)
+			{
+				if (unreachable[index] || !plan.location(index).name.contains(kind)) continue;
+				long id = world_data::stable_id(world_data::LOCATION_ID_BASE, plan.location(index).id);
+				if (of_kind == 0 && !to_send.contains(id)) to_send.push(id);
+				of_kind++;
+			}
+			io::printfn("live room: %d shuffled%slocations", of_kind, kind);
+		}
+		long[] sent = to_send.array_view();
 		archipelago::send_checks(sent);
 		List{long} echoed;
 		echoed.tinit();

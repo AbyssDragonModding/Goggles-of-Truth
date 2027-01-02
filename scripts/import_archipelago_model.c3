@@ -4,7 +4,7 @@
 //
 // From the repo's folder:
 //   c3c compile-run -D GOGGLES_ARCHIPELAGO --output-dir build scripts/import_archipelago_model.c3
-//       src/archipelago/item_model.c3 src/formats/fbx.c3 src/formats/png.c3 src/formats/flate.c3 src/formats/bc1.c3
+//       src/archipelago/item_model.c3 src/formats/texture_encode.c3 src/formats/fbx.c3 src/formats/png.c3 src/formats/flate.c3 src/formats/bc1.c3
 //       src/formats/bc4.c3 src/formats/bntx.c3 src/formats/bfres.c3 src/core/bytes.c3
 // (one line). Options: --models <folder> (default models), --out <file> (default assets/archipelago_item.bin).
 //
