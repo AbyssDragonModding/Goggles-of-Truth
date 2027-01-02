@@ -142,15 +142,15 @@ needs the version it was made with to rebuild.
   Gold Skulltulas, and items caught in a jump, in the water or in a tight corner, which still played a shorter
   scene with the jingle and the text box. Link can keep moving while a heart refills the meter. Major items (equipment, items, songs,
   Spiritual Stones, medallions, progressive upgrades) keep their scene, and so does buying from a shop shelf. Rebuild
-  your seed or make a new one to get it. Not tested in-game yet.
+  your seed or make a new one to get it. 
 - **Blue, Red, Purple and Gold Rupees and Gold Skulltula tokens no longer play their own little jingle** when you
-  pick them up, also from a chest. They make the plain rupee sound now. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+  pick them up, also from a chest. They make the plain rupee sound now. Rebuild your seed or make a new one to get it. 
 - **With Potsanity, items from a pot fall down quickly.** A pot thrown against a wall broke high up, and its item
   drifted down slowly. Now it drops to the ground about twice as fast. Rebuild your seed or make a new one to
   get it. Not tested in-game yet.
 - **With Potsanity, pots that hold an item have their own look.** They used to be a little bigger than the others;
   now they are cream pots with a gold Triforce band and Hylian crest, made the way the game makes the Forest Temple's
-  green pots. Their broken pieces match. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+  green pots. Their broken pieces match. Rebuild your seed or make a new one to get it. 
 
 ### Fixed
 
@@ -161,31 +161,31 @@ needs the version it was made with to rebuild.
   Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
   Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri
   Forest with Swimming Requires Bronze Scale also failed when nothing in the forest was shuffled but chests and pots:
-  the Bronze Scale can now be in a forest chest. Make a new seed. Not tested in-game yet.
+  the Bronze Scale can now be in a forest chest. Make a new seed.
 
 - **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
   save already has its item. The same goes for Rauru's check when you start as an adult.
 
 - **Linux: the radial menu shows a mouse pointer you can move.** With a keyboard and mouse, the ring had no pointer
   until you pressed Alt+Tab, and while the game held the mouse for its camera the pointer didn't move. Install the
-  overlay again to get it. Not tested in-game yet.
+  overlay again to get it. 
 
 - **Items lying around always show they were found.** A sword, shield or other real item picked up from the ground
   or a pot now always gets its full item scene and fanfare, even when Link already has one (a second Hylian Shield
   gave nothing before). Rupees, hearts, ammo and tokens still skip it. Make a new seed (or rebuild yours) to get it.
-  Not tested in-game yet.
+
 
 - **Linux: playing from the Longshot Launcher has the overlay.** Install to game now also sets up the Longshot
   Launcher in your apps menu and its icon on your desktop to start the game with the overlay, so you don't need
   Launch Game or the start script. Close the launcher and install the overlay again to get it. A Longshot update may undo this; installing again
-  sets it up again. Not tested in-game yet.
+  sets it up again. 
 
 - **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
   running.
 
 - **Deku Sticks and Blue and Purple Rupees no longer stop the game**, from pots too. Link still held them up with a
   text box. They now just show the small count in the corner, like the other basic items. Rebuild your seed or make a
-  new one to get it. Not tested in-game yet.
+  new one to get it. 
 
 ## 0.9.1 - 2026-12-16
 
