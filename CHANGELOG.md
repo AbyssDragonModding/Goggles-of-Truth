@@ -7,8 +7,10 @@ fix raises the last number (0.7.**5**).
 the same placement version put items in the same places, so you can rebuild an older seed with a newer version and
 keep your saves. When a version changes where items go, it gets a new placement version.
 
+## 0.9.2 - 2027-01-01
 
-## Unreleased
+Items go in new places (see the dungeon items change below): make a new seed. A 0.9.1 or 0.9.0 seed
+needs the version it was made with to rebuild.
 
 ### Added
 
@@ -21,10 +23,10 @@ keep your saves. When a version changes where items go, it gets a new placement 
   Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log shows what each
   trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up. Archipelago seeds
   don't have traps yet. Off (the default) changes nothing.
-  
+
 - **Ice Traps: Custom Range.** A new Ice Traps choice lets you pick the smallest and largest share of checks that may
   become traps (0% to 50%); your seed picks a share in between.
-  
+
 - **Spanish and French text.** If your game is set to Spanish or French, the randomizer's texts are now in that
   language too: hint stones, the Temple of Time altar, the Business Scrubs' offers, and the names, descriptions and
   item-get messages of key rings, boss keys, maps, compasses, the Bronze Scale, the Ladder and progressive items.
@@ -64,11 +66,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
 - **Overlay mouse pointer on Windows:** the overlay's arrow now only shows while the mouse is over an overlay window
   or over the radial menu opened with its key. It no longer sits over the game the whole time, and it hides as soon
   as you use a controller (move the mouse to bring it back).
-  
+
 - **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size
   (before: half to twice). Enemies in dungeons are still never too tall for a doorway, and enemies on walls, ceilings
   and in water stay close to their normal size. Seeds from older versions keep their old sizes when rebuilt. 
-  
+
 - **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the
   Slingshot before Dodongo's Cavern and the Spirit Temple, and the Longshot before the Gerudo Training Ground. Before,
   a seed could hide them inside that dungeon or behind it. With a closed Kokiri Forest, the Kokiri Sword and the
@@ -83,11 +85,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
   Docker Desktop. It holds no game files: you point it at your own. The README's "Making seeds with Docker" says how.
 
 - **A new in-game overlay.** The overlay has been transitioned from C++ and ImGui to C3 (the language the randomizer is built in) using egui, the only thing that relies on a c++ build now is archipeligo which cant be changed. Install the overlay again to get it.
-  
+
 - **Overlay themes.** The overlay's Settings window has a Theme picker: Hyrulian (the green look it had, with larger
   window tabs), Raven Dark, Raven Light, Raven Glass Dark and Raven Glass Light. Your choice is saved with the other
   overlay settings. The themes are files in the overlay's `themes` folder, so you can edit their colors.
-  
+
 - **The overlay's Settings window can be resized**, and its pickers and sliders widen with it.
 - 
 - **A Map switch on the overlay's bar** shows or hides the Map window, like Checks, Items and Notes.
@@ -95,11 +97,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
 - **Hide window headers.** A new overlay setting removes the name strip at the top of the Checks, Items, Notes and
   Map windows, so less of the game is covered. Windows tabbed together keep theirs so you can still switch tabs.
   It's off by default.
-  
+
 - **Lock windows.** A new overlay setting keeps the Checks, Items, Notes and Map windows where they are, so a click
   can't pull one out, dock it or drag it by accident. You can still resize them. Turn it off to move, dock or undock
   them again. It's off by default, and goes well with Hide window headers.
-  
+
 - **The overlay's bar, Settings window and Archipelago log use on/off switches** instead of checkboxes.
 - 
 - **Equipment radial menu (experimental, Longshot Nightly only).** A new overlay setting, off by default, opens a ring
@@ -114,65 +116,22 @@ keep your saves. When a version changes where items go, it gets a new placement 
   Link wears again takes it off. While the ring is open, Link and the camera stay still. Install to game adds a
   small Longshot mod for it, and Longshot asks you once to let that mod change your game and hold the camera and
   controller. Outside Longshot the setting isn't there. The controller works with PlayStation and Xbox controllers (at least thats whats been tested)
-  
+
 - **Shop shelves you've seen turn orange.** With shops shuffled, walking into a shop marks its shelves as seen in the
   overlay's Checks window and the Checklist tab: each turns orange and shows its item and price. On the overlay's map
   its icon gets an orange ring. A shelf turns green once you buy it. Install the overlay again to get it. Make a new
   seed (or rebuild yours) for bought shelves to turn green by themselves; with an older seed, mark them done by
   hand as before.
-  
+
 - **Done checks leave the overlay's Checks list.** Once a check is done it no longer takes a row in the Checks
   window; its area still counts it. It stays on the overlay's map with its checkmark, and double-clicking it there
   unmarks it and brings it back to the list. Install the overlay again to get it.
-  
+
 - **Shop shelves selling their normal goods are no longer checks.** With shops shuffled, a shelf that keeps what the
   shop always sells isn't listed in the Checklist tab, the overlay's Checks window or its map any more.
-  
+
 - **Map icons for rocks, bushes and trees, cows.** The overlay's map shows Rock, Cows, Grass Patches, and Treesanity checks with
   icons of their own. Install the overlay again to get it.
-
-### Fixed
-
-- **Gold Skulltula tokens found in bushes, rocks, trees and pots no longer play the big item-get scene**, just like
-  rupees and other small items. Make a new seed. First token still plays the item_get animation but after that they dont.
-  
-- **Some settings couldn't make a seed.** Starting with an upgrade item, such as the Goron Bracelet or a scale, from
-  Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
-  Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri
-  Forest with Swimming Requires Bronze Scale also failed when nothing in the forest was shuffled but chests and pots:
-  the Bronze Scale can now be in a forest chest. Make a new seed. Not tested in-game yet.
-
-- **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
-  save already has its item. The same goes for Rauru's check when you start as an adult.
-  
-- **Linux: the radial menu shows a mouse pointer you can move.** With a keyboard and mouse, the ring had no pointer
-  until you pressed Alt+Tab, and while the game held the mouse for its camera the pointer didn't move. Install the
-  overlay again to get it. Not tested in-game yet.
-  
-- **Items lying around always show they were found.** A sword, shield or other real item picked up from the ground
-  or a pot now always gets its full item scene and fanfare, even when Link already has one (a second Hylian Shield
-  gave nothing before). Rupees, hearts, ammo and tokens still skip it. Make a new seed (or rebuild yours) to get it.
-  Not tested in-game yet.
-  
-- **Linux: playing from the Longshot Launcher has the overlay.** Install to game now also sets up the Longshot
-  Launcher in your apps menu and its icon on your desktop to start the game with the overlay, so you don't need
-  Launch Game or the start script. Close the launcher and install the overlay again to get it. A Longshot update may undo this; installing again
-  sets it up again. Not tested in-game yet.
-  
-- **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
-  running.
-  
-- **Deku Sticks and Blue and Purple Rupees no longer stop the game**, from pots too. Link still held them up with a
-  text box. They now just show the small count in the corner, like the other basic items. Rebuild your seed or make a
-  new one to get it. Not tested in-game yet.
-
-## 0.9.2 - 2026-12-21
-
-Items go in new places (see the dungeon items change under Unreleased): make a new seed. A 0.9.1 or 0.9.0 seed
-needs the version it was made with to rebuild.
-
-### Changed
-
 - **Basic items no longer stop the game.** Getting a rupee, a Gold Skulltula token, a Piece of Heart, a Heart
   Container, a recovery heart, a magic jar or ammo (arrows, seeds, the Business Scrub's seeds, bombs, Bombchus, Deku
   Sticks and Deku Nuts) just
@@ -192,6 +151,43 @@ needs the version it was made with to rebuild.
 - **With Potsanity, pots that hold an item have their own look.** They used to be a little bigger than the others;
   now they are cream pots with a gold Triforce band and Hylian crest, made the way the game makes the Forest Temple's
   green pots. Their broken pieces match. Rebuild your seed or make a new one to get it. Not tested in-game yet.
+
+### Fixed
+
+- **Gold Skulltula tokens found in bushes, rocks, trees and pots no longer play the big item-get scene**, just like
+  rupees and other small items. Make a new seed. First token still plays the item_get animation but after that they dont.
+
+- **Some settings couldn't make a seed.** Starting with an upgrade item, such as the Goron Bracelet or a scale, from
+  Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
+  Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri
+  Forest with Swimming Requires Bronze Scale also failed when nothing in the forest was shuffled but chests and pots:
+  the Bronze Scale can now be in a forest chest. Make a new seed. Not tested in-game yet.
+
+- **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
+  save already has its item. The same goes for Rauru's check when you start as an adult.
+
+- **Linux: the radial menu shows a mouse pointer you can move.** With a keyboard and mouse, the ring had no pointer
+  until you pressed Alt+Tab, and while the game held the mouse for its camera the pointer didn't move. Install the
+  overlay again to get it. Not tested in-game yet.
+
+- **Items lying around always show they were found.** A sword, shield or other real item picked up from the ground
+  or a pot now always gets its full item scene and fanfare, even when Link already has one (a second Hylian Shield
+  gave nothing before). Rupees, hearts, ammo and tokens still skip it. Make a new seed (or rebuild yours) to get it.
+  Not tested in-game yet.
+
+- **Linux: playing from the Longshot Launcher has the overlay.** Install to game now also sets up the Longshot
+  Launcher in your apps menu and its icon on your desktop to start the game with the overlay, so you don't need
+  Launch Game or the start script. Close the launcher and install the overlay again to get it. A Longshot update may undo this; installing again
+  sets it up again. Not tested in-game yet.
+
+- **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
+  running.
+
+- **Deku Sticks and Blue and Purple Rupees no longer stop the game**, from pots too. Link still held them up with a
+  text box. They now just show the small count in the corner, like the other basic items. Rebuild your seed or make a
+  new one to get it. Not tested in-game yet.
+
+## 0.9.1 - 2026-12-16
 
 Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and keep your saves.
 
@@ -230,7 +226,6 @@ Items go in the same places as in 0.9.0, so you can rebuild a 0.9.0 seed and kee
   in the window's Checklist tab, the overlay's Checks window or its map. Pieces of Heart and keys left in their usual
   places still count toward the tracker's totals. Works with seeds you already have. Install the overlay again to get
   the map change.
-
 
 ## 0.9.0 - 2026-12-15
 
@@ -442,7 +437,6 @@ Same placement version as 0.8.8: your seeds and saves keep working.
   made took several seconds longer than the ones after it. Now it takes about a third of the time. Your next seed after
   updating is a little slower, once, while the randomizer saves its files again. Seeds play the same.
 
-
 ## 0.8.8 - 2026-12-03
 
 New placement version: a 0.8.7 seed made again with this version places its items differently, so start a new
@@ -580,7 +574,7 @@ In game overlay has had some changes so you need to reinstall it to your game wi
   of Truth overlay" entry in your app menu, or the start script it puts next to your mods folder. Starting the game
   from Steam? Add `GOGGLES_OVERLAY=1 %command%` to its launch options. Started any other way, the game runs without
   the overlay. Not tested on a real Linux desktop yet, just WSL (windows subsystem for linux).
-  
+
 - **No Weird Egg with Skip Child Zelda**: Talon is already awake at Lon Lon Ranch and you've already met Zelda, so
   the Cucco that hatches from the egg had nothing to do. The egg is now left out of those seeds, and a Red Rupee
   takes its place.
@@ -710,7 +704,7 @@ New placement version 0.8.6: items go to different places than in 0.8.5 for the 
     SDL_VIDEO_DRIVER=x11); the overlay can't read the keys of a native Wayland window. To remove it, delete
     ~/.local/share/vulkan/implicit_layer.d/goggles_overlay.json. On Linux the windows stay inside the game window.
     Not tested on Linux yet.
-  
+
 - **New Launcher Support**: Triforce, and Longshot (Nightly) are now supported.
 - **Auto Detect** (replaces the Longshot button next to the output folder): finds where your game or emulator loads
   mods and sends seeds there. It knows Longshot (stable, and each profile of the new Nightly builds), Triforce,
