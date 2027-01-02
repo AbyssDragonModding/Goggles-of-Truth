@@ -1531,15 +1531,45 @@ fn void draw_notice(Context* ctx) @local
 		}, &notice);
 }
 
-<* The overlay's own pointer over the game (the game may hide the system's): an arrow, on top of everything. *>
+<*
+ Was a controller used (a button down or a stick tilted) after the mouse last moved? Then the overlay draws no pointer:
+ the player plays with the controller, and a mouse arrow resting over the game only gets in the way.
+*>
+bool controller_used_since_mouse_moved @local;
+<* a stick counts as tilted past this (of 1), so a worn stick resting off-center doesn't count *>
+const float POINTER_HIDING_STICK_DEAD_ZONE @local = 0.35f;
+
+<* Is a controller being used this frame: a button down, or a stick tilted past the dead zone? *>
+fn bool controller_in_use(PadState* pad) @local
+{
+	if (!pad.connected) return false;
+	if (pad.buttons != 0) return true;
+	float dead_zone_squared = POINTER_HIDING_STICK_DEAD_ZONE * POINTER_HIDING_STICK_DEAD_ZONE;
+	return pad.left_stick_x * pad.left_stick_x + pad.left_stick_y * pad.left_stick_y > dead_zone_squared
+		|| pad.right_stick_x * pad.right_stick_x + pad.right_stick_y * pad.right_stick_y > dead_zone_squared;
+}
+
+<*
+ The overlay's own pointer over the game (the game may hide the system's): an arrow, on top of everything. It shows
+ only where the mouse is of use: over an overlay window (or dragging one), and over the radial menu opened with its
+ key. Never while a controller is in use (it opened the radial menu, or was used after the mouse last moved).
+*>
 fn void draw_pointer(Context* ctx) @local
 {
 	// a controller has the ring open: the stick points, so a mouse arrow over it would only get in the way
 	if (radial_menu_held_by_controller()) return;
+	// the controller is in use: no arrow until the mouse moves again
+	if (controller_used_since_mouse_moved) return;
 	// the ring opened with its key is pointed at with the mouse, but during play the game hides the system pointer
 	// (Linux, where the overlay otherwise leaves the pointer to the game: the ring showed none until an Alt+Tab,
 	// 0.9.2 in-game test on Wayland)
-	if (!overlay_platform::draws_own_pointer() && !radial_menu_showing()) return;
+	if (!radial_menu_showing())
+	{
+		if (!overlay_platform::draws_own_pointer()) return;
+		// over the game itself the mouse does nothing for the overlay: no arrow there (it showed all the time while
+		// the overlay was up, 0.9.2 in-game test on Windows)
+		if (!ctx.wants_pointer_input()) return;
+	}
 	Pos2? pointer = ctx.input().pointer.latest_pos();
 	if (catch pointer) return;
 	egui::Painter painter = ctx.debug_painter();
@@ -1625,8 +1655,13 @@ fn bool prepare(void* native_window)
 			log_view_line(string::tformat("%s pressed: the bar and Settings are %s", menu_key, menu_visible ? "shown" : "hidden"));
 		};
 	}
+	// the controllers, read once a frame (the radial menu's buttons, and whether a controller is in use, which hides
+	// the overlay's pointer): only while something can show, as reading the controllers isn't free
+	PadState pad;
+	if (trackers_visible || menu_visible || radial_menu_in_use(&settings)) pad = overlay_platform::pad_state(native_window);
+	if (controller_in_use(&pad)) controller_used_since_mouse_moved = true;
 	// the equipment radial menu (experimental): it shows the overlay while it is open
-	bool radial_menu_showing = step_radial_menu_input(&settings, native_window);
+	bool radial_menu_showing = step_radial_menu_input(&settings, pad, native_window);
 	bool visible = trackers_visible || menu_visible || radial_menu_showing;
 	// what happened while it was hidden must not count now (keys held then would be pressed now)
 	if (visible && !was_visible) overlay_platform::forget_events();
@@ -1659,6 +1694,8 @@ fn void add_input_events(RawInput* raw, List{InputEvent}* own_window_events = nu
 	{
 		Pos2 position = { (event.x - origin_x) / ui_scale, (event.y - origin_y) / ui_scale };
 		if (mouse_left_out && (event.kind == POINTER_MOVED || event.kind == POINTER_BUTTON || event.kind == WHEEL)) continue;
+		// the mouse moved: it is in use again, so the overlay's pointer may show
+		if (event.kind == POINTER_MOVED) controller_used_since_mouse_moved = false;
 		switch (event.kind)
 		{
 			case POINTER_MOVED: raw.events.push(event::pointer_moved(position));

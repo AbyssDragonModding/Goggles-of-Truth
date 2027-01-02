@@ -20,9 +20,11 @@ keep your saves. When a version changes where items go, it gets a new placement 
   attacks can now freeze child Link as well). Traps are only in chests, pots, items lying in the world, Gold
   Skulltula drops and shop shelves, never gifts from characters or Business Scrubs. The spoiler log shows what each
   trap pretends to be; the Checklist tab and the overlay show the disguise until you pick it up. Archipelago seeds
-  don't have traps yet. Off (the default) changes nothing. Not tested in-game yet.
+  don't have traps yet. Off (the default) changes nothing.
+  
 - **Ice Traps: Custom Range.** A new Ice Traps choice lets you pick the smallest and largest share of checks that may
-  become traps (0% to 50%); your seed picks a share in between. Not tested in-game yet.
+  become traps (0% to 50%); your seed picks a share in between.
+  
 - **Spanish and French text.** If your game is set to Spanish or French, the randomizer's texts are now in that
   language too: hint stones, the Temple of Time altar, the Business Scrubs' offers, and the names, descriptions and
   item-get messages of key rings, boss keys, maps, compasses, the Bronze Scale, the Ladder and progressive items.
@@ -31,83 +33,75 @@ keep your saves. When a version changes where items go, it gets a new placement 
   (French and Italian still show the game's own line). The lines characters say when they hand you a reward are
   still only changed in English. Make a new seed to get them. Not tested in-game yet.
 
-- **Rocksanity (Items tab, Shuffled Locations; experimental).** The small rocks you can lift in Kokiri Forest,
-  Hyrule Field, Zora's River, Gerudo Valley, Death Mountain Trail, Death Mountain Crater and the Desert Colossus
-  become checks, each age's rocks their own. A rock holding an item is dark brown: throw it or break it and the item
-  falls out. Until you pick the item up, the rock is back with the item inside each time you return, so throwing it
-  into water doesn't lose the item; after that it stays gone for good. The rocks that hide bugs, the silver boulders
-  and the huge rocks stay as they are. The Checklist tab, the overlay's Checks window and the overlay map show the
-  rocks (a few at the far edge of Death Mountain Crater are off the drawn map). Archipelago seeds leave this setting off for now. Off (the default) changes nothing.
-  Not tested in-game yet.
+- **Rocksanity (Items tab, Shuffled Locations).** The small rocks you can lift in Kokiri Forest, Hyrule Field, Zora's
+  River, Gerudo Valley, Death Mountain Trail, Death Mountain Crater and the Desert Colossus become checks, each age's
+  rocks their own. A rock holding an item is dark brown: throw it or break it and the item falls out. Until you pick
+  the item up, the rock is back with the item inside each time you return, so throwing it into water doesn't lose the
+  item; after that it stays gone for good. The rocks that hide bugs, the silver boulders and the huge rocks stay as
+  they are. The Checklist tab, the overlay's Checks window and the overlay map show the rocks (a few at the far edge
+  of Death Mountain Crater are off the drawn map). It works in Archipelago seeds too. Off (the default) changes
+  nothing.
 
-- **Grasssanity (Items tab, Shuffled Locations, experimental).** The bushes you can cut or lift, in the
-  overworld and in dungeons, hold items. A bush with an item is dry and yellow-brown, so you can tell it apart. Cut it
-  and the item pops out; the bush grows back each time you return until you pick the item up, and then stays cut for
-  good. Child Link needs the Kokiri Sword or bombs for a bush to count in logic. The Checklist tab, the overlay's
-  checks and map, and the spoiler log list the bushes by area and number. Off (the default) changes nothing. Make a
-  new seed to get it. Not tested in-game yet.
+- **Grasssanity (Items tab, Shuffled Locations).** The bushes you can cut or lift, in the overworld and in dungeons,
+  hold items. A bush with an item is dry and yellow-brown, so you can tell it apart. Cut it and the item pops out; the
+  bush grows back each time you return until you pick the item up, and then stays cut for good. Child Link needs the
+  Kokiri Sword or bombs for a bush to count in logic. The Checklist tab, the overlay's checks and map, and the spoiler
+  log list the bushes by area and number. It works in Archipelago seeds too. Off (the default) changes nothing. Make a
+  new seed to get it.
 
-- **Treesanity (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest,
-  Hyrule Castle and the Market become checks, 50 in all. A tree holding an item has autumn leaves: roll into it and
-  the item falls out. Once you pick the item up, the tree turns green for good, from the next time you come back. An
-  item you leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once
-  its item is picked up. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game
-  yet.
-- **Cowsanity (Items tab, Shuffled Locations, experimental).** Every cow becomes a check, 12 in all: the first time
-  you play Epona's Song to a cow, it gives you a random item instead of milk (no bottle needed). After that it gives
-  milk as usual. The cows are at Lon Lon Ranch (listed under Hyrule Field), in Kakariko, in the Hyrule Field and Death
-  Mountain Trail grottos, in Gerudo Valley, at the Gerudo Fortress and in Link's house once you win Malon's horse
-  race; the adult Kakariko cows are left out. The logic expects an ocarina and Epona's Song for every cow. The
-  Checklist tab and the overlay mark a cow once it has given its item, and the overlay map shows each cow with a cow
-  icon. Archipelago seeds don't have it yet. Off (the default) changes nothing. Not tested in-game yet.
+- **Treesanity (Items tab, Shuffled Locations).** The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule
+  Castle and the Market become checks, 50 in all. A tree holding an item has autumn leaves: roll into it and the item
+  falls out. Once you pick the item up, the tree turns green for good, from the next time you come back. An item you
+  leave lying is back in its tree the next time you come. The Checklist tab and the overlay mark a tree once its item
+  is picked up. It works in Archipelago seeds too. Off (the default) changes nothing.
+
+- **Cowsanity (Items tab, Shuffled Locations).** Every cow becomes a check, 12 in all: the first time you play Epona's
+  Song to a cow, it gives you a random item instead of milk (no bottle needed). After that it gives milk as usual. It
+  works in Archipelago seeds too. Off (the default) changes nothing.
 
 ### Changed
 
+- **Overlay mouse pointer on Windows:** the overlay's arrow now only shows while the mouse is over an overlay window
+  or over the radial menu opened with its key. It no longer sits over the game the whole time, and it hides as soon
+  as you use a controller (move the mouse to bring it back).
+  
 - **Randomize Enemy Size goes further:** enemies can now be anywhere from a quarter to three times their normal size
   (before: half to twice). Enemies in dungeons are still never too tall for a doorway, and enemies on walls, ceilings
-  and in water stay close to their normal size. Seeds from older versions keep their old sizes when rebuilt. Not
-  tested in-game yet.
+  and in water stay close to their normal size. Seeds from older versions keep their old sizes when rebuilt. 
+  
 - **Dungeon items you need show up before the dungeon that needs them.** The randomizer now makes sure you have the
   Slingshot before Dodongo's Cavern and the Spirit Temple, and the Longshot before the Gerudo Training Ground. Before,
   a seed could hide them inside that dungeon or behind it. With a closed Kokiri Forest, the Kokiri Sword and the
   Slingshot are always somewhere in the forest or the Lost Woods that you can reach without any items. The Deku
   Tree's Slingshot chest no longer holds an item you need to get back out of its room. Items go in new places with
-  this: make a new seed. To rebuild an older seed, use the version it was made with. Not tested in-game yet.
+  this: make a new seed. To rebuild an older seed, use the version it was made with.
 
-- **With Potsanity, every item is in its pot, and the pot waits for you to pick the item up.** A pot holding an item
-  comes back with the item inside each time you return, until you pick the item up. After that it stays gone for good,
-  like a Gold Skulltula once you take its token. This covers everything in a pot. Pieces of Heart, tokens, keys,
-  bottles and progressive items used to lie on the ground where their pot was; now they're in the pot too. An item
-  hops out of its pot, lands and spins on the ground like any dropped item. Rupees and other small stuff in a gold pot
-  vanish as soon as you pick them up, and don't come back. A pot thrown into water, lava or off
-  the map comes back with its item the next time you return. The Checklist tab's Track save marks a pot once its item
-  is picked up. Make a new seed (or rebuild yours) to get it. Not tested in-game yet.
+- **Potsanity Pots are custom actors now**: Potsanity pots are custom actors now with their own custom made textures, all items (including progressive items) now are contained in the pots and the pots respawn until you pick the item up they contain.
 
 - **A Docker image of the command-line tool.** Each release can now also be used as a Docker image, for making seeds
   on a server or in scripts without downloading the program. It runs on Linux, and on Windows and macOS through
   Docker Desktop. It holds no game files: you point it at your own. The README's "Making seeds with Docker" says how.
-- **A new in-game overlay.** The overlay's windows were rebuilt from scratch. Its windows can be dragged into tabs
-  beside each other or docked together, the Checks and Items lists scroll, and the Map and Notes fill their window
-  when you make it bigger. Install the overlay again to get it.
+
+- **A new in-game overlay.** The overlay has been transitioned from C++ and ImGui to C3 (the language the randomizer is built in) using egui, the only thing that relies on a c++ build now is archipeligo which cant be changed. Install the overlay again to get it.
+  
 - **Overlay themes.** The overlay's Settings window has a Theme picker: Hyrulian (the green look it had, with larger
   window tabs), Raven Dark, Raven Light, Raven Glass Dark and Raven Glass Light. Your choice is saved with the other
   overlay settings. The themes are files in the overlay's `themes` folder, so you can edit their colors.
+  
 - **The overlay's Settings window can be resized**, and its pickers and sliders widen with it.
+- 
 - **A Map switch on the overlay's bar** shows or hides the Map window, like Checks, Items and Notes.
+- 
 - **Hide window headers.** A new overlay setting removes the name strip at the top of the Checks, Items, Notes and
   Map windows, so less of the game is covered. Windows tabbed together keep theirs so you can still switch tabs.
-  It's off by default. Not tested in-game yet.
+  It's off by default.
+  
 - **Lock windows.** A new overlay setting keeps the Checks, Items, Notes and Map windows where they are, so a click
   can't pull one out, dock it or drag it by accident. You can still resize them. Turn it off to move, dock or undock
-  them again. It's off by default, and goes well with Hide window headers. Not tested in-game yet.
-- **The overlay's bar, Settings window and Archipelago log use on/off switches** instead of checkboxes. Not tested
-  in-game yet.
-- **Overlay windows can leave the game window.** With "Windows can leave the game" on in the overlay's Settings,
-  you can drag the Checks, Items, Notes or Map window past the edge of the game, and it becomes a window of its own
-  on your desktop, for example on a second monitor. Drag its edges or corners to resize it. It comes back where you
-  left it next time. On Linux this works under X11 and Wayland. On Wayland your desktop decides where a new window
-  goes, and dragging one back onto the game doesn't dock it: close it from the desktop (for example Alt+F4) to put
-  it back in the game. Not tested in-game yet.
+  them again. It's off by default, and goes well with Hide window headers.
+  
+- **The overlay's bar, Settings window and Archipelago log use on/off switches** instead of checkboxes.
+- 
 - **Equipment radial menu (experimental, Longshot Nightly only).** A new overlay setting, off by default, opens a ring
   while you hold Left Trigger and press D-pad Up (or press Page Up). The ring has two sides: Equipment on the left
   (swords, shields, tunics, boots, the Lens of Truth and your mask) and Items on the right (your item button's
@@ -119,51 +113,55 @@ keep your saves. When a version changes where items go, it gets a new placement 
   overlay's Settings. Choosing an item equips it, or puts it on your item button; choosing boots, a tunic or a mask
   Link wears again takes it off. While the ring is open, Link and the camera stay still. Install to game adds a
   small Longshot mod for it, and Longshot asks you once to let that mod change your game and hold the camera and
-  controller. Outside Longshot the setting isn't there. The controller works with PlayStation and Xbox controllers,
-  on Windows only for now. Not tested in-game yet.
+  controller. Outside Longshot the setting isn't there. The controller works with PlayStation and Xbox controllers (at least thats whats been tested)
+  
 - **Shop shelves you've seen turn orange.** With shops shuffled, walking into a shop marks its shelves as seen in the
   overlay's Checks window and the Checklist tab: each turns orange and shows its item and price. On the overlay's map
   its icon gets an orange ring. A shelf turns green once you buy it. Install the overlay again to get it. Make a new
   seed (or rebuild yours) for bought shelves to turn green by themselves; with an older seed, mark them done by
-  hand as before. Not tested in-game yet.
+  hand as before.
+  
 - **Done checks leave the overlay's Checks list.** Once a check is done it no longer takes a row in the Checks
   window; its area still counts it. It stays on the overlay's map with its checkmark, and double-clicking it there
   unmarks it and brings it back to the list. Install the overlay again to get it.
+  
 - **Shop shelves selling their normal goods are no longer checks.** With shops shuffled, a shelf that keeps what the
   shop always sells isn't listed in the Checklist tab, the overlay's Checks window or its map any more.
-- **Map icons for rocks, bushes and trees.** The overlay's map shows Rock, Grass Patch and Treesanity checks with
+  
+- **Map icons for rocks, bushes and trees, cows.** The overlay's map shows Rock, Cows, Grass Patches, and Treesanity checks with
   icons of their own. Install the overlay again to get it.
 
 ### Fixed
 
-- **The game crashed when starting a new game with Grasssanity on.** Make a new seed. Not tested in-game yet.
-- **Far-away autumn trees looked like rainbow noise** with Treesanity on. They now show autumn leaves from every
-  side. Make a new seed.
 - **Gold Skulltula tokens found in bushes, rocks, trees and pots no longer play the big item-get scene**, just like
-  rupees and other small items. Make a new seed. Not tested in-game yet.
-- **Songs lying in the world or dropped from a pot play their full item-get scene again.** Make a new seed. Not
-  tested in-game yet.
+  rupees and other small items. Make a new seed. First token still plays the item_get animation but after that they dont.
+  
 - **Some settings couldn't make a seed.** Starting with an upgrade item, such as the Goron Bracelet or a scale, from
   Random Starting Items or your Starting Inventory took away a second copy too, so the seed could end up without the
   Golden Gauntlets and Ganon's Castle out of reach. Now it takes away just the one you start with. A closed Kokiri
   Forest with Swimming Requires Bronze Scale also failed when nothing in the forest was shuffled but chests and pots:
   the Bronze Scale can now be in a forest chest. Make a new seed. Not tested in-game yet.
-- **The overlay could crash the game on Linux as it started.** Not tested in-game yet.
+
 - **Skip Child Zelda: Malon's check is marked done from the start.** The tracker left her check open, though a new
   save already has its item. The same goes for Rauru's check when you start as an adult.
+  
 - **Linux: the radial menu shows a mouse pointer you can move.** With a keyboard and mouse, the ring had no pointer
   until you pressed Alt+Tab, and while the game held the mouse for its camera the pointer didn't move. Install the
   overlay again to get it. Not tested in-game yet.
+  
 - **Items lying around always show they were found.** A sword, shield or other real item picked up from the ground
   or a pot now always gets its full item scene and fanfare, even when Link already has one (a second Hylian Shield
   gave nothing before). Rupees, hearts, ammo and tokens still skip it. Make a new seed (or rebuild yours) to get it.
   Not tested in-game yet.
+  
 - **Linux: playing from the Longshot Launcher has the overlay.** Install to game now also sets up the Longshot
   Launcher in your apps menu and its icon on your desktop to start the game with the overlay, so you don't need
   Launch Game or the start script. Close the launcher and install the overlay again to get it. A Longshot update may undo this; installing again
   sets it up again. Not tested in-game yet.
+  
 - **Linux: rebuilding a seed right after closing the game could be refused** with a message that the game was still
   running.
+  
 - **Deku Sticks and Blue and Purple Rupees no longer stop the game**, from pots too. Link still held them up with a
   text box. They now just show the small count in the corner, like the other basic items. Rebuild your seed or make a
   new one to get it. Not tested in-game yet.

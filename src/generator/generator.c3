@@ -295,10 +295,6 @@ fn Result? generate(Allocator gpa, Allocator result_allocator, ProgramEnvironmen
 	// Ice Traps stay out of Archipelago slots (archipelago slot_plan does the same, so the room and the seed agree):
 	// another player's world can't send one, and a trap is an item no other world knows
 	if (request.is_archipelago_slot) rolled_st.set(ICE_TRAPS, settings::choice_value("off"));
-	// Rocksanity stays out of them too (archipelago slot_plan does the same): the apworld doesn't know the rocks' checks yet
-	if (request.is_archipelago_slot) rolled_st.set(SHUFFLE_ROCKS, settings::boolean_value(false));
-	// and Cowsanity (0.9.2), for the same reason
-	if (request.is_archipelago_slot) rolled_st.set(SHUFFLE_COWS, settings::boolean_value(false));
 	// Starting Age: Adult always has an Open Kokiri Forest. An adult start begins past the forest's opening (the Forest
 	// quest at Step02), which moves Mido aside, but his blocker flag stays set unless the forest is Open: child Link met
 	// an invisible wall on the way to the Deku Tree (player report, 0.8.5). Closed and Closed Deku are for child starts

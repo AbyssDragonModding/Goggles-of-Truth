@@ -153,6 +153,17 @@ fn void every_option_of_every_setting_makes_a_plan_archipelago_can_win() @test
 			};
 		}
 	}
+	// the 0.9.2 shuffles all at once (Rocksanity, Grasssanity, Treesanity and Cowsanity, with Potsanity): hundreds of
+	// spots of the new kinds in one slot
+	foreach (base_index, base : bases)
+	{
+		Settings variant = base;
+		foreach (key : (SettingKey[]){ SHUFFLE_ROCKS, SHUFFLE_GRASS, SHUFFLE_TREES, SHUFFLE_COWS, SHUFFLE_POTS })
+		{
+			variant.set(key, settings::boolean_value(true));
+		}
+		check_variant(game_world, &variant, string::tformat("%s-every-0_9_2-shuffle", base_names[base_index]), &checked);
+	}
 	// random mixes, as the window's Randomize All makes them: options of several settings together
 	Rng stream = rng::from_seed(0x60_7A_AB_0E);
 	for (usz mix = 0; mix < RANDOM_MIXES; mix++)

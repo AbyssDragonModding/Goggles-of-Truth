@@ -218,7 +218,7 @@ fn bool pad_button_pressed(PadState* pad, usz button_index, bool* was_down) @loc
  Once per frame, before the overlay decides whether it shows: the radial menu's key and controller buttons. True while
  the menu shows, so the overlay draws this frame.
 *>
-fn bool step_radial_menu_input(Settings* settings, void* native_window) @private
+fn bool step_radial_menu_input(Settings* settings, PadState pad, void* native_window) @private
 {
 	if (!radial_menu_in_use(settings))
 	{
@@ -244,7 +244,6 @@ fn bool step_radial_menu_input(Settings* settings, void* native_window) @private
 		}
 	}
 
-	PadState pad = overlay_platform::pad_state(native_window);
 	bool hold_down = pad.is_down(settings.radial_pad_hold_index);
 	bool hold_let_go = !hold_down && radial_view.hold_button_was_down;
 	radial_view.hold_button_was_down = hold_down;

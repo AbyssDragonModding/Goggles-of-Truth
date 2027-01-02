@@ -298,11 +298,11 @@ const SettingOption[*] OPTIONS_ITEM_POOL @private = {
 };
 const SettingOption[*] OPTIONS_ICE_TRAPS @private = {
 	{ .value = "off", .label = "Off" },
-	{ .value = "scarce", .label = "Scarce (2% of checks, experimental)" },
-	{ .value = "normal", .label = "Normal (4% of checks, experimental)" },
-	{ .value = "abundant", .label = "Abundant (8% of checks, experimental)" },
-	{ .value = "random", .label = "Random (2% to 8% of checks, experimental)" },
-	{ .value = "custom", .label = "Custom Range (experimental)" },
+	{ .value = "scarce", .label = "Scarce (2% of checks)" },
+	{ .value = "normal", .label = "Normal (4% of checks)" },
+	{ .value = "abundant", .label = "Abundant (8% of checks)" },
+	{ .value = "random", .label = "Random (2% to 8% of checks)" },
+	{ .value = "custom", .label = "Custom Range" },
 };
 const SettingOption[*] OPTIONS_MAPS_COMPASSES @private = {
 	{ .value = "vanilla", .label = "Vanilla" },
@@ -765,7 +765,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_ROCKS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Rocksanity (experimental)",
+		.label = "Rocksanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The small rocks you can lift in the overworld become checks. A rock that holds a random item is dark\n"
@@ -778,7 +778,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_GRASS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Grasssanity (experimental)",
+		.label = "Grasssanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The bushes you can cut or lift become checks: Kokiri Forest, the Lost Woods, Sacred Forest Meadow,\n"
@@ -792,7 +792,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_TREES,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Treesanity (experimental)",
+		.label = "Treesanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "The trees you can roll into in Hyrule Field, Kokiri Forest, Hyrule Castle and the Market become\n"
@@ -805,7 +805,7 @@ const SettingSpec[KEY_COUNT] SPECS = {
 		.key = SHUFFLE_COWS,
 		.tab = "Items",
 		.group = "Shuffled Locations",
-		.label = "Cowsanity (experimental)",
+		.label = "Cowsanity",
 		.kind = BOOLEAN,
 		.default_value = { .kind = BOOLEAN, .boolean = false },
 		.tip = "Every cow becomes a check: the first time you play Epona's Song to a cow, it gives you a random\n"
@@ -1720,7 +1720,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1772,7 +1772,7 @@ const SettingKeyValue[*] PRESET_VALUES_STANDARD @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "scarce" } },
 	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
 	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
@@ -1806,10 +1806,10 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1861,7 +1861,7 @@ const SettingKeyValue[*] PRESET_VALUES_EXPERT @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "normal" } },
 	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
 	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
@@ -1895,10 +1895,10 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = SHUFFLE_POTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_DAMPE_DIG_SPOTS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_FOUNTAIN_FAIRIES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = false } },
+	{ .key = SHUFFLE_ROCKS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_GRASS, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_TREES, .value = { .kind = BOOLEAN, .boolean = true } },
+	{ .key = SHUFFLE_COWS, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_NPC, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_QUEST, .value = { .kind = BOOLEAN, .boolean = true } },
 	{ .key = SHUFFLE_SCRUBS, .value = { .kind = BOOLEAN, .boolean = true } },
@@ -1950,7 +1950,7 @@ const SettingKeyValue[*] PRESET_VALUES_HELL @private = {
 	{ .key = HARDCORE_DELETE_SAVE_ON_DEATH, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_SWIMMING_REQUIRES_BRONZE_SCALE, .value = { .kind = BOOLEAN, .boolean = false } },
 	{ .key = HARDCORE_CLIMBING_REQUIRES_LADDER, .value = { .kind = BOOLEAN, .boolean = false } },
-	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "off" } },
+	{ .key = ICE_TRAPS, .value = { .kind = CHOICE, .choice = "abundant" } },
 	{ .key = ICE_TRAPS_PERCENT_FEWEST, .value = { .kind = INT, .integer = 2 } },
 	{ .key = ICE_TRAPS_PERCENT_MOST, .value = { .kind = INT, .integer = 8 } },
 };
@@ -2064,8 +2064,8 @@ const Preset[*] PRESETS = {
 		.tip = "The usual randomizer: the forest exit open (Mido still wants a sword and shield), the Door of Time open, Zora's\n"
 			"Fountain and Death Mountain as in the game, child Zelda and Epona's race skipped, the stones and medallions shuffled\n"
 			"among the dungeon bosses, the Kokiri Sword, Business Scrubs (up to 99 rupees), the dungeon Gold Skulltulas, Dampe's\n"
-			"dig spots and 2 items per shop shuffled, maps and compasses in their own dungeon, and Balanced hints (Mask of Truth\n"
-			"needed).",
+			"dig spots, the cows and 2 items per shop shuffled, a few Ice Traps (Scarce), maps and compasses in their own\n"
+			"dungeon, and Balanced hints (Mask of Truth needed).",
 		.values = &PRESET_VALUES_STANDARD,
 		.new_navi_and_tunic_colors_each_seed = true,
 	},
@@ -2073,10 +2073,10 @@ const Preset[*] PRESETS = {
 		.name = "Expert",
 		.tip = "For experienced players: a random starting age (child or adult, the spoiler log says which), everything\n"
 			"closed as in the game (child Zelda too), the bridge needs all six medallions, songs and the stones and medallions\n"
-			"anywhere, both ocarinas, the Weird Egg, freestanding rupees, pots, Dampe's dig spots, every Gold Skulltula, 4 items\n"
-			"per shop and Business Scrubs shuffled at random prices up to 200 rupees, maps and compasses in their own dungeon,\n"
-			"Balanced hints (Mask of Truth needed), and some of the game's own rules: bombs need the Goron Bracelet and Saria\n"
-			"needs Zelda's visit.",
+			"anywhere, both ocarinas, the Weird Egg, freestanding rupees, pots, rocks, bushes, trees, cows, Dampe's dig spots,\n"
+			"every Gold Skulltula, 4 items per shop and Business Scrubs shuffled at random prices up to 200 rupees, Ice Traps\n"
+			"(Normal), maps and compasses in their own dungeon, Balanced hints (Mask of Truth needed), and some of the game's\n"
+			"own rules: bombs need the Goron Bracelet and Saria needs Zelda's visit.",
 		.values = &PRESET_VALUES_EXPERT,
 		.new_navi_and_tunic_colors_each_seed = true,
 	},
@@ -2085,7 +2085,8 @@ const Preset[*] PRESETS = {
 		.tip = "Expert, made as hard as the tested options go: the bridge needs every Gold Skulltula token, medallion and\n"
 			"Spiritual Stone, maps and compasses can be anywhere, shops and Business Scrubs cost up to 1000 rupees (the remake's\n"
 			"Giant Wallet prices), the hints are useless, and Link starts with one heart, finds few recovery hearts and loses half\n"
-			"a heart for every hit his shield blocks. Pots, Dampe's dig spots and everything Expert shuffles are shuffled too.\n"
+			"a heart for every hit his shield blocks. Ice Traps are Abundant, and pots, rocks, bushes, trees, cows, Dampe's dig\n"
+			"spots and everything Expert shuffles are shuffled too.\n"
 			"No experimental option is used.",
 		.values = &PRESET_VALUES_HELL,
 		.new_navi_and_tunic_colors_each_seed = true,
